@@ -899,8 +899,11 @@ func TestCreateEnablesAgent(t *testing.T) {
 	e.App.PVE.SetVMConfig(9001, "agent", "0")
 	e.App.PVE.AddTemplate("pve1", 9002, "ceph")
 	e.App.PVE.SetVMConfig(9002, "agent", "enabled=1,fstrim_cloned_disks=1")
+	e.App.PVE.AddTemplate("pve1", 9003, "ceph")
+	e.App.PVE.SetVMConfig(9003, "agent", "enabled=0,fstrim_cloned_disks=1")
 	e.Admin.CreateImage("off", e.Location, 9001)
 	e.Admin.CreateImage("opts", e.Location, 9002)
+	e.Admin.CreateImage("offopts", e.Location, 9003)
 
 	agentOf := func(name string, args map[string]any) string {
 		s := e.CreateServer(name, args)
@@ -913,6 +916,7 @@ func TestCreateEnablesAgent(t *testing.T) {
 	}
 	require.Equal(t, "1", agentOf("web", map[string]any{"image": "off"}), "a disabled template agent is turned on")
 	require.Equal(t, "enabled=1,fstrim_cloned_disks=1", agentOf("fs", map[string]any{"image": "opts"}), "sub-options are kept")
+	require.Equal(t, "enabled=1,fstrim_cloned_disks=1", agentOf("fo", map[string]any{"image": "offopts"}), "sub-options survive when the template had it off")
 	require.Equal(t, "1", agentOf("db", nil), "a template without the key gets it")
 }
 

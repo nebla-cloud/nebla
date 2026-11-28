@@ -224,25 +224,3 @@ func setPasswordFailure(err error) *failure {
 	}
 	return &failure{resetFailure(err).code, "set user password: request failed"}
 }
-
-// enableAgent turns the agent option on, keeping its other sub-options.
-func enableAgent(v string) string {
-	if v == "" {
-		return "1"
-	}
-	parts := strings.Split(v, ",")
-	found := false
-	for i, p := range parts {
-		switch {
-		case p == "0" || p == "1", strings.HasPrefix(p, "enabled="):
-			parts[i], found = "1", true
-			if strings.HasPrefix(p, "enabled=") {
-				parts[i] = "enabled=1"
-			}
-		}
-	}
-	if !found {
-		parts = append([]string{"enabled=1"}, parts...)
-	}
-	return strings.Join(parts, ",")
-}

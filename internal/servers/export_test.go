@@ -113,3 +113,8 @@ func SetISOBeforeUpdate(t interface{ Cleanup(func()) }, f func(serverID int64)) 
 
 // GeneratePassword exposes generatePassword to the external tests.
 var GeneratePassword = generatePassword
+
+var (
+	AgentEnabled = agentEnabled
+	EnableAgent  = enableAgent
+)
