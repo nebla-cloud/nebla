@@ -383,6 +383,9 @@ func (b *builder) configure(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if !agentEnabled(cfg["agent"]) {
+		kv["agent"] = "1"
+	}
 	// A template's Proxmox cloud-init drive would clash with our cidata seed ISO.
 	del := cloudinitDrives(cfg)
 	nics, err := b.privateNICs(ctx)
@@ -692,4 +695,15 @@ var settleWait = func(ctx context.Context, d time.Duration) error {
 	case <-t.C:
 		return nil
 	}
+}
+
+// agentEnabled reports whether a VM's agent option turns the guest agent on, with or without sub-options.
+func agentEnabled(v string) bool {
+	for _, part := range strings.Split(v, ",") {
+		switch strings.TrimPrefix(part, "enabled=") {
+		case "1":
+			return true
+		}
+	}
+	return false
 }

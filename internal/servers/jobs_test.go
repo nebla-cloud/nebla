@@ -892,29 +892,28 @@ func TestCreateAndRebuildReplaceTemplateCloudinitDrives(t *testing.T) {
 	require.Equal(t, *row.IsoVolid+",media=cdrom", vm.Config["ide2"])
 }
 
-func TestCreateKeepsTemplateAgent(t *testing.T) {
+func TestCreateEnablesAgent(t *testing.T) {
 	ctx := context.Background()
 	e := workerEnv(t, nil)
 	e.App.PVE.AddTemplate("pve1", 9001, "ceph")
 	e.App.PVE.SetVMConfig(9001, "agent", "0")
-	e.Admin.CreateImage("debian", e.Location, 9001)
+	e.App.PVE.AddTemplate("pve1", 9002, "ceph")
+	e.App.PVE.SetVMConfig(9002, "agent", "enabled=1,fstrim_cloned_disks=1")
+	e.Admin.CreateImage("off", e.Location, 9001)
+	e.Admin.CreateImage("opts", e.Location, 9002)
 
-	withAgent := e.CreateServer("web", map[string]any{"image": "debian"})
-	waitOK(t, e, withAgent.ActionID)
-	row, err := e.App.Ent.Server.Get(ctx, withAgent.ServerID)
-	require.NoError(t, err)
-	vm, ok := e.App.PVE.VM(*row.Vmid)
-	require.True(t, ok)
-	require.Equal(t, "0", vm.Config["agent"])
-
-	// The seeded template 9000 has no agent key, so the VM must not get one either.
-	plain := e.CreateServer("db", nil)
-	waitOK(t, e, plain.ActionID)
-	row, err = e.App.Ent.Server.Get(ctx, plain.ServerID)
-	require.NoError(t, err)
-	vm, ok = e.App.PVE.VM(*row.Vmid)
-	require.True(t, ok)
-	require.NotContains(t, vm.Config, "agent")
+	agentOf := func(name string, args map[string]any) string {
+		s := e.CreateServer(name, args)
+		waitOK(t, e, s.ActionID)
+		row, err := e.App.Ent.Server.Get(ctx, s.ServerID)
+		require.NoError(t, err)
+		vm, ok := e.App.PVE.VM(*row.Vmid)
+		require.True(t, ok)
+		return vm.Config["agent"]
+	}
+	require.Equal(t, "1", agentOf("web", map[string]any{"image": "off"}), "a disabled template agent is turned on")
+	require.Equal(t, "enabled=1,fstrim_cloned_disks=1", agentOf("fs", map[string]any{"image": "opts"}), "sub-options are kept")
+	require.Equal(t, "1", agentOf("db", nil), "a template without the key gets it")
 }
 
 func TestCloudinitDrives(t *testing.T) {

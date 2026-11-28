@@ -154,7 +154,7 @@ func TestBuildHappyPathShared(t *testing.T) {
 	require.Contains(t, tags, "nebla-tpl")
 	require.Contains(t, tags, osimages.TemplateTag(r.ID, *r.Nonce))
 	require.NotContains(t, tags, "nebla")
-	require.Equal(t, "0", vm.Config["agent"])
+	require.Equal(t, "1", vm.Config["agent"])
 	require.Equal(t, "nebla-debian-13", vm.Name)
 	require.Equal(t, "l26", vm.Config["ostype"])
 	require.Equal(t, "order=scsi0", vm.Config["boot"])

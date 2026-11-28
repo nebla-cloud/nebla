@@ -582,6 +582,8 @@ func TestRebuildKeepsFloatingIPs(t *testing.T) {
 	require.ElementsMatch(t, []int{f.va, nu}, held, "the new VM is allowed the address before first boot")
 	require.Equal(t, "stopped", vmStatus)
 	require.Equal(t, nu, vmidOf(t, f.ServerEnv, f.a))
+	rebuilt, _ := f.App.PVE.VM(nu)
+	require.Equal(t, "1", rebuilt.Config["agent"])
 	require.Equal(t, []int{nu}, f.holders(ip))
 	require.Contains(t, netConfig(t, f.ServerEnv, fmt.Sprintf("local:iso/nb-srv-%d-2.iso", f.a)), "- "+ip+"/32\n")
 }

@@ -391,7 +391,7 @@ func (b *build) createKV() map[string]string {
 		"scsi0":   b.disk + ":0,import-from=" + b.volid(),
 		"boot":    "order=scsi0",
 		"serial0": "socket",
-		"agent":   "0",
+		"agent":   "1",
 		"tags":    TagTemplate + ";" + b.tag(*b.row.NewNonce),
 	}
 	if b.entry.CPU != "" {

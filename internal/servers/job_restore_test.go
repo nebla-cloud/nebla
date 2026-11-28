@@ -127,6 +127,7 @@ func TestRestoreSwapsAndKeepsVolumes(t *testing.T) {
 	require.Equal(t, oldVM.Config["net0"], vm.Config["net0"], "same MAC and bridge")
 	require.True(t, hasTag(vm.Tags, "nebla") && hasTag(vm.Tags, tag(e.s.ServerID)), vm.Tags)
 	require.Equal(t, "running", vm.Status)
+	require.Equal(t, "1", vm.Config["agent"])
 	require.Equal(t, []string{"10.0.0.10"}, vm.IPSets["ipfilter-net0"])
 	require.Equal(t, servers.StatusRunning, string(after.Status))
 	require.Equal(t, before.ImageID, after.ImageID, "restore keeps the image")

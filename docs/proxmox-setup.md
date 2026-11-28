@@ -101,8 +101,11 @@ pveum role add Nebla --privs "VM.Allocate VM.Clone VM.Config.CDROM VM.Config.CPU
 On **PVE 9**, `VM.Monitor` no longer exists. Use `VM.GuestAgent.Audit` in its place:
 
 ```sh
-pveum role add Nebla --privs "VM.Allocate VM.Clone VM.Config.CDROM VM.Config.CPU VM.Config.Disk VM.Config.Memory VM.Config.Network VM.Config.Options VM.Config.Cloudinit VM.PowerMgmt VM.Console VM.Backup VM.Audit VM.GuestAgent.Audit Datastore.AllocateSpace Datastore.AllocateTemplate Datastore.Audit Sys.Audit SDN.Use SDN.Audit"
+pveum role add Nebla --privs "VM.Allocate VM.Clone VM.Config.CDROM VM.Config.CPU VM.Config.Disk VM.Config.Memory VM.Config.Network VM.Config.Options VM.Config.Cloudinit VM.PowerMgmt VM.Console VM.Backup VM.Audit VM.GuestAgent.Audit VM.GuestAgent.Unrestricted Datastore.AllocateSpace Datastore.AllocateTemplate Datastore.Audit Sys.Audit SDN.Use SDN.Audit"
 ```
+
+`VM.GuestAgent.Unrestricted` is optional. It lets Nebla set a root password through the guest agent, which also allows
+guest-exec. Without it, root password reset is off at that location. On PVE 8, `VM.Monitor` already covers this.
 
 `SDN.Audit` is read-only. Nebla uses it to see which zones and VNets exist (see [Private networks](#11-private-networks)).
 The setup script grants it. If you set up before private networks existed, the location page shows a "needs setup"
@@ -216,8 +219,9 @@ Template requirements:
 
 - **A VGA display.** A serial-only display (`vga: serial0`) leaves the browser console blank. Nebla doesn't change
   `vga`, so fix the template: `qm set <tpl> --vga std`.
-- **The QEMU guest agent is recommended.** The genericcloud image doesn't ship it. Install it in your image or with user
-  data (`packages: [qemu-guest-agent]`). Power actions and metrics work without it.
+- **The QEMU guest agent is recommended.** The genericcloud image doesn't ship it. Nebla's cloud-init installs the
+  package on new servers. For your own templates, install it in the image or with user data
+  (`packages: [qemu-guest-agent]`). Power actions and metrics work without it.
 
 Notes:
 
@@ -302,8 +306,9 @@ Requirements:
   needs outbound HTTPS too, to look up the newest image and its checksum.
 
 Catalog templates are tagged `nebla-tpl`, never `nebla`, and Nebla only touches templates it built. Servers created from
-them run with the QEMU guest agent disabled, because the images don't ship it. Power actions use ACPI, and metrics work
-without it. Memory comes from the balloon driver, so it counts the guest's file cache as used.
+them have the QEMU guest agent turned on, and Nebla's cloud-init installs it on first boot. Shutdown uses the agent only
+when it answers. Otherwise it falls back to ACPI. Metrics work without the agent. Memory comes from the balloon driver, so
+it counts the guest's file cache as used.
 
 ## 9. Volumes
 
