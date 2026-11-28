@@ -194,6 +194,35 @@ func TestResetPasswordForbidden403(t *testing.T) {
 	require.Equal(t, "agent_forbidden", act.Error.Code)
 }
 
+func TestResetPasswordSetPasswordFailureLeaksNothing(t *testing.T) {
+	e := newResetEnv(t)
+	e.App.PVE.FailSetUserPassword(http.StatusInternalServerError)
+	act, pw, err := e.reset(context.Background())
+	require.Empty(t, pw)
+	attempted := e.App.PVE.AttemptedPassword()
+	require.Regexp(t, passwordRE, attempted)
+	var ae apierr.E
+	require.ErrorAs(t, err, &ae)
+	require.NotContains(t, ae.Msg+ae.Code, attempted)
+	require.Equal(t, "error", act.Status)
+	require.Equal(t, "failed", act.Error.Code)
+	require.Equal(t, "set user password: status 500", act.Error.Detail)
+	e.assertNoPassword(t, attempted, act)
+	require.Empty(t, e.App.PVE.Passwords(e.vmid))
+}
+
+func TestResetPasswordUnreachable(t *testing.T) {
+	e := newResetEnv(t)
+	e.App.PVE.SetDown(true)
+	act, pw, err := e.reset(context.Background())
+	require.Empty(t, pw)
+	require.Error(t, err)
+	require.Equal(t, "error", act.Status)
+	require.Equal(t, "unreachable", act.Error.Code)
+	requireResetErr(t, err, http.StatusServiceUnavailable, "pve_unreachable")
+	e.assertNoPassword(t, "unused-"+strings.Repeat("x", 8), act)
+}
+
 func TestResetPasswordNotRunning(t *testing.T) {
 	e := newResetEnv(t)
 	ctx := context.Background()

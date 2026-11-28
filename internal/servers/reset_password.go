@@ -144,8 +144,7 @@ func (s *Service) resetRun(ctx context.Context, row *ent.Server) (string, *failu
 	}
 	pc, err := s.o.Catalog.ProxmoxFor(ctx, row.LocationID)
 	if err != nil {
-		f := classify(&stepError{"connect to proxmox", err})
-		return "", &f
+		return "", resetFailure(&stepError{"connect to proxmox", err})
 	}
 	vmid := *row.Vmid
 	v, err := OwnedVM(ctx, pc, row.ID, vmid)
@@ -153,13 +152,11 @@ func (s *Service) resetRun(ctx context.Context, row *ent.Server) (string, *failu
 		return "", &failure{actions.CodeServerMissing, fmt.Sprintf("vm %d is missing", vmid)}
 	}
 	if err != nil {
-		f := classify(&stepError{"find vm", err})
-		return "", &f
+		return "", resetFailure(&stepError{"find vm", err})
 	}
 	cur, err := pc.CurrentConfig(ctx, v.Node, vmid)
 	if err != nil {
-		f := classify(&stepError{"read running config", err})
-		return "", &f
+		return "", resetFailure(&stepError{"read running config", err})
 	}
 	if strings.HasPrefix(cur["ostype"], "win") {
 		return "", &failure{actions.CodeUnsupportedOS, "guest is windows"}
@@ -170,8 +167,7 @@ func (s *Service) resetRun(ctx context.Context, row *ent.Server) (string, *failu
 			err = pc.SetConfig(ctx, v.Node, vmid, map[string]string{"agent": enableAgent(cfg["agent"])})
 		}
 		if err != nil {
-			f := classify(&stepError{"enable guest agent", err})
-			return "", &f
+			return "", resetFailure(&stepError{"enable guest agent", err})
 		}
 		return "", &failure{actions.CodeAgentDisabled, "guest agent was off; enabled for the next power cycle"}
 	}
@@ -188,6 +184,16 @@ func (s *Service) resetRun(ctx context.Context, row *ent.Server) (string, *failu
 	return pw, nil
 }
 
+// resetFailure is classify, with a Proxmox 502-504 answer counted as unreachable.
+func resetFailure(err error) *failure {
+	f := classify(err)
+	var pe *pve.Error
+	if errors.As(err, &pe) && pe.Status >= http.StatusBadGateway && pe.Status <= http.StatusGatewayTimeout {
+		f.code = actions.CodeUnreachable
+	}
+	return &f
+}
+
 // pingFailure maps a failed ping; no answer, including a timeout, means the agent is unavailable.
 func pingFailure(err error) *failure {
 	var pe *pve.Error
@@ -198,8 +204,7 @@ func pingFailure(err error) *failure {
 		errors.As(err, &pe) && strings.Contains(strings.ToLower(pe.Message), "timeout"):
 		return &failure{actions.CodeAgentUnavailable, err.Error()}
 	}
-	f := classify(&stepError{"ping guest agent", err})
-	return &f
+	return resetFailure(&stepError{"ping guest agent", err})
 }
 
 // setPasswordFailure maps a failed set-user-password; the detail is fixed text, never the error chain.
@@ -217,7 +222,7 @@ func setPasswordFailure(err error) *failure {
 	case errors.As(err, &pe):
 		return &failure{actions.CodeFailed, fmt.Sprintf("set user password: status %d", pe.Status)}
 	}
-	return &failure{classify(err).code, "set user password: request failed"}
+	return &failure{resetFailure(err).code, "set user password: request failed"}
 }
 
 // enableAgent turns the agent option on, keeping its other sub-options.

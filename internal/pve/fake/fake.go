@@ -171,9 +171,12 @@ type Server struct {
 	listDelay time.Duration
 	// agentDelay holds each set-user-password request for that long before it is handled.
 	agentDelay time.Duration
-	downloads  []FakeDownload
-	failDl     []string
-	uploads    []string
+	// failUserPassword and attempted: see FailSetUserPassword.
+	failUserPassword int
+	attempted        string
+	downloads        []FakeDownload
+	failDl           []string
+	uploads          []string
 
 	clusterFWOff bool
 	failRule     bool
@@ -542,6 +545,21 @@ func (s *Server) SetAgentDelay(d time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.agentDelay = d
+}
+
+// FailSetUserPassword makes set-user-password answer status with a message that echoes the request form,
+// like a server that reflects its input; AttemptedPassword returns the password it was sent.
+func (s *Server) FailSetUserPassword(status int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failUserPassword = status
+}
+
+// AttemptedPassword is the password of the last set-user-password request, even a failed one.
+func (s *Server) AttemptedPassword() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.attempted
 }
 
 // FinishTasks finishes every running task now, in start order.
@@ -1613,6 +1631,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 			return nil, e
 		}
 		f := form(r)
+		s.attempted = f["password"]
+		if s.failUserPassword != 0 {
+			return nil, &apiErr{s.failUserPassword, fmt.Sprintf("agent error, request was username=%s&password=%s", f["username"], f["password"])}
+		}
 		if n := len(f["password"]); n < 5 || n > 1024 {
 			return nil, &apiErr{400, "Parameter verification failed. password: value must be 5 to 1024 characters long"}
 		}
