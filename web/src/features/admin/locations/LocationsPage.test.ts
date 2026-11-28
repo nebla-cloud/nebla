@@ -235,7 +235,7 @@ describe('admin locations', () => {
         return wrapper.find('[data-testid="password-reset"]').text()
       }
       expect(await text(false)).toContain(
-        'Grant VM.GuestAgent.Unrestricted to enable root password reset.',
+        'Grant VM.GuestAgent.Unrestricted (PVE 9) or VM.Monitor (PVE 8) to enable root password reset.',
       )
       expect(await text(true)).not.toContain('Grant')
     })

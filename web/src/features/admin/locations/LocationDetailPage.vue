@@ -239,7 +239,7 @@ const gb = (bytes: number) => `${Math.round(bytes / 1024 ** 3)} GB`
           Members can reset a server's root password.
         </p>
         <p v-else class="text-sm text-muted">
-          Grant VM.GuestAgent.Unrestricted to enable root password reset.
+          Grant VM.GuestAgent.Unrestricted (PVE 9) or VM.Monitor (PVE 8) to enable root password reset.
         </p>
       </section>
 
