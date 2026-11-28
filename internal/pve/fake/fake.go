@@ -84,17 +84,18 @@ type pendingChange struct {
 
 type vm struct {
 	// listAt hides the template flag from /cluster/resources until then.
-	listAt   time.Time
-	node     string
-	status   string
-	config   map[string]string
-	firewall map[string]string
-	ipsets   map[string][]string
-	rules    []pve.FirewallRule
-	rev      int // bumped on every config write; it is the digest
-	pending  map[string]pendingChange
-	snaps    map[string]map[string]string // snapshot configs by name
-	unplug   map[string]int               // delete=<key> writes that stay pending
+	listAt    time.Time
+	node      string
+	status    string
+	config    map[string]string
+	firewall  map[string]string
+	ipsets    map[string][]string
+	rules     []pve.FirewallRule
+	rev       int // bumped on every config write; it is the digest
+	pending   map[string]pendingChange
+	snaps     map[string]map[string]string // snapshot configs by name
+	unplug    map[string]int               // delete=<key> writes that stay pending
+	passwords map[string]string            // agent-set guest passwords by user
 }
 
 // lxcGuest is a container the fake serves config and snapshots for.
@@ -129,6 +130,10 @@ type Server struct {
 	RebootExit map[int]string
 	// LatePoweroff makes that VMID's reboot time out but leave the VM stopped, as a guest powering off just after the timeout.
 	LatePoweroff map[int]bool
+	// AgentDown makes the guest agent of that VMID not answer although the VM is running.
+	AgentDown map[int]bool
+	// DenyGuestAgent makes set-user-password answer 403 like a token without VM.GuestAgent.Unrestricted.
+	DenyGuestAgent bool
 	// FailImport fails the next create task importing a disk into that VMID, once.
 	FailImport map[int]error
 
@@ -852,6 +857,33 @@ func netHotplug(v *vm) bool {
 	return slices.Contains(strings.Split(h, ","), "network")
 }
 
+// Passwords returns the last password the agent set per user on vmid.
+func (s *Server) Passwords(vmid int) map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if v, ok := s.vms[vmid]; ok {
+		return maps.Clone(v.passwords)
+	}
+	return nil
+}
+
+// applyPending moves held-back config changes into the live config, as a VM start does.
+func (v *vm) applyPending() {
+	for k, pc := range v.pending {
+		if pc.del {
+			delete(v.config, k)
+		} else {
+			v.config[k] = pc.value
+		}
+	}
+	v.pending = nil
+}
+
+// agentEnabled reports whether an agent option value turns the agent on.
+func agentEnabled(val string) bool {
+	return val == "1" || strings.HasPrefix(val, "1,") || strings.Contains(val, "enabled=1")
+}
+
 func (v *vm) setPending(k string, pc pendingChange) {
 	if v.pending == nil {
 		v.pending = map[string]pendingChange{}
@@ -1468,7 +1500,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 			if k == "delete" || k == "digest" {
 				continue
 			}
-			if isVirtio(k) && !hot || isNet(k) && !netHot {
+			if isVirtio(k) && !hot || isNet(k) && !netHot || k == "agent" && v.status == "running" {
 				v.setPending(k, pendingChange{value: val})
 				continue
 			}
@@ -1499,8 +1531,18 @@ func (s *Server) routes(mux *http.ServeMux) {
 		if e != nil {
 			return nil, e
 		}
+		cfg := v.config
+		if form(r)["current"] != "1" && len(v.pending) > 0 {
+			cfg = maps.Clone(v.config)
+			// Pending deletes stay visible: callers re-issue a delete until Pending clears it.
+			for k, pc := range v.pending {
+				if !pc.del {
+					cfg[k] = pc.value
+				}
+			}
+		}
 		out := map[string]any{"digest": digestOf(v)}
-		for k, val := range v.config {
+		for k, val := range cfg {
 			if n, err := strconv.Atoi(val); err == nil && k != "name" {
 				out[k] = n
 			} else {
@@ -1508,6 +1550,55 @@ func (s *Server) routes(mux *http.ServeMux) {
 			}
 		}
 		return out, nil
+	})
+	agentFor := func(r *http.Request) (*vm, *apiErr) {
+		v, id, e := vmFor(r)
+		if e != nil {
+			return nil, e
+		}
+		switch {
+		case v.config["agent"] == "":
+			return nil, &apiErr{500, "No QEMU guest agent configured"}
+		case v.status != "running":
+			return nil, &apiErr{500, fmt.Sprintf("VM %d is not running", id)}
+		case s.AgentDown[id] || !agentEnabled(v.config["agent"]):
+			return nil, &apiErr{500, "QEMU guest agent is not running"}
+		}
+		return v, nil
+	}
+	s.handle(mux, "POST /nodes/{node}/qemu/{vmid}/agent/ping", false, func(r *http.Request, _ bool) (any, *apiErr) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if _, e := agentFor(r); e != nil {
+			return nil, e
+		}
+		return nil, nil
+	})
+	s.handle(mux, "POST /nodes/{node}/qemu/{vmid}/agent/set-user-password", false, func(r *http.Request, _ bool) (any, *apiErr) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.DenyGuestAgent {
+			return nil, &apiErr{403, "Permission check failed (/vms/" + r.PathValue("vmid") + ", VM.GuestAgent.Unrestricted)"}
+		}
+		if r.URL.Query().Has("password") {
+			return nil, &apiErr{400, "password must be sent in the request body"}
+		}
+		v, e := agentFor(r)
+		if e != nil {
+			return nil, e
+		}
+		f := form(r)
+		if n := len(f["password"]); n < 5 || n > 1024 {
+			return nil, &apiErr{400, "Parameter verification failed. password: value must be 5 to 1024 characters long"}
+		}
+		if f["username"] == "" {
+			return nil, &apiErr{400, "Parameter verification failed. username: property is missing"}
+		}
+		if v.passwords == nil {
+			v.passwords = map[string]string{}
+		}
+		v.passwords[f["username"]] = f["password"]
+		return nil, nil
 	})
 	s.handle(mux, "GET /nodes/{node}/qemu/{vmid}/pending", false, func(r *http.Request, _ bool) (any, *apiErr) {
 		s.mu.Lock()
@@ -1801,6 +1892,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 				case op == "stop" || op == "shutdown":
 					v.status = "stopped"
 				default:
+					v.applyPending()
 					v.status = "running"
 				}
 				return "OK"

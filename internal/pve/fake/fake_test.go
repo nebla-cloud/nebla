@@ -510,7 +510,7 @@ func TestFakePendingUnplug(t *testing.T) {
 	if err := c.SetConfig(ctx, "pve1", 101, map[string]string{"delete": "net1"}); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, _ := c.Config(ctx, "pve1", 101); cfg["net1"] == "" {
+	if cfg, _ := c.CurrentConfig(ctx, "pve1", 101); cfg["net1"] == "" {
 		t.Fatal("first delete should stay pending")
 	}
 	p, _ := c.Pending(ctx, "pve1", 101)
@@ -536,7 +536,7 @@ func TestFakeNetHotplug(t *testing.T) {
 	if err := c.SetConfig(ctx, "pve1", 101, map[string]string{"net1": "virtio=AA:BB:CC:00:00:01,bridge=nbs1"}); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, _ := c.Config(ctx, "pve1", 101); cfg["net1"] != "" {
+	if cfg, _ := c.CurrentConfig(ctx, "pve1", 101); cfg["net1"] != "" {
 		t.Fatalf("net1 applied without network hotplug: %v", cfg)
 	}
 	s.SetVMConfig(101, "hotplug", "network,disk")
@@ -786,5 +786,109 @@ func TestFakeRebootTimeout(t *testing.T) {
 	up, _ = c.Reboot(ctx, "pve1", 101, time.Minute)
 	if err := c.WaitTask(ctx, "pve1", up); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func agentEnv(t *testing.T) (*fake.Server, pve.Client) {
+	t.Helper()
+	s := fake.New(t)
+	s.AddNode("pve1", 8, 32768)
+	s.AddVM("pve1", 101, "a")
+	return s, pve.New(s.Conn())
+}
+
+func TestAgentPingRunning(t *testing.T) {
+	s, c := agentEnv(t)
+	s.SetVMConfig(101, "agent", "1")
+	s.SetVMStatus(101, "running")
+	if err := c.AgentPing(context.Background(), "pve1", 101); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAgentPingNotConfigured(t *testing.T) {
+	s, c := agentEnv(t)
+	s.SetVMStatus(101, "running")
+	if err := c.AgentPing(context.Background(), "pve1", 101); !errors.Is(err, pve.ErrAgentNotConfigured) {
+		t.Fatalf("absent agent: err = %v", err)
+	}
+	// Proxmox only reports "not configured" when the key is absent; agent=0 is configured.
+	s.SetVMConfig(101, "agent", "0")
+	if err := c.AgentPing(context.Background(), "pve1", 101); !errors.Is(err, pve.ErrAgentNotRunning) {
+		t.Fatalf("agent=0: err = %v", err)
+	}
+}
+
+func TestAgentPingDown(t *testing.T) {
+	s, c := agentEnv(t)
+	s.SetVMConfig(101, "agent", "1")
+	if err := c.AgentPing(context.Background(), "pve1", 101); !errors.Is(err, pve.ErrAgentNotRunning) {
+		t.Fatalf("stopped VM: err = %v", err)
+	}
+	s.SetVMStatus(101, "running")
+	s.AgentDown = map[int]bool{101: true}
+	if err := c.AgentPing(context.Background(), "pve1", 101); !errors.Is(err, pve.ErrAgentNotRunning) {
+		t.Fatalf("down agent: err = %v", err)
+	}
+}
+
+func TestSetUserPassword(t *testing.T) {
+	s, c := agentEnv(t)
+	s.SetVMConfig(101, "agent", "1")
+	s.SetVMStatus(101, "running")
+	const pw = "q7Vfx-Xk2pa-9RmTe-wL4zh"
+	if err := c.SetUserPassword(context.Background(), "pve1", 101, "root", pw); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Passwords(101)["root"]; got != pw {
+		t.Fatalf("password = %q", got)
+	}
+}
+
+func TestSetUserPasswordForbidden(t *testing.T) {
+	s, c := agentEnv(t)
+	s.SetVMConfig(101, "agent", "1")
+	s.SetVMStatus(101, "running")
+	s.DenyGuestAgent = true
+	err := c.SetUserPassword(context.Background(), "pve1", 101, "root", "q7Vfx-Xk2pa-9RmTe-wL4zh")
+	var pe *pve.Error
+	if !errors.As(err, &pe) || pe.Status != 403 {
+		t.Fatalf("err = %v", err)
+	}
+	if strings.Contains(err.Error(), "q7Vfx") {
+		t.Fatalf("error leaks the password: %v", err)
+	}
+	if len(s.Passwords(101)) != 0 {
+		t.Fatal("denied call recorded a password")
+	}
+}
+
+func TestCurrentConfigExcludesPendingAgent(t *testing.T) {
+	ctx := context.Background()
+	s, c := agentEnv(t)
+	s.SetVMStatus(101, "running")
+	if err := c.SetConfig(ctx, "pve1", 101, map[string]string{"agent": "1"}); err != nil {
+		t.Fatal(err)
+	}
+	cur, err := c.CurrentConfig(ctx, "pve1", 101)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cur["agent"]; ok {
+		t.Fatalf("current config shows pending agent: %v", cur)
+	}
+	if cfg, _ := c.Config(ctx, "pve1", 101); cfg["agent"] != "1" {
+		t.Fatalf("config agent = %q", cfg["agent"])
+	}
+}
+
+func TestCurrentConfigAppliesAgentOnStoppedVM(t *testing.T) {
+	ctx := context.Background()
+	_, c := agentEnv(t)
+	if err := c.SetConfig(ctx, "pve1", 101, map[string]string{"agent": "1"}); err != nil {
+		t.Fatal(err)
+	}
+	if cur, _ := c.CurrentConfig(ctx, "pve1", 101); cur["agent"] != "1" {
+		t.Fatalf("current agent = %q", cur["agent"])
 	}
 }

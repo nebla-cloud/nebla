@@ -167,6 +167,12 @@ type Client interface {
 	ConvertToTemplate(ctx context.Context, node string, vmid int) (UPID, error)
 	WaitTask(ctx context.Context, node string, upid UPID) error
 	Config(ctx context.Context, node string, vmid int) (map[string]string, error)
+	// CurrentConfig is the config the running VM actually uses; pending changes are left out.
+	CurrentConfig(ctx context.Context, node string, vmid int) (map[string]string, error)
+	// AgentPing fails with ErrAgentNotConfigured or ErrAgentNotRunning when the agent cannot answer.
+	AgentPing(ctx context.Context, node string, vmid int) error
+	// SetUserPassword sets a guest user's password through the agent. The password goes in the form body only.
+	SetUserPassword(ctx context.Context, node string, vmid int, user, password string) error
 	SetConfig(ctx context.Context, node string, vmid int, kv map[string]string) error
 	// SetConfigDigest is SetConfig that fails with ErrDigestMismatch when digest is stale.
 	SetConfigDigest(ctx context.Context, node string, vmid int, kv map[string]string, digest string) error
@@ -256,12 +262,23 @@ func (e *Error) Error() string { return fmt.Sprintf("pve: status %d: %s", e.Stat
 // ErrDigestMismatch means a config write carried a stale digest.
 var ErrDigestMismatch = errors.New("pve: config digest mismatch")
 
+// ErrAgentNotRunning means the VM is stopped or its guest agent does not answer.
+var ErrAgentNotRunning = errors.New("pve: guest agent not running")
+
+// ErrAgentNotConfigured means the VM has no agent option at all.
+var ErrAgentNotConfigured = errors.New("pve: guest agent not configured")
+
 func (e *Error) Is(target error) bool {
 	switch target {
 	case ErrNotFound:
 		return e.notFound()
 	case ErrDigestMismatch:
 		return strings.Contains(e.Message, "digest")
+	case ErrAgentNotRunning:
+		m := strings.ToLower(e.Message)
+		return strings.Contains(m, "guest agent is not running") || strings.HasPrefix(m, "vm ") && strings.HasSuffix(m, " is not running")
+	case ErrAgentNotConfigured:
+		return strings.Contains(strings.ToLower(e.Message), "no qemu guest agent configured")
 	}
 	return false
 }

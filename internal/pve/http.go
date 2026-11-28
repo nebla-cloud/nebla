@@ -400,6 +400,19 @@ func (c *httpClient) Config(ctx context.Context, node string, vmid int) (map[str
 	return c.getMap(ctx, vmPath(node, vmid)+"/config")
 }
 
+func (c *httpClient) CurrentConfig(ctx context.Context, node string, vmid int) (map[string]string, error) {
+	return c.getMap(ctx, vmPath(node, vmid)+"/config?current=1")
+}
+
+func (c *httpClient) AgentPing(ctx context.Context, node string, vmid int) error {
+	return c.do(ctx, http.MethodPost, vmPath(node, vmid)+"/agent/ping", nil, nil)
+}
+
+func (c *httpClient) SetUserPassword(ctx context.Context, node string, vmid int, user, password string) error {
+	f := url.Values{"username": {user}, "password": {password}, "crypted": {"0"}}
+	return c.do(ctx, http.MethodPost, vmPath(node, vmid)+"/agent/set-user-password", f, nil)
+}
+
 func (c *httpClient) FirewallOptions(ctx context.Context, node string, vmid int) (map[string]string, error) {
 	return c.getMap(ctx, vmPath(node, vmid)+"/firewall/options")
 }
