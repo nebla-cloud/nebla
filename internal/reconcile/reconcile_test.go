@@ -1443,3 +1443,22 @@ func TestReconcileQueuesStaleISO(t *testing.T) {
 	vm, _ := e.App.PVE.VM(vmid)
 	require.Equal(t, "local:iso/nb-srv-"+strconv.FormatInt(row.ID, 10)+"-2.iso,media=cdrom", vm.Config["ide2"])
 }
+
+func TestReconcileRescueGivesInlineActionGrace(t *testing.T) {
+	ctx := context.Background()
+	e := queuedEnv(t)
+	r := newReconciler(e, quiet())
+	id := build(t, e, "web")
+	a, err := actions.Create(ctx, e.App.Ent, e.Project, "start_server", []actions.Resource{{ID: id, Type: servers.ResourceType}})
+	require.NoError(t, err)
+
+	require.NoError(t, r.Run(ctx, e.Location))
+	got, err := actions.Get(ctx, e.App.Ent, e.Project, a.ID)
+	require.NoError(t, err)
+	require.Equal(t, actions.StatusRunning, got.Status, "a young job-less action is left alone")
+
+	_, err = e.App.SQL.ExecContext(ctx, `update actions set started = now() - interval '3 minutes' where id = $1`, a.ID)
+	require.NoError(t, err)
+	require.NoError(t, r.Run(ctx, e.Location))
+	expectOrphaned(t, e, a.ID)
+}

@@ -159,8 +159,7 @@ func TestOrphanedActionFailed(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	noJob, err := actions.Create(ctx, e.ent, e.pid, "test", nil)
-	require.NoError(t, err)
+	noJob := inlineAction(t, e, 3*time.Minute)
 	gone, err := actions.Create(ctx, e.ent, e.pid, "test", nil)
 	require.NoError(t, err)
 	require.NoError(t, actions.AttachJob(ctx, e.ent, gone.ID, 987654))
@@ -275,8 +274,7 @@ func TestOrphanSweepSkipsServerActions(t *testing.T) {
 	e := setup(t)
 	srv, err := actions.Create(ctx, e.ent, e.pid, "test", []actions.Resource{{ID: 7, Type: "image"}, {ID: 1, Type: "server"}})
 	require.NoError(t, err)
-	other, err := actions.Create(ctx, e.ent, e.pid, "test", []actions.Resource{{ID: 1, Type: "image"}})
-	require.NoError(t, err)
+	other := inlineAction(t, e, 3*time.Minute)
 	n, err := e.jobs.FailOrphanedActions(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, n)
@@ -286,4 +284,40 @@ func TestOrphanSweepSkipsServerActions(t *testing.T) {
 	got, err = actions.Get(ctx, e.ent, e.pid, other.ID)
 	require.NoError(t, err)
 	require.Equal(t, actions.StatusError, got.Status)
+}
+
+// inlineAction creates a running job-less action that started the given age ago.
+func inlineAction(t *testing.T, e env, age time.Duration) actions.Action {
+	t.Helper()
+	ctx := context.Background()
+	a, err := actions.Create(ctx, e.ent, e.pid, "test", []actions.Resource{{ID: 1, Type: "image"}})
+	require.NoError(t, err)
+	_, err = e.pool.Exec(ctx, "update actions set started = now() - $2 * interval '1 second' where id = $1", a.ID, age.Seconds())
+	require.NoError(t, err)
+	return a
+}
+
+func TestOrphanedSkipsYoungInlineAction(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	a := inlineAction(t, e, 30*time.Second)
+	n, err := e.jobs.FailOrphanedActions(ctx)
+	require.NoError(t, err)
+	require.Zero(t, n)
+	got, err := actions.Get(ctx, e.ent, e.pid, a.ID)
+	require.NoError(t, err)
+	require.Equal(t, actions.StatusRunning, got.Status)
+}
+
+func TestOrphanedFailsOldInlineAction(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	a := inlineAction(t, e, 3*time.Minute)
+	n, err := e.jobs.FailOrphanedActions(ctx)
+	require.NoError(t, err)
+	require.Equal(t, 1, n)
+	got, err := actions.Get(ctx, e.ent, e.pid, a.ID)
+	require.NoError(t, err)
+	require.Equal(t, actions.StatusError, got.Status)
+	require.Equal(t, "orphaned", got.Error.Code)
 }

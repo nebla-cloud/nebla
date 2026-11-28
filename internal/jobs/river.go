@@ -167,8 +167,12 @@ func (j *Jobs) Stop(ctx context.Context) error {
 const (
 	OrphanedCode    = actions.CodeOrphaned
 	OrphanedMessage = "the job running this action was lost; retry the request"
+	// InlineGrace is how long a job-less running action is left alone; Orphaned spells it as interval '2 minutes'.
+	InlineGrace = 2 * time.Minute
 	// Orphaned is a SQL condition on actions alias a: running, with no job left that can finish it.
-	Orphaned = `a.status = 'running' and a.finished is null and not exists (
+	Orphaned = `a.status = 'running' and a.finished is null
+		and (a.river_job_id is not null or a.started < now() - interval '2 minutes')
+		and not exists (
 		select 1 from river_job j where j.id = a.river_job_id
 		and j.state not in ('discarded', 'cancelled', 'completed'))`
 )
