@@ -499,7 +499,7 @@ describe('ServerDetailShell', () => {
     const items = Array.from(document.body.querySelectorAll('[role="menuitem"]')).map((e) =>
       e.textContent?.trim(),
     )
-    expect(items).toEqual(['Power off', 'Reset'])
+    expect(items).toEqual(['Power off', 'Reset', 'Reset root password'])
   })
 
   it('off server shows Power on only', async () => {

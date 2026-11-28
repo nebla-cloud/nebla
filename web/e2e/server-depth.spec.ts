@@ -112,6 +112,38 @@ test('console smoke', async () => {
   await expectNoLeaks(page)
 })
 
+test('reset root password', async () => {
+  await openServer()
+  await serverHeader(page).getByRole('button', { name: 'More power actions' }).click()
+  await page.getByRole('menuitem', { name: 'Reset root password' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('through the QEMU guest agent')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Reset password' }).click()
+  await expect(dialog.getByText('New root password')).toBeVisible()
+  const password = dialog.getByRole('textbox', { name: 'Root password' })
+  await expect(password).toHaveValue(/\S{8,}/)
+  await expect(dialog.getByText('This is shown only once. Save it now.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await expect(dialog).toHaveCount(0)
+
+  await page.goto(serverPath.replace(/servers\/\d+$/, 'activity'))
+  await expect(
+    page
+      .getByRole('listitem')
+      .filter({ has: page.getByText('Reset root password', { exact: true }) })
+      .first(),
+  ).toContainText('Done')
+
+  await openServer()
+  await tab('Console').click()
+  await page.getByRole('button', { name: 'Reset root password' }).click()
+  await expect(page.getByRole('dialog').getByText('through the QEMU guest agent')).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  await expectNoLeaks(page)
+})
+
 test('rebuild', async () => {
   await openServer()
   await tab('Rebuild').click()

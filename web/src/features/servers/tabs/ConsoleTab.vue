@@ -25,6 +25,7 @@ import Panel from '@/components/Panel.vue'
 import { useCurrentProject } from '@/lib/project'
 import ConsolePanel from '../console/ConsolePanel.vue'
 import PowerActions from '../PowerActions.vue'
+import ResetPasswordDialog from '../ResetPasswordDialog.vue'
 import { serverBusyKey } from '../shell'
 
 const props = defineProps<{ server: Server }>()
@@ -35,6 +36,7 @@ const toast = useToast()
 const { projectId } = useCurrentProject()
 const busy = inject(serverBusyKey, undefined)
 
+const resetOpen = ref(false)
 const running = computed(() => props.server.status === 'running')
 // 'open' while the console lives in another window; 'back' once that window closes.
 const popped = ref<'no' | 'open' | 'back'>('no')
@@ -104,6 +106,15 @@ onBeforeUnmount(stopWatching)
           size="sm"
           color="neutral"
           variant="outline"
+          icon="i-lucide-key-round"
+          @click="resetOpen = true"
+        >
+          Reset root password
+        </UButton>
+        <UButton
+          size="sm"
+          color="neutral"
+          variant="outline"
           icon="i-lucide-external-link"
           @click="popOut"
         >
@@ -111,5 +122,12 @@ onBeforeUnmount(stopWatching)
         </UButton>
       </template>
     </ConsolePanel>
+
+    <ResetPasswordDialog
+      v-model:open="resetOpen"
+      :server="server"
+      :show-open-console="false"
+      @started="emit('started', $event)"
+    />
   </div>
 </template>

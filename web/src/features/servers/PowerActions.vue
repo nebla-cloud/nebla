@@ -24,6 +24,7 @@ import { api } from '@/api/client'
 import { errorMessage, unwrap } from '@/api/errors'
 import type { Action, Server } from '@/api/types'
 import { isTransitional } from '@/lib/status'
+import ResetPasswordDialog from './ResetPasswordDialog.vue'
 
 const props = defineProps<{ server: Server; busy?: boolean }>()
 const emit = defineEmits<{ started: [action: Action] }>()
@@ -43,6 +44,7 @@ const calls = {
 
 const toast = useToast()
 const pending = ref(false)
+const resetOpen = ref(false)
 
 const locked = computed(() => props.busy || pending.value || isTransitional(props.server.status))
 const showRunning = computed(
@@ -74,6 +76,15 @@ const overflow = computed(() => [
     { label: 'Power off', icon: 'i-lucide-power', onSelect: () => void run('poweroff') },
     { label: 'Reset', icon: 'i-lucide-rotate-ccw', onSelect: () => void run('reset') },
   ],
+  [
+    {
+      label: 'Reset root password',
+      icon: 'i-lucide-key-round',
+      onSelect: () => {
+        resetOpen.value = true
+      },
+    },
+  ],
 ])
 </script>
 
@@ -95,6 +106,11 @@ const overflow = computed(() => [
           :disabled="locked"
         />
       </UDropdownMenu>
+      <ResetPasswordDialog
+        v-model:open="resetOpen"
+        :server="server"
+        @started="emit('started', $event)"
+      />
     </template>
     <UButton
       v-else-if="showOff"
