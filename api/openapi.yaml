@@ -2388,6 +2388,23 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /servers/{id}/actions/reset_password:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      operationId: resetServerPassword
+      x-nebla-scope: project
+      summary: Reset the root password through the guest agent
+      responses:
+        "201": { $ref: "#/components/responses/ResetPasswordCreated" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /servers/{id}/actions/rebuild:
     parameters:
       - $ref: "#/components/parameters/ID"
@@ -3605,6 +3622,12 @@ components:
             required: [action]
             properties:
               action: { $ref: "#/components/schemas/Action" }
+    ResetPasswordCreated:
+      description: The finished action and the new root password
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ResetPasswordResponse"
     NetworkActionCreated:
       description: The action, and the commands to run inside the server when there are any
       content:
@@ -3963,6 +3986,12 @@ components:
                 and snapshot_in_use and snapshot_not_ready (409); quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused.
                 Delete and rebuild protection give protected (409).
             message: { type: string }
+    ResetPasswordResponse:
+      type: object
+      required: [action, root_password]
+      properties:
+        action: { $ref: "#/components/schemas/Action" }
+        root_password: { type: string, description: "Shown once; Nebla does not store it" }
     Action:
       type: object
       required: [id, command, status, progress, resources, error, started, finished]

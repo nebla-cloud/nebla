@@ -103,10 +103,18 @@ const (
 	CodeFailed                     ErrorCode = "failed"
 	CodeRequestTooLarge            ErrorCode = "request_too_large"
 	CodeMethodNotAllowed           ErrorCode = "method_not_allowed"
+	CodeAgentDisabled              ErrorCode = "agent_disabled"
+	CodeAgentForbidden             ErrorCode = "agent_forbidden"
+	CodeAgentUnavailable           ErrorCode = "agent_unavailable"
+	CodeUnsupportedOS              ErrorCode = "unsupported_os"
 )
 
 // Sentinels for errors.Is matching on an error code.
 var (
+	ErrAgentDisabled              = &Error{Code: CodeAgentDisabled}
+	ErrAgentForbidden             = &Error{Code: CodeAgentForbidden}
+	ErrAgentUnavailable           = &Error{Code: CodeAgentUnavailable}
+	ErrUnsupportedOS              = &Error{Code: CodeUnsupportedOS}
 	ErrAlreadyMember              = &Error{Code: CodeAlreadyMember}
 	ErrAlreadySetup               = &Error{Code: CodeAlreadySetup}
 	ErrBackupBusy                 = &Error{Code: CodeBackupBusy}
@@ -202,6 +210,10 @@ var (
 // KnownCodes lists every ErrorCode constant.
 func KnownCodes() []ErrorCode {
 	return []ErrorCode{
+		CodeAgentDisabled,
+		CodeAgentForbidden,
+		CodeAgentUnavailable,
+		CodeUnsupportedOS,
 		CodeAlreadyMember,
 		CodeAlreadySetup,
 		CodeBackupBusy,

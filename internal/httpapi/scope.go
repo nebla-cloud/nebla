@@ -52,6 +52,7 @@ var projectScopedOps = map[string]bool{
 	"ShutdownServer":      true,
 	"RebootServer":        true,
 	"ResetServer":         true,
+	"ResetServerPassword": true,
 	"RebuildServer":       true,
 	"ChangeServerType":    true,
 	"GetServerBackups":    true,

@@ -1610,6 +1610,14 @@ type RebuildInput struct {
 	Snapshot *string `json:"snapshot,omitempty"`
 }
 
+// ResetPasswordResponse defines model for ResetPasswordResponse.
+type ResetPasswordResponse struct {
+	Action Action `json:"action"`
+
+	// RootPassword Shown once; Nebla does not store it
+	RootPassword string `json:"root_password"`
+}
+
 // RestoreBackupInput defines model for RestoreBackupInput.
 type RestoreBackupInput struct {
 	Backup int64 `json:"backup"`
@@ -2064,6 +2072,9 @@ type PrimaryIPActionCreated struct {
 	Action   Action   `json:"action"`
 	Warnings []string `json:"warnings"`
 }
+
+// ResetPasswordCreated defines model for ResetPasswordCreated.
+type ResetPasswordCreated = ResetPasswordResponse
 
 // GetActionsParams defines parameters for GetActions.
 type GetActionsParams struct {

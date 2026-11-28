@@ -37,6 +37,17 @@ func TestServerSimpleActions(t *testing.T) {
 	}
 }
 
+func TestServerResetPassword(t *testing.T) {
+	c, f := newFake(t)
+	f.handle("POST", "/v1/servers/7/actions/reset_password", 201, "resetServerPassword")
+	r, err := c.Servers.ResetPassword(context.Background(), 7)
+	require.NoError(t, err)
+	assert.Equal(t, int64(42), r.Action.ID)
+	assert.Equal(t, "q7Vfx-Xk2pa-9RmTe-wL4zh", r.RootPassword)
+	_, b := f.last()
+	assert.Empty(t, b)
+}
+
 func TestServerRebuild(t *testing.T) {
 	c, f := newFake(t)
 	f.handle("POST", "/v1/servers/7/actions/rebuild", 201, "rebuildServer")

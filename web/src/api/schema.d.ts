@@ -1575,6 +1575,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/servers/{id}/actions/reset_password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset the root password through the guest agent */
+        post: operations["resetServerPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/servers/{id}/actions/rebuild": {
         parameters: {
             query?: never;
@@ -2429,6 +2448,11 @@ export interface components {
                 code: string;
                 message: string;
             };
+        };
+        ResetPasswordResponse: {
+            action: components["schemas"]["Action"];
+            /** @description Shown once; Nebla does not store it */
+            root_password: string;
         };
         Action: {
             /** Format: int64 */
@@ -3377,6 +3401,15 @@ export interface components {
                 "application/json": {
                     action: components["schemas"]["Action"];
                 };
+            };
+        };
+        /** @description The finished action and the new root password */
+        ResetPasswordCreated: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ResetPasswordResponse"];
             };
         };
         /** @description The action, and the commands to run inside the server when there are any */
@@ -6785,6 +6818,28 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    resetServerPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: components["responses"]["ResetPasswordCreated"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            502: components["responses"]["Error"];
             503: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };

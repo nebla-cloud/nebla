@@ -330,6 +330,18 @@ func (s *server) ResetServer(ctx context.Context, req apigen.ResetServerRequestO
 	return apigen.ResetServer201JSONResponse{ActionCreatedJSONResponse: out}, nil
 }
 
+func (s *server) ResetServerPassword(ctx context.Context, req apigen.ResetServerPasswordRequestObject) (apigen.ResetServerPasswordResponseObject, error) {
+	sc, err := mustScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a, pw, err := s.servers.ResetPassword(ctx, sc.ProjectID, req.Id)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.ResetServerPassword201JSONResponse{ResetPasswordCreatedJSONResponse: apigen.ResetPasswordCreatedJSONResponse{Action: apiAction(a), RootPassword: pw}}, nil
+}
+
 func (s *server) RebuildServer(ctx context.Context, req apigen.RebuildServerRequestObject) (apigen.RebuildServerResponseObject, error) {
 	sc, err := mustScope(ctx)
 	if err != nil {

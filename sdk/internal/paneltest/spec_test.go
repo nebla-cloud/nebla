@@ -126,6 +126,10 @@ var calls = map[string]call{
 	"shutdownServer": func(ctx context.Context, c *nebla.Client) error { return one(c.Servers.Shutdown(ctx, 1)) },
 	"rebootServer":   func(ctx context.Context, c *nebla.Client) error { return one(c.Servers.Reboot(ctx, 1)) },
 	"resetServer":    func(ctx context.Context, c *nebla.Client) error { return one(c.Servers.Reset(ctx, 1)) },
+	"resetServerPassword": func(ctx context.Context, c *nebla.Client) error {
+		_, err := c.Servers.ResetPassword(ctx, 1)
+		return err
+	},
 	"rebuildServer": func(ctx context.Context, c *nebla.Client) error {
 		return one(c.Servers.Rebuild(ctx, 1, nebla.ServerRebuildOpts{Image: "ubuntu"}))
 	},

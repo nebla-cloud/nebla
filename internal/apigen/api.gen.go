@@ -1617,6 +1617,14 @@ type RebuildInput struct {
 	Snapshot *string `json:"snapshot,omitempty"`
 }
 
+// ResetPasswordResponse defines model for ResetPasswordResponse.
+type ResetPasswordResponse struct {
+	Action Action `json:"action"`
+
+	// RootPassword Shown once; Nebla does not store it
+	RootPassword string `json:"root_password"`
+}
+
 // RestoreBackupInput defines model for RestoreBackupInput.
 type RestoreBackupInput struct {
 	Backup int64 `json:"backup"`
@@ -2071,6 +2079,9 @@ type PrimaryIpActionCreated struct {
 	Action   Action   `json:"action"`
 	Warnings []string `json:"warnings"`
 }
+
+// ResetPasswordCreated defines model for ResetPasswordCreated.
+type ResetPasswordCreated = ResetPasswordResponse
 
 // GetActionsParams defines parameters for GetActions.
 type GetActionsParams struct {
@@ -3210,6 +3221,9 @@ type ServerInterface interface {
 	// ResetServer Reset a server
 	// (POST /servers/{id}/actions/reset)
 	ResetServer(w http.ResponseWriter, r *http.Request, id ID)
+	// ResetServerPassword Reset the root password through the guest agent
+	// (POST /servers/{id}/actions/reset_password)
+	ResetServerPassword(w http.ResponseWriter, r *http.Request, id ID)
 	// RestoreServerBackup Restore a server in place from one of its backups
 	// (POST /servers/{id}/actions/restore_backup)
 	RestoreServerBackup(w http.ResponseWriter, r *http.Request, id ID)
@@ -4131,6 +4145,12 @@ func (_ Unimplemented) RequestServerConsole(w http.ResponseWriter, r *http.Reque
 // ResetServer Reset a server
 // (POST /servers/{id}/actions/reset)
 func (_ Unimplemented) ResetServer(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ResetServerPassword Reset the root password through the guest agent
+// (POST /servers/{id}/actions/reset_password)
+func (_ Unimplemented) ResetServerPassword(w http.ResponseWriter, r *http.Request, id ID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8507,6 +8527,32 @@ func (siw *ServerInterfaceWrapper) ResetServer(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ResetServerPassword operation middleware
+func (siw *ServerInterfaceWrapper) ResetServerPassword(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResetServerPassword(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RestoreServerBackup operation middleware
 func (siw *ServerInterfaceWrapper) RestoreServerBackup(w http.ResponseWriter, r *http.Request) {
 
@@ -10065,6 +10111,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/servers/{id}/actions/reset", wrapper.ResetServer)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/servers/{id}/actions/reset_password", wrapper.ResetServerPassword)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/servers/{id}/actions/rebuild", wrapper.RebuildServer)
 	})
 	r.Group(func(r chi.Router) {
@@ -10231,6 +10280,8 @@ type PrimaryIpActionCreatedJSONResponse struct {
 	Action   Action   `json:"action"`
 	Warnings []string `json:"warnings"`
 }
+
+type ResetPasswordCreatedJSONResponse ResetPasswordResponse
 
 type GetActionsRequestObject struct {
 	Params GetActionsParams
@@ -22660,6 +22711,145 @@ func (response ResetServerdefaultJSONResponse) VisitResetServerResponse(w http.R
 	return err
 }
 
+type ResetServerPasswordRequestObject struct {
+	Id ID `json:"id"`
+}
+
+type ResetServerPasswordResponseObject interface {
+	VisitResetServerPasswordResponse(w http.ResponseWriter) error
+}
+
+type ResetServerPassword201JSONResponse struct {
+	ResetPasswordCreatedJSONResponse
+}
+
+func (response ResetServerPassword201JSONResponse) VisitResetServerPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetServerPassword401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ResetServerPassword401JSONResponse) VisitResetServerPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetServerPassword403JSONResponse Error
+
+func (response ResetServerPassword403JSONResponse) VisitResetServerPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetServerPassword404JSONResponse Error
+
+func (response ResetServerPassword404JSONResponse) VisitResetServerPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetServerPassword409JSONResponse Error
+
+func (response ResetServerPassword409JSONResponse) VisitResetServerPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetServerPassword429JSONResponse Error
+
+func (response ResetServerPassword429JSONResponse) VisitResetServerPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetServerPassword502JSONResponse Error
+
+func (response ResetServerPassword502JSONResponse) VisitResetServerPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetServerPassword503JSONResponse Error
+
+func (response ResetServerPassword503JSONResponse) VisitResetServerPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetServerPassworddefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ResetServerPassworddefaultJSONResponse) VisitResetServerPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RestoreServerBackupRequestObject struct {
 	Id   ID `json:"id"`
 	Body *RestoreServerBackupJSONRequestBody
@@ -25958,6 +26148,9 @@ type StrictServerInterface interface {
 	// ResetServer Reset a server
 	// (POST /servers/{id}/actions/reset)
 	ResetServer(ctx context.Context, request ResetServerRequestObject) (ResetServerResponseObject, error)
+	// ResetServerPassword Reset the root password through the guest agent
+	// (POST /servers/{id}/actions/reset_password)
+	ResetServerPassword(ctx context.Context, request ResetServerPasswordRequestObject) (ResetServerPasswordResponseObject, error)
 	// RestoreServerBackup Restore a server in place from one of its backups
 	// (POST /servers/{id}/actions/restore_backup)
 	RestoreServerBackup(ctx context.Context, request RestoreServerBackupRequestObject) (RestoreServerBackupResponseObject, error)
@@ -29991,6 +30184,32 @@ func (sh *strictHandler) ResetServer(w http.ResponseWriter, r *http.Request, id 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ResetServerResponseObject); ok {
 		if err := validResponse.VisitResetServerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResetServerPassword operation middleware
+func (sh *strictHandler) ResetServerPassword(w http.ResponseWriter, r *http.Request, id ID) {
+	var request ResetServerPasswordRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResetServerPassword(ctx, request.(ResetServerPasswordRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResetServerPassword")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResetServerPasswordResponseObject); ok {
+		if err := validResponse.VisitResetServerPasswordResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

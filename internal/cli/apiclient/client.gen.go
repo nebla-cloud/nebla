@@ -1617,6 +1617,14 @@ type RebuildInput struct {
 	Snapshot *string `json:"snapshot,omitempty"`
 }
 
+// ResetPasswordResponse defines model for ResetPasswordResponse.
+type ResetPasswordResponse struct {
+	Action Action `json:"action"`
+
+	// RootPassword Shown once; Nebla does not store it
+	RootPassword string `json:"root_password"`
+}
+
 // RestoreBackupInput defines model for RestoreBackupInput.
 type RestoreBackupInput struct {
 	Backup int64 `json:"backup"`
@@ -2071,6 +2079,9 @@ type PrimaryIpActionCreated struct {
 	Action   Action   `json:"action"`
 	Warnings []string `json:"warnings"`
 }
+
+// ResetPasswordCreated defines model for ResetPasswordCreated.
+type ResetPasswordCreated = ResetPasswordResponse
 
 // GetActionsParams defines parameters for GetActions.
 type GetActionsParams struct {
@@ -4056,6 +4067,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /servers/{id}/actions/reset (the `ResetServer` operationId).
 	ResetServer(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResetServerPassword Reset the root password through the guest agent
+	//
+	// Corresponds with POST /servers/{id}/actions/reset_password (the `ResetServerPassword` operationId).
+	ResetServerPassword(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RestoreServerBackupWithBody Restore a server in place from one of its backups
 	//
@@ -7410,6 +7426,21 @@ func (c *Client) RequestServerConsole(ctx context.Context, id ID, reqEditors ...
 // Corresponds with POST /servers/{id}/actions/reset (the `ResetServer` operationId).
 func (c *Client) ResetServer(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewResetServerRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResetServerPassword Reset the root password through the guest agent
+//
+// Corresponds with POST /servers/{id}/actions/reset_password (the `ResetServerPassword` operationId).
+func (c *Client) ResetServerPassword(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResetServerPasswordRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -14441,6 +14472,40 @@ func NewResetServerRequest(server string, id ID) (*http.Request, error) {
 	return req, nil
 }
 
+// NewResetServerPasswordRequest constructs an http.Request for the ResetServerPassword method
+func NewResetServerPasswordRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/servers/%s/actions/reset_password", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewRestoreServerBackupRequest calls the generic RestoreServerBackup builder with application/json body
 func NewRestoreServerBackupRequest(server string, id ID, body RestoreServerBackupJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -17398,6 +17463,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /servers/{id}/actions/reset (the `ResetServer` operationId).
 	ResetServerWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ResetServerResponse, error)
+
+	// ResetServerPasswordWithResponse Reset the root password through the guest agent
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /servers/{id}/actions/reset_password (the `ResetServerPassword` operationId).
+	ResetServerPasswordWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ResetServerPasswordResponse, error)
 
 	// RestoreServerBackupWithBodyWithResponse Restore a server in place from one of its backups
 	//
@@ -27897,6 +27969,103 @@ func (r ResetServerResponse) ContentType() string {
 	return ""
 }
 
+type ResetServerPasswordResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ResetPasswordCreated
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSON429 the response for an HTTP 429 `application/json` response
+	JSON429 *Error
+	// JSON502 the response for an HTTP 502 `application/json` response
+	JSON502 *Error
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r ResetServerPasswordResponse) GetJSON201() *ResetPasswordCreated {
+	return r.JSON201
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ResetServerPasswordResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ResetServerPasswordResponse) GetJSON403() *Error {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ResetServerPasswordResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r ResetServerPasswordResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSON429 returns the response for an HTTP 429 `application/json` response
+func (r ResetServerPasswordResponse) GetJSON429() *Error {
+	return r.JSON429
+}
+
+// GetJSON502 returns the response for an HTTP 502 `application/json` response
+func (r ResetServerPasswordResponse) GetJSON502() *Error {
+	return r.JSON502
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r ResetServerPasswordResponse) GetJSON503() *Error {
+	return r.JSON503
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ResetServerPasswordResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ResetServerPasswordResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ResetServerPasswordResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResetServerPasswordResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ResetServerPasswordResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type RestoreServerBackupResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -32735,6 +32904,19 @@ func (c *ClientWithResponses) ResetServerWithResponse(ctx context.Context, id ID
 		return nil, err
 	}
 	return ParseResetServerResponse(rsp)
+}
+
+// ResetServerPasswordWithResponse Reset the root password through the guest agent
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /servers/{id}/actions/reset_password (the `ResetServerPassword` operationId).
+func (c *ClientWithResponses) ResetServerPasswordWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ResetServerPasswordResponse, error) {
+	rsp, err := c.ResetServerPassword(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResetServerPasswordResponse(rsp)
 }
 
 // RestoreServerBackupWithBodyWithResponse Restore a server in place from one of its backups
@@ -41374,6 +41556,88 @@ func ParseResetServerResponse(rsp *http.Response) (*ResetServerResponse, error) 
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseResetServerPasswordResponse parses an HTTP response from a ResetServerPasswordWithResponse call
+func ParseResetServerPasswordResponse(rsp *http.Response) (*ResetServerPasswordResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ResetServerPasswordResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ResetPasswordCreated
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 502:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON502 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
 		var dest Error

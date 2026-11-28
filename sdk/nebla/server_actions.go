@@ -40,6 +40,22 @@ func (s *ServersService) Reset(ctx context.Context, id int64) (*Action, error) {
 	return s.simple(ctx, id, "reset")
 }
 
+// ServerPasswordReset is a finished root password reset.
+type ServerPasswordReset struct {
+	Action Action
+	// RootPassword is the new root password. It is shown once; Nebla does not store it.
+	RootPassword string
+}
+
+// ResetPassword sets a new random root password through the guest agent and returns it.
+func (s *ServersService) ResetPassword(ctx context.Context, id int64) (*ServerPasswordReset, error) {
+	var w wire.ResetPasswordResponse
+	if err := s.c.do(ctx, "POST", serverPath(id, "/actions/reset_password"), nil, nil, &w); err != nil {
+		return nil, err
+	}
+	return &ServerPasswordReset{Action: actionFromWire(w.Action), RootPassword: w.RootPassword}, nil
+}
+
 // ServerRebuildOpts reinstalls a server; give Image or Snapshot.
 type ServerRebuildOpts struct {
 	Image, Snapshot string
