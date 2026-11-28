@@ -139,7 +139,7 @@ func TestUserDataMergesKeys(t *testing.T) {
 		Keys     []string `yaml:"ssh_authorized_keys"`
 	}
 	require.NoError(t, yaml.Unmarshal([]byte(ud), &got), ud)
-	require.Equal(t, []string{"htop"}, got.Packages)
+	require.Equal(t, []string{"htop", "qemu-guest-agent"}, got.Packages)
 	require.Equal(t, []string{keyB, keyA}, got.Keys, "existing keys kept, new ones appended without duplicates")
 
 	in.UserData = "#cloud-config\n"
@@ -321,4 +321,58 @@ func TestNetHashChangesWithFloating(t *testing.T) {
 	refresh := input()
 	refresh.NetRefresh = true
 	require.NotEqual(t, h, cloudinit.NetHash(refresh))
+}
+
+var agentCmd = []any{"systemctl", "enable", "--now", "qemu-guest-agent"}
+
+func parseCfg(t *testing.T, s string) map[string]any {
+	t.Helper()
+	var got map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(s), &got), s)
+	return got
+}
+
+func TestAgentBlockEmptyUserData(t *testing.T) {
+	got := parseCfg(t, userData(t, input()))
+	require.Equal(t, []any{"qemu-guest-agent"}, got["packages"])
+	require.Equal(t, []any{agentCmd}, got["runcmd"])
+}
+
+func TestAgentBlockMergesLists(t *testing.T) {
+	in := input()
+	in.UserData = "#cloud-config\npackages: [curl]\nruncmd: [\"echo hi\"]\n"
+	got := parseCfg(t, userData(t, in))
+	require.Equal(t, []any{"curl", "qemu-guest-agent"}, got["packages"])
+	require.Equal(t, []any{"echo hi", agentCmd}, got["runcmd"])
+
+	in.UserData = "#cloud-config\npackages: [qemu-guest-agent]\n"
+	got = parseCfg(t, userData(t, in))
+	require.Equal(t, []any{"qemu-guest-agent"}, got["packages"])
+}
+
+func TestAgentBlockSkipsNonListKeys(t *testing.T) {
+	in := input()
+	in.UserData = "#cloud-config\npackages: curl\nruncmd: {a: b}\n"
+	_, err := cloudinit.Build(in)
+	require.NoError(t, err)
+	require.NoError(t, cloudinit.ValidateUserData(in.UserData))
+	got := parseCfg(t, userData(t, in))
+	require.Equal(t, "curl", got["packages"])
+	require.Equal(t, map[string]any{"a": "b"}, got["runcmd"])
+}
+
+func TestAgentBlockMultipart(t *testing.T) {
+	in := input()
+	in.UserData = "#!/bin/sh\necho hi\n"
+	header, rest, ok := strings.Cut(userData(t, in), "\n\n")
+	require.True(t, ok)
+	_, params, err := mime.ParseMediaType(strings.TrimPrefix(strings.Split(header, "\n")[0], "Content-Type: "))
+	require.NoError(t, err)
+	p, err := multipart.NewReader(strings.NewReader(rest), params["boundary"]).NextPart()
+	require.NoError(t, err)
+	b, err := io.ReadAll(p)
+	require.NoError(t, err)
+	got := parseCfg(t, string(b))
+	require.Equal(t, []any{"qemu-guest-agent"}, got["packages"])
+	require.Equal(t, []any{agentCmd}, got["runcmd"])
 }

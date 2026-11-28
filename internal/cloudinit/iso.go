@@ -197,11 +197,59 @@ func userData(ud string, keys []string) ([]byte, error) {
 }
 
 func keysConfig(keys []string) ([]byte, error) {
-	b, err := yaml.Marshal(map[string][]string{"ssh_authorized_keys": append([]string{}, keys...)})
+	var doc yaml.Node
+	if err := doc.Encode(map[string][]string{"ssh_authorized_keys": append([]string{}, keys...)}); err != nil {
+		return nil, err
+	}
+	addAgent(&doc)
+	b, err := yaml.Marshal(&doc)
 	if err != nil {
 		return nil, err
 	}
 	return append([]byte(cloudConfigHeader+"\n"), b...), nil
+}
+
+const agentPackage = "qemu-guest-agent"
+
+func strNode(v string) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v}
+}
+
+// addAgent makes cloud-init install and start the guest agent; non-list keys are left alone.
+func addAgent(root *yaml.Node) {
+	if root.Kind == yaml.DocumentNode && len(root.Content) == 1 {
+		root = root.Content[0]
+	}
+	if root.Kind != yaml.MappingNode {
+		return
+	}
+	agentList := func(key string) *yaml.Node {
+		for i := 0; i+1 < len(root.Content); i += 2 {
+			if root.Content[i].Value == key {
+				if root.Content[i+1].Kind != yaml.SequenceNode {
+					return nil
+				}
+				return root.Content[i+1]
+			}
+		}
+		list := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+		root.Content = append(root.Content, strNode(key), list)
+		return list
+	}
+	if pkgs := agentList("packages"); pkgs != nil {
+		pkgs.Style = 0
+		if !slices.ContainsFunc(pkgs.Content, func(n *yaml.Node) bool { return n.Value == agentPackage }) {
+			pkgs.Content = append(pkgs.Content, strNode(agentPackage))
+		}
+	}
+	if cmds := agentList("runcmd"); cmds != nil {
+		cmds.Style = 0
+		cmd := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Style: yaml.FlowStyle}
+		for _, w := range []string{"systemctl", "enable", "--now", agentPackage} {
+			cmd.Content = append(cmd.Content, strNode(w))
+		}
+		cmds.Content = append(cmds.Content, cmd)
+	}
 }
 
 var errNotMapping = errors.New("cloudinit: #cloud-config user data must be a YAML mapping")
@@ -241,6 +289,7 @@ func mergeKeys(ud string, keys []string) ([]byte, error) {
 			list.Content = append(list.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: k})
 		}
 	}
+	addAgent(root)
 	b, err := yaml.Marshal(&doc)
 	if err != nil {
 		return nil, err
