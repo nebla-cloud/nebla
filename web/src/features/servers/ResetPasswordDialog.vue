@@ -16,8 +16,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -->
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
@@ -34,29 +34,36 @@ const emit = defineEmits<{ started: [action: Action] }>()
 const open = defineModel<boolean>('open', { default: false })
 
 const router = useRouter()
+const route = useRoute()
 const { projectId } = useCurrentProject()
 const password = ref<string | null>(null)
 const error = ref<string | null>(null)
 const pending = ref(false)
+let session = 0
+const canOpenConsole = computed(() => props.showOpenConsole && route.name !== 'server-console')
 
 watch(open, (v) => {
-  if (!v) password.value = null
+  if (!v) {
+    session++
+    password.value = null
+  }
   error.value = null
 })
 
 async function submit() {
   error.value = null
   pending.value = true
+  const mine = session
   try {
     const res = unwrap(
       await api.POST('/servers/{id}/actions/reset_password', {
         params: { path: { id: props.server.id } },
       }),
     )
-    password.value = res.root_password
     emit('started', res.action)
+    if (mine === session) password.value = res.root_password
   } catch (e) {
-    error.value = errorMessage(e)
+    if (mine === session) error.value = errorMessage(e)
   } finally {
     pending.value = false
   }
@@ -80,8 +87,8 @@ function openConsole() {
         ? `Sets a new random root password on ${server.name} through the QEMU guest agent, for logging in from the console. The old password stops working. SSH keys don't change.`
         : undefined
     "
-    :dismissible="password === null"
-    :close="password === null"
+    :dismissible="password === null && !pending"
+    :close="password === null && !pending"
   >
     <template v-if="password !== null" #body>
       <div class="flex flex-col gap-4">
@@ -94,11 +101,13 @@ function openConsole() {
     </template>
     <template #footer>
       <div v-if="password === null" class="flex w-full justify-end gap-2">
-        <UButton color="neutral" variant="ghost" @click="open = false">Cancel</UButton>
+        <UButton color="neutral" variant="ghost" :disabled="pending" @click="open = false">
+          Cancel</UButton
+        >
         <UButton :loading="pending" @click="submit">Reset password</UButton>
       </div>
       <div v-else class="flex w-full justify-end gap-2">
-        <UButton v-if="showOpenConsole" color="neutral" variant="outline" @click="openConsole">
+        <UButton v-if="canOpenConsole" color="neutral" variant="outline" @click="openConsole">
           Open console
         </UButton>
         <UButton @click="open = false">Done</UButton>
