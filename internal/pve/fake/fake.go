@@ -1597,11 +1597,11 @@ func (s *Server) routes(mux *http.ServeMux) {
 		}
 		switch {
 		case v.config["agent"] == "":
-			return nil, &apiErr{500, "No QEMU guest agent configured"}
+			return nil, &apiErr{500, "No QEMU guest agent configured\n"}
 		case v.status != "running":
-			return nil, &apiErr{500, fmt.Sprintf("VM %d is not running", id)}
+			return nil, &apiErr{500, fmt.Sprintf("VM %d is not running\n", id)}
 		case s.AgentDown[id] || !agentEnabled(v.config["agent"]):
-			return nil, &apiErr{500, "QEMU guest agent is not running"}
+			return nil, &apiErr{500, "QEMU guest agent is not running\n"}
 		}
 		return v, nil
 	}

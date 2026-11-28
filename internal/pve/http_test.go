@@ -1044,3 +1044,20 @@ func TestSetIPSetNamed(t *testing.T) {
 		t.Fatalf("got %q\nwant %q", got, want)
 	}
 }
+
+// Real Proxmox (9.2) ends these messages with a newline.
+func TestAgentErrorsMatchRealProxmoxText(t *testing.T) {
+	cases := []struct {
+		msg  string
+		want error
+	}{
+		{"No QEMU guest agent configured\n", pve.ErrAgentNotConfigured},
+		{"QEMU guest agent is not running\n", pve.ErrAgentNotRunning},
+		{"VM 104 is not running\n", pve.ErrAgentNotRunning},
+	}
+	for _, c := range cases {
+		if err := (&pve.Error{Status: 500, Message: c.msg}); !errors.Is(err, c.want) {
+			t.Errorf("%q: not %v", c.msg, c.want)
+		}
+	}
+}

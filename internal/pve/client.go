@@ -275,7 +275,7 @@ func (e *Error) Is(target error) bool {
 	case ErrDigestMismatch:
 		return strings.Contains(e.Message, "digest")
 	case ErrAgentNotRunning:
-		m := strings.ToLower(e.Message)
+		m := strings.ToLower(strings.TrimSpace(e.Message))
 		return strings.Contains(m, "guest agent is not running") || strings.HasPrefix(m, "vm ") && strings.HasSuffix(m, " is not running")
 	case ErrAgentNotConfigured:
 		return strings.Contains(strings.ToLower(e.Message), "no qemu guest agent configured")
