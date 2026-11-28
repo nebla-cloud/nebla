@@ -107,6 +107,14 @@ pveum role add Nebla --privs "VM.Allocate VM.Clone VM.Config.CDROM VM.Config.CPU
 `VM.GuestAgent.Unrestricted` is optional. It lets Nebla set a root password through the guest agent, which also allows
 guest-exec. Without it, root password reset is off at that location. On PVE 8, `VM.Monitor` already covers this.
 
+If you set up a PVE 9 location before this privilege existed, add it to the existing role:
+
+```sh
+pveum role modify Nebla --append 1 --privs VM.GuestAgent.Unrestricted
+```
+
+Then use Sync nodes or save the location again so Nebla checks the privilege.
+
 `SDN.Audit` is read-only. Nebla uses it to see which zones and VNets exist (see [Private networks](#11-private-networks)).
 The setup script grants it. If you set up before private networks existed, the location page shows a "needs setup"
 banner. Add the privilege to the existing role:
