@@ -15,6 +15,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { http } from 'msw'
+import { vi } from 'vitest'
 import UModal from '@nuxt/ui/components/Modal.vue'
 import { json, server } from '@/test/server'
 import { mountApp, testRouter } from '@/test/mount'
@@ -86,6 +87,19 @@ describe('ResetPasswordDialog', () => {
     expect(text()).toContain('The guest agent is off.')
     expect(text()).toContain('Sets a new random root password')
     expect(document.body.querySelector('input[aria-label="Root password"]')).toBeNull()
+  })
+
+  it('refreshes Activity when the reset fails', async () => {
+    server.use(
+      http.post('*/v1/servers/1/actions/reset_password', () =>
+        json(409, { error: { code: 'agent_disabled', message: 'The guest agent is off.' } }),
+      ),
+    )
+    const m = await mountDialog()
+    const spy = vi.spyOn(m.queryClient, 'invalidateQueries')
+    button('Reset password').click()
+    await settle()
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['actions', expect.anything()] })
   })
 
   const rootInput = () => document.body.querySelector('input[aria-label="Root password"]')

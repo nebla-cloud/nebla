@@ -431,6 +431,36 @@ describe('ServerDetailShell', () => {
     expect(panel.classList.contains('rounded-(--nb-radius-panel)')).toBe(true)
   })
 
+  it('a root password reset shows no progress bar once it has finished', async () => {
+    serve(makeServer())
+    server.use(
+      http.post('*/v1/servers/1/actions/reset_password', () =>
+        json(201, {
+          action: action({
+            command: 'reset_password',
+            status: 'success',
+            progress: 100,
+            finished: '2026-11-20T10:00:01Z',
+          }),
+          root_password: 'Abcd-Efgh-Jklm',
+        }),
+      ),
+    )
+    const { wrapper } = await mountDetail()
+    await openMore()
+    ;(
+      Array.from(document.body.querySelectorAll('[role="menuitem"]')).find((e) =>
+        e.textContent?.includes('Reset root password'),
+      ) as HTMLElement
+    ).click()
+    await vi.waitFor(() => expect(byText('Reset password')).toBeTruthy())
+    byText('Reset password')!.click()
+    await vi.waitFor(() => expect(toastText()).toContain('New root password'))
+    await flushPromises()
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Resetting password')
+  })
+
   it('handoff ignored for another server', async () => {
     serve(makeServer({ id: 5 }))
     let polled = false

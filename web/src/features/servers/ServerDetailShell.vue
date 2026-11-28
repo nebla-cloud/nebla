@@ -105,11 +105,16 @@ async function adoptHandoff(id: number, sid: number) {
 
 function started(a: Action) {
   lastName.value = server.value?.name ?? ''
+  void qc.invalidateQueries({ queryKey: ['actions', projectId.value] })
+  // An action that already finished has no progress to follow.
+  if (a.status !== 'running') {
+    void finished(a)
+    return
+  }
   // Seed so the buttons lock now, and mark stale so the first poll still runs at once.
   qc.setQueryData(['action', a.id], a)
   void qc.invalidateQueries({ queryKey: ['action', a.id], refetchType: 'none' })
   actionId.value = a.id
-  void qc.invalidateQueries({ queryKey: ['actions', projectId.value] })
   if (
     (route.name === 'server-rebuild' || route.name === 'server-resize') &&
     (a.command === 'rebuild_server' || a.command === 'change_server_type')

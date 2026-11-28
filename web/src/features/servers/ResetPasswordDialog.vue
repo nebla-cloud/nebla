@@ -18,6 +18,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useQueryClient } from '@tanstack/vue-query'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
@@ -34,6 +35,7 @@ const emit = defineEmits<{ started: [action: Action] }>()
 const open = defineModel<boolean>('open', { default: false })
 
 const router = useRouter()
+const qc = useQueryClient()
 const route = useRoute()
 const { projectId } = useCurrentProject()
 const password = ref<string | null>(null)
@@ -63,6 +65,8 @@ async function submit() {
     emit('started', res.action)
     if (mine === session) password.value = res.root_password
   } catch (e) {
+    // A failed reset leaves a failed action behind.
+    void qc.invalidateQueries({ queryKey: ['actions', projectId.value] })
     if (mine === session) error.value = errorMessage(e)
   } finally {
     pending.value = false
