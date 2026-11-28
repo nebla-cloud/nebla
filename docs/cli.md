@@ -88,6 +88,7 @@ nebla server poweroff web2        # also: poweron, reboot, reset, shutdown
 nebla server rebuild web2 --image debian
 nebla server rebuild web2 --snapshot before-upgrade
 nebla server change-type web2 --type medium --upgrade-disk
+nebla server reset-password web2   # prints a new root password once; --yes skips the prompt
 nebla server ssh web2 -u admin -p 2222 -- -A
 nebla server backup enable web2 --keep 7   # also: disable, now, list, delete, restore
 nebla server delete web2

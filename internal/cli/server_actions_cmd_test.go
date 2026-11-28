@@ -16,6 +16,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -137,5 +138,63 @@ func TestActionCommandNoWait(t *testing.T) {
 	}
 	if a.Status != apiclient.ActionStatusRunning && a.Status != apiclient.ActionStatusSuccess {
 		t.Fatalf("status %q", a.Status)
+	}
+}
+
+func resetPasswordServer(t *testing.T) (*harness, int) {
+	t.Helper()
+	h := runningServer(t)
+	vmid := *h.Env.App.Ent.Server.Query().OnlyX(context.Background()).Vmid
+	h.Env.App.PVE.SetVMConfig(vmid, "agent", "1")
+	return h, vmid
+}
+
+func TestServerResetPasswordConfirms(t *testing.T) {
+	h, vmid := resetPasswordServer(t)
+	_, errOut, code := h.runEnv(nil, "n\n", "server", "reset-password", "web1")
+	if code == 0 || !strings.Contains(errOut, "Reset the root password of web1? The old password stops working.") {
+		t.Fatalf("declined: %d %q", code, errOut)
+	}
+	if h.Env.App.PVE.Passwords(vmid)["root"] != "" {
+		t.Fatal("declined reset changed the password")
+	}
+}
+
+func TestServerResetPasswordText(t *testing.T) {
+	h, vmid := resetPasswordServer(t)
+	out, errOut, code := h.run("server", "reset-password", "web1", "--yes")
+	if code != 0 {
+		t.Fatalf("reset: %d %q %q", code, out, errOut)
+	}
+	pw := h.Env.App.PVE.Passwords(vmid)["root"]
+	if pw == "" || out != "Root password: "+pw+"\n" {
+		t.Fatalf("stdout %q, password %q", out, pw)
+	}
+	if !strings.Contains(errOut, "Shown once. Save it now.") || strings.Contains(errOut, pw) {
+		t.Fatalf("stderr %q", errOut)
+	}
+}
+
+func TestServerResetPasswordJSON(t *testing.T) {
+	h, _ := resetPasswordServer(t)
+	out, errOut, code := h.run("-o", "json", "server", "reset-password", "web1", "-y")
+	if code != 0 {
+		t.Fatalf("reset: %d %q", code, errOut)
+	}
+	var v apiclient.ResetPasswordResponse
+	if err := json.Unmarshal([]byte(out), &v); err != nil || v.RootPassword == "" || v.Action.Command != "reset_password" {
+		t.Fatalf("%v %q", err, out)
+	}
+	if !strings.Contains(out, `"root_password"`) {
+		t.Fatalf("no root_password key: %q", out)
+	}
+}
+
+func TestServerResetPasswordError(t *testing.T) {
+	h, vmid := resetPasswordServer(t)
+	h.Env.App.PVE.AgentDown = map[int]bool{vmid: true}
+	out, errOut, code := h.run("server", "reset-password", "web1", "--yes")
+	if code != 1 || out != "" || !strings.HasPrefix(errOut, "error: ") {
+		t.Fatalf("%d %q %q", code, out, errOut)
 	}
 }

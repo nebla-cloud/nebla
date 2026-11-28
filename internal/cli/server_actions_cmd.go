@@ -109,7 +109,7 @@ func serverActionCmds(a *app) []*cobra.Command {
 		}
 		cmds = append(cmds, cmd)
 	}
-	return append(cmds, serverRebuildCmd(a), serverChangeTypeCmd(a),
+	return append(cmds, serverRebuildCmd(a), serverChangeTypeCmd(a), serverResetPasswordCmd(a),
 		serverNetworkCmd(a, "attach-to-network", "Attach a server to a private network", "attached to", true),
 		serverNetworkCmd(a, "detach-from-network", "Detach a server from a private network", "detached from", false))
 }
@@ -156,6 +156,42 @@ func serverChangeTypeCmd(a *app) *cobra.Command {
 			return result(r.StatusCode(), r.Body, r.JSON201)
 		}
 		return runServerAction(a, cmd, wo, args[0], call, "changed to "+typ)
+	}
+	return cmd
+}
+
+func serverResetPasswordCmd(a *app) *cobra.Command {
+	var yes bool
+	cmd := &cobra.Command{Use: "reset-password <ref>", Short: "Set a new random root password through the guest agent", Args: cobra.ExactArgs(1)}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		api, err := a.api()
+		if err != nil {
+			return err
+		}
+		s, err := api.Server(cmd.Context(), args[0])
+		if err != nil {
+			return err
+		}
+		if !yes {
+			if err := a.confirm(cmd.Context(), fmt.Sprintf("Reset the root password of %s? The old password stops working.", s.Name)); err != nil {
+				return err
+			}
+		}
+		r, err := api.C.ResetServerPasswordWithResponse(cmd.Context(), s.Id)
+		if err != nil {
+			return err
+		}
+		v, err := result(r.StatusCode(), r.Body, r.JSON201)
+		if err != nil {
+			return err
+		}
+		if a.flags.output != "table" {
+			return a.printer().Object(v)
+		}
+		fmt.Fprintf(a.env.Stdout, "Root password: %s\n", v.RootPassword)
+		fmt.Fprintln(a.env.Stderr, "Shown once. Save it now.")
+		return nil
 	}
 	return cmd
 }
