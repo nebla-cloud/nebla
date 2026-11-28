@@ -43,6 +43,9 @@ const (
 	passwordGroupLen = 5
 )
 
+// vmStoppedDetail marks a reset that found the VM stopped; members get server_not_running.
+const vmStoppedDetail = "vm is not running"
+
 var errResetRate = apierr.New(http.StatusTooManyRequests, "rate_limited", "Too many password resets for this server. Try again later.")
 
 // generatePassword returns four dash-joined groups of five characters from passwordAlphabet.
@@ -94,26 +97,37 @@ func (s *Service) ResetPassword(ctx context.Context, projectID, id int64) (actio
 	sctx, scancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
 	defer scancel()
 	if fail != nil {
-		if err := actions.Fail(sctx, s.o.Ent, act.ID, fail.code, fail.detail); err != nil {
+		if err := actions.Fail(sctx, s.o.Ent, act.ID, fail.code, strings.TrimSpace(fail.detail)); err != nil {
 			return actions.Action{}, "", err
 		}
 		done, err := actions.Get(sctx, s.o.Ent, projectID, act.ID)
 		if err != nil {
 			return actions.Action{}, "", err
 		}
+		if fail.detail == vmStoppedDetail {
+			return done, "", errNotRunning
+		}
 		return done, "", resetError(fail.code)
 	}
-	if err := actions.Succeed(sctx, s.o.Ent, act.ID); err != nil {
-		return actions.Action{}, "", err
+	return s.settleSuccess(sctx, projectID, act), pw, nil
+}
+
+// settleSuccess finishes the action; if that fails the password was still set, so it returns the action marked done locally.
+func (s *Service) settleSuccess(ctx context.Context, projectID int64, act actions.Action) actions.Action {
+	err := actions.Succeed(ctx, s.o.Ent, act.ID)
+	if err == nil {
+		var done actions.Action
+		if done, err = actions.Get(ctx, s.o.Ent, projectID, act.ID); err == nil {
+			if done.Status != "success" {
+				s.o.Logger.Warn("reset_password: action already settled", "action_id", act.ID)
+			}
+			return done
+		}
 	}
-	done, err := actions.Get(sctx, s.o.Ent, projectID, act.ID)
-	if err != nil {
-		return actions.Action{}, "", err
-	}
-	if done.Status != "success" {
-		s.o.Logger.Warn("reset_password: action already settled", "action_id", act.ID)
-	}
-	return done, pw, nil
+	s.o.Logger.Error("reset_password: settle action", "action_id", act.ID, "err", err)
+	now := time.Now()
+	act.Status, act.Progress, act.Finished = "success", 100, &now
+	return act
 }
 
 // resetError is the API error for an action failure code.
@@ -200,6 +214,8 @@ func pingFailure(err error) *failure {
 	switch {
 	case errors.Is(err, pve.ErrAgentNotConfigured):
 		return &failure{actions.CodeAgentDisabled, err.Error()}
+	case errors.Is(err, pve.ErrVMNotRunning):
+		return &failure{actions.CodeFailed, vmStoppedDetail}
 	case errors.Is(err, pve.ErrAgentNotRunning), errors.Is(err, context.DeadlineExceeded),
 		errors.As(err, &pe) && strings.Contains(strings.ToLower(pe.Message), "timeout"):
 		return &failure{actions.CodeAgentUnavailable, err.Error()}
@@ -215,6 +231,8 @@ func setPasswordFailure(err error) *failure {
 		return &failure{actions.CodeAgentForbidden, "set user password: status 403"}
 	case errors.Is(err, pve.ErrAgentNotConfigured):
 		return &failure{actions.CodeAgentDisabled, "set user password: agent not configured"}
+	case errors.Is(err, pve.ErrVMNotRunning):
+		return &failure{actions.CodeFailed, vmStoppedDetail}
 	case errors.Is(err, pve.ErrAgentNotRunning):
 		return &failure{actions.CodeAgentUnavailable, "set user password: agent not running"}
 	case errors.Is(err, context.DeadlineExceeded):

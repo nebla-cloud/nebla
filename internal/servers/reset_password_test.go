@@ -243,6 +243,17 @@ func TestResetPasswordNotRunning(t *testing.T) {
 	require.Equal(t, before+1, n)
 }
 
+func TestResetPasswordVMStopped(t *testing.T) {
+	e := newResetEnv(t)
+	e.App.PVE.SetVMStatus(e.vmid, "stopped")
+	act, pw, err := e.reset(context.Background())
+	require.Empty(t, pw)
+	requireResetErr(t, err, http.StatusConflict, "server_not_running")
+	require.Equal(t, "error", act.Status)
+	require.Equal(t, "failed", act.Error.Code)
+	require.Equal(t, "vm is not running", act.Error.Detail)
+}
+
 func TestResetPasswordRateLimit(t *testing.T) {
 	e := newResetEnv(t)
 	for range 5 {
@@ -300,4 +311,26 @@ func TestGeneratePassword(t *testing.T) {
 		require.False(t, seen[pw])
 		seen[pw] = true
 	}
+}
+
+func TestResetPasswordSettleFailureStillReturnsAction(t *testing.T) {
+	e := newResetEnv(t)
+	act, _, err := e.reset(context.Background())
+	require.NoError(t, err)
+	require.NoError(t, e.App.Ent.Close())
+	done := e.svc.SettleSuccess(context.Background(), e.Project, actions.Action{ID: act.ID, Command: act.Command, Status: "running"})
+	require.Equal(t, "success", done.Status)
+	require.Equal(t, 100, done.Progress)
+	require.NotNil(t, done.Finished)
+	require.Contains(t, e.logs.String(), "settle action")
+	require.Contains(t, e.logs.String(), "action_id")
+}
+
+func TestResetPasswordFailureDetailTrimmed(t *testing.T) {
+	e := newResetEnv(t)
+	e.App.PVE.AgentDown = map[int]bool{e.vmid: true}
+	act, _, err := e.reset(context.Background())
+	require.Error(t, err)
+	require.Equal(t, strings.TrimSpace(act.Error.Detail), act.Error.Detail)
+	require.NotEmpty(t, act.Error.Detail)
 }

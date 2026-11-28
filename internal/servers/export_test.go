@@ -19,6 +19,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/pve"
 )
 
@@ -118,3 +119,8 @@ var (
 	AgentEnabled = agentEnabled
 	EnableAgent  = enableAgent
 )
+
+// SettleSuccess finishes act as a successful reset.
+func (s *Service) SettleSuccess(ctx context.Context, projectID int64, act actions.Action) actions.Action {
+	return s.settleSuccess(ctx, projectID, act)
+}

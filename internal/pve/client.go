@@ -265,6 +265,9 @@ var ErrDigestMismatch = errors.New("pve: config digest mismatch")
 // ErrAgentNotRunning means the VM is stopped or its guest agent does not answer.
 var ErrAgentNotRunning = errors.New("pve: guest agent not running")
 
+// ErrVMNotRunning means Proxmox reports the VM as stopped; it also matches ErrAgentNotRunning.
+var ErrVMNotRunning = errors.New("pve: vm not running")
+
 // ErrAgentNotConfigured means the VM has no agent option at all.
 var ErrAgentNotConfigured = errors.New("pve: guest agent not configured")
 
@@ -274,13 +277,19 @@ func (e *Error) Is(target error) bool {
 		return e.notFound()
 	case ErrDigestMismatch:
 		return strings.Contains(e.Message, "digest")
+	case ErrVMNotRunning:
+		return e.vmNotRunning()
 	case ErrAgentNotRunning:
-		m := strings.ToLower(strings.TrimSpace(e.Message))
-		return strings.Contains(m, "guest agent is not running") || strings.HasPrefix(m, "vm ") && strings.HasSuffix(m, " is not running")
+		return strings.Contains(strings.ToLower(e.Message), "guest agent is not running") || e.vmNotRunning()
 	case ErrAgentNotConfigured:
 		return strings.Contains(strings.ToLower(e.Message), "no qemu guest agent configured")
 	}
 	return false
+}
+
+func (e *Error) vmNotRunning() bool {
+	m := strings.ToLower(strings.TrimSpace(e.Message))
+	return strings.HasPrefix(m, "vm ") && strings.HasSuffix(m, " is not running")
 }
 
 func (e *Error) notFound() bool {

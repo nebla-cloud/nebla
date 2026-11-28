@@ -1054,6 +1054,7 @@ func TestAgentErrorsMatchRealProxmoxText(t *testing.T) {
 		{"No QEMU guest agent configured\n", pve.ErrAgentNotConfigured},
 		{"QEMU guest agent is not running\n", pve.ErrAgentNotRunning},
 		{"VM 104 is not running\n", pve.ErrAgentNotRunning},
+		{"VM 104 is not running\n", pve.ErrVMNotRunning},
 	}
 	for _, c := range cases {
 		if err := (&pve.Error{Status: 500, Message: c.msg}); !errors.Is(err, c.want) {
