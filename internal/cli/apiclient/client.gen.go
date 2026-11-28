@@ -871,7 +871,7 @@ type EnrollmentReportStorage struct {
 // Error defines model for Error.
 type Error struct {
 	Error struct {
-		// Code Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409); quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409).
+		// Code Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409); quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403).
 		Code    string `json:"code"`
 		Message string `json:"message"`
 	} `json:"error"`
@@ -4069,6 +4069,8 @@ type ClientInterface interface {
 	ResetServer(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ResetServerPassword Reset the root password through the guest agent
+	//
+	// Errors: server_not_running (409, also when the VM is stopped), agent_disabled (409, the agent was off and is now on; power the server off and on), agent_unavailable (409, the agent doesn't answer), unsupported_os (409, Windows), agent_forbidden (403, the location doesn't allow it), rate_limited (429), pve_unreachable (503), timed_out (504), failed (502).
 	//
 	// Corresponds with POST /servers/{id}/actions/reset_password (the `ResetServerPassword` operationId).
 	ResetServerPassword(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7437,6 +7439,8 @@ func (c *Client) ResetServer(ctx context.Context, id ID, reqEditors ...RequestEd
 }
 
 // ResetServerPassword Reset the root password through the guest agent
+//
+// Errors: server_not_running (409, also when the VM is stopped), agent_disabled (409, the agent was off and is now on; power the server off and on), agent_unavailable (409, the agent doesn't answer), unsupported_os (409, Windows), agent_forbidden (403, the location doesn't allow it), rate_limited (429), pve_unreachable (503), timed_out (504), failed (502).
 //
 // Corresponds with POST /servers/{id}/actions/reset_password (the `ResetServerPassword` operationId).
 func (c *Client) ResetServerPassword(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -17465,6 +17469,8 @@ type ClientWithResponsesInterface interface {
 	ResetServerWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*ResetServerResponse, error)
 
 	// ResetServerPasswordWithResponse Reset the root password through the guest agent
+	//
+	// Errors: server_not_running (409, also when the VM is stopped), agent_disabled (409, the agent was off and is now on; power the server off and on), agent_unavailable (409, the agent doesn't answer), unsupported_os (409, Windows), agent_forbidden (403, the location doesn't allow it), rate_limited (429), pve_unreachable (503), timed_out (504), failed (502).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -27988,6 +27994,8 @@ type ResetServerPasswordResponse struct {
 	JSON502 *Error
 	// JSON503 the response for an HTTP 503 `application/json` response
 	JSON503 *Error
+	// JSON504 the response for an HTTP 504 `application/json` response
+	JSON504 *Error
 	// JSONDefault the response for an HTTP default `application/json` response
 	JSONDefault *Error
 }
@@ -28030,6 +28038,11 @@ func (r ResetServerPasswordResponse) GetJSON502() *Error {
 // GetJSON503 returns the response for an HTTP 503 `application/json` response
 func (r ResetServerPasswordResponse) GetJSON503() *Error {
 	return r.JSON503
+}
+
+// GetJSON504 returns the response for an HTTP 504 `application/json` response
+func (r ResetServerPasswordResponse) GetJSON504() *Error {
+	return r.JSON504
 }
 
 // GetJSONDefault returns the response for an HTTP default `application/json` response
@@ -32907,6 +32920,8 @@ func (c *ClientWithResponses) ResetServerWithResponse(ctx context.Context, id ID
 }
 
 // ResetServerPasswordWithResponse Reset the root password through the guest agent
+//
+// Errors: server_not_running (409, also when the VM is stopped), agent_disabled (409, the agent was off and is now on; power the server off and on), agent_unavailable (409, the agent doesn't answer), unsupported_os (409, Windows), agent_forbidden (403, the location doesn't allow it), rate_limited (429), pve_unreachable (503), timed_out (504), failed (502).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -41645,6 +41660,13 @@ func ParseResetServerPasswordResponse(rsp *http.Response) (*ResetServerPasswordR
 			return nil, err
 		}
 		response.JSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 504:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON504 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error

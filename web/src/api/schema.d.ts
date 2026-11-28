@@ -1586,7 +1586,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reset the root password through the guest agent */
+        /**
+         * Reset the root password through the guest agent
+         * @description Errors: server_not_running (409, also when the VM is stopped), agent_disabled (409, the agent was off and is now on; power the server off and on), agent_unavailable (409, the agent doesn't answer), unsupported_os (409, Windows), agent_forbidden (403, the location doesn't allow it), rate_limited (429), pve_unreachable (503), timed_out (504), failed (502).
+         */
         post: operations["resetServerPassword"];
         delete?: never;
         options?: never;
@@ -2444,7 +2447,7 @@ export interface components {
         };
         Error: {
             error: {
-                /** @description Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409); quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). */
+                /** @description Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409); quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403). */
                 code: string;
                 message: string;
             };
@@ -6841,6 +6844,7 @@ export interface operations {
             429: components["responses"]["Error"];
             502: components["responses"]["Error"];
             503: components["responses"]["Error"];
+            504: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

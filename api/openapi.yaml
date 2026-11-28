@@ -2395,6 +2395,10 @@ paths:
       operationId: resetServerPassword
       x-nebla-scope: project
       summary: Reset the root password through the guest agent
+      description: >-
+        Errors: server_not_running (409, also when the VM is stopped), agent_disabled (409, the agent was off and is now on; power the server off and on),
+        agent_unavailable (409, the agent doesn't answer), unsupported_os (409, Windows), agent_forbidden (403, the location doesn't allow it),
+        rate_limited (429), pve_unreachable (503), timed_out (504), failed (502).
       responses:
         "201": { $ref: "#/components/responses/ResetPasswordCreated" }
         "401": { $ref: "#/components/responses/Error" }
@@ -2404,6 +2408,7 @@ paths:
         "429": { $ref: "#/components/responses/Error" }
         "502": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+        "504": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
   /servers/{id}/actions/rebuild:
     parameters:
@@ -3985,6 +3990,7 @@ components:
                 Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422),
                 and snapshot_in_use and snapshot_not_ready (409); quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused.
                 Delete and rebuild protection give protected (409).
+                Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403).
             message: { type: string }
     ResetPasswordResponse:
       type: object
