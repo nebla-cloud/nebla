@@ -110,3 +110,6 @@ func SetISOBeforeUpdate(t interface{ Cleanup(func()) }, f func(serverID int64)) 
 	isoBeforeUpdate = f
 	t.Cleanup(func() { isoBeforeUpdate = nil })
 }
+
+// GeneratePassword exposes generatePassword to the external tests.
+var GeneratePassword = generatePassword

@@ -23,6 +23,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"regexp"
@@ -60,8 +61,10 @@ import (
 	"github.com/nebla-cloud/nebla/internal/projects"
 	"github.com/nebla-cloud/nebla/internal/protection"
 	"github.com/nebla-cloud/nebla/internal/pve"
+	"github.com/nebla-cloud/nebla/internal/ratelimit"
 	"github.com/nebla-cloud/nebla/internal/serverlock"
 	"github.com/riverqueue/river"
+	"golang.org/x/time/rate"
 )
 
 const (
@@ -120,11 +123,23 @@ type Options struct {
 	Networks *networks.Service
 	// Bus nil drops events.
 	Bus Publisher
+	// ResetLimiter limits password resets per server; nil gives each Service 5 per hour.
+	ResetLimiter *ratelimit.Limiter
+	// Logger nil uses slog.Default.
+	Logger *slog.Logger
 }
 
 type Service struct{ o Options }
 
-func New(o Options) *Service { return &Service{o: o} }
+func New(o Options) *Service {
+	if o.ResetLimiter == nil {
+		o.ResetLimiter = ratelimit.New(rate.Every(12*time.Minute), 5)
+	}
+	if o.Logger == nil {
+		o.Logger = slog.Default()
+	}
+	return &Service{o: o}
+}
 
 // Server is a server as the project sees it; IPv4/IPv6 are invalid when not assigned.
 type Server struct {
@@ -216,16 +231,17 @@ var (
 	labelKeyRE   = labels.KeyRE
 	labelValueRE = labels.ValueRE
 
-	errNotFound  = apierr.New(http.StatusNotFound, "not_found", "not found")
-	errNoJobs    = apierr.New(http.StatusServiceUnavailable, "service_unavailable", "the job runtime is not running")
-	errLocked    = serverlock.ErrLocked
-	errNoBackups = apierr.New(http.StatusUnprocessableEntity, "backups_unavailable", "Backups are not available in this location")
-	ErrMissing   = apierr.New(http.StatusConflict, "server_missing", "the server's VM is missing in Proxmox")
-	errNotReady  = apierr.New(http.StatusConflict, "server_not_ready", "the server has no usable VM")
-	errNotOff    = apierr.New(http.StatusConflict, "server_not_stopped", "the server must be stopped")
-	errShrink    = apierr.New(http.StatusUnprocessableEntity, "disk_shrink_not_allowed", "disks cannot shrink")
-	errNameTaken = apierr.New(http.StatusConflict, "uniqueness_error", "server name is already taken")
-	errMACTaken  = errors.New("mac collision")
+	errNotFound   = apierr.New(http.StatusNotFound, "not_found", "not found")
+	errNoJobs     = apierr.New(http.StatusServiceUnavailable, "service_unavailable", "the job runtime is not running")
+	errLocked     = serverlock.ErrLocked
+	errNoBackups  = apierr.New(http.StatusUnprocessableEntity, "backups_unavailable", "Backups are not available in this location")
+	ErrMissing    = apierr.New(http.StatusConflict, "server_missing", "the server's VM is missing in Proxmox")
+	errNotRunning = apierr.New(http.StatusConflict, "server_not_running", "the server must be running")
+	errNotReady   = apierr.New(http.StatusConflict, "server_not_ready", "the server has no usable VM")
+	errNotOff     = apierr.New(http.StatusConflict, "server_not_stopped", "the server must be stopped")
+	errShrink     = apierr.New(http.StatusUnprocessableEntity, "disk_shrink_not_allowed", "disks cannot shrink")
+	errNameTaken  = apierr.New(http.StatusConflict, "uniqueness_error", "server name is already taken")
+	errMACTaken   = errors.New("mac collision")
 )
 
 func invalid(format string, a ...any) error {

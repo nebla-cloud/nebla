@@ -33,6 +33,14 @@ const (
 	CodeReleasePending = "release_pending"
 	// CodeShutdownTimeout means a clean shutdown didn't finish in time and a forced stop wasn't allowed.
 	CodeShutdownTimeout = "shutdown_timeout"
+	// CodeAgentDisabled means the guest agent option was off; it is on now but needs a power cycle.
+	CodeAgentDisabled = "agent_disabled"
+	// CodeAgentUnavailable means the agent option is on but the agent doesn't answer.
+	CodeAgentUnavailable = "agent_unavailable"
+	// CodeAgentForbidden means the location's token may not set guest passwords.
+	CodeAgentForbidden = "agent_forbidden"
+	// CodeUnsupportedOS means the guest is Windows.
+	CodeUnsupportedOS = "unsupported_os"
 )
 
 var verbs = map[string]string{
@@ -63,6 +71,7 @@ var verbs = map[string]string{
 	"unassign_primary_ip":  "unassign the primary IP",
 	"create_snapshot":      "take the snapshot",
 	"delete_snapshot":      "delete the snapshot",
+	"reset_password":       "reset the root password",
 }
 
 var templates = map[string]string{
@@ -76,6 +85,10 @@ var templates = map[string]string{
 	CodePowerOffRequired:   "Power off the server to %s.",
 	CodeReleasePending:     "Couldn't %s because the address is still being released from the previous server. It will finish on its own; try again later.",
 	CodeShutdownTimeout:    "The server didn't shut down within 3 minutes, so no snapshot was taken. It's still running. Power it off and try again.",
+	CodeAgentDisabled:      "Couldn't %s because the guest agent was off for this server. It's on now. Power the server off and on once, then try again.",
+	CodeAgentUnavailable:   "Couldn't %s because the server's guest agent isn't responding. Install and start qemu-guest-agent on the server, then try again.",
+	CodeAgentForbidden:     "Couldn't %s because password reset isn't enabled at this server's location. Contact your admin.",
+	CodeUnsupportedOS:      "Password reset isn't supported for Windows servers.",
 }
 
 // ValidCode reports whether code is one of the Code* kinds.

@@ -169,9 +169,11 @@ type Server struct {
 	versions  map[string]string
 	version   string // cluster version from GET /version
 	listDelay time.Duration
-	downloads []FakeDownload
-	failDl    []string
-	uploads   []string
+	// agentDelay holds each set-user-password request for that long before it is handled.
+	agentDelay time.Duration
+	downloads  []FakeDownload
+	failDl     []string
+	uploads    []string
 
 	clusterFWOff bool
 	failRule     bool
@@ -533,6 +535,13 @@ func (s *Server) ReleaseTasks(kind string) {
 			tk.held, tk.ready = false, now
 		}
 	}
+}
+
+// SetAgentDelay makes set-user-password take d before it answers.
+func (s *Server) SetAgentDelay(d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.agentDelay = d
 }
 
 // FinishTasks finishes every running task now, in start order.
@@ -1587,6 +1596,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 		return nil, nil
 	})
 	s.handle(mux, "POST /nodes/{node}/qemu/{vmid}/agent/set-user-password", false, func(r *http.Request, _ bool) (any, *apiErr) {
+		s.mu.Lock()
+		d := s.agentDelay
+		s.mu.Unlock()
+		time.Sleep(d)
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if s.DenyGuestAgent {

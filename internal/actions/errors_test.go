@@ -26,7 +26,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var codes = []string{actions.CodeFailed, actions.CodeTimedOut, actions.CodeUnreachable, actions.CodeServerMissing, actions.CodeServerGone, actions.CodeOrphaned, actions.CodeFirewallUnenforced, actions.CodePowerOffRequired, actions.CodeReleasePending}
+var codes = []string{actions.CodeFailed, actions.CodeTimedOut, actions.CodeUnreachable, actions.CodeServerMissing, actions.CodeServerGone, actions.CodeOrphaned, actions.CodeFirewallUnenforced, actions.CodePowerOffRequired, actions.CodeReleasePending,
+	actions.CodeAgentDisabled, actions.CodeAgentUnavailable, actions.CodeAgentForbidden, actions.CodeUnsupportedOS}
 
 func TestMessageTable(t *testing.T) {
 	commands := []string{"create_server", "delete_server", "rebuild_server", "change_server_type", "start_server",
@@ -51,6 +52,19 @@ func TestMessageTable(t *testing.T) {
 	require.True(t, actions.ValidCode(actions.CodePowerOffRequired))
 	require.Equal(t, "Couldn't complete the action. Try again, or contact your admin.", actions.Message("x", "failed"))
 	require.Equal(t, actions.Message("delete_server", "failed"), actions.Message("delete_server", "pve_error"))
+}
+
+func TestResetPasswordMessages(t *testing.T) {
+	want := map[string]string{
+		"agent_disabled":    "Couldn't reset the root password because the guest agent was off for this server. It's on now. Power the server off and on once, then try again.",
+		"agent_unavailable": "Couldn't reset the root password because the server's guest agent isn't responding. Install and start qemu-guest-agent on the server, then try again.",
+		"agent_forbidden":   "Couldn't reset the root password because password reset isn't enabled at this server's location. Contact your admin.",
+		"unsupported_os":    "Password reset isn't supported for Windows servers.",
+	}
+	for code, msg := range want {
+		require.True(t, actions.ValidCode(code), code)
+		require.Equal(t, msg, actions.Message("reset_password", code))
+	}
 }
 
 func TestFailHidesDetail(t *testing.T) {
