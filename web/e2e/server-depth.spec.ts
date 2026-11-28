@@ -127,6 +127,7 @@ test('reset root password', async () => {
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(dialog).toHaveCount(0)
+  await expect(page.getByText('Resetting password')).toHaveCount(0)
 
   await page.goto(serverPath.replace(/servers\/\d+$/, 'activity'))
   await expect(
