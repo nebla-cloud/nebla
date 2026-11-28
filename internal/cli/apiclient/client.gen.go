@@ -653,6 +653,9 @@ type AdminLocation struct {
 	Name            string `json:"name"`
 	Nodes           []Node `json:"nodes"`
 
+	// PasswordResetOk Read-only: whether the token may set guest passwords through the agent
+	PasswordResetOk bool `json:"password_reset_ok"`
+
 	// PrivateNetworks Read-only: the location's private network pool
 	PrivateNetworks PrivateNetworkPool `json:"private_networks"`
 	Pve             PveConnection      `json:"pve"`

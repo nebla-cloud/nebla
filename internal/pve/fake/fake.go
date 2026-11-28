@@ -17,6 +17,7 @@
 package fake
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -166,6 +167,7 @@ type Server struct {
 	rrd     []map[string]any
 
 	versions  map[string]string
+	version   string // cluster version from GET /version
 	listDelay time.Duration
 	downloads []FakeDownload
 	failDl    []string
@@ -235,7 +237,7 @@ func (s *Server) AddStorage(nodeName, id string, content []string, shared bool) 
 
 // allPrivs is what the fake grants on a path without an explicit answer.
 var allPrivs = []string{"Datastore.Allocate", "Datastore.AllocateSpace", "Datastore.AllocateTemplate", "Datastore.Audit",
-	"SDN.Audit", "Sys.Audit", "VM.Allocate", "VM.Audit", "VM.Backup", "VM.Config.Disk"}
+	"SDN.Audit", "Sys.Audit", "VM.Allocate", "VM.Audit", "VM.Backup", "VM.Config.Disk", "VM.GuestAgent.Unrestricted", "VM.Monitor"}
 
 // SetPermissions fixes the privileges the fake reports for path; nil restores the default (everything).
 func (s *Server) SetPermissions(path string, privs map[string]int) {
@@ -419,6 +421,13 @@ func (s *Server) SetRRD(points []map[string]any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.rrd = points
+}
+
+// SetVersion sets the version GET /version reports (default 8.4.1).
+func (s *Server) SetVersion(v string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.version = v
 }
 
 // SetNodeVersion sets the pve-manager version a node reports (default 8.4.1).
@@ -1059,7 +1068,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 	}
 
 	s.handle(mux, "GET /version", false, func(*http.Request, bool) (any, *apiErr) {
-		return map[string]any{"version": "8.4.1", "release": "8.4", "repoid": "fake"}, nil
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		v := cmp.Or(s.version, "8.4.1")
+		return map[string]any{"version": v, "release": v, "repoid": "fake"}, nil
 	})
 	s.handle(mux, "GET /access/permissions", false, func(r *http.Request, _ bool) (any, *apiErr) {
 		s.mu.Lock()

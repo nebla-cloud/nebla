@@ -48,6 +48,8 @@ func (Location) Fields() []ent.Field {
 		// backup_storage "" means backups are off for the location.
 		field.Text("backup_storage").Default(""),
 		field.Bool("backup_storage_ok").Default(false),
+		// password_reset_ok is whether the token may set guest passwords through the agent.
+		field.Bool("password_reset_ok").Default(false),
 		// The window is minutes from 00:00 UTC and may cross midnight.
 		field.Int("backup_window_start").Default(120),
 		field.Int("backup_window_end").Default(360),

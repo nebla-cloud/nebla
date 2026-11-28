@@ -47,6 +47,7 @@ function loc(nodes: AdminLocation['nodes'] = []): AdminLocation {
     volume_storage_ok: false,
     backup_storage: '',
     backup_storage_ok: false,
+    password_reset_ok: false,
     backup_window: { start: '02:00', end: '06:00' },
     backups_on_other_storage: 0,
     sdn_zone: null,
@@ -222,6 +223,21 @@ describe('admin locations', () => {
       expect(box.text()).toContain('Backups are ready')
       expect(box.text()).toContain('02:00 and 06:00 UTC')
       expect(box.text()).not.toContain('pveum')
+    })
+
+    it('hints at the password reset grant until the token has it', async () => {
+      const text = async (ok: boolean) => {
+        const router = detailRouter()
+        server.use(list([{ ...loc([node(2, 'pve1', 'online', true)]), password_reset_ok: ok }]))
+        await router.push('/admin/locations/1')
+        const { wrapper } = mountApp(LocationDetailPage, { router })
+        await vi.waitFor(() => expect(wrapper.text()).toContain('pve1'))
+        return wrapper.find('[data-testid="password-reset"]').text()
+      }
+      expect(await text(false)).toContain(
+        'Grant VM.GuestAgent.Unrestricted to enable root password reset.',
+      )
+      expect(await text(true)).not.toContain('Grant')
     })
 
     it('uses the singular for one backup on an earlier storage', async () => {

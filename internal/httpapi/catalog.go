@@ -61,7 +61,7 @@ func apiAdminLocation(l catalog.Location, onOtherStorage int, pool networks.Pool
 	out := apigen.AdminLocation{Id: l.ID, Name: l.Name, Description: l.Description, DiskStorage: l.DiskStorage, IsoStorage: l.ISOStorage, ImportStorage: l.ImportStorage,
 		FirewallEnabled: l.FirewallEnabled, SdnZone: pool.Zone, VnetPrefix: pool.Prefix, PrivateNetworks: apiPool(pool),
 		VolumeStorage: l.VolumeStorage, VolumeStorageOk: l.VolumeStorageOK, SnapshotStorage: l.SnapshotStorage,
-		BackupStorage: l.BackupStorage, BackupStorageOk: l.BackupStorageOK, BackupsOnOtherStorage: onOtherStorage,
+		BackupStorage: l.BackupStorage, BackupStorageOk: l.BackupStorageOK, PasswordResetOk: l.PasswordResetOK, BackupsOnOtherStorage: onOtherStorage,
 		BackupWindow: apigen.BackupWindow{Start: hhmm(l.BackupWindowStart), End: hhmm(l.BackupWindowEnd)},
 		Pve:          apigen.PveConnection{Url: l.PVEURL, TokenId: l.TokenID, HasSecret: l.HasSecret, CaFingerprint: l.CAFingerprint, InsecureTls: l.InsecureTLS},
 		Nodes:        make([]apigen.Node, len(l.Nodes)), Created: l.CreatedAt, Updated: l.UpdatedAt}

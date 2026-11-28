@@ -64,6 +64,8 @@ type Location struct {
 	BackupStorageOK   bool
 	BackupWindowStart int
 	BackupWindowEnd   int
+	// PasswordResetOK is whether the token may set guest passwords through the agent.
+	PasswordResetOK bool
 	// SnapshotStorage "" means each node's disk storage.
 	SnapshotStorage string
 	Nodes           []Node
@@ -150,7 +152,7 @@ func toLocation(l *ent.Location) Location {
 		HasSecret: len(l.TokenSecret) > 0, CAFingerprint: l.CaFingerprint, InsecureTLS: l.InsecureTLS,
 		DiskStorage: l.DiskStorage, ISOStorage: l.IsoStorage, ImportStorage: l.ImportStorage,
 		FirewallEnabled: l.FirewallEnabled, VolumeStorage: l.VolumeStorage, VolumeStorageOK: l.VolumeStorageOk,
-		BackupStorage: l.BackupStorage, BackupStorageOK: l.BackupStorageOk, BackupWindowStart: l.BackupWindowStart, BackupWindowEnd: l.BackupWindowEnd,
+		BackupStorage: l.BackupStorage, BackupStorageOK: l.BackupStorageOk, PasswordResetOK: l.PasswordResetOk, BackupWindowStart: l.BackupWindowStart, BackupWindowEnd: l.BackupWindowEnd,
 		SnapshotStorage: l.SnapshotStorage,
 		Nodes:           []Node{}, CreatedAt: l.CreatedAt, UpdatedAt: l.UpdatedAt}
 	for _, n := range l.Edges.Nodes {
@@ -371,6 +373,9 @@ func (s *Service) UpdateLocation(ctx context.Context, id int64, in LocationInput
 		if bst != cur.BackupStorage || newSecret || conn.BaseURL != cur.PveURL || conn.TokenID != cur.TokenID {
 			u.SetBackupStorageOk(false)
 		}
+		if newSecret || conn.BaseURL != cur.PveURL || conn.TokenID != cur.TokenID {
+			u.SetPasswordResetOk(false)
+		}
 		if vol != cur.VolumeStorage || (vol == "" && in.DiskStorage != cur.DiskStorage) ||
 			newSecret || conn.BaseURL != cur.PveURL || conn.TokenID != cur.TokenID {
 			// Fail closed until the new storage or token is re-checked.
@@ -522,12 +527,15 @@ func (s *Service) SyncNodes(ctx context.Context, id int64) (Location, error) {
 	return s.refreshStorages(ctx, c, id)
 }
 
-// refreshStorages re-checks the volume and backup storage flags.
+// refreshStorages re-checks the volume storage, backup storage and password reset flags.
 func (s *Service) refreshStorages(ctx context.Context, c pve.Client, id int64) (Location, error) {
 	if _, err := s.refreshVolumeStorage(ctx, c, id); err != nil {
 		return Location{}, err
 	}
-	return s.refreshBackupStorage(ctx, c, id)
+	if _, err := s.refreshBackupStorage(ctx, c, id); err != nil {
+		return Location{}, err
+	}
+	return s.refreshPasswordReset(ctx, c, id)
 }
 
 // refreshVolumeStorage re-checks and stores volume_storage_ok; a failed check keeps the stored value.
@@ -644,6 +652,46 @@ func backupStorageCheck(ctx context.Context, c pve.Client, loc Location) (bool, 
 		return false, fmt.Errorf("permissions on /: %w", err)
 	}
 	return root["/"]["VM.Backup"] != 0, nil
+}
+
+// refreshPasswordReset re-checks and stores password_reset_ok; a failed check keeps the stored value.
+func (s *Service) refreshPasswordReset(ctx context.Context, c pve.Client, id int64) (Location, error) {
+	loc, err := s.GetLocation(ctx, id)
+	if err != nil {
+		return Location{}, err
+	}
+	tctx, cancel := context.WithTimeout(ctx, pveTimeout)
+	defer cancel()
+	ok, err := passwordResetCheck(tctx, c)
+	if err != nil {
+		slog.WarnContext(ctx, "catalog: password reset check", "location_id", id, "err", err)
+		return loc, nil
+	}
+	if ok == loc.PasswordResetOK {
+		return loc, nil
+	}
+	if err := s.db.Location.UpdateOneID(id).SetPasswordResetOk(ok).Exec(ctx); err != nil {
+		return Location{}, err
+	}
+	return s.GetLocation(ctx, id)
+}
+
+// passwordResetCheck reports whether the token holds VM.GuestAgent.Unrestricted (PVE 9) or VM.Monitor (PVE 8)
+// on /vms or "/".
+func passwordResetCheck(ctx context.Context, c pve.Client) (bool, error) {
+	version, err := c.Version(ctx)
+	if err != nil {
+		return false, fmt.Errorf("version: %w", err)
+	}
+	priv := "VM.Monitor"
+	if pve.AtLeast(version, 9, 0) {
+		priv = "VM.GuestAgent.Unrestricted"
+	}
+	perms, err := c.Permissions(ctx, "/vms")
+	if err != nil {
+		return false, fmt.Errorf("permissions on /vms: %w", err)
+	}
+	return perms["/vms"][priv] != 0 || perms["/"][priv] != 0, nil
 }
 
 // BackupsAvailable reports whether members may use backups at loc.

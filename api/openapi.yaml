@@ -4102,7 +4102,7 @@ components:
         disk_storage_override: { type: string, description: "Empty clears the override" }
     AdminLocation:
       type: object
-      required: [id, name, description, pve, disk_storage, iso_storage, import_storage, volume_storage, volume_storage_ok, backup_storage, backup_storage_ok, backup_window, backups_on_other_storage, snapshot_storage, firewall_enabled, nodes, sdn_zone, vnet_prefix, private_networks, created, updated]
+      required: [id, name, description, pve, disk_storage, iso_storage, import_storage, volume_storage, volume_storage_ok, backup_storage, backup_storage_ok, password_reset_ok, backup_window, backups_on_other_storage, snapshot_storage, firewall_enabled, nodes, sdn_zone, vnet_prefix, private_networks, created, updated]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
@@ -4119,6 +4119,7 @@ components:
         volume_storage_ok: { type: boolean, description: "Read-only: whether the token may allocate on every resolved volume storage" }
         backup_storage: { type: string, description: "Empty means backups are off" }
         backup_storage_ok: { type: boolean, description: "Read-only: whether the token may use the backup storage and run backups" }
+        password_reset_ok: { type: boolean, description: "Read-only: whether the token may set guest passwords through the agent" }
         backup_window: { $ref: "#/components/schemas/BackupWindow" }
         backups_on_other_storage: { type: integer, description: "Read-only: backups of this location kept on a storage other than backup_storage" }
         sdn_zone: { type: string, nullable: true, description: The SDN zone holding the private network VNets; null when private networks are off }

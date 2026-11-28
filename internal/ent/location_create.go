@@ -188,6 +188,20 @@ func (_c *LocationCreate) SetNillableBackupStorageOk(v *bool) *LocationCreate {
 	return _c
 }
 
+// SetPasswordResetOk sets the "password_reset_ok" field.
+func (_c *LocationCreate) SetPasswordResetOk(v bool) *LocationCreate {
+	_c.mutation.SetPasswordResetOk(v)
+	return _c
+}
+
+// SetNillablePasswordResetOk sets the "password_reset_ok" field if the given value is not nil.
+func (_c *LocationCreate) SetNillablePasswordResetOk(v *bool) *LocationCreate {
+	if v != nil {
+		_c.SetPasswordResetOk(*v)
+	}
+	return _c
+}
+
 // SetBackupWindowStart sets the "backup_window_start" field.
 func (_c *LocationCreate) SetBackupWindowStart(v int) *LocationCreate {
 	_c.mutation.SetBackupWindowStart(v)
@@ -433,6 +447,10 @@ func (_c *LocationCreate) defaults() {
 		v := location.DefaultBackupStorageOk
 		_c.mutation.SetBackupStorageOk(v)
 	}
+	if _, ok := _c.mutation.PasswordResetOk(); !ok {
+		v := location.DefaultPasswordResetOk
+		_c.mutation.SetPasswordResetOk(v)
+	}
 	if _, ok := _c.mutation.BackupWindowStart(); !ok {
 		v := location.DefaultBackupWindowStart
 		_c.mutation.SetBackupWindowStart(v)
@@ -506,6 +524,9 @@ func (_c *LocationCreate) check() error {
 	}
 	if _, ok := _c.mutation.BackupStorageOk(); !ok {
 		return &ValidationError{Name: "backup_storage_ok", err: errors.New(`ent: missing required field "Location.backup_storage_ok"`)}
+	}
+	if _, ok := _c.mutation.PasswordResetOk(); !ok {
+		return &ValidationError{Name: "password_reset_ok", err: errors.New(`ent: missing required field "Location.password_reset_ok"`)}
 	}
 	if _, ok := _c.mutation.BackupWindowStart(); !ok {
 		return &ValidationError{Name: "backup_window_start", err: errors.New(`ent: missing required field "Location.backup_window_start"`)}
@@ -614,6 +635,10 @@ func (_c *LocationCreate) createSpec() (*Location, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.BackupStorageOk(); ok {
 		_spec.SetField(location.FieldBackupStorageOk, field.TypeBool, value)
 		_node.BackupStorageOk = value
+	}
+	if value, ok := _c.mutation.PasswordResetOk(); ok {
+		_spec.SetField(location.FieldPasswordResetOk, field.TypeBool, value)
+		_node.PasswordResetOk = value
 	}
 	if value, ok := _c.mutation.BackupWindowStart(); ok {
 		_spec.SetField(location.FieldBackupWindowStart, field.TypeInt, value)
@@ -946,6 +971,18 @@ func (u *LocationUpsert) SetBackupStorageOk(v bool) *LocationUpsert {
 // UpdateBackupStorageOk sets the "backup_storage_ok" field to the value that was provided on create.
 func (u *LocationUpsert) UpdateBackupStorageOk() *LocationUpsert {
 	u.SetExcluded(location.FieldBackupStorageOk)
+	return u
+}
+
+// SetPasswordResetOk sets the "password_reset_ok" field.
+func (u *LocationUpsert) SetPasswordResetOk(v bool) *LocationUpsert {
+	u.Set(location.FieldPasswordResetOk, v)
+	return u
+}
+
+// UpdatePasswordResetOk sets the "password_reset_ok" field to the value that was provided on create.
+func (u *LocationUpsert) UpdatePasswordResetOk() *LocationUpsert {
+	u.SetExcluded(location.FieldPasswordResetOk)
 	return u
 }
 
@@ -1316,6 +1353,20 @@ func (u *LocationUpsertOne) SetBackupStorageOk(v bool) *LocationUpsertOne {
 func (u *LocationUpsertOne) UpdateBackupStorageOk() *LocationUpsertOne {
 	return u.Update(func(s *LocationUpsert) {
 		s.UpdateBackupStorageOk()
+	})
+}
+
+// SetPasswordResetOk sets the "password_reset_ok" field.
+func (u *LocationUpsertOne) SetPasswordResetOk(v bool) *LocationUpsertOne {
+	return u.Update(func(s *LocationUpsert) {
+		s.SetPasswordResetOk(v)
+	})
+}
+
+// UpdatePasswordResetOk sets the "password_reset_ok" field to the value that was provided on create.
+func (u *LocationUpsertOne) UpdatePasswordResetOk() *LocationUpsertOne {
+	return u.Update(func(s *LocationUpsert) {
+		s.UpdatePasswordResetOk()
 	})
 }
 
@@ -1869,6 +1920,20 @@ func (u *LocationUpsertBulk) SetBackupStorageOk(v bool) *LocationUpsertBulk {
 func (u *LocationUpsertBulk) UpdateBackupStorageOk() *LocationUpsertBulk {
 	return u.Update(func(s *LocationUpsert) {
 		s.UpdateBackupStorageOk()
+	})
+}
+
+// SetPasswordResetOk sets the "password_reset_ok" field.
+func (u *LocationUpsertBulk) SetPasswordResetOk(v bool) *LocationUpsertBulk {
+	return u.Update(func(s *LocationUpsert) {
+		s.SetPasswordResetOk(v)
+	})
+}
+
+// UpdatePasswordResetOk sets the "password_reset_ok" field to the value that was provided on create.
+func (u *LocationUpsertBulk) UpdatePasswordResetOk() *LocationUpsertBulk {
+	return u.Update(func(s *LocationUpsert) {
+		s.UpdatePasswordResetOk()
 	})
 }
 

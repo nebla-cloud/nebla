@@ -861,3 +861,68 @@ func TestSnapshotStorageValidatedAgainstImagesContent(t *testing.T) {
 	_, err = svc.UpdateLocation(ctx, loc.ID, in)
 	require.ErrorContains(t, err, "does not allow the images content type")
 }
+
+func TestPasswordResetCheck(t *testing.T) {
+	ctx := context.Background()
+	svc, pv, _ := setup(t)
+	loc, err := svc.CreateLocation(ctx, testutil.LocationInput(pv, "eu-1"))
+	require.NoError(t, err)
+	require.True(t, loc.PasswordResetOK, "the fake grants everything by default")
+	cases := []struct {
+		name    string
+		version string
+		perms   map[string]map[string]int
+		want    bool
+	}{
+		{"pve9 on vms", "9.0.1", map[string]map[string]int{"/vms": {"VM.GuestAgent.Unrestricted": 1}, "/": {}}, true},
+		{"pve9 on root only", "9.0.1", map[string]map[string]int{"/vms": {}, "/": {"VM.GuestAgent.Unrestricted": 1}}, true},
+		{"pve8 monitor", "8.4.1", map[string]map[string]int{"/vms": {"VM.Monitor": 1}, "/": {}}, true},
+		{"pve9 needs the new privilege", "9.0.1", map[string]map[string]int{"/vms": {"VM.Monitor": 1}, "/": {}}, false},
+		{"pve8 needs monitor", "8.4.1", map[string]map[string]int{"/vms": {"VM.GuestAgent.Unrestricted": 1}, "/": {}}, false},
+		{"neither", "9.0.1", map[string]map[string]int{"/vms": {"VM.Audit": 1}, "/": {"VM.Audit": 1}}, false},
+		{"flag zero", "9.0.1", map[string]map[string]int{"/vms": {"VM.GuestAgent.Unrestricted": 0}, "/": {}}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pv.SetVersion(tc.version)
+			for path, p := range tc.perms {
+				pv.SetPermissions(path, p)
+			}
+			got, err := svc.SyncNodes(ctx, loc.ID)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got.PasswordResetOK)
+		})
+	}
+
+	// A failing check keeps the stored value and the sync still succeeds.
+	pv.SetVersion("")
+	pv.SetPermissions("/vms", nil)
+	pv.SetPermissions("/", nil)
+	got, err := svc.SyncNodes(ctx, loc.ID)
+	require.NoError(t, err)
+	require.True(t, got.PasswordResetOK)
+	// Stored true, check would say false, but both permission reads fail: the flag stays true.
+	pv.SetPermissions("/vms", map[string]int{})
+	pv.SetPermissions("/", map[string]int{})
+	pv.FailNext("GET /access/permissions", 500)
+	pv.FailNext("GET /access/permissions", 500)
+	got, err = svc.SyncNodes(ctx, loc.ID)
+	require.NoError(t, err)
+	require.True(t, got.PasswordResetOK, "an errored check keeps the stored value")
+	got, err = svc.SyncNodes(ctx, loc.ID)
+	require.NoError(t, err)
+	require.False(t, got.PasswordResetOK)
+}
+
+func TestLocationRefreshSetsPasswordResetOK(t *testing.T) {
+	ctx := context.Background()
+	svc, pv, _ := setup(t)
+	pv.SetVersion("9.2.3")
+	pv.SetPermissions("/vms", map[string]int{"VM.GuestAgent.Unrestricted": 1})
+	loc, err := svc.CreateLocation(ctx, testutil.LocationInput(pv, "eu-1"))
+	require.NoError(t, err)
+	require.True(t, loc.PasswordResetOK)
+	got, err := svc.GetLocation(ctx, loc.ID)
+	require.NoError(t, err)
+	require.True(t, got.PasswordResetOK)
+}

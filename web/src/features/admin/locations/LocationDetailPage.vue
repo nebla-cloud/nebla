@@ -233,6 +233,16 @@ const gb = (bytes: number) => `${Math.round(bytes / 1024 ** 3)} GB`
         </template>
       </UAlert>
 
+      <section data-testid="password-reset" class="flex flex-col gap-2">
+        <h2 class="nb-h2 text-highlighted">Root password reset</h2>
+        <p v-if="location.password_reset_ok" class="text-sm text-muted">
+          Members can reset a server's root password.
+        </p>
+        <p v-else class="text-sm text-muted">
+          Grant VM.GuestAgent.Unrestricted to enable root password reset.
+        </p>
+      </section>
+
       <section data-testid="backups" class="flex flex-col gap-2">
         <h2 class="nb-h2 text-highlighted">Backups</h2>
         <p v-if="!location.backup_storage" class="text-sm text-muted">

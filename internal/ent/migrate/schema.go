@@ -671,6 +671,7 @@ var (
 		{Name: "volume_storage_ok", Type: field.TypeBool, Default: false},
 		{Name: "backup_storage", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "backup_storage_ok", Type: field.TypeBool, Default: false},
+		{Name: "password_reset_ok", Type: field.TypeBool, Default: false},
 		{Name: "backup_window_start", Type: field.TypeInt, Default: 120},
 		{Name: "backup_window_end", Type: field.TypeInt, Default: 360},
 		{Name: "sdn_zone", Type: field.TypeString, Nullable: true, Size: 2147483647},

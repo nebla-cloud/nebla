@@ -45,6 +45,7 @@ const existing: AdminLocation = {
   volume_storage_ok: false,
   backup_storage: '',
   backup_storage_ok: false,
+  password_reset_ok: false,
   backup_window: { start: '02:00', end: '06:00' },
   backups_on_other_storage: 0,
   sdn_zone: null,

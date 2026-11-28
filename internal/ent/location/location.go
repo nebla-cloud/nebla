@@ -44,6 +44,8 @@ const (
 	FieldBackupStorage = "backup_storage"
 	// FieldBackupStorageOk holds the string denoting the backup_storage_ok field in the database.
 	FieldBackupStorageOk = "backup_storage_ok"
+	// FieldPasswordResetOk holds the string denoting the password_reset_ok field in the database.
+	FieldPasswordResetOk = "password_reset_ok"
 	// FieldBackupWindowStart holds the string denoting the backup_window_start field in the database.
 	FieldBackupWindowStart = "backup_window_start"
 	// FieldBackupWindowEnd holds the string denoting the backup_window_end field in the database.
@@ -116,6 +118,7 @@ var Columns = []string{
 	FieldVolumeStorageOk,
 	FieldBackupStorage,
 	FieldBackupStorageOk,
+	FieldPasswordResetOk,
 	FieldBackupWindowStart,
 	FieldBackupWindowEnd,
 	FieldSdnZone,
@@ -159,6 +162,8 @@ var (
 	DefaultBackupStorage string
 	// DefaultBackupStorageOk holds the default value on creation for the "backup_storage_ok" field.
 	DefaultBackupStorageOk bool
+	// DefaultPasswordResetOk holds the default value on creation for the "password_reset_ok" field.
+	DefaultPasswordResetOk bool
 	// DefaultBackupWindowStart holds the default value on creation for the "backup_window_start" field.
 	DefaultBackupWindowStart int
 	// DefaultBackupWindowEnd holds the default value on creation for the "backup_window_end" field.
@@ -253,6 +258,11 @@ func ByBackupStorage(opts ...sql.OrderTermOption) OrderOption {
 // ByBackupStorageOk orders the results by the backup_storage_ok field.
 func ByBackupStorageOk(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldBackupStorageOk, opts...).ToFunc()
+}
+
+// ByPasswordResetOk orders the results by the password_reset_ok field.
+func ByPasswordResetOk(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPasswordResetOk, opts...).ToFunc()
 }
 
 // ByBackupWindowStart orders the results by the backup_window_start field.

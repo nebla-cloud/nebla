@@ -14490,6 +14490,7 @@ type LocationMutation struct {
 	volume_storage_ok      *bool
 	backup_storage         *string
 	backup_storage_ok      *bool
+	password_reset_ok      *bool
 	backup_window_start    *int
 	addbackup_window_start *int
 	backup_window_end      *int
@@ -15175,6 +15176,42 @@ func (m *LocationMutation) ResetBackupStorageOk() {
 	m.backup_storage_ok = nil
 }
 
+// SetPasswordResetOk sets the "password_reset_ok" field.
+func (m *LocationMutation) SetPasswordResetOk(b bool) {
+	m.password_reset_ok = &b
+}
+
+// PasswordResetOk returns the value of the "password_reset_ok" field in the mutation.
+func (m *LocationMutation) PasswordResetOk() (r bool, exists bool) {
+	v := m.password_reset_ok
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPasswordResetOk returns the old "password_reset_ok" field's value of the Location entity.
+// If the Location object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LocationMutation) OldPasswordResetOk(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPasswordResetOk is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPasswordResetOk requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPasswordResetOk: %w", err)
+	}
+	return oldValue.PasswordResetOk, nil
+}
+
+// ResetPasswordResetOk resets all changes to the "password_reset_ok" field.
+func (m *LocationMutation) ResetPasswordResetOk() {
+	m.password_reset_ok = nil
+}
+
 // SetBackupWindowStart sets the "backup_window_start" field.
 func (m *LocationMutation) SetBackupWindowStart(i int) {
 	m.backup_window_start = &i
@@ -15766,7 +15803,7 @@ func (m *LocationMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *LocationMutation) Fields() []string {
-	fields := make([]string, 0, 23)
+	fields := make([]string, 0, 24)
 	if m.name != nil {
 		fields = append(fields, location.FieldName)
 	}
@@ -15811,6 +15848,9 @@ func (m *LocationMutation) Fields() []string {
 	}
 	if m.backup_storage_ok != nil {
 		fields = append(fields, location.FieldBackupStorageOk)
+	}
+	if m.password_reset_ok != nil {
+		fields = append(fields, location.FieldPasswordResetOk)
 	}
 	if m.backup_window_start != nil {
 		fields = append(fields, location.FieldBackupWindowStart)
@@ -15874,6 +15914,8 @@ func (m *LocationMutation) Field(name string) (ent.Value, bool) {
 		return m.BackupStorage()
 	case location.FieldBackupStorageOk:
 		return m.BackupStorageOk()
+	case location.FieldPasswordResetOk:
+		return m.PasswordResetOk()
 	case location.FieldBackupWindowStart:
 		return m.BackupWindowStart()
 	case location.FieldBackupWindowEnd:
@@ -15929,6 +15971,8 @@ func (m *LocationMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldBackupStorage(ctx)
 	case location.FieldBackupStorageOk:
 		return m.OldBackupStorageOk(ctx)
+	case location.FieldPasswordResetOk:
+		return m.OldPasswordResetOk(ctx)
 	case location.FieldBackupWindowStart:
 		return m.OldBackupWindowStart(ctx)
 	case location.FieldBackupWindowEnd:
@@ -16058,6 +16102,13 @@ func (m *LocationMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetBackupStorageOk(v)
+		return nil
+	case location.FieldPasswordResetOk:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPasswordResetOk(v)
 		return nil
 	case location.FieldBackupWindowStart:
 		v, ok := value.(int)
@@ -16250,6 +16301,9 @@ func (m *LocationMutation) ResetField(name string) error {
 		return nil
 	case location.FieldBackupStorageOk:
 		m.ResetBackupStorageOk()
+		return nil
+	case location.FieldPasswordResetOk:
+		m.ResetPasswordResetOk()
 		return nil
 	case location.FieldBackupWindowStart:
 		m.ResetBackupWindowStart()

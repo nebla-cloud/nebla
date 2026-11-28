@@ -130,6 +130,11 @@ func BackupStorageOk(v bool) predicate.Location {
 	return predicate.Location(sql.FieldEQ(FieldBackupStorageOk, v))
 }
 
+// PasswordResetOk applies equality check predicate on the "password_reset_ok" field. It's identical to PasswordResetOkEQ.
+func PasswordResetOk(v bool) predicate.Location {
+	return predicate.Location(sql.FieldEQ(FieldPasswordResetOk, v))
+}
+
 // BackupWindowStart applies equality check predicate on the "backup_window_start" field. It's identical to BackupWindowStartEQ.
 func BackupWindowStart(v int) predicate.Location {
 	return predicate.Location(sql.FieldEQ(FieldBackupWindowStart, v))
@@ -908,6 +913,16 @@ func BackupStorageOkEQ(v bool) predicate.Location {
 // BackupStorageOkNEQ applies the NEQ predicate on the "backup_storage_ok" field.
 func BackupStorageOkNEQ(v bool) predicate.Location {
 	return predicate.Location(sql.FieldNEQ(FieldBackupStorageOk, v))
+}
+
+// PasswordResetOkEQ applies the EQ predicate on the "password_reset_ok" field.
+func PasswordResetOkEQ(v bool) predicate.Location {
+	return predicate.Location(sql.FieldEQ(FieldPasswordResetOk, v))
+}
+
+// PasswordResetOkNEQ applies the NEQ predicate on the "password_reset_ok" field.
+func PasswordResetOkNEQ(v bool) predicate.Location {
+	return predicate.Location(sql.FieldNEQ(FieldPasswordResetOk, v))
 }
 
 // BackupWindowStartEQ applies the EQ predicate on the "backup_window_start" field.

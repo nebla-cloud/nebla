@@ -241,6 +241,20 @@ func (_u *LocationUpdate) SetNillableBackupStorageOk(v *bool) *LocationUpdate {
 	return _u
 }
 
+// SetPasswordResetOk sets the "password_reset_ok" field.
+func (_u *LocationUpdate) SetPasswordResetOk(v bool) *LocationUpdate {
+	_u.mutation.SetPasswordResetOk(v)
+	return _u
+}
+
+// SetNillablePasswordResetOk sets the "password_reset_ok" field if the given value is not nil.
+func (_u *LocationUpdate) SetNillablePasswordResetOk(v *bool) *LocationUpdate {
+	if v != nil {
+		_u.SetPasswordResetOk(*v)
+	}
+	return _u
+}
+
 // SetBackupWindowStart sets the "backup_window_start" field.
 func (_u *LocationUpdate) SetBackupWindowStart(v int) *LocationUpdate {
 	_u.mutation.ResetBackupWindowStart()
@@ -598,6 +612,9 @@ func (_u *LocationUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.BackupStorageOk(); ok {
 		_spec.SetField(location.FieldBackupStorageOk, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.PasswordResetOk(); ok {
+		_spec.SetField(location.FieldPasswordResetOk, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.BackupWindowStart(); ok {
 		_spec.SetField(location.FieldBackupWindowStart, field.TypeInt, value)
@@ -1039,6 +1056,20 @@ func (_u *LocationUpdateOne) SetNillableBackupStorageOk(v *bool) *LocationUpdate
 	return _u
 }
 
+// SetPasswordResetOk sets the "password_reset_ok" field.
+func (_u *LocationUpdateOne) SetPasswordResetOk(v bool) *LocationUpdateOne {
+	_u.mutation.SetPasswordResetOk(v)
+	return _u
+}
+
+// SetNillablePasswordResetOk sets the "password_reset_ok" field if the given value is not nil.
+func (_u *LocationUpdateOne) SetNillablePasswordResetOk(v *bool) *LocationUpdateOne {
+	if v != nil {
+		_u.SetPasswordResetOk(*v)
+	}
+	return _u
+}
+
 // SetBackupWindowStart sets the "backup_window_start" field.
 func (_u *LocationUpdateOne) SetBackupWindowStart(v int) *LocationUpdateOne {
 	_u.mutation.ResetBackupWindowStart()
@@ -1426,6 +1457,9 @@ func (_u *LocationUpdateOne) sqlSave(ctx context.Context) (_node *Location, err 
 	}
 	if value, ok := _u.mutation.BackupStorageOk(); ok {
 		_spec.SetField(location.FieldBackupStorageOk, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.PasswordResetOk(); ok {
+		_spec.SetField(location.FieldPasswordResetOk, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.BackupWindowStart(); ok {
 		_spec.SetField(location.FieldBackupWindowStart, field.TypeInt, value)
