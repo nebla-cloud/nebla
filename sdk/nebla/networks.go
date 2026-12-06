@@ -14,33 +14,36 @@ import (
 
 // NetworkServer is a server attached to a network.
 type NetworkServer struct {
+	IP   string `json:"ip"`
+	Name string `json:"name"`
 	// Server is the server id.
-	Server int64
-	Name   string
-	IP     string
+	Server int64 `json:"server"`
 }
 
 // Network is a private network.
 type Network struct {
-	ID       int64
-	Name     string
-	Labels   map[string]string
-	Location LocationRef
+	Created time.Time `json:"created"`
+	ID      int64     `json:"id"`
 	// IPRange is the IPv4 range in CIDR form.
-	IPRange string
-	Servers []NetworkServer
-	Created time.Time
+	IPRange  string            `json:"ip_range"`
+	Labels   map[string]string `json:"labels"`
+	Location LocationRef       `json:"location"`
+	Name     string            `json:"name"`
+	Servers  []NetworkServer   `json:"servers"`
 }
 
 func networkFromWire(w wire.Network) Network {
-	n := Network{
+	return Network{
 		ID: w.ID, Name: w.Name, Labels: map[string]string(w.Labels), Location: locationRefFromWire(w.Location),
 		IPRange: w.IPRange, Created: w.Created,
+		Servers: mapSlice(w.Servers, func(s struct {
+			IP     string `json:"ip"`
+			Name   string `json:"name"`
+			Server int64  `json:"server"`
+		}) NetworkServer {
+			return NetworkServer{Server: s.Server, Name: s.Name, IP: s.IP}
+		}),
 	}
-	for _, s := range w.Servers {
-		n.Servers = append(n.Servers, NetworkServer{Server: s.Server, Name: s.Name, IP: s.IP})
-	}
-	return n
 }
 
 // NetworkCreateOpts creates a network.

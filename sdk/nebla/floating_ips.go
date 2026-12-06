@@ -33,31 +33,31 @@ const (
 
 // FloatingIPGuestConfig holds commands to run inside servers so they use the address.
 type FloatingIPGuestConfig struct {
-	// Server says where the commands run, in words.
-	Server  *string
-	Apply   *string
-	Persist *string
+	Apply   *string `json:"apply"`
+	Persist *string `json:"persist"`
 	// PreviousServer is the server the address moved away from.
-	PreviousServer *string
-	Remove         *string
+	PreviousServer *string `json:"previous_server"`
+	Remove         *string `json:"remove"`
+	// Server says where the commands run, in words.
+	Server *string `json:"server"`
 }
 
 // FloatingIP is an address that can move between servers.
 type FloatingIP struct {
-	ID          int64
-	Name        string
-	Description string
-	Labels      map[string]string
-	Type        IPType
+	Created     time.Time              `json:"created"`
+	Description string                 `json:"description"`
+	GuestConfig *FloatingIPGuestConfig `json:"guest_config"`
+	ID          int64                  `json:"id"`
 	// IP is the single address, as /32 (IPv4) or /128 (IPv6).
-	IP       string
-	Location LocationRef
+	IP         string            `json:"ip"`
+	Labels     map[string]string `json:"labels"`
+	Location   LocationRef       `json:"location"`
+	Name       string            `json:"name"`
+	Protection Protection        `json:"protection"`
 	// Server is the id of the assigned server, nil when unassigned.
-	Server      *int64
-	Status      FloatingIPStatus
-	GuestConfig *FloatingIPGuestConfig
-	Protection  Protection
-	Created     time.Time
+	Server *int64           `json:"server"`
+	Status FloatingIPStatus `json:"status"`
+	Type   IPType           `json:"type"`
 }
 
 func floatingIPFromWire(w wire.FloatingIP) FloatingIP {
@@ -88,9 +88,9 @@ type FloatingIPCreateOpts struct {
 
 // FloatingIPCreateResult is the outcome of creating a floating IP.
 type FloatingIPCreateResult struct {
-	FloatingIP FloatingIP
 	// Action is set only when the address was assigned to a server.
-	Action *Action
+	Action     *Action    `json:"action"`
+	FloatingIP FloatingIP `json:"floating_ip"`
 }
 
 // FloatingIPUpdateOpts changes a floating IP; nil fields are not sent, and a non-nil empty Labels clears them.

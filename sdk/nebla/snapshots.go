@@ -26,30 +26,30 @@ const (
 
 // SnapshotImage identifies the image a snapshot's source server used.
 type SnapshotImage struct {
-	ID   int64
-	Name string
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 // Snapshot is a saved copy of a server's disk.
 type Snapshot struct {
-	ID          int64
-	Name        string
-	Description string
-	Labels      map[string]string
-	Size        int
-	Location    LocationRef
-	// Server is the source server's id, nil once it is deleted.
-	Server *int64
-	// ServerName is the source server's name when the snapshot was taken.
-	ServerName string
-	Image      *SnapshotImage
-	OSFlavor   string
-	OSVersion  string
-	Status     SnapshotStatus
+	Created     time.Time         `json:"created"`
+	Description string            `json:"description"`
+	ID          int64             `json:"id"`
+	Image       *SnapshotImage    `json:"image"`
+	Labels      map[string]string `json:"labels"`
+	Location    LocationRef       `json:"location"`
+	Name        string            `json:"name"`
+	OSFlavor    string            `json:"os_flavor"`
+	OSVersion   string            `json:"os_version"`
+	Protection  Protection        `json:"protection"`
 	// RestoreKeepsIdentity is nil when the source server is gone.
-	RestoreKeepsIdentity *bool
-	Protection           Protection
-	Created              time.Time
+	RestoreKeepsIdentity *bool `json:"restore_keeps_identity"`
+	// Server is the source server's id, nil once it is deleted.
+	Server *int64 `json:"server"`
+	// ServerName is the source server's name when the snapshot was taken.
+	ServerName string         `json:"server_name"`
+	Size       int            `json:"size"`
+	Status     SnapshotStatus `json:"status"`
 }
 
 func snapshotFromWire(w wire.Snapshot) Snapshot {
@@ -79,8 +79,8 @@ type SnapshotCreateOpts struct {
 
 // SnapshotCreateResult is the outcome of creating a snapshot.
 type SnapshotCreateResult struct {
-	Snapshot Snapshot
-	Action   Action
+	Action   Action   `json:"action"`
+	Snapshot Snapshot `json:"snapshot"`
 }
 
 // SnapshotUpdateOpts changes a snapshot; nil fields are not sent, and a non-nil empty Labels clears them.

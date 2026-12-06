@@ -1,0 +1,1 @@
+{"id":6,"name":"pip","description":"main","labels":{},"protection":{"delete":true},"type":"ipv6","ip":"2001:db8::6","location":{"id":1,"name":"lon1","description":"Falkenstein"},"server":null,"auto_delete":true,"status":"active","created":"2026-01-01T00:00:00Z"}

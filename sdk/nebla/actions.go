@@ -94,13 +94,7 @@ func actionFromWire(w wire.Action) Action {
 	return a
 }
 
-func actionsFromWire(ws []wire.Action) []Action {
-	out := make([]Action, 0, len(ws))
-	for _, w := range ws {
-		out = append(out, actionFromWire(w))
-	}
-	return out
-}
+func actionsFromWire(ws []wire.Action) []Action { return mapSlice(ws, actionFromWire) }
 
 // actionReply sends a request whose reply is {action}.
 func actionReply(ctx context.Context, c *Client, method, path string, body any) (*Action, error) {

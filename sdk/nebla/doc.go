@@ -30,6 +30,11 @@
 // Update options use pointer fields; nil leaves a field as it is. Ptr makes a
 // pointer from a literal, and a pointer to an empty map clears every label.
 //
+// # JSON
+//
+// Public types marshal to the API's JSON shape: the same field names and the same
+// nulls, so json.Marshal of a Server prints what the API returned.
+//
 // # Pagination
 //
 // List returns one page and its Meta; All fetches every page.

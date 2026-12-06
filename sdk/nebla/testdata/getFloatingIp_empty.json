@@ -1,0 +1,1 @@
+{"id":5,"name":"vip","description":"front","labels":{},"protection":{"delete":true},"type":"ipv4","ip":"203.0.113.5/32","location":{"id":1,"name":"lon1","description":"Falkenstein"},"server":null,"status":"active","guest_config":null,"created":"2026-01-01T00:00:00Z"}

@@ -5,7 +5,6 @@ package nebla
 
 import (
 	"context"
-	"encoding/json"
 	"net/url"
 	"strconv"
 	"time"
@@ -45,15 +44,15 @@ const (
 
 // FirewallRule allows traffic through a firewall.
 type FirewallRule struct {
-	Direction FirewallDirection
-	Protocol  FirewallProtocol
-	// Port is a port or range such as 8000-8100; required for tcp and udp.
-	Port string
-	// SourceIPs are the CIDRs allowed in, for inbound rules.
-	SourceIPs []string
+	Description string `json:"description,omitempty"`
 	// DestinationIPs are the CIDRs allowed out, for outbound rules.
-	DestinationIPs []string
-	Description    string
+	DestinationIPs []string          `json:"destination_ips,omitempty"`
+	Direction      FirewallDirection `json:"direction"`
+	// Port is a port or range such as 8000-8100; required for tcp and udp.
+	Port     string           `json:"port,omitempty"`
+	Protocol FirewallProtocol `json:"protocol"`
+	// SourceIPs are the CIDRs allowed in, for inbound rules.
+	SourceIPs []string `json:"source_ips,omitempty"`
 }
 
 // FirewallResourceServer identifies a server.
@@ -68,17 +67,18 @@ type FirewallLabelSelector struct {
 
 // FirewallAppliedResource is a server a label selector currently matches.
 type FirewallAppliedResource struct {
-	Type   FirewallResourceType
-	Server FirewallResourceServer
+	Server FirewallResourceServer `json:"server"`
+	Type   FirewallResourceType   `json:"type"`
 }
 
 // FirewallResource is what a firewall applies to: a server or a label selector.
 type FirewallResource struct {
-	Type          FirewallResourceType
-	Server        *FirewallResourceServer
-	LabelSelector *FirewallLabelSelector
-	// AppliedToResources lists the servers a label selector matches; read-only.
-	AppliedToResources []FirewallAppliedResource
+	// AppliedToResources lists the servers a label selector matches; read-only,
+	// and never sent to the API.
+	AppliedToResources []FirewallAppliedResource `json:"applied_to_resources,omitempty"`
+	LabelSelector      *FirewallLabelSelector    `json:"label_selector,omitempty"`
+	Server             *FirewallResourceServer   `json:"server,omitempty"`
+	Type               FirewallResourceType      `json:"type"`
 }
 
 // FirewallServer returns a resource for one server.
@@ -91,19 +91,14 @@ func FirewallLabels(selector string) FirewallResource {
 	return FirewallResource{Type: FirewallResourceTypeLabelSelector, LabelSelector: &FirewallLabelSelector{Selector: selector}}
 }
 
-// MarshalJSON encodes the resource in API form, leaving out the read-only matches.
-func (r FirewallResource) MarshalJSON() ([]byte, error) {
-	return json.Marshal(firewallResourceToWire(r))
-}
-
 // Firewall is a set of rules applied to servers.
 type Firewall struct {
-	ID        int64
-	Name      string
-	Labels    map[string]string
-	Rules     []FirewallRule
-	AppliedTo []FirewallResource
-	Created   time.Time
+	AppliedTo []FirewallResource `json:"applied_to"`
+	Created   time.Time          `json:"created"`
+	ID        int64              `json:"id"`
+	Labels    map[string]string  `json:"labels"`
+	Name      string             `json:"name"`
+	Rules     []FirewallRule     `json:"rules"`
 }
 
 func firewallRuleFromWire(w wire.FirewallRule) FirewallRule {
@@ -157,6 +152,7 @@ func firewallResourceFromWire(w wire.FirewallResource) FirewallResource {
 		r.LabelSelector = &FirewallLabelSelector{Selector: w.LabelSelector.Selector}
 	}
 	if w.AppliedToResources != nil {
+		r.AppliedToResources = make([]FirewallAppliedResource, 0, len(*w.AppliedToResources))
 		for _, a := range *w.AppliedToResources {
 			r.AppliedToResources = append(r.AppliedToResources, FirewallAppliedResource{
 				Type: FirewallResourceType(a.Type), Server: FirewallResourceServer{ID: a.Server.ID},
@@ -190,14 +186,11 @@ func firewallResourcesToWire(rs []FirewallResource) []wire.FirewallResource {
 }
 
 func firewallFromWire(w wire.Firewall) Firewall {
-	f := Firewall{ID: w.ID, Name: w.Name, Labels: map[string]string(w.Labels), Created: w.Created}
-	for _, r := range w.Rules {
-		f.Rules = append(f.Rules, firewallRuleFromWire(r))
+	return Firewall{
+		ID: w.ID, Name: w.Name, Labels: map[string]string(w.Labels), Created: w.Created,
+		Rules:     mapSlice(w.Rules, firewallRuleFromWire),
+		AppliedTo: mapSlice(w.AppliedTo, firewallResourceFromWire),
 	}
-	for _, r := range w.AppliedTo {
-		f.AppliedTo = append(f.AppliedTo, firewallResourceFromWire(r))
-	}
-	return f
 }
 
 // FirewallCreateOpts creates a firewall.
@@ -210,9 +203,9 @@ type FirewallCreateOpts struct {
 
 // FirewallCreateResult is the outcome of creating a firewall.
 type FirewallCreateResult struct {
-	Firewall Firewall
 	// Actions has one apply_firewalls action per server the firewall covers.
-	Actions []Action
+	Actions  []Action `json:"actions"`
+	Firewall Firewall `json:"firewall"`
 }
 
 // FirewallUpdateOpts changes a firewall; nil fields are not sent, and a non-nil empty Labels clears them.

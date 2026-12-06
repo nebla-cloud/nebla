@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -42,7 +43,9 @@ func field(key string) func(map[string]json.RawMessage) json.RawMessage {
 }
 
 func TestJSONMatchesWire_Action(t *testing.T) {
-	assertWireJSON(t, "getAction", nil, actionFromWire)
+	for _, f := range []string{"getAction", "getAction_null"} {
+		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, nil, actionFromWire) })
+	}
 	for _, f := range []string{
 		"poweronServer", "poweroffServer", "shutdownServer", "rebootServer", "resetServer", "rebuildServer",
 		"changeServerType", "deleteServer", "deleteServerBackup", "restoreServerBackup", "attachServerToNetwork", "detachServerFromNetwork",
@@ -75,7 +78,7 @@ func TestJSONMatchesWire_Server(t *testing.T) {
 	assertWireJSON(t, "getServers", field("servers"), func(ws []wire.Server) []Server { return mapSlice(ws, serverFromWire) })
 }
 
-// createdWire is the anonymous 201 body of POST /servers.
+// createdWire mirrors the anonymous 201 body struct in ServersService.Create (servers.go).
 type createdWire struct {
 	Action      wire.Action   `json:"action"`
 	NextActions []wire.Action `json:"next_actions"`
@@ -86,14 +89,9 @@ func TestJSONMatchesWire_ServerCreateResult(t *testing.T) {
 	conv := func(w createdWire) ServerCreateResult {
 		return ServerCreateResult{Server: serverFromWire(w.Server), Action: actionFromWire(w.Action), NextActions: mapSlice(w.NextActions, actionFromWire)}
 	}
-	for _, f := range []string{"postServers", "postServers_empty"} {
+	for _, f := range []string{"postServers", "postServers_empty", "postServers_null"} {
 		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, nil, conv) })
 	}
-	t.Run("null next_actions", func(t *testing.T) {
-		got, err := json.Marshal(ServerCreateResult{})
-		require.NoError(t, err)
-		require.Contains(t, string(got), `"next_actions":null`)
-	})
 }
 
 func TestJSONMatchesWire_ServerPasswordReset(t *testing.T) {
@@ -111,4 +109,160 @@ func TestJSONMatchesWire_Backup(t *testing.T) {
 
 func TestJSONMatchesWire_NetworkGuestConfig(t *testing.T) {
 	assertWireJSON(t, "attachServerToNetwork", field("guest_config"), func(w *wire.NetworkGuestConfig) *NetworkGuestConfig { return guestConfigFromWire(w) })
+}
+
+func TestJSONMatchesWire_ConsoleGrant(t *testing.T) {
+	assertWireJSON(t, "requestServerConsole", nil, func(w wire.ConsoleGrant) ConsoleGrant { return ConsoleGrant{WSSURL: w.WssURL, Password: w.Password} })
+}
+
+func TestJSONMatchesWire_ServerActions(t *testing.T) {
+	assertWireJSON(t, "getServerActions", field("actions"), func(ws []wire.Action) []Action { return mapSlice(ws, actionFromWire) })
+}
+
+func TestJSONMatchesWire_Volume(t *testing.T) {
+	for _, f := range []string{"getVolume", "getVolume_empty", "putVolume"} {
+		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, nil, volumeFromWire) })
+	}
+	assertWireJSON(t, "getVolumes", field("volumes"), func(ws []wire.Volume) []Volume { return mapSlice(ws, volumeFromWire) })
+	assertWireJSON(t, "getVolumeActions", field("actions"), func(ws []wire.Action) []Action { return mapSlice(ws, actionFromWire) })
+	for _, f := range []string{"attachVolume", "detachVolume", "resizeVolume", "deleteVolume"} {
+		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, field("action"), actionFromWire) })
+	}
+}
+
+// volumeCreatedWire mirrors the anonymous 201 body struct in VolumesService.Create (volumes.go).
+type volumeCreatedWire struct {
+	Action wire.Action `json:"action"`
+	Volume wire.Volume `json:"volume"`
+}
+
+func TestJSONMatchesWire_VolumeCreateResult(t *testing.T) {
+	assertWireJSON(t, "postVolumes", nil, func(w volumeCreatedWire) VolumeCreateResult {
+		return VolumeCreateResult{Volume: volumeFromWire(w.Volume), Action: actionFromWire(w.Action)}
+	})
+}
+
+func TestJSONMatchesWire_Snapshot(t *testing.T) {
+	for _, f := range []string{"getSnapshot", "putSnapshot"} {
+		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, nil, snapshotFromWire) })
+	}
+	assertWireJSON(t, "getSnapshots", field("snapshots"), func(ws []wire.Snapshot) []Snapshot { return mapSlice(ws, snapshotFromWire) })
+	assertWireJSON(t, "getSnapshotActions", field("actions"), func(ws []wire.Action) []Action { return mapSlice(ws, actionFromWire) })
+	assertWireJSON(t, "deleteSnapshot", field("action"), actionFromWire)
+}
+
+// snapshotCreatedWire mirrors the anonymous 201 body struct in SnapshotsService.Create (snapshots.go).
+type snapshotCreatedWire struct {
+	Action   wire.Action   `json:"action"`
+	Snapshot wire.Snapshot `json:"snapshot"`
+}
+
+func TestJSONMatchesWire_SnapshotCreateResult(t *testing.T) {
+	assertWireJSON(t, "postSnapshots", nil, func(w snapshotCreatedWire) SnapshotCreateResult {
+		return SnapshotCreateResult{Snapshot: snapshotFromWire(w.Snapshot), Action: actionFromWire(w.Action)}
+	})
+}
+
+func TestJSONMatchesWire_Network(t *testing.T) {
+	for _, f := range []string{"getNetwork", "getNetwork_empty", "getNetwork_null", "putNetwork"} {
+		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, nil, networkFromWire) })
+	}
+	assertWireJSON(t, "postNetworks", field("network"), networkFromWire)
+	assertWireJSON(t, "getNetworks", field("networks"), func(ws []wire.Network) []Network { return mapSlice(ws, networkFromWire) })
+	assertWireJSON(t, "getNetworkActions", field("actions"), func(ws []wire.Action) []Action { return mapSlice(ws, actionFromWire) })
+}
+
+func TestJSONMatchesWire_Firewall(t *testing.T) {
+	for _, f := range []string{"getFirewall", "getFirewall_empty", "getFirewall_null", "putFirewall"} {
+		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, nil, firewallFromWire) })
+	}
+	assertWireJSON(t, "getFirewalls", field("firewalls"), func(ws []wire.Firewall) []Firewall { return mapSlice(ws, firewallFromWire) })
+	for _, f := range []string{"getFirewallActions", "deleteFirewall", "applyFirewallToResources", "removeFirewallFromResources", "setFirewallRules"} {
+		t.Run(f, func(t *testing.T) {
+			assertWireJSON(t, f, field("actions"), func(ws []wire.Action) []Action { return mapSlice(ws, actionFromWire) })
+		})
+	}
+}
+
+// firewallCreatedWire mirrors the anonymous 201 body struct in FirewallsService.Create (firewalls.go).
+type firewallCreatedWire struct {
+	Actions  []wire.Action `json:"actions"`
+	Firewall wire.Firewall `json:"firewall"`
+}
+
+func TestJSONMatchesWire_FirewallCreateResult(t *testing.T) {
+	assertWireJSON(t, "postFirewalls", nil, func(w firewallCreatedWire) FirewallCreateResult {
+		return FirewallCreateResult{Firewall: firewallFromWire(w.Firewall), Actions: mapSlice(w.Actions, actionFromWire)}
+	})
+}
+
+func TestJSONMatchesWire_FloatingIP(t *testing.T) {
+	for _, f := range []string{"getFloatingIp", "getFloatingIp_empty", "putFloatingIp"} {
+		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, nil, floatingIPFromWire) })
+	}
+	assertWireJSON(t, "getFloatingIps", field("floating_ips"), func(ws []wire.FloatingIP) []FloatingIP { return mapSlice(ws, floatingIPFromWire) })
+	assertWireJSON(t, "getFloatingIpActions", field("actions"), func(ws []wire.Action) []Action { return mapSlice(ws, actionFromWire) })
+	for _, f := range []string{"assignFloatingIp", "unassignFloatingIp", "deleteFloatingIp"} {
+		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, field("action"), actionFromWire) })
+	}
+}
+
+// floatingIPCreatedWire mirrors the anonymous 201 body struct in FloatingIPsService.Create (floating_ips.go).
+type floatingIPCreatedWire struct {
+	Action     *wire.Action    `json:"action"`
+	FloatingIP wire.FloatingIP `json:"floating_ip"`
+}
+
+func TestJSONMatchesWire_FloatingIPCreateResult(t *testing.T) {
+	conv := func(w floatingIPCreatedWire) FloatingIPCreateResult {
+		res := FloatingIPCreateResult{FloatingIP: floatingIPFromWire(w.FloatingIP)}
+		if w.Action != nil {
+			a := actionFromWire(*w.Action)
+			res.Action = &a
+		}
+		return res
+	}
+	assertWireJSON(t, "postFloatingIps", nil, conv)
+	// Without an assigned server the reply carries no action; both sides must say null.
+	got, err := json.Marshal(FloatingIPCreateResult{})
+	require.NoError(t, err)
+	want, err := json.Marshal(floatingIPCreatedWire{FloatingIP: wire.FloatingIP{}})
+	require.NoError(t, err)
+	require.Contains(t, string(got), `"action":null`)
+	require.Equal(t, string(want), string(got))
+}
+
+func TestJSONMatchesWire_PrimaryIP(t *testing.T) {
+	for _, f := range []string{"getPrimaryIp", "getPrimaryIp_empty", "putPrimaryIp"} {
+		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, nil, primaryIPFromWire) })
+	}
+	assertWireJSON(t, "postPrimaryIps", field("primary_ip"), primaryIPFromWire)
+	assertWireJSON(t, "getPrimaryIps", field("primary_ips"), func(ws []wire.PrimaryIP) []PrimaryIP { return mapSlice(ws, primaryIPFromWire) })
+	assertWireJSON(t, "getPrimaryIpActions", field("actions"), func(ws []wire.Action) []Action { return mapSlice(ws, actionFromWire) })
+	// Assign and Unassign return the warnings separately, so only the action is printed from the SDK type.
+	for _, f := range []string{"assignPrimaryIp", "unassignPrimaryIp"} {
+		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, field("action"), actionFromWire) })
+	}
+}
+
+// TestEveryFixtureCovered fails when a testdata fixture is not named in this file,
+// so a new response cannot be added without a golden test (or an explicit exemption).
+func TestEveryFixtureCovered(t *testing.T) {
+	exempt := map[string]bool{
+		"client_ok":        true, // HTTP client plumbing, not a resource
+		"error_not_found":  true, // error envelope
+		"getServerMetrics": true, // the CLI does not print metrics, and Metrics is not wire-shaped
+	}
+	src, err := os.ReadFile("json_golden_test.go")
+	require.NoError(t, err)
+	files, err := filepath.Glob(filepath.Join("testdata", "*.json"))
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+	for _, f := range files {
+		name := strings.TrimSuffix(filepath.Base(f), ".json")
+		if exempt[name] {
+			continue
+		}
+		require.Containsf(t, string(src), `"`+name+`"`, "fixture %s has no golden test", name)
+	}
 }

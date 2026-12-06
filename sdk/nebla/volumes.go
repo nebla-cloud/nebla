@@ -27,18 +27,18 @@ const (
 
 // Volume is a block storage volume.
 type Volume struct {
-	ID       int64
-	Name     string
-	Labels   map[string]string
-	Size     int
-	Location LocationRef
-	// Server is the id of the attached server, nil when detached.
-	Server *int64
-	Status VolumeStatus
+	Created time.Time         `json:"created"`
+	ID      int64             `json:"id"`
+	Labels  map[string]string `json:"labels"`
 	// LinuxDevice is the stable device path inside the server.
-	LinuxDevice string
-	Protection  Protection
-	Created     time.Time
+	LinuxDevice string      `json:"linux_device"`
+	Location    LocationRef `json:"location"`
+	Name        string      `json:"name"`
+	Protection  Protection  `json:"protection"`
+	// Server is the id of the attached server, nil when detached.
+	Server *int64       `json:"server"`
+	Size   int          `json:"size"`
+	Status VolumeStatus `json:"status"`
 }
 
 func volumeFromWire(w wire.Volume) Volume {
@@ -63,8 +63,8 @@ type VolumeCreateOpts struct {
 
 // VolumeCreateResult is the outcome of creating a volume.
 type VolumeCreateResult struct {
-	Volume Volume
-	Action Action
+	Action Action `json:"action"`
+	Volume Volume `json:"volume"`
 }
 
 // VolumeUpdateOpts changes a volume; nil fields are not sent, and a non-nil empty Labels clears them.

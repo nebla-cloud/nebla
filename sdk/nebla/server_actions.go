@@ -131,8 +131,8 @@ func (s *ServersService) DetachFromNetwork(ctx context.Context, id int64, opts S
 
 // ConsoleGrant is a one-time console URL and its VNC password.
 type ConsoleGrant struct {
-	WSSURL   string
-	Password string
+	Password string `json:"password"`
+	WSSURL   string `json:"wss_url"`
 }
 
 // RequestConsole returns a single-use console URL for a running server.

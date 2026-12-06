@@ -23,27 +23,27 @@ const (
 
 // PrimaryIPServer identifies the server a primary IP is assigned to.
 type PrimaryIPServer struct {
-	ID   int64
-	Name string
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 // PrimaryIP is a public address reserved for a server's own use.
 type PrimaryIP struct {
-	ID          int64
-	Name        string
-	Description string
-	Labels      map[string]string
-	Type        IPType
-	// IP is the bare address.
-	IP       string
-	Location LocationRef
-	// Server is the assigned server, nil when unassigned.
-	Server *PrimaryIPServer
 	// AutoDelete deletes the address when its server is deleted.
-	AutoDelete bool
-	Status     PrimaryIPStatus
-	Protection Protection
-	Created    time.Time
+	AutoDelete  bool      `json:"auto_delete"`
+	Created     time.Time `json:"created"`
+	Description string    `json:"description"`
+	ID          int64     `json:"id"`
+	// IP is the bare address.
+	IP         string            `json:"ip"`
+	Labels     map[string]string `json:"labels"`
+	Location   LocationRef       `json:"location"`
+	Name       string            `json:"name"`
+	Protection Protection        `json:"protection"`
+	// Server is the assigned server, nil when unassigned.
+	Server *PrimaryIPServer `json:"server"`
+	Status PrimaryIPStatus  `json:"status"`
+	Type   IPType           `json:"type"`
 }
 
 func primaryIPFromWire(w wire.PrimaryIP) PrimaryIP {

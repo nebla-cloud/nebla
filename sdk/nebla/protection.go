@@ -5,7 +5,7 @@ package nebla
 
 // Protection is a resource's delete protection; deletes fail with ErrProtected while Delete is true.
 type Protection struct {
-	Delete bool
+	Delete bool `json:"delete"`
 }
 
 // ServerProtection is a server's protection; Rebuild also refuses backup restores.

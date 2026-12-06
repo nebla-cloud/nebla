@@ -138,6 +138,11 @@ c.Servers.Update(ctx, id, nebla.ServerUpdateOpts{
 `Labels` replaces the whole set. A pointer to an empty map clears every label:
 `Labels: &map[string]string{}`.
 
+## JSON
+
+Public types marshal to the API's JSON shape (same field names and nulls), so
+`json.Marshal` of a `Server` prints what the API returned.
+
 ## Pagination
 
 Each listable resource has `List`, which returns one page and its `Meta`, and

@@ -1,0 +1,1 @@
+{"id":42,"command":"create_server","status":"error","progress":100,"resources":null,"error":{"code":"server_error","message":"boom"},"started":"2026-01-02T03:04:05Z","finished":"2026-01-02T03:05:05Z"}
