@@ -1,0 +1,1 @@
+{"id":2,"name":"web","labels":{"env":"prod"},"rules":[{"direction":"in","protocol":"tcp","description":"","source_ips":["0.0.0.0/0"]},{"direction":"out","protocol":"tcp","port":"443","description":"https","destination_ips":[]}],"applied_to":[{"type":"label_selector","label_selector":{"selector":"env=none"},"applied_to_resources":[]}],"created":"2026-01-01T00:00:00Z"}

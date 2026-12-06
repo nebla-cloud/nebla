@@ -21,6 +21,13 @@ func TestFirewallResourceHelpers(t *testing.T) {
 	assert.JSONEq(t, `{"type":"label_selector","label_selector":{"selector":"env=prod"}}`, string(b))
 }
 
+// withoutPresence clears the flags that remember which keys the API sent, so a
+// decoded rule can be compared with one built from its exported fields.
+func withoutPresence(r FirewallRule) FirewallRule {
+	r.hasDescription, r.hasPort, r.hasSourceIPs, r.hasDestinationIPs = false, false, false, false
+	return r
+}
+
 func TestFirewallsListGet(t *testing.T) {
 	c, f := newFake(t)
 	ctx := context.Background()
@@ -48,8 +55,8 @@ func TestFirewallsListGet(t *testing.T) {
 	assert.Equal(t, "web", fw.Name)
 	assert.Equal(t, map[string]string{"env": "prod"}, fw.Labels)
 	require.Len(t, fw.Rules, 2)
-	assert.Equal(t, FirewallRule{Direction: FirewallDirectionIn, Protocol: FirewallProtocolTCP, Port: "80", SourceIPs: []string{"0.0.0.0/0", "::/0"}, Description: "http"}, fw.Rules[0])
-	assert.Equal(t, FirewallRule{Direction: FirewallDirectionOut, Protocol: FirewallProtocolICMP, DestinationIPs: []string{"0.0.0.0/0"}}, fw.Rules[1])
+	assert.Equal(t, FirewallRule{Direction: FirewallDirectionIn, Protocol: FirewallProtocolTCP, Port: "80", SourceIPs: []string{"0.0.0.0/0", "::/0"}, Description: "http"}, withoutPresence(fw.Rules[0]))
+	assert.Equal(t, FirewallRule{Direction: FirewallDirectionOut, Protocol: FirewallProtocolICMP, DestinationIPs: []string{"0.0.0.0/0"}}, withoutPresence(fw.Rules[1]))
 	require.Len(t, fw.AppliedTo, 2)
 	assert.Equal(t, FirewallServer(7), fw.AppliedTo[0])
 	assert.Equal(t, FirewallResourceTypeLabelSelector, fw.AppliedTo[1].Type)

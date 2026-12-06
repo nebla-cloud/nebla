@@ -173,7 +173,7 @@ func TestJSONMatchesWire_Network(t *testing.T) {
 }
 
 func TestJSONMatchesWire_Firewall(t *testing.T) {
-	for _, f := range []string{"getFirewall", "getFirewall_empty", "getFirewall_null", "putFirewall"} {
+	for _, f := range []string{"getFirewall", "getFirewall_empty", "getFirewall_null", "getFirewall_panel", "putFirewall"} {
 		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, nil, firewallFromWire) })
 	}
 	assertWireJSON(t, "getFirewalls", field("firewalls"), func(ws []wire.Firewall) []Firewall { return mapSlice(ws, firewallFromWire) })
@@ -265,4 +265,20 @@ func TestEveryFixtureCovered(t *testing.T) {
 		}
 		require.Containsf(t, string(src), `"`+name+`"`, "fixture %s has no golden test", name)
 	}
+}
+
+// TestFirewallRuleKeepsPresentEmptyFields pins the panel's real output: description
+// is always sent (even ""), port only when set, and the unused direction's CIDR list may be [].
+func TestFirewallRuleKeepsPresentEmptyFields(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "getFirewall_panel.json"))
+	require.NoError(t, err)
+	var w wire.Firewall
+	require.NoError(t, json.Unmarshal(data, &w))
+	got, err := json.Marshal(firewallFromWire(w).Rules)
+	require.NoError(t, err)
+	require.JSONEq(t, `[{"description":"","direction":"in","protocol":"tcp","source_ips":["0.0.0.0/0"]},{"description":"https","destination_ips":[],"direction":"out","port":"443","protocol":"tcp"}]`, string(got))
+	// A rule built by hand still leaves out what it does not set.
+	got, err = json.Marshal(FirewallRule{Direction: FirewallDirectionIn, Protocol: FirewallProtocolTCP, Port: "22"})
+	require.NoError(t, err)
+	require.Equal(t, `{"direction":"in","port":"22","protocol":"tcp"}`, string(got))
 }

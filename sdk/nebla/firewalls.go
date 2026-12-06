@@ -5,6 +5,7 @@ package nebla
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"strconv"
 	"time"
@@ -53,6 +54,43 @@ type FirewallRule struct {
 	Protocol FirewallProtocol `json:"protocol"`
 	// SourceIPs are the CIDRs allowed in, for inbound rules.
 	SourceIPs []string `json:"source_ips,omitempty"`
+
+	// Present flags remember which optional keys the API sent, so an empty value
+	// the API sent ("description": "", "source_ips": []) is printed again.
+	hasDescription, hasPort, hasSourceIPs, hasDestinationIPs bool
+}
+
+// MarshalJSON encodes the rule in the API's shape: an optional key is written
+// when it has a value or when the API sent it (even empty).
+func (r FirewallRule) MarshalJSON() ([]byte, error) {
+	out := struct {
+		Description    *string           `json:"description,omitempty"`
+		DestinationIPs *[]string         `json:"destination_ips,omitempty"`
+		Direction      FirewallDirection `json:"direction"`
+		Port           *string           `json:"port,omitempty"`
+		Protocol       FirewallProtocol  `json:"protocol"`
+		SourceIPs      *[]string         `json:"source_ips,omitempty"`
+	}{Direction: r.Direction, Protocol: r.Protocol}
+	if r.hasDescription || r.Description != "" {
+		out.Description = &r.Description
+	}
+	if r.hasPort || r.Port != "" {
+		out.Port = &r.Port
+	}
+	if r.hasSourceIPs || len(r.SourceIPs) > 0 {
+		out.SourceIPs = emptyIfNil(r.SourceIPs)
+	}
+	if r.hasDestinationIPs || len(r.DestinationIPs) > 0 {
+		out.DestinationIPs = emptyIfNil(r.DestinationIPs)
+	}
+	return json.Marshal(out)
+}
+
+func emptyIfNil(s []string) *[]string {
+	if s == nil {
+		s = []string{}
+	}
+	return &s
 }
 
 // FirewallResourceServer identifies a server.
@@ -79,6 +117,28 @@ type FirewallResource struct {
 	LabelSelector      *FirewallLabelSelector    `json:"label_selector,omitempty"`
 	Server             *FirewallResourceServer   `json:"server,omitempty"`
 	Type               FirewallResourceType      `json:"type"`
+
+	// hasApplied remembers that the API sent applied_to_resources, even as [].
+	hasApplied bool
+}
+
+// MarshalJSON encodes the resource in the API's shape: applied_to_resources is
+// written when it has entries or when the API sent it (even empty).
+func (r FirewallResource) MarshalJSON() ([]byte, error) {
+	out := struct {
+		AppliedToResources *[]FirewallAppliedResource `json:"applied_to_resources,omitempty"`
+		LabelSelector      *FirewallLabelSelector     `json:"label_selector,omitempty"`
+		Server             *FirewallResourceServer    `json:"server,omitempty"`
+		Type               FirewallResourceType       `json:"type"`
+	}{LabelSelector: r.LabelSelector, Server: r.Server, Type: r.Type}
+	if r.hasApplied || len(r.AppliedToResources) > 0 {
+		a := r.AppliedToResources
+		if a == nil {
+			a = []FirewallAppliedResource{}
+		}
+		out.AppliedToResources = &a
+	}
+	return json.Marshal(out)
 }
 
 // FirewallServer returns a resource for one server.
@@ -104,16 +164,16 @@ type Firewall struct {
 func firewallRuleFromWire(w wire.FirewallRule) FirewallRule {
 	r := FirewallRule{Direction: FirewallDirection(w.Direction), Protocol: FirewallProtocol(w.Protocol)}
 	if w.Port != nil {
-		r.Port = *w.Port
+		r.Port, r.hasPort = *w.Port, true
 	}
 	if w.SourceIps != nil {
-		r.SourceIPs = *w.SourceIps
+		r.SourceIPs, r.hasSourceIPs = *w.SourceIps, true
 	}
 	if w.DestinationIps != nil {
-		r.DestinationIPs = *w.DestinationIps
+		r.DestinationIPs, r.hasDestinationIPs = *w.DestinationIps, true
 	}
 	if w.Description != nil {
-		r.Description = *w.Description
+		r.Description, r.hasDescription = *w.Description, true
 	}
 	return r
 }
@@ -152,6 +212,7 @@ func firewallResourceFromWire(w wire.FirewallResource) FirewallResource {
 		r.LabelSelector = &FirewallLabelSelector{Selector: w.LabelSelector.Selector}
 	}
 	if w.AppliedToResources != nil {
+		r.hasApplied = true
 		r.AppliedToResources = make([]FirewallAppliedResource, 0, len(*w.AppliedToResources))
 		for _, a := range *w.AppliedToResources {
 			r.AppliedToResources = append(r.AppliedToResources, FirewallAppliedResource{
