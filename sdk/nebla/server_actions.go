@@ -42,9 +42,9 @@ func (s *ServersService) Reset(ctx context.Context, id int64) (*Action, error) {
 
 // ServerPasswordReset is a finished root password reset.
 type ServerPasswordReset struct {
-	Action Action
+	Action Action `json:"action"`
 	// RootPassword is the new root password. It is shown once; Nebla does not store it.
-	RootPassword string
+	RootPassword string `json:"root_password"`
 }
 
 // ResetPassword sets a new random root password through the guest agent and returns it.

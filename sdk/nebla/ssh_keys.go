@@ -13,11 +13,11 @@ import (
 
 // SSHKey is a public key that can be put on servers.
 type SSHKey struct {
-	ID          int64
-	Name        string
-	PublicKey   string
-	Fingerprint string
-	Created     time.Time
+	Created     time.Time `json:"created"`
+	Fingerprint string    `json:"fingerprint"`
+	ID          int64     `json:"id"`
+	Name        string    `json:"name"`
+	PublicKey   string    `json:"public_key"`
 }
 
 func sshKeyFromWire(w wire.SSHKey) SSHKey {

@@ -25,25 +25,26 @@ const (
 
 // ActionResource is a resource an action touches.
 type ActionResource struct {
-	ID   int64
-	Type string
+	ID   int64  `json:"id"`
+	Type string `json:"type"`
 }
 
 // ActionErrorDetail is the failure reported by an action.
 type ActionErrorDetail struct {
-	Code, Message string
+	Code    string `json:"code"`
+	Message string `json:"message"`
 }
 
 // Action is an asynchronous operation.
 type Action struct {
-	ID        int64
-	Command   string
-	Status    ActionStatus
-	Progress  int
-	Resources []ActionResource
-	Error     *ActionErrorDetail
-	Started   time.Time
-	Finished  *time.Time
+	Command   string             `json:"command"`
+	Error     *ActionErrorDetail `json:"error"`
+	Finished  *time.Time         `json:"finished"`
+	ID        int64              `json:"id"`
+	Progress  int                `json:"progress"`
+	Resources []ActionResource   `json:"resources"`
+	Started   time.Time          `json:"started"`
+	Status    ActionStatus       `json:"status"`
 }
 
 // ActionError is returned when an action finishes with status error.
@@ -81,9 +82,12 @@ func newActionError(a Action) *ActionError {
 
 func actionFromWire(w wire.Action) Action {
 	a := Action{ID: w.ID, Command: w.Command, Status: ActionStatus(w.Status), Progress: w.Progress, Started: w.Started, Finished: w.Finished}
-	for _, r := range w.Resources {
-		a.Resources = append(a.Resources, ActionResource{ID: r.ID, Type: r.Type})
-	}
+	a.Resources = mapSlice(w.Resources, func(r struct {
+		ID   int64  `json:"id"`
+		Type string `json:"type"`
+	}) ActionResource {
+		return ActionResource{ID: r.ID, Type: r.Type}
+	})
 	if w.Error != nil {
 		a.Error = &ActionErrorDetail{Code: w.Error.Code, Message: w.Error.Message}
 	}

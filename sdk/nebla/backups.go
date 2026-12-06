@@ -37,15 +37,16 @@ const (
 
 // Backup is a stored copy of a server.
 type Backup struct {
-	ID        int64
-	Server    int64
-	Kind      BackupKind
-	Status    BackupStatus
-	Size      int64
-	Created   time.Time
-	Completed *time.Time
+	Completed *time.Time `json:"completed"`
+	Created   time.Time  `json:"created"`
+	ID        int64      `json:"id"`
+	Kind      BackupKind `json:"kind"`
 	// RestoreResetsIdentity is true when restoring gives the server a new cloud-init instance id.
-	RestoreResetsIdentity bool
+	RestoreResetsIdentity bool  `json:"restore_resets_identity"`
+	Server                int64 `json:"server"`
+	// Size is in bytes; 0 until the backup completes.
+	Size   int64        `json:"size"`
+	Status BackupStatus `json:"status"`
 }
 
 func backupFromWire(w wire.Backup) Backup {

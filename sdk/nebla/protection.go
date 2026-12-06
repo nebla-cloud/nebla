@@ -10,8 +10,8 @@ type Protection struct {
 
 // ServerProtection is a server's protection; Rebuild also refuses backup restores.
 type ServerProtection struct {
-	Delete  bool
-	Rebuild bool
+	Delete  bool `json:"delete"`
+	Rebuild bool `json:"rebuild"`
 }
 
 // ProtectionOpts sets delete protection; a nil field keeps its current value (false on create).

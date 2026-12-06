@@ -13,48 +13,49 @@ import (
 
 // LocationNetworks reports whether a location has a free address of each family.
 type LocationNetworks struct {
-	IPv4, IPv6 bool
+	IPv4 bool `json:"ipv4"`
+	IPv6 bool `json:"ipv6"`
 }
 
 // Location is a place servers can run.
 type Location struct {
-	ID                       int64
-	Name                     string
-	Description              string
-	Networks                 LocationNetworks
-	VolumesAvailable         bool
-	BackupsAvailable         bool
-	PrivateNetworksAvailable bool
-	SnapshotsAvailable       bool
+	BackupsAvailable         bool             `json:"backups_available"`
+	Description              string           `json:"description"`
+	ID                       int64            `json:"id"`
+	Name                     string           `json:"name"`
+	Networks                 LocationNetworks `json:"networks"`
+	PrivateNetworksAvailable bool             `json:"private_networks_available"`
+	SnapshotsAvailable       bool             `json:"snapshots_available"`
+	VolumesAvailable         bool             `json:"volumes_available"`
 }
 
 // LocationRef is the short form of a location embedded in other resources.
 type LocationRef struct {
-	ID          int64
-	Name        string
-	Description string
+	Description string `json:"description"`
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
 }
 
 // ServerType is a server size.
 type ServerType struct {
-	ID          int64
-	Name        string
-	Description string
-	Cores       int
-	MemoryMB    int
-	DiskGB      int
-	Locations   []int64
-	Deprecated  bool
+	Cores       int     `json:"cores"`
+	Deprecated  bool    `json:"deprecated"`
+	Description string  `json:"description"`
+	DiskGB      int     `json:"disk_gb"`
+	ID          int64   `json:"id"`
+	Locations   []int64 `json:"locations"`
+	MemoryMB    int     `json:"memory_mb"`
+	Name        string  `json:"name"`
 }
 
 // Image is an operating system image.
 type Image struct {
-	ID          int64
-	Name        string
-	Description string
-	OSFlavor    string
-	OSVersion   string
-	Locations   []int64
+	Description string  `json:"description"`
+	ID          int64   `json:"id"`
+	Locations   []int64 `json:"locations"`
+	Name        string  `json:"name"`
+	OSFlavor    string  `json:"os_flavor"`
+	OSVersion   string  `json:"os_version"`
 }
 
 func locationFromWire(w wire.Location) Location {

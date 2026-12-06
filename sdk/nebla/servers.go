@@ -31,60 +31,60 @@ const (
 
 // ServerIP is an address assigned to a server.
 type ServerIP struct {
-	ID int64
-	IP string
+	ID int64  `json:"id"`
+	IP string `json:"ip"`
 }
 
 // ServerFloatingIP is a floating IP assigned to a server.
 type ServerFloatingIP struct {
-	ID int64
-	IP string
+	ID int64  `json:"id"`
+	IP string `json:"ip"`
 }
 
 // ServerPublicNet is a server's public addressing.
 type ServerPublicNet struct {
-	IPv4        *ServerIP
-	IPv6        *ServerIP
-	FloatingIPs []ServerFloatingIP
+	FloatingIPs []ServerFloatingIP `json:"floating_ips"`
+	IPv4        *ServerIP          `json:"ipv4"`
+	IPv6        *ServerIP          `json:"ipv6"`
 }
 
 // NetworkGuestConfig holds commands to run inside a server so it uses a private network.
 type NetworkGuestConfig struct {
-	Apply   *string
-	Persist *string
-	Remove  *string
-	Note    *string
+	Apply   *string `json:"apply"`
+	Note    *string `json:"note"`
+	Persist *string `json:"persist"`
+	Remove  *string `json:"remove"`
 }
 
 // ServerPrivateNet is a private network a server is on.
 type ServerPrivateNet struct {
-	Network     int64
-	Name        string
-	IP          string
-	GuestConfig *NetworkGuestConfig
+	GuestConfig *NetworkGuestConfig `json:"guest_config"`
+	IP          string              `json:"ip"`
+	Name        string              `json:"name"`
+	Network     int64               `json:"network"`
 }
 
 // ServerSnapshot identifies the snapshot a server was built from.
 type ServerSnapshot struct {
-	ID   int64
-	Name string
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 // ServerFirewall is a firewall in effect on a server and why it applies.
 type ServerFirewall struct {
-	ID   int64
-	Name string
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
 	// Via is "direct", or the label selector that applies the firewall.
-	Via string
+	Via string `json:"via"`
 }
 
 // ServerBackups is a server's backup state.
 type ServerBackups struct {
-	Enabled      bool
-	Keep         int
-	Count        int
-	LastBackupAt *time.Time
-	NextBackupAt *time.Time
+	Count        int        `json:"count"`
+	Enabled      bool       `json:"enabled"`
+	Keep         int        `json:"keep"`
+	LastBackupAt *time.Time `json:"last_backup_at"`
+	NextBackupAt *time.Time `json:"next_backup_at"`
 }
 
 // BackupSettings turns backups on or off and sets how many to keep (1-14).
@@ -95,25 +95,25 @@ type BackupSettings struct {
 
 // Server is a virtual machine.
 type Server struct {
-	ID                      int64
-	Name                    string
-	Status                  ServerStatus
-	Location                LocationRef
-	ServerType              ServerType
-	Image                   *Image
-	Snapshot                *ServerSnapshot
-	OSFlavor                string
-	OSVersion               string
-	PublicNet               ServerPublicNet
-	PrivateNet              []ServerPrivateNet
-	Labels                  map[string]string
-	DiskGB                  int
-	Firewalls               []ServerFirewall
-	Volumes                 []int64
-	Backups                 ServerBackups
-	Protection              ServerProtection
-	Created                 time.Time
-	IPChangeRerunsCloudInit bool
+	Backups                 ServerBackups      `json:"backups"`
+	Created                 time.Time          `json:"created"`
+	DiskGB                  int                `json:"disk_gb"`
+	Firewalls               []ServerFirewall   `json:"firewalls"`
+	ID                      int64              `json:"id"`
+	Image                   *Image             `json:"image"`
+	IPChangeRerunsCloudInit bool               `json:"ip_change_reruns_cloud_init"`
+	Labels                  map[string]string  `json:"labels"`
+	Location                LocationRef        `json:"location"`
+	Name                    string             `json:"name"`
+	OSFlavor                string             `json:"os_flavor"`
+	OSVersion               string             `json:"os_version"`
+	PrivateNet              []ServerPrivateNet `json:"private_net"`
+	Protection              ServerProtection   `json:"protection"`
+	PublicNet               ServerPublicNet    `json:"public_net"`
+	ServerType              ServerType         `json:"server_type"`
+	Snapshot                *ServerSnapshot    `json:"snapshot"`
+	Status                  ServerStatus       `json:"status"`
+	Volumes                 []int64            `json:"volumes"`
 }
 
 func guestConfigFromWire(w *wire.NetworkGuestConfig) *NetworkGuestConfig {
@@ -151,15 +151,23 @@ func serverFromWire(w wire.Server) Server {
 	if w.Snapshot != nil {
 		s.Snapshot = &ServerSnapshot{ID: w.Snapshot.ID, Name: w.Snapshot.Name}
 	}
-	for _, f := range w.PublicNet.FloatingIps {
-		s.PublicNet.FloatingIPs = append(s.PublicNet.FloatingIPs, ServerFloatingIP{ID: f.ID, IP: f.IP})
-	}
-	for _, p := range w.PrivateNet {
-		s.PrivateNet = append(s.PrivateNet, ServerPrivateNet{Network: p.Network, Name: p.Name, IP: p.IP, GuestConfig: guestConfigFromWire(p.GuestConfig)})
-	}
-	for _, f := range w.Firewalls {
-		s.Firewalls = append(s.Firewalls, ServerFirewall{ID: f.ID, Name: f.Name, Via: f.Via})
-	}
+	s.PublicNet.FloatingIPs = mapSlice(w.PublicNet.FloatingIps, func(f struct {
+		ID int64  `json:"id"`
+		IP string `json:"ip"`
+	}) ServerFloatingIP {
+		return ServerFloatingIP{ID: f.ID, IP: f.IP}
+	})
+	s.PrivateNet = mapSlice(w.PrivateNet, func(p struct {
+		GuestConfig *wire.NetworkGuestConfig `json:"guest_config"`
+		IP          string                   `json:"ip"`
+		Name        string                   `json:"name"`
+		Network     int64                    `json:"network"`
+	}) ServerPrivateNet {
+		return ServerPrivateNet{Network: p.Network, Name: p.Name, IP: p.IP, GuestConfig: guestConfigFromWire(p.GuestConfig)}
+	})
+	s.Firewalls = mapSlice(w.Firewalls, func(f wire.ServerFirewall) ServerFirewall {
+		return ServerFirewall{ID: f.ID, Name: f.Name, Via: f.Via}
+	})
 	return s
 }
 
@@ -199,9 +207,9 @@ type ServerCreateOpts struct {
 
 // ServerCreateResult is the outcome of creating a server.
 type ServerCreateResult struct {
-	Server      Server
-	Action      Action
-	NextActions []Action
+	Action      Action   `json:"action"`
+	NextActions []Action `json:"next_actions"`
+	Server      Server   `json:"server"`
 }
 
 // ServerUpdateOpts changes a server; nil fields are not sent, and a non-nil empty Labels clears them.
@@ -341,11 +349,7 @@ func (s *ServersService) Create(ctx context.Context, opts ServerCreateOpts) (Ser
 	if err := s.c.do(ctx, "POST", "/servers", nil, opts.body(), &w); err != nil {
 		return ServerCreateResult{}, err
 	}
-	res := ServerCreateResult{Server: serverFromWire(w.Server), Action: actionFromWire(w.Action)}
-	for _, a := range w.NextActions {
-		res.NextActions = append(res.NextActions, actionFromWire(a))
-	}
-	return res, nil
+	return ServerCreateResult{Server: serverFromWire(w.Server), Action: actionFromWire(w.Action), NextActions: mapSlice(w.NextActions, actionFromWire)}, nil
 }
 
 // Update renames a server, replaces its labels, or changes its backup settings or protection.
