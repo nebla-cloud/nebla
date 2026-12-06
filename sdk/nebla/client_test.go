@@ -4,6 +4,8 @@
 package nebla
 
 import (
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -85,4 +87,34 @@ func TestMissingEndpointOrToken(t *testing.T) {
 func TestPtr(t *testing.T) {
 	p := Ptr(3)
 	assert.Equal(t, 3, *p)
+}
+
+func TestDecodeErrorOnHTML200(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<html>hi</html>"))
+	}))
+	defer srv.Close()
+	c := NewClient(WithEndpoint(srv.URL), WithToken("tok"))
+	var out struct{}
+	err := c.do(t.Context(), "GET", "/servers", nil, nil, &out)
+	var de *DecodeError
+	require.True(t, errors.As(err, &de))
+	assert.Equal(t, 200, de.StatusCode)
+	assert.Contains(t, err.Error(), "is the endpoint a Nebla panel?")
+	assert.NotNil(t, de.Unwrap())
+}
+
+func TestDecodeErrorOnEmpty200(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+	c := NewClient(WithEndpoint(srv.URL), WithToken("tok"))
+	got, err := c.Servers.Get(t.Context(), 1)
+	var de *DecodeError
+	require.True(t, errors.As(err, &de))
+	assert.Equal(t, 200, de.StatusCode)
+	assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	assert.Nil(t, got)
 }

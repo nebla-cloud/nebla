@@ -347,3 +347,17 @@ func IsCode(err error, codes ...ErrorCode) bool {
 	}
 	return false
 }
+
+// DecodeError reports a 2xx response whose body was empty or not the JSON the
+// call expects, which usually means the endpoint is not a Nebla panel.
+type DecodeError struct {
+	StatusCode int
+	Err        error
+}
+
+func (e *DecodeError) Error() string {
+	return "nebla: decode response (is the endpoint a Nebla panel?): " + e.Err.Error()
+}
+
+// Unwrap returns the underlying decode error.
+func (e *DecodeError) Unwrap() error { return e.Err }

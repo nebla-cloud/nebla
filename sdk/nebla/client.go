@@ -169,10 +169,10 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		return fmt.Errorf("nebla: read response: %w", err)
 	}
 	if len(bytes.TrimSpace(data)) == 0 {
-		return nil
+		return &DecodeError{StatusCode: res.StatusCode, Err: io.ErrUnexpectedEOF}
 	}
 	if err := json.Unmarshal(data, out); err != nil {
-		return fmt.Errorf("nebla: decode response (is the endpoint a Nebla panel?): %w", err)
+		return &DecodeError{StatusCode: res.StatusCode, Err: err}
 	}
 	return nil
 }
