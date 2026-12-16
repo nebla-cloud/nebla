@@ -96,6 +96,8 @@ type Options struct {
 	Resolver fetch.Resolver
 	// Now is the clock for default names; nil means time.Now.
 	Now func() time.Time
+	// Uploads holds the image uploads in progress; the import workers share it.
+	Uploads *Uploads
 }
 
 type Service struct{ o Options }

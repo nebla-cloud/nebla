@@ -23,6 +23,7 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/fetch"
 	"github.com/nebla-cloud/nebla/internal/pve"
+	"github.com/nebla-cloud/nebla/internal/servers"
 )
 
 // SetAfterStep makes the create workers built from o call f once each step is saved.
@@ -66,3 +67,8 @@ func HeaderCheck(r io.Reader, format string) io.Reader { return newHeaderCheck(r
 
 // FinishHeaderCheck settles a header check that never saw the end of its input.
 func FinishHeaderCheck(r io.Reader) error { return r.(*headerCheck).finish() }
+
+// UploadOutcome is what the import job reads of an upload session.
+func UploadOutcome(u *Uploads, id int64) (done bool, fail *servers.Failure, alive bool) {
+	return u.outcome(id)
+}

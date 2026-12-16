@@ -99,8 +99,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	snapshots.RegisterWorkers(workers, snapshots.WorkerOptions{SQL: sqlDB, Ent: client, Catalog: cat, Bus: bus, Logger: log,
-		Box: box, Settings: settings.New(client)})
+	snapOpts := snapshots.WorkerOptions{SQL: sqlDB, Ent: client, Catalog: cat, Bus: bus, Logger: log,
+		Box: box, Settings: settings.New(client)}
+	uploads := snapshots.NewUploads(snapOpts, snapshots.UploadIdle)
+	defer uploads.Close()
+	snapOpts.Uploads = uploads
+	snapshots.RegisterWorkers(workers, snapOpts)
 	var fips *floatingips.Service
 	var nets *networks.Service
 	var pips *primaryips.Service
@@ -222,7 +226,8 @@ func run() error {
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: httpapi.New(httpapi.Deps{Pool: pool, SQL: sqlDB, Ent: client, Config: cfg, Logger: log, Mail: sender, Jobs: runner,
-			Ext: exts, Bus: bus, Catalog: cat, OSImages: osi, Enroll: enr, Passkeys: passkeys, CatalogHooks: catalogHooks, ProjectHooks: projectHooks}),
+			Ext: exts, Bus: bus, Catalog: cat, OSImages: osi, Enroll: enr, Passkeys: passkeys, CatalogHooks: catalogHooks, ProjectHooks: projectHooks,
+			Uploads: uploads}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       120 * time.Second,
@@ -237,15 +242,17 @@ func run() error {
 	case <-ctx.Done():
 		log.Info("shutting down")
 	}
-	shutdown(log, srv, runner, bus)
+	shutdown(log, srv, runner, bus, uploads)
 	if errors.Is(serveErr, http.ErrServerClosed) {
 		serveErr = nil
 	}
 	return serveErr
 }
 
-// shutdown drains HTTP, then River, then pending event deliveries; the DB closes after via defers.
-func shutdown(log *slog.Logger, srv *http.Server, runner *jobs.Jobs, bus *ext.Bus) {
+// shutdown ends the image uploads so their PUTs return, drains HTTP, then River, then pending event deliveries; the
+// DB closes after via defers.
+func shutdown(log *slog.Logger, srv *http.Server, runner *jobs.Jobs, bus *ext.Bus, uploads *snapshots.Uploads) {
+	uploads.Close()
 	hctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(hctx); err != nil {

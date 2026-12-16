@@ -38,6 +38,9 @@ var (
 	errUnavailable    = apierr.New(http.StatusUnprocessableEntity, "snapshots_unavailable", "Snapshots are not available in this location")
 	errImportDisabled = apierr.New(http.StatusForbidden, "import_disabled", msgImportOff)
 	errNoBox          = apierr.New(http.StatusInternalServerError, "internal_error", "Image imports aren't set up. Contact your admin.")
+	errUploadNotReady = apierr.New(http.StatusConflict, "upload_not_ready", "The upload isn't ready yet. Try again in a moment.")
+	errUploadClosed   = apierr.New(http.StatusGone, "upload_closed", "This upload is closed.")
+	errUploadsStopped = apierr.New(http.StatusServiceUnavailable, "service_unavailable", "Nebla is restarting. Try again in a moment.")
 	errUnreachable    = apierr.New(http.StatusServiceUnavailable, "pve_unreachable", "This location can't be reached right now. Try again in a moment.")
 )
 
@@ -47,6 +50,10 @@ func invalid(format string, a ...any) error {
 
 func errImportUnavailable(reason string) error {
 	return apierr.New(http.StatusConflict, "import_unavailable", reason)
+}
+
+func errOffsetMismatch(cur int64) error {
+	return apierr.New(http.StatusConflict, "upload_offset_mismatch", fmt.Sprintf("the upload is at byte %d", cur))
 }
 
 func errImageTooLarge(limit int64) error {

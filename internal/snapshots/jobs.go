@@ -102,6 +102,8 @@ type WorkerOptions struct {
 	Settings *settings.Store
 	// Version names this build in the importer's User-Agent; "dev" when empty.
 	Version string
+	// Uploads holds the image uploads in progress; the import job reads their outcome.
+	Uploads *Uploads
 	// projects reserves quota from a job; defaults to the snapshot usage over servers' unless a test replaces it.
 	projects *projects.Service
 	// fetchClient is fetch.NewClient unless a test replaces it.

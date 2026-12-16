@@ -89,6 +89,8 @@ type Deps struct {
 	Passkeys *auth.Passkeys
 	// ConsoleRecheck overrides how often open consoles re-check access (tests).
 	ConsoleRecheck time.Duration
+	// Uploads holds the image uploads in progress, shared with the snapshot workers.
+	Uploads *snapshots.Uploads
 }
 
 type server struct {
@@ -191,7 +193,7 @@ func New(deps Deps) http.Handler {
 		firewalls:   firewalls.New(firewalls.Options{Ent: deps.Ent, SQL: deps.SQL, Jobs: deps.Jobs}),
 		backups:     bk,
 		volumes:     volumes.New(volumes.Options{SQL: deps.SQL, Ent: deps.Ent, Catalog: deps.Catalog, Projects: proj, Jobs: deps.Jobs, Logger: log}),
-		snapshots:   snapshots.New(snapshots.Options{SQL: deps.SQL, Ent: deps.Ent, Catalog: deps.Catalog, Projects: proj, Jobs: deps.Jobs, Logger: log, Box: box, Settings: st}),
+		snapshots:   snapshots.New(snapshots.Options{SQL: deps.SQL, Ent: deps.Ent, Catalog: deps.Catalog, Projects: proj, Jobs: deps.Jobs, Logger: log, Box: box, Settings: st, Uploads: deps.Uploads}),
 		floatingIPs: newFloatingIPs(deps, proj, log),
 		networks:    nets,
 		primaryIPs:  newPrimaryIPs(deps, proj, log),
