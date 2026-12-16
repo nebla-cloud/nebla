@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
@@ -396,6 +397,20 @@ func TestImportSnapshotInputErrors(t *testing.T) {
 	}
 	res := e.C.Send(http.MethodPost, "/v1/snapshots", map[string]any{"name": "x"})
 	require.Contains(t, e.App.Body(res), "give exactly one of server and url")
+}
+
+// A snapshot of a server doesn't take the import-only fields; they are refused, not ignored.
+func TestSnapshotOfServerRefusesImportFields(t *testing.T) {
+	e := importEnvHTTP(t)
+	e.RunningServer("web1")
+	for field, value := range map[string]any{"location": "eu-1", "format": "qcow2", "checksum": "sha256:" + strings.Repeat("a", 64),
+		"os_flavor": "ubuntu", "os_version": "24.04"} {
+		res := e.C.Send(http.MethodPost, "/v1/snapshots", map[string]any{"server": "web1", field: value})
+		require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode, field)
+		body := e.App.Body(res)
+		require.Contains(t, body, `"invalid_input"`, field)
+		require.Contains(t, body, field+" is only for imports")
+	}
 }
 
 func TestLocationImageImport(t *testing.T) {

@@ -120,7 +120,7 @@ type importJob struct {
 	create
 }
 
-// downloadErr is a transient download failure that becomes permanent under code once the attempts run out.
+// downloadErr is a transient failure that becomes permanent under code once the attempts run out.
 type downloadErr struct {
 	code string
 	error
@@ -193,6 +193,10 @@ func (j *importJob) pick(ctx context.Context) error {
 	}
 	nodes := slices.DeleteFunc(slices.Clone(loc.Nodes), func(n catalog.Node) bool { return !n.Enabled || n.Status != "online" })
 	slices.SortFunc(nodes, func(a, b catalog.Node) int { return strings.Compare(a.Name, b.Name) })
+	if len(nodes) == 0 {
+		// A node may come back; the member reads import_unavailable if none does.
+		return &downloadErr{actions.CodeImportUnavailable, servers.Transient("no node is online in this location")}
+	}
 	var failed error
 	for _, n := range nodes {
 		list, err := j.pc.Storages(ctx, n.Name)
@@ -275,7 +279,7 @@ func (j *importJob) transfer(ctx context.Context) error {
 	if err != nil {
 		switch {
 		case ctx.Err() != nil:
-			return ctx.Err()
+			return transferCtxErr(ctx)
 		case errors.Is(err, fetch.ErrForbidden):
 			return servers.PermanentCode(actions.CodeImportURLForbidden, "%s points to an address that isn't allowed", safe)
 		}
@@ -312,7 +316,7 @@ func (j *importJob) transfer(ctx context.Context) error {
 	err = j.pc.UploadImport(ctx, *j.row.ImportNode, storage, filename, src, resp.ContentLength)
 	switch {
 	case ctx.Err() != nil:
-		return ctx.Err()
+		return transferCtxErr(ctx)
 	case check.err != nil:
 		return check.err
 	case src.err != nil:
@@ -330,6 +334,15 @@ func (j *importJob) transfer(ctx context.Context) error {
 	}
 	j.log.Info("image imported to storage", "url", safe, "bytes", resp.ContentLength)
 	return j.save(ctx, func(u *ent.SnapshotUpdateOne) { u.SetImportChecksum(sum).SetStep(importStepTransfer).ClearUpid() })
+}
+
+// transferCtxErr is the error of a transfer that its context ended: the job's deadline is a permanent failure, since a
+// retry would download from zero again; a cancel (shutdown) stays as it is and is retried.
+func transferCtxErr(ctx context.Context) error {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return servers.PermanentCode(actions.CodeDownloadFailed, "The download took longer than %d minutes. Try a closer mirror.", int(importTimeout.Minutes()))
+	}
+	return ctx.Err()
 }
 
 // nameVolume saves the nonce and import volume id before the upload, so cleanup knows what to delete; a resumed

@@ -84,6 +84,17 @@ func (s *server) adminLocation(ctx context.Context, l catalog.Location) (apigen.
 	return apiAdminLocation(l, n, pool), nil
 }
 
+// msgImportCheckFailed is the import reason when the location can't be checked.
+const msgImportCheckFailed = "Can't check this location right now."
+
+// importStatus is the availability and reason shown for a location; a failed check hides imports with a reason.
+func importStatus(ok bool, why string, err error) (bool, string) {
+	if err != nil {
+		return false, msgImportCheckFailed
+	}
+	return ok, why
+}
+
 func apiLocation(l catalog.Location, ipv4, ipv6, volumes, backups, private, snaps, importOK bool, importWhy string) apigen.Location {
 	out := apigen.Location{Id: l.ID, Name: l.Name, Description: l.Description, VolumesAvailable: volumes, BackupsAvailable: backups,
 		PrivateNetworksAvailable: private, SnapshotsAvailable: snaps}
@@ -118,8 +129,8 @@ func (s *server) locationWithNetworks(ctx context.Context, l catalog.Location) (
 	importOK, importWhy, err := s.snapshots.ImportAvailability(ctx, l.ID)
 	if err != nil {
 		s.log.WarnContext(ctx, "image import availability", "location", l.ID, "err", err)
-		importOK, importWhy = false, ""
 	}
+	importOK, importWhy = importStatus(importOK, importWhy, err)
 	return apiLocation(l, v4, v6, vols, s.catalog.BackupsAvailable(l), private, snaps, importOK, importWhy), nil
 }
 

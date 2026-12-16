@@ -30,6 +30,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
@@ -361,6 +362,52 @@ func TestImportJobRefusesFilesThatReferenceOtherFiles(t *testing.T) {
 	}
 }
 
+func TestImportJobNoOnlineNodeIsRetried(t *testing.T) {
+	ctx := context.Background()
+	e := importJobEnv(t)
+	srv := serveBytes(t, qcow2(2048), nil)
+	snap, act := e.start(t, srv.URL+"/d.qcow2")
+	e.App.Ent.Node.Update().SetStatus("offline").ExecX(ctx)
+
+	err := e.work(ctx, t, e.importOpts(t, snap.ID, gib, nil), act.ID, 1)
+	require.Error(t, err)
+	var cancel *rivertype.JobCancelError
+	require.NotErrorAs(t, err, &cancel, "a node coming back is worth another attempt")
+	require.Nil(t, e.action(t, act.ID).Finished)
+
+	e.App.Ent.Node.Update().SetStatus("online").ExecX(ctx)
+	require.NoError(t, e.work(ctx, t, e.importOpts(t, snap.ID, gib, nil), act.ID, 2))
+	require.Equal(t, actions.StatusSuccess, e.action(t, act.ID).Status)
+
+	// With the attempts used up, the member reads import_unavailable, not a generic failure.
+	snap2, act2 := e.start(t, srv.URL+"/e.qcow2", func(in *snapshots.ImportInput) { in.Name = "second" })
+	e.App.Ent.Node.Update().SetStatus("offline").ExecX(ctx)
+	a := e.runImport(t, e.importOpts(t, snap2.ID, gib, nil), act2.ID)
+	e.requireImportFailed(t, a, snap2.ID, "import_unavailable")
+}
+
+func TestImportJobDownloadTimeoutIsPermanent(t *testing.T) {
+	e := importJobEnv(t)
+	var hits atomic.Int32
+	srv := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Length", "1048576")
+		_, _ = w.Write(qcow2(100))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done() // a mirror that stalls until the job's deadline
+	})
+	snap, act := e.start(t, srv.URL+"/slow.qcow2")
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	// The first attempt hits the deadline; it must not be left for a retry from zero.
+	_ = e.work(ctx, t, e.importOpts(t, snap.ID, gib, nil), act.ID, 1)
+	a := e.action(t, act.ID)
+	require.NotNil(t, a.Finished, "the action ends on the first attempt")
+	e.requireImportFailed(t, a, snap.ID, "download_failed")
+	require.Contains(t, a.Error.Detail, "The download took longer than 60 minutes. Try a closer mirror.")
+	require.EqualValues(t, 1, hits.Load(), "not downloaded again")
+}
+
 func TestImportJobQuotaExceeded(t *testing.T) {
 	e := importJobEnv(t)
 	e.setQuota(t, 10, 10)
@@ -522,6 +569,40 @@ type refusingCreate struct{ pve.Client }
 
 func (refusingCreate) CreateVM(context.Context, string, int, map[string]string) (pve.UPID, error) {
 	return "", &pve.Error{Status: http.StatusForbidden, Message: "Permission check failed (/vms/100, VM.Allocate)"}
+}
+
+// refusingTemplate is a client whose template conversion is refused.
+type refusingTemplate struct{ pve.Client }
+
+func (refusingTemplate) ConvertToTemplate(context.Context, string, int) (pve.UPID, error) {
+	return "", &pve.Error{Status: http.StatusForbidden, Message: "Permission check failed (/vms/100, VM.Config.Options)"}
+}
+
+// A job that fails after the size step gives its GB reservation back.
+func TestImportJobFailureAfterSizeReleasesQuota(t *testing.T) {
+	e := importJobEnv(t)
+	e.setQuota(t, 10, 10)
+	srv := serveBytes(t, qcow2(2048), nil)
+	snap, act := e.start(t, srv.URL+"/d.qcow2")
+	o := e.importOpts(t, snap.ID, 3*gib, nil)
+	reserved := 0
+	o = snapshots.SetAfterStep(o, func(n int) {
+		if n == 2 {
+			e.App.PVE.SetImportVirtualSize(*e.App.Ent.Snapshot.GetX(context.Background(), snap.ID).ImportVolid, 3*gib)
+		}
+		if n == 5 { // the size step: 3 GB are reserved now
+			reserved = e.App.Ent.Snapshot.GetX(context.Background(), snap.ID).SizeGB
+		}
+	})
+	o = snapshots.SetPVEFor(o, func(ctx context.Context, id int64) (pve.Client, error) {
+		pc, err := e.App.Catalog.ProxmoxFor(ctx, id)
+		return refusingTemplate{pc}, err
+	})
+	a := e.runImport(t, o, act.ID)
+	require.Equal(t, 3, reserved, "the reservation was made before the failure")
+	e.requireImportFailed(t, a, snap.ID, "failed") // requireImportFailed asserts size_gb is 0
+	_, gb := e.usage(t)
+	require.Zero(t, gb, "the project's snapshot GB drop back")
 }
 
 // Only a failed create task means the image is bad; a refused request is a Proxmox problem.

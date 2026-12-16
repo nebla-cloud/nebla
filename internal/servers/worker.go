@@ -100,7 +100,9 @@ func (k contract) work(ctx context.Context) error {
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return err
 	}
-	retry := retryable(err) || errors.Is(ctx.Err(), context.DeadlineExceeded)
+	// A deadline retries what was cut off, but not a failure the job already judged final.
+	var pe *permanentError
+	retry := retryable(err) || (errors.Is(ctx.Err(), context.DeadlineExceeded) && !errors.As(err, &pe))
 	if retry && k.job.Attempt < MaxAttempts {
 		return err
 	}
