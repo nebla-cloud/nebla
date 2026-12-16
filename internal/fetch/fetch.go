@@ -88,6 +88,9 @@ func CheckURL(ctx context.Context, mode Mode, raw string, r Resolver) error {
 	if mode == ModeAny {
 		return nil
 	}
+	if r == nil {
+		r = net.DefaultResolver
+	}
 	if ip, err := netip.ParseAddr(host); err == nil {
 		if Refused(ip) {
 			return &URLError{Reason: "address not allowed"}
@@ -109,15 +112,16 @@ func CheckURL(ctx context.Context, mode Mode, raw string, r Resolver) error {
 // NewClient returns an HTTP client that refuses refused addresses (unless mode is any), follows at most 5
 // http(s) redirects, ignores proxy environment variables and identifies itself as nebla/<version>.
 func NewClient(mode Mode, version string) *http.Client {
-	return newClient(mode, version, readIdle)
+	return newClient(mode, version, readIdle, nil)
 }
 
-func newClient(mode Mode, version string, idle time.Duration) *http.Client {
+// newClient builds the client. allow, if non-nil, exempts an address from the refused ranges (tests only).
+func newClient(mode Mode, version string, idle time.Duration, allow func(netip.AddrPort) bool) *http.Client {
 	d := &net.Dialer{Timeout: connectTimeout}
 	if mode != ModeAny {
 		d.Control = func(_, address string, _ syscall.RawConn) error {
 			ap, err := netip.ParseAddrPort(address)
-			if err != nil || Refused(ap.Addr()) {
+			if err != nil || (Refused(ap.Addr()) && (allow == nil || !allow(ap))) {
 				return fmt.Errorf("%w: %s", ErrForbidden, address)
 			}
 			return nil

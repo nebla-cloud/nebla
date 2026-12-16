@@ -17,10 +17,13 @@ package fetch_test
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -145,6 +148,53 @@ func TestClientRedirects(t *testing.T) {
 	_, err = c.Get(srv.URL + "/file")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "scheme")
+}
+
+func TestClientPublicRefusesRedirectToPrivate(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(target.Close)
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusFound)
+	}))
+	t.Cleanup(first.Close)
+	fu, err := url.Parse(first.URL)
+	require.NoError(t, err)
+
+	// The first server is exempted so the request gets as far as the redirect; the target is not.
+	c := fetch.NewClientAllowing(fetch.ModePublic, "t", netip.MustParseAddrPort(fu.Host), nil)
+	_, err = c.Get(first.URL)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, fetch.ErrForbidden)
+}
+
+func TestClientFollowsHTTPSDowngrade(t *testing.T) {
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	}))
+	t.Cleanup(plain.Close)
+	secure := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL, http.StatusFound)
+	}))
+	t.Cleanup(secure.Close)
+	pool := x509.NewCertPool()
+	pool.AddCert(secure.Certificate())
+
+	c := fetch.NewClientAllowing(fetch.ModeAny, "t", netip.AddrPort{}, &tls.Config{RootCAs: pool})
+	resp, err := c.Get(secure.URL)
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, "http", resp.Request.URL.Scheme)
+}
+
+func TestCheckURLNilResolver(t *testing.T) {
+	// A literal IP never reaches the resolver; a nil resolver must not panic on a name either.
+	require.NoError(t, fetch.CheckURL(context.Background(), fetch.ModePublic, "http://1.1.1.1/a", nil))
+	assert.NotPanics(t, func() {
+		_ = fetch.CheckURL(context.Background(), fetch.ModePublic, "http://localhost/a", nil)
+	})
+	var ue *fetch.URLError
+	require.ErrorAs(t, fetch.CheckURL(context.Background(), fetch.ModePublic, "http://localhost/a", nil), &ue)
 }
 
 func TestClientReadIdleTimeout(t *testing.T) {

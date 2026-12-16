@@ -35,6 +35,10 @@ var refusedPrefixes = mustPrefixes(
 	"240.0.0.0/4",     // reserved, includes broadcast
 	"::/128",          // unspecified
 	"::1/128",         // loopback
+	"64:ff9b::/96",    // NAT64
+	"64:ff9b:1::/48",  // local-use NAT64
+	"2002::/16",       // 6to4
+	"3fff::/20",       // documentation
 	"2001:2::/48",     // benchmarking
 	"2001:db8::/32",   // documentation
 	"fc00::/7",        // unique local
