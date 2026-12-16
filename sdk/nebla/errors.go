@@ -23,8 +23,10 @@ const (
 	CodeCatalogManaged             ErrorCode = "catalog_managed"
 	CodeCatalogRetired             ErrorCode = "catalog_retired"
 	CodeCatalogUnavailable         ErrorCode = "catalog_unavailable"
+	CodeChecksumMismatch           ErrorCode = "checksum_mismatch"
 	CodeConflict                   ErrorCode = "conflict"
 	CodeDiskShrinkNotAllowed       ErrorCode = "disk_shrink_not_allowed"
+	CodeDownloadFailed             ErrorCode = "download_failed"
 	CodeEmailTaken                 ErrorCode = "email_taken"
 	CodeEnrollmentExpired          ErrorCode = "enrollment_expired"
 	CodeEnrollmentInvalid          ErrorCode = "enrollment_invalid"
@@ -41,6 +43,11 @@ const (
 	CodeInviteEmailMismatch        ErrorCode = "invite_email_mismatch"
 	CodeIPInUse                    ErrorCode = "ip_in_use"
 	CodeIPPoolExhausted            ErrorCode = "ip_pool_exhausted"
+	CodeImageInvalid               ErrorCode = "image_invalid"
+	CodeImageTooLarge              ErrorCode = "image_too_large"
+	CodeImportDisabled             ErrorCode = "import_disabled"
+	CodeImportUnavailable          ErrorCode = "import_unavailable"
+	CodeImportURLForbidden         ErrorCode = "import_url_forbidden"
 	CodeLastAdmin                  ErrorCode = "last_admin"
 	CodeLastOwner                  ErrorCode = "last_owner"
 	CodeLimitExceeded              ErrorCode = "limit_exceeded"
@@ -224,8 +231,10 @@ func KnownCodes() []ErrorCode {
 		CodeCatalogManaged,
 		CodeCatalogRetired,
 		CodeCatalogUnavailable,
+		CodeChecksumMismatch,
 		CodeConflict,
 		CodeDiskShrinkNotAllowed,
+		CodeDownloadFailed,
 		CodeEmailTaken,
 		CodeEnrollmentExpired,
 		CodeEnrollmentInvalid,
@@ -242,6 +251,11 @@ func KnownCodes() []ErrorCode {
 		CodeInviteEmailMismatch,
 		CodeIPInUse,
 		CodeIPPoolExhausted,
+		CodeImageInvalid,
+		CodeImageTooLarge,
+		CodeImportDisabled,
+		CodeImportUnavailable,
+		CodeImportURLForbidden,
 		CodeLastAdmin,
 		CodeLastOwner,
 		CodeLimitExceeded,

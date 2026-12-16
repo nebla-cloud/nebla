@@ -94,7 +94,7 @@ func TestSnapshotImport(t *testing.T) {
 
 func TestSnapshotImportDecode(t *testing.T) {
 	c, f := newFake(t)
-	f.handle("GET", "/v1/snapshots/10", 200, "getSnapshotImport")
+	f.handle("GET", "/v1/snapshots/10", 200, "getSnapshot_import")
 	s, err := c.Snapshots.Get(context.Background(), 10)
 	require.NoError(t, err)
 	assert.Equal(t, "import", s.Source)
