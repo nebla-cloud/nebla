@@ -21,6 +21,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/ent/node"
@@ -144,6 +145,34 @@ func TestImportURLForbidden(t *testing.T) {
 	require.NotContains(t, err.Error(), "127.0.0.1")
 }
 
+func TestImportSanitisesFileName(t *testing.T) {
+	ctx := context.Background()
+	long := strings.Repeat("é", 150) // 300 bytes
+	cases := []struct{ name, url, wantFile string }{
+		{"nul", "https://h.example/a%00b.qcow2", "ab.qcow2"},
+		{"invalid utf-8", "https://h.example/a%FFb.qcow2", "ab.qcow2"},
+		{"long multibyte", "https://h.example/" + long + ".qcow2", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := importEnv(t)
+			in := e.importIn()
+			in.URL = c.url
+			snap, _, err := e.svc.Import(ctx, e.Project, in)
+			require.NoError(t, err)
+			file := e.App.Ent.Snapshot.GetX(ctx, snap.ID).ImportFile
+			require.True(t, utf8.ValidString(file))
+			require.NotContains(t, file, "\x00")
+			require.LessOrEqual(t, len(file), 255)
+			require.NotEmpty(t, file)
+			if c.wantFile != "" {
+				require.Equal(t, c.wantFile, file)
+			}
+			require.Equal(t, file, snap.Import.File)
+		})
+	}
+}
+
 func TestImportAnyModeAllowsPrivate(t *testing.T) {
 	e := importEnv(t)
 	require.NoError(t, e.settings.SetString(context.Background(), settings.KeyImageImports, "any"))
@@ -224,6 +253,7 @@ func TestImportName(t *testing.T) {
 	now := time.Date(2026, 12, 16, 9, 30, 0, 0, time.UTC)
 	cases := []struct{ url, want string }{
 		{"https://h/ubuntu-24.04.qcow2", "ubuntu-24-04-20261216-0930"},
+		// The query string is not part of the file name, so a download endpoint names the image after its path.
 		{"https://h/download?id=3", "download-20261216-0930"},
 		{"https://h/", "image-20261216-0930"},
 		{"https://h", "image-20261216-0930"},

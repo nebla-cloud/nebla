@@ -25,6 +25,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/db"
@@ -94,11 +96,35 @@ func importFile(rawURL string) string {
 	if err != nil {
 		return ""
 	}
+	return cleanFile(pathBase(u))
+}
+
+// pathBase is the last segment of u's decoded path, unsanitised.
+func pathBase(u *url.URL) string {
 	f := path.Base(u.Path)
 	if f == "." || f == "/" {
 		return ""
 	}
-	return f[:min(len(f), maxImportFile)]
+	return f
+}
+
+// cleanFile makes f safe for a Postgres text column: valid UTF-8, no control characters, at most
+// maxImportFile bytes cut on a rune boundary.
+func cleanFile(f string) string {
+	f = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(f, ""))
+	if len(f) > maxImportFile {
+		cut := maxImportFile
+		for cut > 0 && !utf8.RuneStart(f[cut]) {
+			cut--
+		}
+		f = f[:cut]
+	}
+	return f
 }
 
 // importName is <file name without extension, made name-safe>-<YYYYMMDD-HHMM> in UTC.
@@ -121,8 +147,9 @@ func inferFormat(rawURL, given string) (string, error) {
 		}
 		return "", invalid("format must be qcow2, raw or vmdk")
 	}
-	if f := importFile(rawURL); f != "" {
-		if format, ok := importFormats[strings.ToLower(path.Ext(f))]; ok {
+	// The extension comes from the unsanitised name: truncating a long name must not drop it.
+	if u, err := url.Parse(rawURL); err == nil {
+		if format, ok := importFormats[strings.ToLower(path.Ext(pathBase(u)))]; ok {
 			return format, nil
 		}
 	}
