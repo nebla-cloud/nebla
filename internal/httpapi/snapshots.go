@@ -111,10 +111,13 @@ func (s *server) PostSnapshots(ctx context.Context, req apigen.PostSnapshotsRequ
 	}
 	protected := b.Protection != nil && deref(b.Protection.Delete)
 	if b.Server != nil {
-		for field, given := range map[string]bool{"location": b.Location != nil, "format": b.Format != nil, "checksum": b.Checksum != nil,
-			"os_flavor": b.OsFlavor != nil, "os_version": b.OsVersion != nil} {
-			if given {
-				return nil, apierr.New(http.StatusUnprocessableEntity, "invalid_input", field+" is only for imports")
+		for _, f := range []struct {
+			name  string
+			given bool
+		}{{"location", b.Location != nil}, {"format", b.Format != nil}, {"checksum", b.Checksum != nil},
+			{"os_flavor", b.OsFlavor != nil}, {"os_version", b.OsVersion != nil}} {
+			if f.given {
+				return nil, apierr.New(http.StatusUnprocessableEntity, "invalid_input", f.name+" is only for imports")
 			}
 		}
 	}

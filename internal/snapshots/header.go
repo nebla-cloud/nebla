@@ -136,9 +136,8 @@ func inspectQcow2(b []byte) (int, error) {
 var (
 	vmdkCreateTypeRE = regexp.MustCompile(`(?m)^\s*createType\s*=\s*"([^"]*)"\s*$`)
 	vmdkParentCIDRE  = regexp.MustCompile(`(?mi)^\s*parentCID\s*=\s*(\S+)\s*$`)
-	vmdkParentHintRE = regexp.MustCompile(`(?mi)^\s*parentFileNameHint\s*=`)
 	// vmdkExtentRE is an extent line: access, sectors, type, and an optional quoted file name.
-	vmdkExtentRE = regexp.MustCompile(`(?m)^\s*(RW|RDONLY|NOACCESS)\s+\d+\s+(\S+)(?:\s+"([^"]*)")?`)
+	vmdkExtentRE = regexp.MustCompile(`(?m)^\s*(RW|RDONLY|NOACCESS)\s+[+-]?\d+\s+(\S+)(?:\s+"([^"]*)")?`)
 )
 
 func inspectVmdk(b []byte) (int, error) {
@@ -154,7 +153,12 @@ func inspectVmdk(b []byte) (int, error) {
 	if off < 1 || size < 1 || off > maxSectors || size > maxSectors || off+size > maxSectors {
 		return 0, refuse("The vmdk image has no usable embedded descriptor; only standalone sparse images can be imported.")
 	}
-	end := int((off + size) * sector)
+	// qemu reads a fixed 20 sectors from the descriptor offset whatever descriptorSize says, so hold at least that.
+	const qemuDescSize = 20 * sector
+	end := max(int((off+size)*sector), int(off*sector)+qemuDescSize)
+	if end > maxDescriptorEnd {
+		return 0, refuse("The vmdk image has no usable embedded descriptor; only standalone sparse images can be imported.")
+	}
 	if len(b) < end {
 		return end, nil
 	}
@@ -170,7 +174,8 @@ func checkVmdkDescriptor(d string) error {
 	if m == nil || (m[1] != "monolithicSparse" && m[1] != "streamOptimized") {
 		return refuse("The vmdk image isn't a single sparse file (monolithicSparse or streamOptimized); other layouts can't be imported.")
 	}
-	if vmdkParentHintRE.MatchString(d) {
+	// qemu finds the parent with a plain substring search, so a comment or a shared line can't hide it.
+	if strings.Contains(d, "parentFileNameHint") {
 		return refuse("The vmdk image has a parent disk; only standalone images can be imported.")
 	}
 	if p := vmdkParentCIDRE.FindStringSubmatch(d); p != nil && !strings.EqualFold(p[1], "ffffffff") {

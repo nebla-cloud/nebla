@@ -112,6 +112,15 @@ func TestHeaderCheckVmdk(t *testing.T) {
 		"twoExtents":       vmdkImage(1, 20, descriptor("monolithicSparse", sparseExtent, `RW 2048 SPARSE "x.vmdk"`), 0),
 		"noExtent":         vmdkImage(1, 20, descriptor("monolithicSparse"), 0),
 		"parentHint":       vmdkImage(1, 20, strings.Replace(descriptor("monolithicSparse", sparseExtent), "parentCID=ffffffff", "parentCID=12345678\nparentFileNameHint=\"/etc/passwd\"", 1), 0),
+		"commentedHint":    vmdkImage(1, 20, strings.Replace(descriptor("monolithicSparse", sparseExtent), "version=1", "#parentFileNameHint=\"/etc/passwd\"", 1), 0),
+		"hintOnSharedLine": vmdkImage(1, 20, strings.Replace(descriptor("monolithicSparse", sparseExtent), "version=1", "ddb.x = \"1\" parentFileNameHint=\"/etc/passwd\"", 1), 0),
+		"hintPastDescriptorSize": func() []byte {
+			d := descriptor("monolithicSparse", sparseExtent)
+			b := vmdkImage(1, 20, d+strings.Repeat("\n", 600)+"parentFileNameHint=\"/etc/passwd\"\n", 0)
+			binary.LittleEndian.PutUint64(b[36:], 1) // declares one sector; qemu reads 20
+			return b
+		}(),
+		"signedExtent":     vmdkImage(1, 20, descriptor("monolithicSparse", `RW +2048 FLAT "/etc/shadow" 0`), 0),
 		"noDescriptor":     vmdkImage(0, 0, "", 100),
 		"descriptorTooBig": vmdkImage(1, 4096, descriptor("monolithicSparse", sparseExtent), 0),
 		"descriptorHuge": func() []byte {
