@@ -22,7 +22,7 @@ panel ships in the binary, and the `nebla` CLI works from a terminal (see [Statu
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/server-detail-dark.webp">
-  <img src="docs/assets/screenshots/server-detail-light.webp" alt="The server page in the Nebla panel: web-1 running Debian 13, with live CPU, network and disk graphs, its addresses and recent activity.">
+  <img src="docs/assets/screenshots/server-detail-light.webp" alt="The overview for web-1 shows live CPU, memory, network and disk graphs, IP addresses and recent activity.">
 </picture>
 </p>
 
@@ -70,7 +70,7 @@ panel ships in the binary, and the `nebla` CLI works from a terminal (see [Statu
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/create-server-dark.webp">
-  <img src="docs/assets/screenshots/create-server-light.webp" alt="The create-server page: location, image, type, networking, SSH keys and firewalls, with a summary and the project quota.">
+  <img src="docs/assets/screenshots/create-server-light.webp" alt="Creating web-3 with Debian 13, the medium-4 server type and one SSH key. The summary shows the selected options and project quota.">
 </picture>
 
 </td>
@@ -82,7 +82,7 @@ panel ships in the binary, and the `nebla` CLI works from a terminal (see [Statu
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/volumes-dark.webp">
-  <img src="docs/assets/screenshots/volumes-light.webp" alt="The volumes list: two volumes attached to servers and one spare.">
+  <img src="docs/assets/screenshots/volumes-light.webp" alt="Home lab has 500 GB of allocated storage across two attached volumes and one spare.">
 </picture>
 
 </td>
