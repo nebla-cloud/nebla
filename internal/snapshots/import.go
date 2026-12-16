@@ -1,0 +1,272 @@
+// Copyright (C) 2026 The Nebla contributors
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+package snapshots
+
+import (
+	"context"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"net/url"
+	"path"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/nebla-cloud/nebla/internal/actions"
+	"github.com/nebla-cloud/nebla/internal/db"
+	"github.com/nebla-cloud/nebla/internal/ent"
+	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
+	"github.com/nebla-cloud/nebla/internal/fetch"
+	"github.com/nebla-cloud/nebla/internal/projects"
+	"github.com/nebla-cloud/nebla/internal/servers"
+	"github.com/nebla-cloud/nebla/internal/settings"
+	"github.com/riverqueue/river"
+)
+
+// KindImportSnapshot is the import_snapshot job.
+const KindImportSnapshot = "import_snapshot"
+
+// ImportSnapshotArgs is the import_snapshot job.
+type ImportSnapshotArgs struct {
+	SnapshotID int64 `json:"snapshot_id"`
+	ActionID   int64 `json:"action_id"`
+}
+
+func (ImportSnapshotArgs) Kind() string                 { return KindImportSnapshot }
+func (ImportSnapshotArgs) InsertOpts() river.InsertOpts { return servers.InsertOpts() }
+
+// ImportFacts describes where an imported snapshot came from; File is the URL's last path segment, never the URL.
+type ImportFacts struct {
+	File, Format, Checksum string
+}
+
+// ImportInput is a request to import a disk image from a URL as a snapshot.
+type ImportInput struct {
+	URL string
+	// Location is a location id or name.
+	Location string
+	// Name defaults to the URL's file name plus -<YYYYMMDD-HHMM> in UTC.
+	Name string
+	// Format is qcow2, raw or vmdk; empty means infer it from the URL's extension.
+	Format string
+	// Checksum is sha256:<hex> or sha512:<hex>, optional.
+	Checksum                         string
+	OSFlavor, OSVersion, Description string
+	Labels                           map[string]string
+	DeleteProtected                  bool
+}
+
+const (
+	msgImportOff       = "Your admin has turned off image imports."
+	msgNoImportStorage = "This location has no import storage."
+	msgNoOnlineNode    = "No host in this location is online."
+
+	// importSuffixLen is len("-20060102-1504").
+	importSuffixLen = 14
+	maxImportFile   = 255
+)
+
+var (
+	osFactRE      = regexp.MustCompile(`^[a-z0-9.-]{0,32}$`)
+	nonNameRE     = regexp.MustCompile(`[^a-z0-9]+`)
+	importExtRE   = regexp.MustCompile(`(?i)\.(qcow2|img|raw|vmdk)$`)
+	importFormats = map[string]string{".qcow2": "qcow2", ".img": "raw", ".raw": "raw", ".vmdk": "vmdk"}
+	checksumLens  = map[string]int{"sha256": 64, "sha512": 128}
+)
+
+// importFile is the last segment of the URL's path.
+func importFile(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return ""
+	}
+	f := path.Base(u.Path)
+	if f == "." || f == "/" {
+		return ""
+	}
+	return f[:min(len(f), maxImportFile)]
+}
+
+// importName is <file name without extension, made name-safe>-<YYYYMMDD-HHMM> in UTC.
+func importName(rawURL string, now time.Time) string {
+	base := importExtRE.ReplaceAllString(importFile(rawURL), "")
+	base = strings.Trim(nonNameRE.ReplaceAllString(strings.ToLower(base), "-"), "-")
+	if base == "" {
+		base = "image"
+	}
+	base = strings.TrimRight(base[:min(len(base), 63-importSuffixLen)], "-")
+	return base + now.UTC().Format("-20060102-1504")
+}
+
+// inferFormat returns the given format, else the one the URL path's extension names.
+func inferFormat(rawURL, given string) (string, error) {
+	if given != "" {
+		switch given {
+		case "qcow2", "raw", "vmdk":
+			return given, nil
+		}
+		return "", invalid("format must be qcow2, raw or vmdk")
+	}
+	if f := importFile(rawURL); f != "" {
+		if format, ok := importFormats[strings.ToLower(path.Ext(f))]; ok {
+			return format, nil
+		}
+	}
+	return "", invalid("format is required when the URL doesn't end in .qcow2, .img, .raw or .vmdk")
+}
+
+// parseChecksum splits sha256:<hex> or sha512:<hex> and lower-cases the digest; empty is allowed.
+func parseChecksum(s string) (alg, digest string, err error) {
+	if s == "" {
+		return "", "", nil
+	}
+	alg, digest, _ = strings.Cut(strings.ToLower(s), ":")
+	if n, ok := checksumLens[alg]; ok && len(digest) == n {
+		if _, err := hex.DecodeString(digest); err == nil {
+			return alg, digest, nil
+		}
+	}
+	return "", "", invalid("checksum must be sha256:<hex> or sha512:<hex>")
+}
+
+func (s *Service) importMode(ctx context.Context) fetch.Mode {
+	if s.o.Settings == nil {
+		return fetch.ModePublic
+	}
+	return settings.ImageImports(ctx, s.o.Settings)
+}
+
+// ImportAvailability reports whether the location can import, and when it can't, why in words for the member.
+func (s *Service) ImportAvailability(ctx context.Context, locationID int64) (bool, string, error) {
+	if s.importMode(ctx) == fetch.ModeOff {
+		return false, msgImportOff, nil
+	}
+	loc, err := s.o.Catalog.GetLocation(ctx, locationID)
+	if err != nil {
+		return false, "", err
+	}
+	if loc.ImportStorage == "" {
+		return false, msgNoImportStorage, nil
+	}
+	online, err := s.Available(ctx, locationID)
+	if err != nil {
+		return false, "", err
+	}
+	if !online {
+		return false, msgNoOnlineNode, nil
+	}
+	return true, "", nil
+}
+
+// Import reserves quota and queues import_snapshot, which downloads the image and turns it into a snapshot.
+func (s *Service) Import(ctx context.Context, projectID int64, in ImportInput) (Snapshot, actions.Action, error) {
+	if s.o.Jobs == nil {
+		return Snapshot{}, actions.Action{}, errNoJobs
+	}
+	mode := s.importMode(ctx)
+	if mode == fetch.ModeOff {
+		return Snapshot{}, actions.Action{}, errImportDisabled
+	}
+	if s.o.Box == nil {
+		return Snapshot{}, actions.Action{}, errNoBox
+	}
+	if in.Location == "" {
+		return Snapshot{}, actions.Action{}, invalid("location is required")
+	}
+	if in.Name != "" {
+		if err := validName(in.Name); err != nil {
+			return Snapshot{}, actions.Action{}, err
+		}
+	}
+	if err := validLabels(in.Labels); err != nil {
+		return Snapshot{}, actions.Action{}, err
+	}
+	if !osFactRE.MatchString(in.OSFlavor) {
+		return Snapshot{}, actions.Action{}, invalid("os_flavor must be at most 32 characters of a-z, 0-9, . and -")
+	}
+	if !osFactRE.MatchString(in.OSVersion) {
+		return Snapshot{}, actions.Action{}, invalid("os_version must be at most 32 characters of a-z, 0-9, . and -")
+	}
+	format, err := inferFormat(in.URL, in.Format)
+	if err != nil {
+		return Snapshot{}, actions.Action{}, err
+	}
+	alg, digest, err := parseChecksum(in.Checksum)
+	if err != nil {
+		return Snapshot{}, actions.Action{}, err
+	}
+	checksum := ""
+	if alg != "" {
+		checksum = alg + ":" + digest
+	}
+	if err := fetch.CheckURL(ctx, mode, in.URL, s.o.Resolver); err != nil {
+		var ue *fetch.URLError
+		if errors.As(err, &ue) {
+			return Snapshot{}, actions.Action{}, errURLForbidden(ue.Reason)
+		}
+		return Snapshot{}, actions.Action{}, err
+	}
+	loc, err := s.o.Catalog.LocationByRef(ctx, in.Location)
+	if err != nil {
+		return Snapshot{}, actions.Action{}, err
+	}
+	ok, reason, err := s.ImportAvailability(ctx, loc.ID)
+	if err != nil {
+		return Snapshot{}, actions.Action{}, err
+	}
+	if !ok {
+		return Snapshot{}, actions.Action{}, errImportUnavailable(reason)
+	}
+	name := in.Name
+	if name == "" {
+		name = importName(in.URL, s.o.Now())
+	}
+	labels := in.Labels
+	if labels == nil {
+		labels = map[string]string{}
+	}
+
+	var id int64
+	var act actions.Action
+	err = db.WithTx(ctx, s.o.SQL, func(tx *sql.Tx, etx *ent.Client) error {
+		if err := projects.LockProject(ctx, etx, projectID); err != nil {
+			return err
+		}
+		if err := s.o.Projects.ReserveQuota(ctx, etx, projectID, projects.Usage{Snapshots: 1}); err != nil {
+			return err
+		}
+		snap, err := etx.Snapshot.Create().SetProjectID(projectID).SetLocationID(loc.ID).SetName(name).
+			SetDescription(in.Description).SetLabels(labels).SetOsFlavor(in.OSFlavor).SetOsVersion(in.OSVersion).
+			SetSizeGB(0).SetDeleteProtected(in.DeleteProtected).SetStatus(snapshot.StatusCreating).
+			SetSource(snapshot.SourceImport).SetImportURL(s.o.Box.Seal([]byte(in.URL))).
+			SetImportFile(importFile(in.URL)).SetImportFormat(format).SetImportChecksum(checksum).Save(ctx)
+		if err != nil {
+			return writeErr(err)
+		}
+		id = snap.ID
+		res := []actions.Resource{{ID: snap.ID, Type: ResourceType}}
+		act, err = s.o.Jobs.StartAction(ctx, tx, etx, projectID, KindImportSnapshot, res, func(actionID int64) river.JobArgs {
+			return ImportSnapshotArgs{SnapshotID: snap.ID, ActionID: actionID}
+		}, nil)
+		return err
+	})
+	if err != nil {
+		return Snapshot{}, actions.Action{}, err
+	}
+	out, err := s.Get(ctx, projectID, id)
+	return out, act, err
+}

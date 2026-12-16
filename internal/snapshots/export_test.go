@@ -26,3 +26,9 @@ func SetAfterCreatePost(o WorkerOptions, f func()) WorkerOptions {
 	o.afterCreatePost = f
 	return o
 }
+
+var (
+	ImportName    = importName
+	InferFormat   = inferFormat
+	ParseChecksum = parseChecksum
+)

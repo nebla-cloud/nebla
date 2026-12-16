@@ -36,11 +36,21 @@ var (
 	errNameTaken      = apierr.New(http.StatusConflict, "uniqueness_error", "snapshot name is already taken")
 	errNotReady       = apierr.New(http.StatusConflict, "server_not_ready", "The server must be running or off to take a snapshot.")
 	errUnavailable    = apierr.New(http.StatusUnprocessableEntity, "snapshots_unavailable", "Snapshots are not available in this location")
+	errImportDisabled = apierr.New(http.StatusForbidden, "import_disabled", msgImportOff)
+	errNoBox          = apierr.New(http.StatusInternalServerError, "internal_error", "Image imports aren't set up. Contact your admin.")
 	errUnreachable    = apierr.New(http.StatusServiceUnavailable, "pve_unreachable", "This location can't be reached right now. Try again in a moment.")
 )
 
 func invalid(format string, a ...any) error {
 	return apierr.New(http.StatusUnprocessableEntity, "invalid_input", fmt.Sprintf(format, a...))
+}
+
+func errImportUnavailable(reason string) error {
+	return apierr.New(http.StatusConflict, "import_unavailable", reason)
+}
+
+func errURLForbidden(reason string) error {
+	return apierr.New(http.StatusUnprocessableEntity, "import_url_forbidden", "The URL isn't allowed: "+reason)
 }
 
 func notFound(err error) error {

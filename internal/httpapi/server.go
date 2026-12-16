@@ -36,6 +36,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/config"
 	"github.com/nebla-cloud/nebla/internal/console"
+	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/enroll"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ext"
@@ -145,6 +146,11 @@ func New(deps Deps) http.Handler {
 	if deps.Mail == nil {
 		deps.Mail = mail.Noop{}
 	}
+	// A short secret leaves box nil, which makes image imports fail instead of the whole server.
+	box, err := crypto.NewBox(deps.Config.SecretKey)
+	if err != nil {
+		log.Warn("httpapi: image imports disabled", "err", err)
+	}
 	au := auth.New(deps.Ent, deps.Ext.Registration)
 	deps.ProjectHooks, deps.CatalogHooks = ServerHooks(deps.ProjectHooks, deps.CatalogHooks)
 	if deps.Catalog == nil {
@@ -185,7 +191,7 @@ func New(deps Deps) http.Handler {
 		firewalls:   firewalls.New(firewalls.Options{Ent: deps.Ent, SQL: deps.SQL, Jobs: deps.Jobs}),
 		backups:     bk,
 		volumes:     volumes.New(volumes.Options{SQL: deps.SQL, Ent: deps.Ent, Catalog: deps.Catalog, Projects: proj, Jobs: deps.Jobs, Logger: log}),
-		snapshots:   snapshots.New(snapshots.Options{SQL: deps.SQL, Ent: deps.Ent, Catalog: deps.Catalog, Projects: proj, Jobs: deps.Jobs, Logger: log}),
+		snapshots:   snapshots.New(snapshots.Options{SQL: deps.SQL, Ent: deps.Ent, Catalog: deps.Catalog, Projects: proj, Jobs: deps.Jobs, Logger: log, Box: box, Settings: st}),
 		floatingIPs: newFloatingIPs(deps, proj, log),
 		networks:    nets,
 		primaryIPs:  newPrimaryIPs(deps, proj, log),

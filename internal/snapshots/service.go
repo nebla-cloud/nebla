@@ -32,6 +32,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/catalog"
+	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
@@ -39,12 +40,14 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/predicate"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
+	"github.com/nebla-cloud/nebla/internal/fetch"
 	"github.com/nebla-cloud/nebla/internal/jobs"
 	"github.com/nebla-cloud/nebla/internal/labels"
 	"github.com/nebla-cloud/nebla/internal/projects"
 	"github.com/nebla-cloud/nebla/internal/protection"
 	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/nebla-cloud/nebla/internal/servers"
+	"github.com/nebla-cloud/nebla/internal/settings"
 	"github.com/riverqueue/river"
 )
 
@@ -85,6 +88,12 @@ type Options struct {
 	// Jobs nil makes every action fail with 503 service_unavailable.
 	Jobs   *jobs.Jobs
 	Logger *slog.Logger
+	// Box seals import URLs at rest; imports fail without it.
+	Box *crypto.Box
+	// Settings holds the image_imports mode; nil means public.
+	Settings *settings.Store
+	// Resolver looks up hosts for the import URL check; nil means net.DefaultResolver.
+	Resolver fetch.Resolver
 	// Now is the clock for default names; nil means time.Now.
 	Now func() time.Time
 }
@@ -116,6 +125,10 @@ type Snapshot struct {
 	OSFlavor    string
 	OSVersion   string
 	Status      string
+	// Source is "server" or "import".
+	Source string
+	// Import is set for imported snapshots.
+	Import *ImportFacts
 	// RestoreKeepsIdentity is nil once the source server is gone.
 	RestoreKeepsIdentity *bool
 	DeleteProtected      bool
@@ -530,7 +543,10 @@ func (s *Service) hydrate(ctx context.Context, rows []*ent.Snapshot) ([]Snapshot
 		}
 		o := Snapshot{ID: r.ID, Name: r.Name, Description: r.Description, Labels: labels, SizeGB: r.SizeGB, LocationID: r.LocationID,
 			ServerID: r.ServerID, ServerName: r.ServerName, ImageID: r.ImageID, OSFlavor: r.OsFlavor, OSVersion: r.OsVersion,
-			Status: string(r.Status), DeleteProtected: r.DeleteProtected, CreatedAt: r.CreatedAt}
+			Status: string(r.Status), Source: string(r.Source), DeleteProtected: r.DeleteProtected, CreatedAt: r.CreatedAt}
+		if r.Source == snapshot.SourceImport {
+			o.Import = &ImportFacts{File: r.ImportFile, Format: r.ImportFormat, Checksum: r.ImportChecksum}
+		}
 		if r.ImageID != nil {
 			o.ImageName = imageNames[*r.ImageID]
 		}

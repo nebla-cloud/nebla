@@ -20,17 +20,20 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
 	"github.com/nebla-cloud/nebla/internal/projects"
 	"github.com/nebla-cloud/nebla/internal/servers"
+	"github.com/nebla-cloud/nebla/internal/settings"
 	"github.com/nebla-cloud/nebla/internal/snapshots"
 	"github.com/nebla-cloud/nebla/internal/testutil"
 	"github.com/stretchr/testify/require"
@@ -38,7 +41,16 @@ import (
 
 type env struct {
 	*testutil.ServerEnv
-	svc *snapshots.Service
+	svc      *snapshots.Service
+	box      *crypto.Box
+	settings *settings.Store
+}
+
+// publicResolver resolves every host to one public address, so import tests need no DNS.
+type publicResolver struct{}
+
+func (publicResolver) LookupNetIP(context.Context, string, string) ([]netip.Addr, error) {
+	return []netip.Addr{netip.MustParseAddr("1.1.1.1")}, nil
 }
 
 var fixedNow = time.Date(2026, 11, 23, 14, 5, 40, 0, time.UTC)
@@ -48,9 +60,12 @@ func newEnv(t *testing.T) *env {
 	e := testutil.NewServerEnv(testutil.NewApp(t, testutil.QueueOnlyJobs(t)))
 	a := e.App
 	proj := projects.New(a.Ent, projects.Options{Hooks: projects.Hooks{Usage: snapshots.UsageWith(servers.Usage)}})
+	box, err := crypto.NewBox([]byte(testutil.SecretKey))
+	require.NoError(t, err)
+	st := settings.New(a.Ent)
 	svc := snapshots.New(snapshots.Options{SQL: a.SQL, Ent: a.Ent, Catalog: a.Catalog, Projects: proj, Jobs: a.Jobs,
-		Now: func() time.Time { return fixedNow }})
-	return &env{ServerEnv: e, svc: svc}
+		Box: box, Settings: st, Resolver: publicResolver{}, Now: func() time.Time { return fixedNow }})
+	return &env{ServerEnv: e, svc: svc, box: box, settings: st}
 }
 
 func requireAPIErr(t *testing.T, err error, status int, code string) apierr.E {
