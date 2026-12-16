@@ -771,10 +771,10 @@ func TestStorageContentFilter(t *testing.T) {
 	var queries []string
 	c := stubClient(t, func(w http.ResponseWriter, r *http.Request) {
 		queries = append(queries, r.URL.RawQuery)
-		fmt.Fprint(w, `{"data":[{"volid":"local-lvm:vm-5-nb-vol-1","size":1073741824,"vmid":5},{"volid":"local-lvm:vm-6-disk-0","size":"2147483648","vmid":"6"}]}`)
+		fmt.Fprint(w, `{"data":[{"volid":"local-lvm:vm-5-nb-vol-1","size":1073741824,"vmid":5},{"volid":"local-lvm:vm-6-disk-0","size":"2147483648","vmid":"6","ctime":1700000000}]}`)
 	})
 	items, err := c.StorageContent(ctx(t), "pve1", "local-lvm", 5)
-	if err != nil || len(items) != 2 || items[0] != (pve.StorageItem{Volid: "local-lvm:vm-5-nb-vol-1", Size: 1 << 30, VMID: 5}) || items[1].Size != 2<<30 || items[1].VMID != 6 {
+	if err != nil || len(items) != 2 || items[0] != (pve.StorageItem{Volid: "local-lvm:vm-5-nb-vol-1", Size: 1 << 30, VMID: 5}) || items[1].Size != 2<<30 || items[1].VMID != 6 || !items[1].Ctime.Equal(time.Unix(1700000000, 0)) {
 		t.Fatalf("items = %+v err=%v", items, err)
 	}
 	if _, err := c.StorageContent(ctx(t), "pve1", "local-lvm", 0); err != nil {

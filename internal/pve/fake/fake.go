@@ -74,8 +74,9 @@ type storage struct {
 }
 
 type volume struct {
-	size int64 // bytes
-	vmid int
+	size  int64 // bytes
+	vmid  int
+	ctime time.Time // set for uploaded imports only
 }
 
 // pendingChange is a config change held back until the VM restarts.
@@ -713,6 +714,19 @@ func (s *Server) PutVolume(id string, data []byte) {
 	defer s.mu.Unlock()
 	s.sweep()
 	s.volumes[id] = slices.Clone(data)
+}
+
+// SetVolumeCtime sets the creation time the content listing reports for volid on every node.
+func (s *Server) SetVolumeCtime(volid string, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, n := range s.nodes {
+		for _, st := range n.storages {
+			if v := st.vols[volid]; v != nil {
+				v.ctime = at
+			}
+		}
+	}
 }
 
 // SetImportVirtualSize sets the disk size an import-from of volid reports, in bytes.
@@ -2048,7 +2062,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 			if stor.vols == nil {
 				stor.vols = map[string]*volume{}
 			}
-			stor.vols[id] = &volume{size: int64(len(data))}
+			stor.vols[id] = &volume{size: int64(len(data)), ctime: time.Now()}
 			if s.uploadedImports == nil {
 				s.uploadedImports = map[string]bool{}
 			}
@@ -2110,7 +2124,11 @@ func (s *Server) routes(mux *http.ServeMux) {
 		out := []map[string]any{}
 		for _, id := range slices.Sorted(maps.Keys(st.vols)) {
 			if vol := st.vols[id]; want <= 0 || vol.vmid == want {
-				out = append(out, map[string]any{"volid": id, "size": vol.size, "vmid": vol.vmid, "format": "raw", "content": "images"})
+				item := map[string]any{"volid": id, "size": vol.size, "vmid": vol.vmid, "format": "raw", "content": "images"}
+				if !vol.ctime.IsZero() {
+					item["ctime"] = vol.ctime.Unix()
+				}
+				out = append(out, item)
 			}
 		}
 		return out, nil

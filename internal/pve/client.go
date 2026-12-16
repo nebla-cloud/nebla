@@ -110,6 +110,7 @@ type StorageItem struct {
 	Volid string
 	Size  int64 // bytes
 	VMID  int
+	Ctime time.Time // zero when Proxmox reports none
 }
 
 // BackupItem is one vzdump archive in a storage's content listing.

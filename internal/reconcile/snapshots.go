@@ -21,6 +21,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -82,6 +84,67 @@ func (r *Reconciler) syncSnapshots(ctx context.Context, log *slog.Logger, locati
 			if err := snapshots.RetryCleanup(ctx, o, row, pc); err != nil {
 				log.Warn("reconcile: snapshot cleanup retry failed", "snapshot_id", row.ID, "err", err)
 			}
+		}
+	}
+	if err := r.sweepImportVolumes(ctx, log, locationID, pc, rows, vms); err != nil {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+// importVolRE matches the volumes an import job uploads; the nonce in the name is not the row's later nonce, so only the id counts.
+var importVolRE = regexp.MustCompile(`^[^:]+:import/nebla-snap-(\d+)-[a-z0-9]+\.(qcow2|raw|vmdk)$`)
+
+// orphanImportAge is how old an unreferenced import volume must be before the sweep deletes it.
+const orphanImportAge = 2 * time.Hour
+
+// sweepImportVolumes deletes uploaded import volumes no snapshot row references and no running import owns, once they are old
+// enough; rows that still reference their volume are left to RetryCleanup, and catalog import volumes never match the pattern.
+func (r *Reconciler) sweepImportVolumes(ctx context.Context, log *slog.Logger, locationID int64, pc pve.Client, rows []*ent.Snapshot, vms view) error {
+	loc, err := r.o.Ent.Location.Get(ctx, locationID)
+	if err != nil {
+		return err
+	}
+	nodes := slices.Sorted(maps.Keys(vms.online))
+	if loc.ImportStorage == "" || len(nodes) == 0 {
+		return nil
+	}
+	referenced := map[string]bool{}
+	creating := map[int64]bool{}
+	for _, row := range rows {
+		if row.ImportVolid != nil {
+			referenced[*row.ImportVolid] = true
+		}
+		if row.Status == snapshot.StatusCreating {
+			creating[row.ID] = true
+		}
+	}
+	var errs []error
+	for _, node := range nodes {
+		tctx, cancel := context.WithTimeout(ctx, pveTimeout)
+		items, err := pc.StorageContent(tctx, node, loc.ImportStorage, 0)
+		cancel()
+		if err != nil {
+			log.Warn("reconcile: list import volumes", "node", node, "storage", loc.ImportStorage, "err", err)
+			continue
+		}
+		for _, it := range items {
+			m := importVolRE.FindStringSubmatch(it.Volid)
+			if m == nil || referenced[it.Volid] {
+				continue
+			}
+			id, err := strconv.ParseInt(m[1], 10, 64)
+			if err != nil || creating[id] || it.Ctime.IsZero() || time.Since(it.Ctime) < orphanImportAge {
+				continue
+			}
+			dctx, cancel := context.WithTimeout(ctx, pveTimeout)
+			err = pc.DeleteVolume(dctx, node, loc.ImportStorage, it.Volid)
+			cancel()
+			if err != nil && !errors.Is(err, pve.ErrNotFound) {
+				errs = append(errs, fmt.Errorf("delete import volume %s: %w", it.Volid, err))
+				continue
+			}
+			log.Warn("reconcile: orphaned import volume deleted", "volid", it.Volid, "node", node)
 		}
 	}
 	return errors.Join(errs...)

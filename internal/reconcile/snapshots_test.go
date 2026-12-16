@@ -18,7 +18,9 @@ package reconcile_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
@@ -186,4 +188,81 @@ func TestReconcileRetrySkipsRowOnOfflineNode(t *testing.T) {
 	require.Equal(t, snapshot.StatusError, snapStatus(t, e, id))
 	_, found := e.App.PVE.VM(9600)
 	require.True(t, found)
+}
+
+// importSetup gives the location import storage on pve1 and returns a function that uploads a volume named file into it.
+func importSetup(t *testing.T, e *testutil.ServerEnv) func(file string, age time.Duration) string {
+	t.Helper()
+	ctx := context.Background()
+	e.App.PVE.AddStorage("pve1", "imp", []string{"import"}, false)
+	require.NoError(t, e.App.Ent.Location.UpdateOneID(e.Location).SetImportStorage("imp").Exec(ctx))
+	return func(file string, age time.Duration) string {
+		t.Helper()
+		pc, err := e.App.Catalog.ProxmoxFor(ctx, e.Location)
+		require.NoError(t, err)
+		require.NoError(t, pc.UploadImport(ctx, "pve1", "imp", file, strings.NewReader("img"), 3))
+		volid := "imp:import/" + file
+		e.App.PVE.SetVolumeCtime(volid, time.Now().Add(-age))
+		return volid
+	}
+}
+
+func importVolumes(t *testing.T, e *testutil.ServerEnv) []string {
+	t.Helper()
+	pc, err := e.App.Catalog.ProxmoxFor(context.Background(), e.Location)
+	require.NoError(t, err)
+	items, err := pc.StorageContent(context.Background(), "pve1", "imp", 0)
+	require.NoError(t, err)
+	var out []string
+	for _, it := range items {
+		out = append(out, it.Volid)
+	}
+	return out
+}
+
+func TestReconcileImportVolumeSweep(t *testing.T) {
+	ctx := context.Background()
+	e := workerEnv(t)
+	r := newReconciler(e, quiet())
+	_, _ = running(t, e, "web")
+	upload := importSetup(t, e)
+	old := 3 * time.Hour
+
+	gone := upload("nebla-snap-901-abc123.qcow2", old)
+	young := upload("nebla-snap-902-abc123.raw", time.Hour)
+	catalog := upload("nebla-ubuntu24-abc123.qcow2", old)
+	creatingID := snapRow(t, e, "importing", 9200, snapshot.StatusCreating, false)
+	owned := upload(fmt.Sprintf("nebla-snap-%d-abc123.qcow2", creatingID), old)
+	errID := snapRow(t, e, "failed", 9201, snapshot.StatusError, false)
+	kept := fmt.Sprintf("imp:import/nebla-snap-%d-abc123.vmdk", errID)
+	upload(fmt.Sprintf("nebla-snap-%d-abc123.vmdk", errID), old)
+	require.NoError(t, e.App.Ent.Snapshot.UpdateOneID(errID).SetImportVolid(kept).SetImportNode("pve1").Exec(ctx))
+
+	require.NoError(t, r.Run(ctx, e.Location))
+	got := importVolumes(t, e)
+	require.NotContains(t, got, gone, "an old orphan is deleted")
+	require.Contains(t, got, young, "an orphan younger than 2h is kept")
+	require.Contains(t, got, catalog, "a catalog import volume is never touched")
+	require.Contains(t, got, owned, "a creating snapshot's volume is kept")
+	require.Contains(t, got, kept, "a volume an error row still references is left to its cleanup")
+}
+
+func TestReconcileImportVolumeOfDeletedErrorRow(t *testing.T) {
+	ctx := context.Background()
+	e := workerEnv(t)
+	r := newReconciler(e, quiet())
+	_, _ = running(t, e, "web")
+	upload := importSetup(t, e)
+
+	id := snapRow(t, e, "failed", 9202, snapshot.StatusError, false)
+	volid := upload(fmt.Sprintf("nebla-snap-%d-abc123.qcow2", id), time.Minute)
+	require.NoError(t, e.App.Ent.Snapshot.UpdateOneID(id).SetImportVolid(volid).SetImportNode("pve1").Exec(ctx))
+	require.NoError(t, e.App.Ent.Snapshot.DeleteOneID(id).Exec(ctx))
+
+	require.NoError(t, r.Run(ctx, e.Location))
+	require.Contains(t, importVolumes(t, e), volid, "too young to collect")
+
+	e.App.PVE.SetVolumeCtime(volid, time.Now().Add(-3*time.Hour))
+	require.NoError(t, r.Run(ctx, e.Location))
+	require.NotContains(t, importVolumes(t, e), volid)
 }

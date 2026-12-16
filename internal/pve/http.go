@@ -512,6 +512,7 @@ func (c *httpClient) StorageContent(ctx context.Context, node, storage string, v
 		Volid string `json:"volid"`
 		Size  num    `json:"size"`
 		VMID  num    `json:"vmid"`
+		Ctime num    `json:"ctime"`
 	}
 	if err := c.do(ctx, http.MethodGet, contentPath(node, storage), f, &raw); err != nil {
 		return nil, err
@@ -519,6 +520,9 @@ func (c *httpClient) StorageContent(ctx context.Context, node, storage string, v
 	out := make([]StorageItem, len(raw))
 	for i, r := range raw {
 		out[i] = StorageItem{Volid: r.Volid, Size: int64(r.Size), VMID: int(r.VMID)}
+		if r.Ctime > 0 {
+			out[i].Ctime = time.Unix(int64(r.Ctime), 0).UTC()
+		}
 	}
 	return out, nil
 }
