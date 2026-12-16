@@ -214,3 +214,34 @@ func TestSnapshotListJSON(t *testing.T) {
 		t.Fatalf("update: %d %q", code, out)
 	}
 }
+
+func TestSnapshotImportRequiresLocation(t *testing.T) {
+	h := newHarnessQueueOnly(t)
+	_, errOut, code := h.run("snapshot", "import", "https://images.example.org/debian-13.qcow2")
+	if code != 1 || !strings.Contains(errOut, `required flag(s) "location" not set`) {
+		t.Fatalf("import: %d %q", code, errOut)
+	}
+}
+
+func TestSnapshotListSourceAndDescribeImport(t *testing.T) {
+	h := newHarnessQueueOnly(t)
+	web := h.Env.RunningServer("web1")
+	addCLISnapshot(t, h, "before", web.ServerID, "")
+	h.Env.App.Ent.Snapshot.Create().SetProjectID(h.Env.Project).SetLocationID(h.Env.Location).SetName("deb").
+		SetLabels(map[string]string{}).SetSizeGB(3).SetVmid(cliSnapVMID + 1).SetNode("").SetStatus(snapshot.StatusAvailable).
+		SetSource(snapshot.SourceImport).SetImportURL([]byte("https://images.example.org/debian-13.qcow2")).SetImportFile("debian-13.qcow2").
+		SetImportFormat("qcow2").SetImportChecksum("sha256:abc").SaveX(context.Background())
+	out, errOut, code := h.run("snapshot", "list")
+	if code != 0 || !strings.Contains(out, "SOURCE") || !strings.Contains(out, "import") || !strings.Contains(out, "server") {
+		t.Fatalf("list: %d %q %q", code, out, errOut)
+	}
+	out, _, code = h.run("snapshot", "list", "--source", "import")
+	if code != 0 || !strings.Contains(out, "deb") || strings.Contains(out, "before") {
+		t.Fatalf("list --source: %d %q", code, out)
+	}
+	out, _, code = h.run("snapshot", "describe", "deb")
+	if code != 0 || !strings.Contains(out, "Source:") || !strings.Contains(out, "debian-13.qcow2") ||
+		!strings.Contains(out, "qcow2") || !strings.Contains(out, "sha256:abc") || strings.Contains(out, "Server:") {
+		t.Fatalf("describe: %d %q", code, out)
+	}
+}

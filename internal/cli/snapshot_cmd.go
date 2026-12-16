@@ -28,7 +28,7 @@ import (
 
 func newSnapshotCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{Use: "snapshot", Short: "Manage snapshots"}
-	cmd.AddCommand(snapshotCreateCmd(a), snapshotListCmd(a), snapshotDescribeCmd(a), snapshotUpdateCmd(a),
+	cmd.AddCommand(snapshotCreateCmd(a), snapshotImportCmd(a), snapshotListCmd(a), snapshotDescribeCmd(a), snapshotUpdateCmd(a),
 		snapshotRestoreCmd(a), snapshotDeleteCmd(a))
 	return cmd
 }
@@ -40,6 +40,9 @@ func (a *app) stdinTTY() bool {
 }
 
 func snapshotServer(s nebla.Snapshot) string {
+	if s.Source == "import" {
+		return "-"
+	}
 	if s.Server == nil {
 		return s.ServerName + " (deleted)"
 	}
@@ -120,14 +123,80 @@ func snapshotCreateCmd(a *app) *cobra.Command {
 	return cmd
 }
 
+func snapshotImportCmd(a *app) *cobra.Command {
+	var (
+		location, name, format, checksum, osFlavor, osVersion, description string
+		labels                                                             []string
+		protectDelete                                                      bool
+	)
+	cmd := &cobra.Command{Use: "import <url>", Short: "Import a disk image from a URL as a snapshot", Args: cobra.ExactArgs(1)}
+	wo := addWaitFlags(cmd)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		lbl, err := parseLabels(labels)
+		if err != nil {
+			return err
+		}
+		api, err := a.api()
+		if err != nil {
+			return err
+		}
+		created, err := api.C.Snapshots.Import(cmd.Context(), nebla.SnapshotImportOpts{
+			URL: args[0], Location: location, Name: name, Format: format, Checksum: checksum,
+			OSFlavor: osFlavor, OSVersion: osVersion, Description: description, Labels: lbl,
+			Protection: protectionInput(cmd.Flags(), protectDelete),
+		})
+		if err != nil {
+			return err
+		}
+		out := a.env.Stdout
+		if wo.NoWait {
+			if a.flags.output != "table" {
+				return a.printer().Object(created)
+			}
+			fmt.Fprintf(out, "Snapshot %s is being imported (action %s)\n", created.Snapshot.Name, id64(created.Action.ID))
+			return nil
+		}
+		after := func(err error) error {
+			return fmt.Errorf("snapshot %s was started, but: %w", id64(created.Snapshot.ID), err)
+		}
+		api.Timeout = wo.Timeout
+		done, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), created.Action.ID)
+		if err != nil {
+			return after(err)
+		}
+		snap, err := api.Snapshot(cmd.Context(), id64(created.Snapshot.ID))
+		if err != nil {
+			return after(err)
+		}
+		if a.flags.output != "table" {
+			return a.printer().Object(map[string]any{"snapshot": snap, "action": done[0]})
+		}
+		fmt.Fprintf(out, "Snapshot %s imported\n", snap.Name)
+		return nil
+	}
+	f := cmd.Flags()
+	f.StringVar(&location, "location", "", "location id or name")
+	_ = cmd.MarkFlagRequired("location")
+	f.StringVar(&name, "name", "", "snapshot name (default <file name>-<YYYYMMDD-HHMM> in UTC)")
+	f.StringVar(&format, "format", "", "image format: qcow2, raw or vmdk (default from the URL's extension)")
+	f.StringVar(&checksum, "checksum", "", "expected checksum as sha256:<hex> or sha512:<hex>")
+	f.StringVar(&osFlavor, "os-flavor", "", "operating system, e.g. debian")
+	f.StringVar(&osVersion, "os-version", "", "operating system version, e.g. 13")
+	f.StringVar(&description, "description", "", "description")
+	f.StringArrayVar(&labels, "label", nil, "label as key=value (repeatable)")
+	addProtectDeleteFlag(f, &protectDelete)
+	return cmd
+}
+
 func snapshotListCmd(a *app) *cobra.Command {
-	var selector, server, location string
+	var selector, server, location, source string
 	return listCmd(a, "list", "List snapshots",
-		[]string{"ID", "NAME", "SIZE", "SERVER", "LOCATION", "STATUS", "AGE"},
+		[]string{"ID", "NAME", "SOURCE", "SIZE", "SERVER", "LOCATION", "STATUS", "AGE"},
 		func(c *cobra.Command) {
 			c.Flags().StringVarP(&selector, "selector", "l", "", "label selector, e.g. env=prod")
 			c.Flags().StringVar(&server, "server", "", "only snapshots of this server id or name")
 			c.Flags().StringVar(&location, "location", "", "only snapshots in this location id or name")
+			c.Flags().StringVar(&source, "source", "", "only snapshots from this source: server or import")
 		},
 		func(c *cobra.Command, api *API) ([]nebla.Snapshot, error) {
 			var p nebla.SnapshotListOpts
@@ -140,10 +209,13 @@ func snapshotListCmd(a *app) *cobra.Command {
 			if location != "" {
 				p.Location = location
 			}
+			if source != "" {
+				p.Source = source
+			}
 			return api.Snapshots(c.Context(), p)
 		},
 		func(s nebla.Snapshot) []string {
-			return []string{id64(s.ID), s.Name, sizeString(s.Size), snapshotServer(s), s.Location.Name, string(s.Status), age(s.Created, time.Now())}
+			return []string{id64(s.ID), s.Name, s.Source, sizeString(s.Size), snapshotServer(s), s.Location.Name, string(s.Status), age(s.Created, time.Now())}
 		})
 }
 
@@ -165,19 +237,27 @@ func snapshotDescribeCmd(a *app) *cobra.Command {
 			if a.flags.output != "table" {
 				return p.Object(s)
 			}
-			p.KV([][2]string{
+			rows := [][2]string{
 				{"ID", id64(s.ID)},
 				{"Name", s.Name},
 				{"Description", s.Description},
 				{"Status", string(s.Status)},
 				{"Created", s.Created.Format(time.RFC3339)},
 				{"Size", sizeString(s.Size)},
-				{"Server", snapshotServer(s)},
-				{"Location", s.Location.Name},
-				{"OS", strings.TrimSpace(s.OSFlavor + " " + s.OSVersion)},
-				{"Labels", labelString(s.Labels)},
-				{"Protection", protectionLine(s.Protection.Delete, nil)},
-			})
+				{"Source", s.Source},
+			}
+			if s.Import != nil {
+				rows = append(rows, [2]string{"File", s.Import.File}, [2]string{"Format", s.Import.Format},
+					[2]string{"Checksum", s.Import.Checksum})
+			} else {
+				rows = append(rows, [2]string{"Server", snapshotServer(s)})
+			}
+			p.KV(append(rows,
+				[2]string{"Location", s.Location.Name},
+				[2]string{"OS", strings.TrimSpace(s.OSFlavor + " " + s.OSVersion)},
+				[2]string{"Labels", labelString(s.Labels)},
+				[2]string{"Protection", protectionLine(s.Protection.Delete, nil)},
+			))
 			return nil
 		},
 	}
