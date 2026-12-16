@@ -20,6 +20,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -116,6 +117,27 @@ func TestClientRefusesPrivateDial(t *testing.T) {
 	require.NoError(t, err)
 	_ = resp.Body.Close()
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestClientDoesNotCompress(t *testing.T) {
+	body := []byte("\x1f\x8b raw gzip bytes")
+	var accept string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		accept = r.Header.Get("Accept-Encoding")
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+
+	resp, err := fetch.NewClient(fetch.ModeAny, "t").Get(srv.URL)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	assert.NotContains(t, accept, "gzip")
+	assert.EqualValues(t, len(body), resp.ContentLength)
+	got, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Equal(t, body, got, "not decoded")
 }
 
 func TestClientRedirects(t *testing.T) {

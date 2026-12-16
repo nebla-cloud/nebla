@@ -211,7 +211,8 @@ func (j *importJob) pick(ctx context.Context) error {
 			node = ""
 		}
 		return j.save(ctx, func(u *ent.SnapshotUpdateOne) {
-			u.SetImportNode(n.Name).SetStorage(storage).SetNode(node).SetStep(importStepPick)
+			// boot_key is fixed here so a crash after the create POST can't lose it.
+			u.SetImportNode(n.Name).SetStorage(storage).SetNode(node).SetBootKey("scsi0").SetStep(importStepPick)
 		})
 	}
 	if failed != nil {
@@ -401,21 +402,21 @@ func (j *importJob) createOnce(ctx context.Context) error {
 		if j.o.afterCreatePost != nil {
 			j.o.afterCreatePost()
 		}
-		if err := j.save(ctx, func(u *ent.SnapshotUpdateOne) { u.SetUpid(string(up)).SetBootKey("scsi0") }); err != nil {
+		if err := j.save(ctx, func(u *ent.SnapshotUpdateOne) { u.SetUpid(string(up)) }); err != nil {
 			return err
 		}
 	}
 	return j.imageErr(waitTask(ctx, j.pc, *j.row.Upid), vmid)
 }
 
-// imageErr turns a Proxmox refusal to import the disk into image_invalid; VMID races and transient errors pass through.
+// imageErr turns a failed create task, where Proxmox reads the image, into image_invalid. Synchronous refusals
+// (permissions, parameters, storage), VMID races and transient errors pass through.
 func (j *importJob) imageErr(err error, vmid int) error {
 	if err == nil || alreadyExists(err) || lostLock(err, vmid) || pve.IsTransient(err) {
 		return err
 	}
 	var te *pve.TaskError
-	var pe *pve.Error
-	if errors.As(err, &te) || errors.As(err, &pe) {
+	if errors.As(err, &te) {
 		return servers.PermanentCode(actions.CodeImageInvalid, "Proxmox couldn't import the disk: %v", err)
 	}
 	return err

@@ -138,6 +138,8 @@ func newClient(mode Mode, version string, idle time.Duration, allow func(netip.A
 		},
 		TLSHandshakeTimeout: connectTimeout,
 		ForceAttemptHTTP2:   true,
+		// No Accept-Encoding: gzip, so bodies stay as sent and keep their Content-Length.
+		DisableCompression: true,
 	}
 	ua := "nebla/" + version + " (image import)"
 	return &http.Client{

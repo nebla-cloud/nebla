@@ -458,3 +458,36 @@ func TestImportJobRetryCleanupKeepsFailedRow(t *testing.T) {
 	e.retryCleanup(t, snap.ID)
 	require.Equal(t, snapshot.StatusError, e.App.Ent.Snapshot.GetX(ctx, snap.ID).Status, "the member still sees why")
 }
+
+// A crash between the create POST and saving its UPID must not lose the boot disk key.
+func TestImportJobResumesAfterCreatePost(t *testing.T) {
+	ctx := context.Background()
+	e := importJobEnv(t)
+	srv := serveBytes(t, qcow2(2048), nil)
+	snap, act := e.start(t, srv.URL+"/d.qcow2")
+	crashCtx, crash := context.WithCancel(ctx)
+	defer crash()
+	o := snapshots.SetAfterCreatePost(e.importOpts(t, snap.ID, 3*gib, nil), crash)
+	require.Error(t, e.work(crashCtx, t, o, act.ID, 1))
+	require.Equal(t, actions.StatusRunning, e.action(t, act.ID).Status)
+
+	require.NoError(t, e.work(ctx, t, e.importOpts(t, snap.ID, 3*gib, nil), act.ID, 2))
+	require.Equal(t, actions.StatusSuccess, e.action(t, act.ID).Status)
+	row := e.App.Ent.Snapshot.GetX(ctx, snap.ID)
+	require.Equal(t, "scsi0", row.BootKey)
+	require.Equal(t, 3, row.SizeGB)
+	require.Len(t, e.templates(t, snap.ID), 1)
+}
+
+// Only a failed create task means the image is bad; a refused request is a Proxmox problem.
+func TestImportJobSynchronousCreateErrorIsNotInvalidImage(t *testing.T) {
+	e := importJobEnv(t)
+	srv := serveBytes(t, qcow2(2048), nil)
+	snap, act := e.start(t, srv.URL+"/d.qcow2")
+	e.App.PVE.FailNext("/qemu", 503)
+	o := e.importOpts(t, snap.ID, gib, nil)
+	require.Error(t, e.work(context.Background(), t, o, act.ID, 1))
+	require.Equal(t, actions.StatusRunning, e.action(t, act.ID).Status, "retried, not failed as an invalid image")
+	require.NoError(t, e.work(context.Background(), t, o, act.ID, 2))
+	require.Equal(t, actions.StatusSuccess, e.action(t, act.ID).Status)
+}

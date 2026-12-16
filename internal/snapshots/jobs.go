@@ -50,7 +50,7 @@ const (
 	// TagSnapshot marks every snapshot template VM.
 	TagSnapshot = "nebla-snapshot"
 
-	// jobTimeout stays under jobs.RescueStuckJobsAfter; long imports snooze instead.
+	// jobTimeout stays under jobs.RescueStuckJobsAfter, which also exceeds the 60 minute import timeout; long waits snooze instead.
 	jobTimeout   = 12 * time.Minute
 	powerWait    = 2 * time.Minute
 	pollInterval = time.Second
