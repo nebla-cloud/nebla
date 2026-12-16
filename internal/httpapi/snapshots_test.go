@@ -17,6 +17,7 @@ package httpapi_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"testing"
@@ -25,6 +26,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
+	"github.com/nebla-cloud/nebla/internal/settings"
 	"github.com/nebla-cloud/nebla/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
@@ -296,4 +298,141 @@ func TestAdminQuotaSnapshots(t *testing.T) {
 	require.EqualValues(t, 50, p.Quota["max_snapshot_gb"])
 	require.EqualValues(t, 0, p.Usage["snapshots"])
 	require.EqualValues(t, 0, p.Usage["snapshot_gb"])
+}
+
+const importURL = "https://user:pw@93.184.216.34/ubuntu-24.04.qcow2?sig=secret-token"
+
+type importFacts struct {
+	File     string `json:"file"`
+	Format   string `json:"format"`
+	Checksum string `json:"checksum"`
+}
+
+// importEnvHTTP is an env whose location has import storage.
+func importEnvHTTP(t *testing.T) *testutil.ServerEnv {
+	t.Helper()
+	e := newSnapEnv(t)
+	e.App.Ent.Location.UpdateOneID(e.Location).SetImportStorage("local").ExecX(context.Background())
+	return e
+}
+
+func TestImportSnapshot(t *testing.T) {
+	e := importEnvHTTP(t)
+	e.RunningServer("web1")
+	res := e.C.Send(http.MethodPost, "/v1/snapshots", map[string]any{"url": importURL, "location": "eu-1", "name": "imp", "protection": map[string]any{"delete": true}})
+	body := e.App.Body(res)
+	require.Equal(t, http.StatusCreated, res.StatusCode, body)
+	require.NotContains(t, body, "secret-token")
+	require.NotContains(t, body, "93.184.216.34")
+	var out struct {
+		Snapshot struct {
+			apiSnap
+			Source     string       `json:"source"`
+			Import     *importFacts `json:"import"`
+			Protection struct {
+				Delete bool `json:"delete"`
+			} `json:"protection"`
+		} `json:"snapshot"`
+		Action apiAct `json:"action"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &out))
+	require.Equal(t, "import", out.Snapshot.Source)
+	require.Equal(t, &importFacts{File: "ubuntu-24.04.qcow2", Format: "qcow2", Checksum: ""}, out.Snapshot.Import)
+	require.Nil(t, out.Snapshot.Server)
+	require.Equal(t, "creating", out.Snapshot.Status)
+	require.True(t, out.Snapshot.Protection.Delete)
+	require.Equal(t, "import_snapshot", out.Action.Command)
+	raw := decodeJSON[map[string]any](t, e.App, e.C.Get("/v1/snapshots/"+itoa(out.Snapshot.ID)), http.StatusOK)
+	require.Contains(t, raw, "server")
+	require.Nil(t, raw["server"])
+
+	// Server snapshots say so.
+	sres := decodeJSON[map[string]any](t, e.App, e.C.Send(http.MethodPost, "/v1/snapshots", map[string]any{"server": "web1", "name": "srv"}), http.StatusCreated)
+	ss := sres["snapshot"].(map[string]any)
+	require.Equal(t, "server", ss["source"])
+	require.Contains(t, ss, "import")
+	require.Nil(t, ss["import"])
+
+	list := func(q string) []string {
+		l := decodeJSON[struct {
+			Snapshots []apiSnap `json:"snapshots"`
+		}](t, e.App, e.C.Get("/v1/snapshots?"+q), http.StatusOK)
+		names := []string{}
+		for _, x := range l.Snapshots {
+			names = append(names, x.Name)
+		}
+		return names
+	}
+	require.Equal(t, []string{"imp"}, list("source=import"))
+	require.Equal(t, []string{"srv"}, list("source=server"))
+	require.Equal(t, []string{"imp", "srv"}, list(""))
+	res = e.C.Get("/v1/snapshots?source=bogus")
+	require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode, e.App.Body(res))
+	require.NotContains(t, e.App.Body(e.C.Get("/v1/snapshots")), "secret-token")
+
+	// A creating import can be renamed but not deleted.
+	up := decodeJSON[apiSnap](t, e.App, e.C.Send(http.MethodPut, "/v1/snapshots/"+itoa(out.Snapshot.ID),
+		map[string]any{"name": "renamed", "labels": map[string]string{"a": "b"}}), http.StatusOK)
+	require.Equal(t, "renamed", up.Name)
+	require.Equal(t, map[string]string{"a": "b"}, up.Labels)
+	e.App.Ent.Snapshot.UpdateOneID(out.Snapshot.ID).SetDeleteProtected(false).ExecX(context.Background())
+	res = e.C.Send(http.MethodDelete, "/v1/snapshots/"+itoa(out.Snapshot.ID), nil)
+	require.Equal(t, http.StatusConflict, res.StatusCode)
+	require.Equal(t, "locked", errCode(t, e.App, res))
+}
+
+func TestImportSnapshotInputErrors(t *testing.T) {
+	e := importEnvHTTP(t)
+	e.RunningServer("web1")
+	for name, body := range map[string]map[string]any{
+		"both":        {"server": "web1", "url": importURL, "location": "eu-1"},
+		"neither":     {"name": "x"},
+		"force stop":  {"url": importURL, "location": "eu-1", "force_stop": true},
+		"no location": {"url": importURL},
+	} {
+		res := e.C.Send(http.MethodPost, "/v1/snapshots", body)
+		require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode, name)
+		require.Equal(t, "invalid_input", errCode(t, e.App, res), name)
+	}
+	res := e.C.Send(http.MethodPost, "/v1/snapshots", map[string]any{"name": "x"})
+	require.Contains(t, e.App.Body(res), "give exactly one of server and url")
+}
+
+func TestLocationImageImport(t *testing.T) {
+	e := newSnapEnv(t)
+	ctx := context.Background()
+	get := func() (bool, string) {
+		t.Helper()
+		type ii struct {
+			ImageImport struct {
+				Available bool   `json:"available"`
+				Reason    string `json:"reason"`
+			} `json:"image_import"`
+		}
+		list := decodeJSON[struct {
+			Locations []ii `json:"locations"`
+		}](t, e.App, e.C.Get("/v1/locations"), http.StatusOK)
+		one := decodeJSON[ii](t, e.App, e.C.Get("/v1/locations/"+itoa(e.Location)), http.StatusOK)
+		require.Equal(t, list.Locations[0], one)
+		return one.ImageImport.Available, one.ImageImport.Reason
+	}
+	ok, reason := get()
+	require.False(t, ok)
+	require.Equal(t, "This location has no import storage.", reason)
+
+	e.App.Ent.Location.UpdateOneID(e.Location).SetImportStorage("local").ExecX(ctx)
+	ok, reason = get()
+	require.True(t, ok)
+	require.Empty(t, reason)
+
+	e.App.Ent.Node.Update().SetEnabled(false).ExecX(ctx)
+	ok, reason = get()
+	require.False(t, ok)
+	require.Equal(t, "No host in this location is online.", reason)
+
+	e.App.Ent.Node.Update().SetEnabled(true).ExecX(ctx)
+	require.NoError(t, settings.New(e.App.Ent).SetString(ctx, settings.KeyImageImports, "off"))
+	ok, reason = get()
+	require.False(t, ok)
+	require.Equal(t, "Your admin has turned off image imports.", reason)
 }

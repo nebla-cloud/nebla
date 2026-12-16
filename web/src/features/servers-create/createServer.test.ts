@@ -39,6 +39,7 @@ const loc = (id: number, name: string, ipv4 = true, ipv6 = true): Location => ({
   backups_available: false,
   private_networks_available: false,
   snapshots_available: false,
+  image_import: { available: false, reason: '' },
 })
 const img = (id: number, name: string, locations: number[]): Image => ({
   id,

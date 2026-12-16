@@ -84,10 +84,11 @@ func (s *server) adminLocation(ctx context.Context, l catalog.Location) (apigen.
 	return apiAdminLocation(l, n, pool), nil
 }
 
-func apiLocation(l catalog.Location, ipv4, ipv6, volumes, backups, private, snaps bool) apigen.Location {
+func apiLocation(l catalog.Location, ipv4, ipv6, volumes, backups, private, snaps, importOK bool, importWhy string) apigen.Location {
 	out := apigen.Location{Id: l.ID, Name: l.Name, Description: l.Description, VolumesAvailable: volumes, BackupsAvailable: backups,
 		PrivateNetworksAvailable: private, SnapshotsAvailable: snaps}
 	out.Networks.Ipv4, out.Networks.Ipv6 = ipv4, ipv6
+	out.ImageImport.Available, out.ImageImport.Reason = importOK, importWhy
 	return out
 }
 
@@ -114,7 +115,12 @@ func (s *server) locationWithNetworks(ctx context.Context, l catalog.Location) (
 		s.log.WarnContext(ctx, "snapshots availability", "location", l.ID, "err", err)
 		snaps = false
 	}
-	return apiLocation(l, v4, v6, vols, s.catalog.BackupsAvailable(l), private, snaps), nil
+	importOK, importWhy, err := s.snapshots.ImportAvailability(ctx, l.ID)
+	if err != nil {
+		s.log.WarnContext(ctx, "image import availability", "location", l.ID, "err", err)
+		importOK, importWhy = false, ""
+	}
+	return apiLocation(l, v4, v6, vols, s.catalog.BackupsAvailable(l), private, snaps, importOK, importWhy), nil
 }
 
 func locationInput(b *apigen.LocationInput) (catalog.LocationInput, error) {

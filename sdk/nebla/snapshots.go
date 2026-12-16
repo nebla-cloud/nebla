@@ -32,24 +32,35 @@ type SnapshotImage struct {
 
 // Snapshot is a saved copy of a server's disk.
 type Snapshot struct {
-	Created     time.Time         `json:"created"`
-	Description string            `json:"description"`
-	ID          int64             `json:"id"`
-	Image       *SnapshotImage    `json:"image"`
-	Labels      map[string]string `json:"labels"`
-	Location    LocationRef       `json:"location"`
-	Name        string            `json:"name"`
-	OSFlavor    string            `json:"os_flavor"`
-	OSVersion   string            `json:"os_version"`
-	Protection  Protection        `json:"protection"`
+	Created     time.Time      `json:"created"`
+	Description string         `json:"description"`
+	ID          int64          `json:"id"`
+	Image       *SnapshotImage `json:"image"`
+	// Import is what was imported; nil unless Source is "import".
+	Import     *SnapshotImport   `json:"import"`
+	Labels     map[string]string `json:"labels"`
+	Location   LocationRef       `json:"location"`
+	Name       string            `json:"name"`
+	OSFlavor   string            `json:"os_flavor"`
+	OSVersion  string            `json:"os_version"`
+	Protection Protection        `json:"protection"`
 	// RestoreKeepsIdentity is nil when the source server is gone.
 	RestoreKeepsIdentity *bool `json:"restore_keeps_identity"`
 	// Server is the source server's id, nil once it is deleted.
 	Server *int64 `json:"server"`
 	// ServerName is the source server's name when the snapshot was taken.
-	ServerName string         `json:"server_name"`
-	Size       int            `json:"size"`
-	Status     SnapshotStatus `json:"status"`
+	ServerName string `json:"server_name"`
+	Size       int    `json:"size"`
+	// Source is "server" or "import".
+	Source string         `json:"source"`
+	Status SnapshotStatus `json:"status"`
+}
+
+// SnapshotImport is what an imported snapshot came from.
+type SnapshotImport struct {
+	Checksum string `json:"checksum"`
+	File     string `json:"file"`
+	Format   string `json:"format"`
 }
 
 func snapshotFromWire(w wire.Snapshot) Snapshot {
@@ -58,6 +69,10 @@ func snapshotFromWire(w wire.Snapshot) Snapshot {
 		Location: locationRefFromWire(w.Location), Server: w.Server, ServerName: w.ServerName,
 		OSFlavor: w.OsFlavor, OSVersion: w.OsVersion, Status: SnapshotStatus(w.Status),
 		RestoreKeepsIdentity: w.RestoreKeepsIdentity, Protection: Protection{Delete: w.Protection.Delete}, Created: w.Created,
+	}
+	s.Source = string(w.Source)
+	if w.Import != nil {
+		s.Import = &SnapshotImport{Checksum: w.Import.Checksum, File: w.Import.File, Format: string(w.Import.Format)}
 	}
 	if w.Image != nil {
 		s.Image = &SnapshotImage{ID: w.Image.ID, Name: w.Image.Name}

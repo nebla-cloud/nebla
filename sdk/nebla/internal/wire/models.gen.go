@@ -477,6 +477,45 @@ func (e ServerStatus) Valid() bool {
 	}
 }
 
+// Defines values for SnapshotImportFormat.
+const (
+	SnapshotImportFormatQcow2 SnapshotImportFormat = "qcow2"
+	SnapshotImportFormatRaw   SnapshotImportFormat = "raw"
+	SnapshotImportFormatVmdk  SnapshotImportFormat = "vmdk"
+)
+
+// Valid indicates whether the value is a known member of the SnapshotImportFormat enum.
+func (e SnapshotImportFormat) Valid() bool {
+	switch e {
+	case SnapshotImportFormatQcow2:
+		return true
+	case SnapshotImportFormatRaw:
+		return true
+	case SnapshotImportFormatVmdk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SnapshotSource.
+const (
+	SnapshotSourceImport SnapshotSource = "import"
+	SnapshotSourceServer SnapshotSource = "server"
+)
+
+// Valid indicates whether the value is a known member of the SnapshotSource enum.
+func (e SnapshotSource) Valid() bool {
+	switch e {
+	case SnapshotSourceImport:
+		return true
+	case SnapshotSourceServer:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SnapshotStatus.
 const (
 	SnapshotStatusAvailable SnapshotStatus = "available"
@@ -498,6 +537,27 @@ func (e SnapshotStatus) Valid() bool {
 	case SnapshotStatusError:
 		return true
 	case SnapshotStatusMissing:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SnapshotInputFormat.
+const (
+	SnapshotInputFormatQcow2 SnapshotInputFormat = "qcow2"
+	SnapshotInputFormatRaw   SnapshotInputFormat = "raw"
+	SnapshotInputFormatVmdk  SnapshotInputFormat = "vmdk"
+)
+
+// Valid indicates whether the value is a known member of the SnapshotInputFormat enum.
+func (e SnapshotInputFormat) Valid() bool {
+	switch e {
+	case SnapshotInputFormatQcow2:
+		return true
+	case SnapshotInputFormatRaw:
+		return true
+	case SnapshotInputFormatVmdk:
 		return true
 	default:
 		return false
@@ -594,6 +654,24 @@ func (e GetPrimaryIpsParamsType) Valid() bool {
 	case GetPrimaryIpsParamsTypeIpv4:
 		return true
 	case GetPrimaryIpsParamsTypeIpv6:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSnapshotsParamsSource.
+const (
+	GetSnapshotsParamsSourceImport GetSnapshotsParamsSource = "import"
+	GetSnapshotsParamsSourceServer GetSnapshotsParamsSource = "server"
+)
+
+// Valid indicates whether the value is a known member of the GetSnapshotsParamsSource enum.
+func (e GetSnapshotsParamsSource) Valid() bool {
+	switch e {
+	case GetSnapshotsParamsSourceImport:
+		return true
+	case GetSnapshotsParamsSourceServer:
 		return true
 	default:
 		return false
@@ -919,7 +997,7 @@ type EnrollmentReportStorage struct {
 // Error defines model for Error.
 type Error struct {
 	Error struct {
-		// Code Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409); quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403).
+		// Code Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409). Image imports add import_url_forbidden (422) and import_unavailable (409), and an import action fails with download_failed, image_too_large, image_invalid or checksum_mismatch; quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403).
 		Code    string `json:"code"`
 		Message string `json:"message"`
 	} `json:"error"`
@@ -1184,7 +1262,15 @@ type Location struct {
 	BackupsAvailable bool   `json:"backups_available"`
 	Description      string `json:"description"`
 	ID               int64  `json:"id"`
-	Name             string `json:"name"`
+
+	// ImageImport Whether disk images can be imported here
+	ImageImport struct {
+		Available bool `json:"available"`
+
+		// Reason Why not
+		Reason string `json:"reason"`
+	} `json:"image_import"`
+	Name string `json:"name"`
 
 	// Networks Whether the location has a free address of each family
 	Networks struct {
@@ -1909,6 +1995,16 @@ type Snapshot struct {
 		Name string `json:"name"`
 	} `json:"image"`
 
+	// Import What was imported; null unless source is import. The URL isn't kept
+	Import *struct {
+		// Checksum sha256:<hex> or sha512:<hex> as given; empty when none was given
+		Checksum string `json:"checksum"`
+
+		// File The file name from the URL
+		File   string               `json:"file"`
+		Format SnapshotImportFormat `json:"format"`
+	} `json:"import"`
+
 	// Labels At most 64; keys and values are 1-63 of [A-Za-z0-9._-] (keys may also use /), starting and ending alphanumeric; values may be empty
 	Labels     Labels      `json:"labels"`
 	Location   LocationRef `json:"location"`
@@ -1926,33 +2022,62 @@ type Snapshot struct {
 	// ServerName The source server's name when the snapshot was taken
 	ServerName string `json:"server_name"`
 
-	// Size Size in GB
-	Size   int            `json:"size"`
+	// Size Size in GB; 0 until an import has finished
+	Size int `json:"size"`
+
+	// Source Whether the snapshot was taken from a server or imported from a URL
+	Source SnapshotSource `json:"source"`
 	Status SnapshotStatus `json:"status"`
 }
+
+// SnapshotImportFormat defines model for Snapshot.Import.Format.
+type SnapshotImportFormat string
+
+// SnapshotSource Whether the snapshot was taken from a server or imported from a URL
+type SnapshotSource string
 
 // SnapshotStatus defines model for Snapshot.Status.
 type SnapshotStatus string
 
-// SnapshotInput defines model for SnapshotInput.
+// SnapshotInput Give exactly one of server and url
 type SnapshotInput struct {
+	// Checksum Import only: sha256:<hex> or sha512:<hex>
+	Checksum    *string `json:"checksum,omitempty"`
 	Description *string `json:"description,omitempty"`
 
-	// ForceStop Power the server off if it doesn't shut down in time
+	// ForceStop Power the server off if it doesn't shut down in time; not for imports
 	ForceStop *bool `json:"force_stop,omitempty"`
+
+	// Format Import only; inferred from the URL's extension when omitted
+	Format *SnapshotInputFormat `json:"format,omitempty"`
 
 	// Labels At most 64; keys and values are 1-63 of [A-Za-z0-9._-] (keys may also use /), starting and ending alphanumeric; values may be empty
 	Labels *Labels `json:"labels,omitempty"`
 
-	// Name Defaults to <server>-<YYYYMMDD-HHMM> in UTC
+	// Location Location id or name; required with url
+	Location *string `json:"location,omitempty"`
+
+	// Name Defaults to <server>-<YYYYMMDD-HHMM> in UTC, or for an import the URL's file name plus -<YYYYMMDD-HHMM>
 	Name *string `json:"name,omitempty"`
+
+	// OsFlavor Import only
+	OsFlavor *string `json:"os_flavor,omitempty"`
+
+	// OsVersion Import only
+	OsVersion *string `json:"os_version,omitempty"`
 
 	// Protection A missing field keeps its current value; false on create
 	Protection *ProtectionInput `json:"protection,omitempty"`
 
 	// Server Server id or name
-	Server string `json:"server"`
+	Server *string `json:"server,omitempty"`
+
+	// URL The http(s) address of a disk image to import
+	URL *string `json:"url,omitempty"`
 }
+
+// SnapshotInputFormat Import only; inferred from the URL's extension when omitted
+type SnapshotInputFormat string
 
 // SnapshotUpdate defines model for SnapshotUpdate.
 type SnapshotUpdate struct {
@@ -2473,7 +2598,13 @@ type GetSnapshotsParams struct {
 
 	// Location Only snapshots in this location id or name
 	Location *string `form:"location,omitempty" json:"location,omitempty"`
+
+	// Source Only snapshots made this way
+	Source *GetSnapshotsParamsSource `form:"source,omitempty" json:"source,omitempty"`
 }
+
+// GetSnapshotsParamsSource defines parameters for GetSnapshots.
+type GetSnapshotsParamsSource string
 
 // GetSnapshotActionsParams defines parameters for GetSnapshotActions.
 type GetSnapshotActionsParams struct {

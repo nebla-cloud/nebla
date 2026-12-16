@@ -1874,8 +1874,8 @@ export interface paths {
         get: operations["getSnapshots"];
         put?: never;
         /**
-         * Snapshot a server's boot disk
-         * @description A running server is shut down and started again. Errors: snapshots_unavailable (422, the location has no snapshot storage), quota_exceeded (422), server_not_ready (409, the server is neither running nor off), locked (409, the server is busy), backup_in_progress (409), server_changed (409) and pve_unreachable (503).
+         * Snapshot a server's boot disk, or import a disk image from a URL
+         * @description Give exactly one of server and url. With server, a running server is shut down and started again. With url, the image is downloaded in the background and becomes a snapshot (source import) in the given location; force_stop doesn't apply. Errors: snapshots_unavailable (422, the location has no snapshot storage), quota_exceeded (422), server_not_ready (409, the server is neither running nor off), locked (409, the server is busy), backup_in_progress (409), server_changed (409) and pve_unreachable (503). Imports add import_unavailable (409, image imports are off, the location has no import storage or no host is online) and import_url_forbidden (422, the URL isn't allowed); the import action can fail with download_failed, image_too_large, image_invalid or checksum_mismatch.
          */
         post: operations["postSnapshots"];
         delete?: never;
@@ -2454,7 +2454,7 @@ export interface components {
         };
         Error: {
             error: {
-                /** @description Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409); quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403). */
+                /** @description Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409). Image imports add import_url_forbidden (422) and import_unavailable (409), and an import action fails with download_failed, image_too_large, image_invalid or checksum_mismatch; quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403). */
                 code: string;
                 message: string;
             };
@@ -2748,6 +2748,12 @@ export interface components {
             private_networks_available: boolean;
             /** @description Whether snapshots can be taken here */
             snapshots_available: boolean;
+            /** @description Whether disk images can be imported here */
+            image_import: {
+                available: boolean;
+                /** @description Why not */
+                reason: string;
+            };
         };
         ServerTypeInput: {
             name: string;
@@ -3244,16 +3250,32 @@ export interface components {
             /** Format: date-time */
             created: string;
         };
+        /** @description Give exactly one of server and url */
         SnapshotInput: {
             protection?: components["schemas"]["ProtectionInput"];
             /** @description Server id or name */
-            server: string;
-            /** @description Defaults to <server>-<YYYYMMDD-HHMM> in UTC */
+            server?: string;
+            /** @description The http(s) address of a disk image to import */
+            url?: string;
+            /** @description Location id or name; required with url */
+            location?: string;
+            /** @description Defaults to <server>-<YYYYMMDD-HHMM> in UTC, or for an import the URL's file name plus -<YYYYMMDD-HHMM> */
             name?: string;
             description?: string;
             labels?: components["schemas"]["Labels"];
-            /** @description Power the server off if it doesn't shut down in time */
+            /** @description Power the server off if it doesn't shut down in time; not for imports */
             force_stop?: boolean;
+            /**
+             * @description Import only; inferred from the URL's extension when omitted
+             * @enum {string}
+             */
+            format?: "qcow2" | "raw" | "vmdk";
+            /** @description Import only: sha256:<hex> or sha512:<hex> */
+            checksum?: string;
+            /** @description Import only */
+            os_flavor?: string;
+            /** @description Import only */
+            os_version?: string;
         };
         SnapshotUpdate: {
             protection?: components["schemas"]["ProtectionInput"];
@@ -3268,8 +3290,22 @@ export interface components {
             name: string;
             description: string;
             labels: components["schemas"]["Labels"];
-            /** @description Size in GB */
+            /** @description Size in GB; 0 until an import has finished */
             size: number;
+            /**
+             * @description Whether the snapshot was taken from a server or imported from a URL
+             * @enum {string}
+             */
+            source: "server" | "import";
+            /** @description What was imported; null unless source is import. The URL isn't kept */
+            import: {
+                /** @description The file name from the URL */
+                file: string;
+                /** @enum {string} */
+                format: "qcow2" | "raw" | "vmdk";
+                /** @description sha256:<hex> or sha512:<hex> as given; empty when none was given */
+                checksum: string;
+            } | null;
             location: components["schemas"]["LocationRef"];
             /**
              * Format: int64
@@ -7400,6 +7436,8 @@ export interface operations {
                 server?: string;
                 /** @description Only snapshots in this location id or name */
                 location?: string;
+                /** @description Only snapshots made this way */
+                source?: "server" | "import";
             };
             header?: never;
             path?: never;

@@ -22,11 +22,19 @@ type Location struct {
 	BackupsAvailable         bool             `json:"backups_available"`
 	Description              string           `json:"description"`
 	ID                       int64            `json:"id"`
+	ImageImport              ImageImport      `json:"image_import"`
 	Name                     string           `json:"name"`
 	Networks                 LocationNetworks `json:"networks"`
 	PrivateNetworksAvailable bool             `json:"private_networks_available"`
 	SnapshotsAvailable       bool             `json:"snapshots_available"`
 	VolumesAvailable         bool             `json:"volumes_available"`
+}
+
+// ImageImport says whether disk images can be imported into a location.
+type ImageImport struct {
+	Available bool `json:"available"`
+	// Reason is why not, in words for the member; empty when available.
+	Reason string `json:"reason"`
 }
 
 // LocationRef is the short form of a location embedded in other resources.
@@ -66,6 +74,7 @@ func locationFromWire(w wire.Location) Location {
 		BackupsAvailable:         w.BackupsAvailable,
 		PrivateNetworksAvailable: w.PrivateNetworksAvailable,
 		SnapshotsAvailable:       w.SnapshotsAvailable,
+		ImageImport:              ImageImport{Available: w.ImageImport.Available, Reason: w.ImageImport.Reason},
 	}
 }
 

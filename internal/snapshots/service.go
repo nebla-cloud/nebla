@@ -156,6 +156,8 @@ type UpdateInput struct {
 
 type ListFilter struct {
 	Name, LabelSelector, Status, Server, Location string
+	// Source is "server" or "import"; empty means both.
+	Source string
 }
 
 var nameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -471,6 +473,12 @@ func (s *Service) List(ctx context.Context, projectID int64, f ListFilter, page,
 		}
 		q = q.Where(snapshot.StatusEQ(snapshot.Status(f.Status)))
 	}
+	if f.Source != "" {
+		if snapshot.SourceValidator(snapshot.Source(f.Source)) != nil {
+			return nil, 0, invalid("unknown source %q", f.Source)
+		}
+		q = q.Where(snapshot.SourceEQ(snapshot.Source(f.Source)))
+	}
 	if f.Server != "" {
 		srv, err := serverByRef(ctx, s.o.Ent, projectID, f.Server)
 		if err != nil && !errors.Is(err, errServerNotFound) {
@@ -565,7 +573,7 @@ func (s *Service) hydrate(ctx context.Context, rows []*ent.Snapshot) ([]Snapshot
 	return out, nil
 }
 
-// Update changes name, description, labels and protection; a running action gives 409 locked unless only protection changes.
+// Update changes name, description, labels and protection; a running action gives 409 locked unless only protection changes or the snapshot is an import.
 func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInput) (Snapshot, error) {
 	if in.Name != nil {
 		if err := validName(*in.Name); err != nil {
@@ -586,8 +594,8 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 		if err != nil {
 			return err
 		}
-		// Protection alone may change while an action runs.
-		if in.Name != nil || in.Description != nil || in.Labels != nil || in.DeleteProtected == nil {
+		// Protection alone may change while an action runs, and an import's job never reads the row's name, so it can be edited at once.
+		if row.Source != snapshot.SourceImport && (in.Name != nil || in.Description != nil || in.Labels != nil || in.DeleteProtected == nil) {
 			busy, err := hasRunningAction(ctx, etx, projectID, row.ID)
 			if err != nil {
 				return err

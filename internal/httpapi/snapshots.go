@@ -17,7 +17,10 @@ package httpapi
 
 import (
 	"context"
+	"net/http"
 
+	"github.com/nebla-cloud/nebla/internal/actions"
+	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/apigen"
 	"github.com/nebla-cloud/nebla/internal/snapshots"
 )
@@ -45,10 +48,18 @@ func (m *snapshotMapper) apiSnapshot(ctx context.Context, v snapshots.Snapshot) 
 	out := apigen.Snapshot{Id: v.ID, Name: v.Name, Description: v.Description, Labels: v.Labels, Size: v.SizeGB,
 		Location: ref,
 		Server:   v.ServerID, ServerName: v.ServerName, OsFlavor: v.OSFlavor, OsVersion: v.OSVersion,
+		Source: apigen.SnapshotSource(v.Source),
 		Status: apigen.SnapshotStatus(v.Status), RestoreKeepsIdentity: v.RestoreKeepsIdentity, Created: v.CreatedAt,
 		Protection: apigen.Protection{Delete: v.DeleteProtected}}
 	if out.Labels == nil {
 		out.Labels = map[string]string{}
+	}
+	if f := v.Import; f != nil {
+		out.Import = &struct {
+			Checksum string                      `json:"checksum"`
+			File     string                      `json:"file"`
+			Format   apigen.SnapshotImportFormat `json:"format"`
+		}{Checksum: f.Checksum, File: f.File, Format: apigen.SnapshotImportFormat(f.Format)}
 	}
 	if v.ImageID != nil {
 		out.Image = &struct {
@@ -68,6 +79,9 @@ func (s *server) GetSnapshots(ctx context.Context, req apigen.GetSnapshotsReques
 	page, perPage := pageParams(p.Page, p.PerPage)
 	f := snapshots.ListFilter{Name: deref(p.Name), LabelSelector: deref(p.LabelSelector), Status: deref(p.Status),
 		Server: deref(p.Server), Location: deref(p.Location)}
+	if p.Source != nil {
+		f.Source = string(*p.Source)
+	}
 	vs, total, err := s.snapshots.List(ctx, sc.ProjectID, f, page, perPage)
 	if err != nil {
 		return nil, err
@@ -88,14 +102,27 @@ func (s *server) PostSnapshots(ctx context.Context, req apigen.PostSnapshotsRequ
 		return nil, err
 	}
 	b := req.Body
-	in := snapshots.CreateInput{Server: b.Server, Name: deref(b.Name), Description: deref(b.Description), ForceStop: deref(b.ForceStop)}
+	if (b.Server == nil) == (b.Url == nil) {
+		return nil, apierr.New(http.StatusUnprocessableEntity, "invalid_input", "give exactly one of server and url")
+	}
+	var labels map[string]string
 	if b.Labels != nil {
-		in.Labels = *b.Labels
+		labels = *b.Labels
 	}
-	if b.Protection != nil {
-		in.DeleteProtected = deref(b.Protection.Delete)
+	protected := b.Protection != nil && deref(b.Protection.Delete)
+	var v snapshots.Snapshot
+	var a actions.Action
+	if b.Url != nil {
+		if deref(b.ForceStop) {
+			return nil, apierr.New(http.StatusUnprocessableEntity, "invalid_input", "force_stop doesn't apply to an import")
+		}
+		v, a, err = s.snapshots.Import(ctx, sc.ProjectID, snapshots.ImportInput{URL: *b.Url, Location: deref(b.Location), Name: deref(b.Name),
+			Format: string(deref(b.Format)), Checksum: deref(b.Checksum), OSFlavor: deref(b.OsFlavor), OSVersion: deref(b.OsVersion),
+			Description: deref(b.Description), Labels: labels, DeleteProtected: protected})
+	} else {
+		v, a, err = s.snapshots.Create(ctx, sc.ProjectID, snapshots.CreateInput{Server: *b.Server, Name: deref(b.Name),
+			Description: deref(b.Description), Labels: labels, ForceStop: deref(b.ForceStop), DeleteProtected: protected})
 	}
-	v, a, err := s.snapshots.Create(ctx, sc.ProjectID, in)
 	if err != nil {
 		return nil, err
 	}

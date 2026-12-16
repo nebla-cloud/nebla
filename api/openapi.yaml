@@ -2880,6 +2880,10 @@ paths:
           in: query
           description: Only snapshots in this location id or name
           schema: { type: string }
+        - name: source
+          in: query
+          description: Only snapshots made this way
+          schema: { type: string, enum: [server, import] }
       responses:
         "200":
           description: OK
@@ -2900,11 +2904,14 @@ paths:
     post:
       operationId: postSnapshots
       x-nebla-scope: project
-      summary: Snapshot a server's boot disk
+      summary: Snapshot a server's boot disk, or import a disk image from a URL
       description: >-
-        A running server is shut down and started again. Errors: snapshots_unavailable (422, the location has no snapshot storage),
-        quota_exceeded (422), server_not_ready (409, the server is neither running nor off), locked (409, the server is busy),
-        backup_in_progress (409), server_changed (409) and pve_unreachable (503).
+        Give exactly one of server and url. With server, a running server is shut down and started again. With url, the image is downloaded in the
+        background and becomes a snapshot (source import) in the given location; force_stop doesn't apply. Errors: snapshots_unavailable (422, the
+        location has no snapshot storage), quota_exceeded (422), server_not_ready (409, the server is neither running nor off), locked (409, the
+        server is busy), backup_in_progress (409), server_changed (409) and pve_unreachable (503). Imports add import_unavailable (409, image imports
+        are off, the location has no import storage or no host is online) and import_url_forbidden (422, the URL isn't allowed); the import action
+        can fail with download_failed, image_too_large, image_invalid or checksum_mismatch.
       requestBody:
         required: true
         content:
@@ -3995,7 +4002,8 @@ components:
               type: string
               description: >-
                 Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422),
-                and snapshot_in_use and snapshot_not_ready (409); quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused.
+                and snapshot_in_use and snapshot_not_ready (409). Image imports add import_url_forbidden (422) and import_unavailable (409), and an
+                import action fails with download_failed, image_too_large, image_invalid or checksum_mismatch; quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused.
                 Delete and rebuild protection give protected (409).
                 Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403).
             message: { type: string }
@@ -4300,7 +4308,7 @@ components:
         description: { type: string }
     Location:
       type: object
-      required: [id, name, description, networks, volumes_available, backups_available, private_networks_available, snapshots_available]
+      required: [id, name, description, networks, volumes_available, backups_available, private_networks_available, snapshots_available, image_import]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
@@ -4316,6 +4324,13 @@ components:
         backups_available: { type: boolean, description: Whether backups can be turned on here }
         private_networks_available: { type: boolean, description: Whether private networks can be created here }
         snapshots_available: { type: boolean, description: Whether snapshots can be taken here }
+        image_import:
+          type: object
+          description: Whether disk images can be imported here
+          required: [available, reason]
+          properties:
+            available: { type: boolean }
+            reason: { type: string, description: Why not, in words for the member; empty when available }
     ServerTypeInput:
       type: object
       required: [name, cores, memory_mb, disk_gb]
@@ -4898,14 +4913,20 @@ components:
         created: { type: string, format: date-time }
     SnapshotInput:
       type: object
-      required: [server]
+      description: Give exactly one of server and url
       properties:
         protection: { $ref: "#/components/schemas/ProtectionInput" }
         server: { type: string, description: Server id or name }
-        name: { type: string, description: "Defaults to <server>-<YYYYMMDD-HHMM> in UTC" }
+        url: { type: string, description: The http(s) address of a disk image to import }
+        location: { type: string, description: Location id or name; required with url }
+        name: { type: string, description: "Defaults to <server>-<YYYYMMDD-HHMM> in UTC, or for an import the URL's file name plus -<YYYYMMDD-HHMM>" }
         description: { type: string }
         labels: { $ref: "#/components/schemas/Labels" }
-        force_stop: { type: boolean, description: Power the server off if it doesn't shut down in time }
+        force_stop: { type: boolean, description: Power the server off if it doesn't shut down in time; not for imports }
+        format: { type: string, enum: [qcow2, raw, vmdk], description: Import only; inferred from the URL's extension when omitted }
+        checksum: { type: string, description: "Import only: sha256:<hex> or sha512:<hex>" }
+        os_flavor: { type: string, description: Import only }
+        os_version: { type: string, description: Import only }
     SnapshotUpdate:
       type: object
       properties:
@@ -4915,14 +4936,24 @@ components:
         labels: { $ref: "#/components/schemas/Labels" }
     Snapshot:
       type: object
-      required: [protection, id, name, description, labels, size, location, server, server_name, image, os_flavor, os_version, status, restore_keeps_identity, created]
+      required: [protection, id, name, description, labels, size, location, source, import, server, server_name, image, os_flavor, os_version, status, restore_keeps_identity, created]
       properties:
         protection: { $ref: "#/components/schemas/Protection" }
         id: { type: integer, format: int64 }
         name: { type: string }
         description: { type: string }
         labels: { $ref: "#/components/schemas/Labels" }
-        size: { type: integer, description: Size in GB }
+        size: { type: integer, description: "Size in GB; 0 until an import has finished" }
+        source: { type: string, enum: [server, import], description: Whether the snapshot was taken from a server or imported from a URL }
+        import:
+          type: object
+          nullable: true
+          description: What was imported; null unless source is import. The URL isn't kept
+          required: [file, format, checksum]
+          properties:
+            file: { type: string, description: The file name from the URL }
+            format: { type: string, enum: [qcow2, raw, vmdk] }
+            checksum: { type: string, description: "sha256:<hex> or sha512:<hex> as given; empty when none was given" }
         location: { $ref: "#/components/schemas/LocationRef" }
         server: { type: integer, format: int64, nullable: true, description: The source server's id; null once it is deleted }
         server_name: { type: string, description: The source server's name when the snapshot was taken }

@@ -41,6 +41,7 @@ export function makeLocation(over: Partial<Location> = {}): Location {
     backups_available: false,
     private_networks_available: false,
     snapshots_available: true,
+    image_import: { available: false, reason: '' },
     ...over,
   }
 }

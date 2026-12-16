@@ -25,6 +25,8 @@ export function makeSnapshot(over: Partial<Snapshot> = {}): Snapshot {
     labels: {},
     size: 20,
     location: { id: 1, name: 'home', description: '' },
+    source: 'server',
+    import: null,
     server: 5,
     server_name: 'web1',
     image: { id: 1, name: 'Debian 13' },
