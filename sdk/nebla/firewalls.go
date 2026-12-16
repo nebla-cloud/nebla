@@ -86,6 +86,37 @@ func (r FirewallRule) MarshalJSON() ([]byte, error) {
 	return json.Marshal(out)
 }
 
+// UnmarshalJSON decodes a rule and remembers which optional keys were present, so a
+// rule read from a file or from the API keeps an empty value ("description": "",
+// "source_ips": []) when it is sent back.
+func (r *FirewallRule) UnmarshalJSON(b []byte) error {
+	var in struct {
+		Description    *string           `json:"description"`
+		DestinationIPs *[]string         `json:"destination_ips"`
+		Direction      FirewallDirection `json:"direction"`
+		Port           *string           `json:"port"`
+		Protocol       FirewallProtocol  `json:"protocol"`
+		SourceIPs      *[]string         `json:"source_ips"`
+	}
+	if err := json.Unmarshal(b, &in); err != nil {
+		return err
+	}
+	*r = FirewallRule{Direction: in.Direction, Protocol: in.Protocol}
+	if in.Description != nil {
+		r.Description, r.hasDescription = *in.Description, true
+	}
+	if in.Port != nil {
+		r.Port, r.hasPort = *in.Port, true
+	}
+	if in.SourceIPs != nil {
+		r.SourceIPs, r.hasSourceIPs = *in.SourceIPs, true
+	}
+	if in.DestinationIPs != nil {
+		r.DestinationIPs, r.hasDestinationIPs = *in.DestinationIPs, true
+	}
+	return nil
+}
+
 func emptyIfNil(s []string) *[]string {
 	if s == nil {
 		s = []string{}
@@ -180,16 +211,16 @@ func firewallRuleFromWire(w wire.FirewallRule) FirewallRule {
 
 func firewallRuleToWire(r FirewallRule) wire.FirewallRule {
 	w := wire.FirewallRule{Direction: wire.FirewallRuleDirection(r.Direction), Protocol: wire.FirewallRuleProtocol(r.Protocol)}
-	if r.Port != "" {
+	if r.hasPort || r.Port != "" {
 		w.Port = &r.Port
 	}
-	if len(r.SourceIPs) > 0 {
-		w.SourceIps = &r.SourceIPs
+	if r.hasSourceIPs || len(r.SourceIPs) > 0 {
+		w.SourceIps = emptyIfNil(r.SourceIPs)
 	}
-	if len(r.DestinationIPs) > 0 {
-		w.DestinationIps = &r.DestinationIPs
+	if r.hasDestinationIPs || len(r.DestinationIPs) > 0 {
+		w.DestinationIps = emptyIfNil(r.DestinationIPs)
 	}
-	if r.Description != "" {
+	if r.hasDescription || r.Description != "" {
 		w.Description = &r.Description
 	}
 	return w

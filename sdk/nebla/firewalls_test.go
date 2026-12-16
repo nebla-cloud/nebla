@@ -144,3 +144,31 @@ func TestFirewallResourceActions(t *testing.T) {
 	require.Len(t, as, 1)
 	assert.JSONEq(t, `{"remove_from":[{"type":"label_selector","label_selector":{"selector":"env=prod"}}]}`, bodyString(f))
 }
+
+func TestFirewallRuleUnmarshalKeepsPresentEmptyFields(t *testing.T) {
+	var rules []FirewallRule
+	require.NoError(t, json.Unmarshal([]byte(`[{"direction":"in","protocol":"tcp","port":"22","source_ips":[],"description":""},{"direction":"out","protocol":"icmp","destination_ips":[],"port":null}]`), &rules))
+	require.Len(t, rules, 2)
+	assert.Equal(t, FirewallRule{Direction: FirewallDirectionIn, Protocol: FirewallProtocolTCP, Port: "22", SourceIPs: []string{}}, withoutPresence(rules[0]))
+	assert.Equal(t, FirewallRule{Direction: FirewallDirectionOut, Protocol: FirewallProtocolICMP, DestinationIPs: []string{}}, withoutPresence(rules[1]))
+	got, err := json.Marshal(rules)
+	require.NoError(t, err)
+	assert.JSONEq(t, `[{"direction":"in","protocol":"tcp","port":"22","source_ips":[],"description":""},{"direction":"out","protocol":"icmp","destination_ips":[]}]`, string(got))
+	var bad FirewallRule
+	assert.Error(t, json.Unmarshal([]byte(`{"direction":3}`), &bad))
+}
+
+func TestSetRulesSendsPresentEmptyFieldsAndOmitsUnsetOnes(t *testing.T) {
+	c, f := newFake(t)
+	f.handle("POST", "/v1/firewalls/2/actions/set_rules", 201, "setFirewallRules")
+	var decoded []FirewallRule
+	require.NoError(t, json.Unmarshal([]byte(`[{"direction":"in","protocol":"tcp","port":"22","source_ips":["0.0.0.0/0"],"description":""},{"direction":"out","protocol":"udp","destination_ips":[]}]`), &decoded))
+	_, err := c.Firewalls.SetRules(context.Background(), 2, decoded)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"rules":[{"direction":"in","protocol":"tcp","port":"22","source_ips":["0.0.0.0/0"],"description":""},{"direction":"out","protocol":"udp","destination_ips":[]}]}`, bodyString(f))
+
+	// A rule built by hand sends only what it sets, even with empty values.
+	_, err = c.Firewalls.SetRules(context.Background(), 2, []FirewallRule{{Direction: FirewallDirectionIn, Protocol: FirewallProtocolTCP, Port: "22", SourceIPs: []string{}, Description: ""}})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"rules":[{"direction":"in","protocol":"tcp","port":"22"}]}`, bodyString(f))
+}
