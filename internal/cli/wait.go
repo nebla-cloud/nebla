@@ -115,12 +115,15 @@ func (a *API) waitOne(ctx context.Context, w io.Writer, tty bool, id int64) (neb
 			} else {
 				fmt.Fprintf(w, "%s: error\n", label)
 			}
-			msg := "unknown error"
-			if act.Error != nil && act.Error.Message != "" {
-				msg = act.Error.Message
-				if act.Error.Code != "" {
-					msg = fmt.Sprintf("%s (%s)", msg, act.Error.Code)
-				}
+			var msg, code string
+			if act.Error != nil {
+				msg, code = act.Error.Message, act.Error.Code
+			}
+			if msg == "" {
+				msg = "unknown error"
+			}
+			if code != "" {
+				msg = fmt.Sprintf("%s (%s)", msg, code)
 			}
 			return act, fmt.Errorf("action %s failed: %s", label, msg)
 		}

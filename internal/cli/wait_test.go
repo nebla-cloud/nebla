@@ -148,6 +148,17 @@ func TestWaitErrorWithoutCode(t *testing.T) {
 	}
 }
 
+func TestWaitErrorCodeWithoutMessage(t *testing.T) {
+	a, _ := stubAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id":9,"command":"start_server","status":"error","progress":0,"started":"2026-11-20T00:00:00Z","resources":[],"error":{"code":"x","message":""}}`)
+	})
+	_, err := a.Wait(context.Background(), io.Discard, false, 9)
+	if err == nil || err.Error() != "action start_server (9) failed: unknown error (x)" {
+		t.Fatalf("err=%v", err)
+	}
+}
+
 func TestWaitTTYNewlineOnFailure(t *testing.T) {
 	calls := 0
 	a, _ := stubAPI(t, func(w http.ResponseWriter, r *http.Request) {
