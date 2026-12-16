@@ -197,7 +197,8 @@ pvesm set local --content iso,vztmpl,backup
 Keep the content types the storage already had in that list. A single node can use a different disk storage through the
 node's `disk_storage_override` in the admin API.
 
-Two more are optional: `import_storage` for built-in OS images (step 8) and `volume_storage` for volumes (section 9).
+You can also set `import_storage` for built-in OS images and image imports (steps 8 and 12) and `volume_storage`
+for volumes (section 9).
 
 ## 5. Cloud-init template (Debian 13)
 
@@ -288,8 +289,8 @@ Requirements:
   pvesm set local --content iso,vztmpl,backup,import
   ```
 
-  Keep the content types the storage already had in that list. Leaving `import_storage` empty turns built-in images off
-  for the location.
+  Keep the content types the storage already had in that list. Leaving `import_storage` empty turns off both built-in
+  images and [image imports](#image-import-settings) for the location.
 - **`Sys.AccessNetwork` and `VM.Config.HWType`** for the token's user. `Sys.AccessNetwork` lets Proxmox start a
   download from a URL; Proxmox versions without this privilege need `Sys.Modify` on `/` instead. `VM.Config.HWType`
   lets Nebla set the guest OS type and SCSI controller when it creates the template VM. The simplest option is to add
@@ -495,9 +496,27 @@ such as `local-lvm`, a snapshot stays on the node it was taken on, and servers b
 `snapshot_storage` at shared storage such as Ceph RBD to use snapshots on every node.
 
 **How snapshots look in Proxmox.** A snapshot is a template VM named `nebla-snap-<id>`, tagged `nebla-snapshot` and
-`nebla-snapshot-<id>`, holding a copy of the server's boot disk. It has no volumes or seed ISO. Nebla builds new servers
-by cloning it, like any template. Don't rename, edit, move, clone or delete these templates by hand. Nebla only touches
-templates it made, and a snapshot whose template disappeared can't be used.
+`nebla-snapshot-<id>`, holding a copy of the server's boot disk or an imported disk. It has no volumes or seed ISO.
+Nebla builds new servers by cloning it, like any template. Don't rename, edit, move, clone or delete these templates
+by hand. Nebla only touches templates it made, and a snapshot whose template disappeared can't be used.
 
 **Permission.** Snapshots are not expected to need a new privilege beyond the ones in step 1. This is not confirmed on
 a real cluster yet.
+
+### Image import settings
+
+Under **Admin → Settings → Image imports**, choose which URLs members can use to
+[import a disk image](snapshots.md#import-an-image). This applies to all projects. The admin API exposes the same
+setting as `image_imports` on `GET /v1/admin/settings`. Include the current `self_signup` value when changing it
+with `PUT /v1/admin/settings`.
+
+- **Off** (`off`) stops new imports.
+- **Public addresses only** (`public`, the default) limits downloads to public addresses.
+- **Any address** (`any`) lets members fetch from any address the panel can reach, including your private network
+  and services on the panel host itself. Use this only if you trust all members with that access.
+
+For each location that should accept imports, configure the same `import_storage` and `NeblaISO` storage permissions
+as for [built-in OS images](#8-built-in-os-images). At least one online host needs access to both the import storage
+and the destination disk storage. The panel downloads the image and streams it to Proxmox as a `content=import`
+upload. On versions that check `Datastore.AllocateTemplate` for these uploads, the roles in step 1 already grant it.
+`NeblaISO` also grants `Datastore.Allocate` so Nebla can remove the temporary upload.
