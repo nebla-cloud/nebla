@@ -1,4 +1,4 @@
-.PHONY: generate migrate-diff migrate-hash migrate-validate test build web release-snapshot
+.PHONY: generate migrate-diff migrate-hash migrate-validate test build web release-snapshot sdk-pin sdk-pin-check
 
 MIGRATIONS_DIR := file://internal/db/migrations?format=goose
 ATLAS_DEV_URL := docker://postgres/17/dev?search_path=public
@@ -34,3 +34,22 @@ build:
 # Local dry run of the CLI release; writes dist/.
 release-snapshot:
 	goreleaser release --snapshot --clean
+
+# Pins the sdk module in go.mod to the current commit; push it first so the proxy can resolve it.
+sdk-pin:
+	GOWORK=off go get github.com/nebla-cloud/nebla/sdk@$$(git rev-parse HEAD) && GOWORK=off go mod tidy
+	$(MAKE) sdk-pin-check
+
+# Fails unless the sdk module go.mod pins is identical to ./sdk: the go.work build (and so the
+# release binary) uses ./sdk, while outside consumers get the pinned module. The module zip omits
+# the nested module sdk/internal/paneltest and VCS dirs, so those are left out of the comparison.
+sdk-pin-check:
+	@set -e; \
+	GOWORK=off go mod download github.com/nebla-cloud/nebla/sdk; \
+	pinned=$$(GOWORK=off go list -m -f '{{.Dir}}' github.com/nebla-cloud/nebla/sdk); \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	tar -C sdk --exclude=./internal/paneltest --exclude=.git -cf - . | tar -C "$$tmp" -xf -; \
+	rmdir "$$tmp/internal" 2>/dev/null || true; \
+	echo "comparing ./sdk with $$pinned"; \
+	out=$$(diff -r "$$tmp" "$$pinned") || { echo "$$out" | head -40; echo "sdk-pin-check: the pinned sdk differs from ./sdk; push the branch and run make sdk-pin" >&2; exit 1; }; \
+	echo "sdk pin matches ./sdk"
