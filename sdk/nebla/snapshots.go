@@ -92,6 +92,25 @@ type SnapshotCreateOpts struct {
 	Protection *ProtectionOpts
 }
 
+// SnapshotImportOpts imports a disk image from a URL as a snapshot.
+type SnapshotImportOpts struct {
+	// URL is the http(s) address of the image.
+	URL string
+	// Location is a location id or name.
+	Location string
+	// Name defaults to the URL's file name plus -<YYYYMMDD-HHMM> in UTC.
+	Name string
+	// Format is "qcow2", "raw" or "vmdk"; inferred from the URL's extension when empty.
+	Format string
+	// Checksum is sha256:<hex> or sha512:<hex>.
+	Checksum    string
+	OSFlavor    string
+	OSVersion   string
+	Description string
+	Labels      map[string]string
+	Protection  *ProtectionOpts
+}
+
 // SnapshotCreateResult is the outcome of creating a snapshot.
 type SnapshotCreateResult struct {
 	Action   Action   `json:"action"`
@@ -116,6 +135,8 @@ type SnapshotListOpts struct {
 	Server string
 	// Location is a location id or name.
 	Location string
+	// Source is "server" or "import".
+	Source string
 }
 
 func (o SnapshotListOpts) values() url.Values {
@@ -125,6 +146,7 @@ func (o SnapshotListOpts) values() url.Values {
 	setIf(q, "status", string(o.Status))
 	setIf(q, "server", o.Server)
 	setIf(q, "location", o.Location)
+	setIf(q, "source", o.Source)
 	return q
 }
 
@@ -134,6 +156,19 @@ type snapshotCreateBody struct {
 	Description string            `json:"description,omitempty"`
 	Labels      map[string]string `json:"labels,omitempty"`
 	ForceStop   bool              `json:"force_stop,omitempty"`
+	Protection  *ProtectionOpts   `json:"protection,omitempty"`
+}
+
+type snapshotImportBody struct {
+	URL         string            `json:"url"`
+	Location    string            `json:"location"`
+	Name        string            `json:"name,omitempty"`
+	Format      string            `json:"format,omitempty"`
+	Checksum    string            `json:"checksum,omitempty"`
+	OSFlavor    string            `json:"os_flavor,omitempty"`
+	OSVersion   string            `json:"os_version,omitempty"`
+	Description string            `json:"description,omitempty"`
+	Labels      map[string]string `json:"labels,omitempty"`
 	Protection  *ProtectionOpts   `json:"protection,omitempty"`
 }
 
@@ -184,6 +219,18 @@ func (s *SnapshotsService) Create(ctx context.Context, opts SnapshotCreateOpts) 
 		Action   wire.Action   `json:"action"`
 	}
 	if err := s.c.do(ctx, "POST", "/snapshots", nil, snapshotCreateBody(opts), &w); err != nil {
+		return SnapshotCreateResult{}, err
+	}
+	return SnapshotCreateResult{Snapshot: snapshotFromWire(w.Snapshot), Action: actionFromWire(w.Action)}, nil
+}
+
+// Import downloads a disk image from a URL as a snapshot; the returned action runs in the background.
+func (s *SnapshotsService) Import(ctx context.Context, opts SnapshotImportOpts) (SnapshotCreateResult, error) {
+	var w struct {
+		Snapshot wire.Snapshot `json:"snapshot"`
+		Action   wire.Action   `json:"action"`
+	}
+	if err := s.c.do(ctx, "POST", "/snapshots", nil, snapshotImportBody(opts), &w); err != nil {
 		return SnapshotCreateResult{}, err
 	}
 	return SnapshotCreateResult{Snapshot: snapshotFromWire(w.Snapshot), Action: actionFromWire(w.Action)}, nil

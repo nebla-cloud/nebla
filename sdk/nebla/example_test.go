@@ -528,6 +528,25 @@ func ExampleSnapshotsService_Create() {
 	}
 }
 
+// Import a disk image from a URL as a snapshot, then wait for the download to finish.
+func ExampleSnapshotsService_Import() {
+	ctx := context.Background()
+	c := newClient()
+
+	res, err := c.Snapshots.Import(ctx, nebla.SnapshotImportOpts{
+		URL:      "https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2",
+		Location: "lon1",
+		Name:     "debian-12",
+		OSFlavor: "debian",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if _, err := c.Actions.Wait(ctx, res.Action); err != nil {
+		log.Fatal(err)
+	}
+}
+
 // Take a backup now, wait until it is stored, then restore the server from it.
 func ExampleBackupsService_Create() {
 	ctx := context.Background()

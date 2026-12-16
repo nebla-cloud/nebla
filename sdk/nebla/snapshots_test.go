@@ -16,7 +16,7 @@ func TestSnapshotsListGet(t *testing.T) {
 	ctx := context.Background()
 	f.handle("GET", "/v1/snapshots", 200, "getSnapshots")
 	f.handle("GET", "/v1/snapshots/9", 200, "getSnapshot")
-	ss, meta, err := c.Snapshots.List(ctx, SnapshotListOpts{ListOpts: ListOpts{PerPage: 5}, Name: "base", LabelSelector: "env=prod", Status: SnapshotStatusAvailable, Server: "web-1", Location: "lon1"})
+	ss, meta, err := c.Snapshots.List(ctx, SnapshotListOpts{ListOpts: ListOpts{PerPage: 5}, Name: "base", LabelSelector: "env=prod", Status: SnapshotStatusAvailable, Server: "web-1", Location: "lon1", Source: "import"})
 	require.NoError(t, err)
 	r, _ := f.last()
 	q := r.URL.Query()
@@ -26,6 +26,7 @@ func TestSnapshotsListGet(t *testing.T) {
 	assert.Equal(t, "available", q.Get("status"))
 	assert.Equal(t, "web-1", q.Get("server"))
 	assert.Equal(t, "lon1", q.Get("location"))
+	assert.Equal(t, "import", q.Get("source"))
 	assert.Equal(t, 1, meta.TotalEntries)
 	require.Len(t, ss, 1)
 
@@ -50,6 +51,8 @@ func TestSnapshotsListGet(t *testing.T) {
 	require.NotNil(t, s.RestoreKeepsIdentity)
 	assert.True(t, *s.RestoreKeepsIdentity)
 	assert.Equal(t, map[string]string{"env": "prod"}, s.Labels)
+	assert.Equal(t, "server", s.Source)
+	assert.Nil(t, s.Import)
 
 	s, err = c.Snapshots.GetByName(ctx, "base")
 	require.NoError(t, err)
@@ -70,6 +73,34 @@ func TestSnapshotCreate(t *testing.T) {
 	_, err = c.Snapshots.Create(context.Background(), SnapshotCreateOpts{Server: "web-1"})
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"server":"web-1"}`, bodyString(f))
+}
+
+func TestSnapshotImport(t *testing.T) {
+	c, f := newFake(t)
+	yes := true
+	f.handle("POST", "/v1/snapshots", 201, "postSnapshots")
+	res, err := c.Snapshots.Import(context.Background(), SnapshotImportOpts{
+		URL: "https://example.com/debian-12.qcow2", Location: "lon1", Name: "debian", Format: "qcow2", Checksum: "sha256:abc",
+		OSFlavor: "debian", OSVersion: "12", Description: "base", Labels: map[string]string{"a": "b"}, Protection: &ProtectionOpts{Delete: &yes},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int64(9), res.Snapshot.ID)
+	assert.JSONEq(t, `{"url":"https://example.com/debian-12.qcow2","location":"lon1","name":"debian","format":"qcow2","checksum":"sha256:abc","os_flavor":"debian","os_version":"12","description":"base","labels":{"a":"b"},"protection":{"delete":true}}`, bodyString(f))
+
+	_, err = c.Snapshots.Import(context.Background(), SnapshotImportOpts{URL: "https://example.com/a.raw", Location: "lon1"})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"url":"https://example.com/a.raw","location":"lon1"}`, bodyString(f))
+}
+
+func TestSnapshotImportDecode(t *testing.T) {
+	c, f := newFake(t)
+	f.handle("GET", "/v1/snapshots/10", 200, "getSnapshotImport")
+	s, err := c.Snapshots.Get(context.Background(), 10)
+	require.NoError(t, err)
+	assert.Equal(t, "import", s.Source)
+	assert.Equal(t, &SnapshotImport{File: "debian-12.qcow2", Format: "qcow2", Checksum: "sha256:abc123"}, s.Import)
+	assert.Nil(t, s.Server)
+	assert.Nil(t, s.Image)
 }
 
 func TestSnapshotUpdateDelete(t *testing.T) {

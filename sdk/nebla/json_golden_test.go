@@ -143,7 +143,7 @@ func TestJSONMatchesWire_VolumeCreateResult(t *testing.T) {
 }
 
 func TestJSONMatchesWire_Snapshot(t *testing.T) {
-	for _, f := range []string{"getSnapshot", "putSnapshot"} {
+	for _, f := range []string{"getSnapshot", "getSnapshotImport", "putSnapshot"} {
 		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, nil, snapshotFromWire) })
 	}
 	assertWireJSON(t, "getSnapshots", field("snapshots"), func(ws []wire.Snapshot) []Snapshot { return mapSlice(ws, snapshotFromWire) })
