@@ -142,7 +142,8 @@ func importName(file string, now time.Time) string {
 }
 
 // inferFormat returns the given format, else the one the file name's extension names.
-func inferFormat(file, given string) (string, error) {
+// subject names what has the extension in the error: "URL" or "file name".
+func inferFormat(file, given, subject string) (string, error) {
 	if given != "" {
 		switch given {
 		case "qcow2", "raw", "vmdk":
@@ -154,7 +155,7 @@ func inferFormat(file, given string) (string, error) {
 	if format, ok := importFormats[strings.ToLower(path.Ext(file))]; ok {
 		return format, nil
 	}
-	return "", invalid("format is required when the file name doesn't end in .qcow2, .img, .raw or .vmdk")
+	return "", invalid("format is required when the %s doesn't end in .qcow2, .img, .raw or .vmdk", subject)
 }
 
 // parseChecksum splits sha256:<hex> or sha512:<hex> and lower-cases the digest; empty is allowed.
@@ -231,7 +232,7 @@ func (s *Service) Import(ctx context.Context, projectID int64, in ImportInput) (
 	if err := validImportFields(in.Location, in.Name, in.OSFlavor, in.OSVersion, in.Labels); err != nil {
 		return Snapshot{}, actions.Action{}, err
 	}
-	format, err := inferFormat(urlFileName(in.URL), in.Format)
+	format, err := inferFormat(urlFileName(in.URL), in.Format, "URL")
 	if err != nil {
 		return Snapshot{}, actions.Action{}, err
 	}
@@ -292,7 +293,7 @@ func (s *Service) Upload(ctx context.Context, projectID int64, in UploadInput) (
 	if in.Size <= 0 {
 		return Snapshot{}, actions.Action{}, invalid("size must be greater than 0")
 	}
-	format, err := inferFormat(in.FileName, in.Format)
+	format, err := inferFormat(in.FileName, in.Format, "file name")
 	if err != nil {
 		return Snapshot{}, actions.Action{}, err
 	}

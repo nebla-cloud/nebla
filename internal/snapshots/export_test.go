@@ -58,7 +58,7 @@ func ImportName(rawURL string, now time.Time) string { return importName(urlFile
 
 // InferFormat is the format an import from rawURL has, given the member's choice.
 func InferFormat(rawURL, given string) (string, error) {
-	return inferFormat(urlFileName(rawURL), given)
+	return inferFormat(urlFileName(rawURL), given, "URL")
 }
 
 // HeaderCheck wraps r in the image header check for format.

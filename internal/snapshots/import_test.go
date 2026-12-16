@@ -294,6 +294,21 @@ func TestInferFormat(t *testing.T) {
 	}
 }
 
+func TestFormatRequiredMessages(t *testing.T) {
+	e := importEnv(t)
+	in := e.importIn()
+	in.URL = "https://h.example/disk"
+	_, _, err := e.svc.Import(context.Background(), e.Project, in)
+	ae := requireAPIErr(t, err, http.StatusUnprocessableEntity, "invalid_input")
+	require.Equal(t, "format is required when the URL doesn't end in .qcow2, .img, .raw or .vmdk", ae.Msg)
+
+	up := e.uploadIn()
+	up.FileName = "disk.bin"
+	_, _, err = e.svc.Upload(context.Background(), e.Project, up)
+	ae = requireAPIErr(t, err, http.StatusUnprocessableEntity, "invalid_input")
+	require.Equal(t, "format is required when the file name doesn't end in .qcow2, .img, .raw or .vmdk", ae.Msg)
+}
+
 func TestParseChecksum(t *testing.T) {
 	alg, hex, err := snapshots.ParseChecksum("sha512:" + strings.Repeat("0F", 64))
 	require.NoError(t, err)
