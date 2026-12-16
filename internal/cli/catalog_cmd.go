@@ -19,7 +19,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
 
@@ -85,11 +85,11 @@ func newImageCmd(a *app) *cobra.Command {
 		func(c *cobra.Command) {
 			c.Flags().StringVar(&location, "location", "", "only images available in this location")
 		},
-		func(c *cobra.Command, api *API) ([]apiclient.Image, error) {
+		func(c *cobra.Command, api *API) ([]nebla.Image, error) {
 			return api.Images(c.Context(), location)
 		},
-		func(i apiclient.Image) []string {
-			return []string{id64(i.Id), i.Name, i.OsFlavor, i.OsVersion, i.Description}
+		func(i nebla.Image) []string {
+			return []string{id64(i.ID), i.Name, i.OSFlavor, i.OSVersion, i.Description}
 		}))
 	return cmd
 }
@@ -97,9 +97,9 @@ func newImageCmd(a *app) *cobra.Command {
 func newServerTypeCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{Use: "server-type", Short: "Browse server types"}
 	cmd.AddCommand(listCmd(a, "list", "List server types", []string{"ID", "NAME", "CORES", "MEMORY", "DISK", "DEPRECATED"}, nil,
-		func(c *cobra.Command, api *API) ([]apiclient.ServerType, error) { return api.ServerTypes(c.Context()) },
-		func(s apiclient.ServerType) []string {
-			return []string{id64(s.Id), s.Name, strconv.Itoa(s.Cores), memoryString(s.MemoryMb), fmt.Sprintf("%d GB", s.DiskGb), yesNo(s.Deprecated)}
+		func(c *cobra.Command, api *API) ([]nebla.ServerType, error) { return api.ServerTypes(c.Context()) },
+		func(s nebla.ServerType) []string {
+			return []string{id64(s.ID), s.Name, strconv.Itoa(s.Cores), memoryString(s.MemoryMB), fmt.Sprintf("%d GB", s.DiskGB), yesNo(s.Deprecated)}
 		}))
 	return cmd
 }
@@ -107,7 +107,7 @@ func newServerTypeCmd(a *app) *cobra.Command {
 func newLocationCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{Use: "location", Short: "Browse locations"}
 	cmd.AddCommand(listCmd(a, "list", "List locations", []string{"ID", "NAME", "DESCRIPTION"}, nil,
-		func(c *cobra.Command, api *API) ([]apiclient.Location, error) { return api.Locations(c.Context()) },
-		func(l apiclient.Location) []string { return []string{id64(l.Id), l.Name, l.Description} }))
+		func(c *cobra.Command, api *API) ([]nebla.Location, error) { return api.Locations(c.Context()) },
+		func(l nebla.Location) []string { return []string{id64(l.ID), l.Name, l.Description} }))
 	return cmd
 }

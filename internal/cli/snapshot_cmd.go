@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
 
@@ -39,7 +40,7 @@ func (a *app) stdinTTY() bool {
 	return ok && a.env.IsTerminal != nil && a.env.IsTerminal(int(f.Fd()))
 }
 
-func snapshotServer(s apiclient.Snapshot) string {
+func snapshotServer(s nebla.Snapshot) string {
 	if s.Server == nil {
 		return s.ServerName + " (deleted)"
 	}
@@ -68,7 +69,7 @@ func snapshotCreateCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		if srv.Status == apiclient.ServerStatusRunning {
+		if srv.Status == nebla.ServerStatusRunning {
 			fmt.Fprintf(a.env.Stderr, "%s is running. It will be shut down, saved and started again.\n", srv.Name)
 			if a.stdinTTY() && !yes {
 				if err := a.confirm(cmd.Context(), "Continue?"); err != nil {
@@ -76,7 +77,7 @@ func snapshotCreateCmd(a *app) *cobra.Command {
 				}
 			}
 		}
-		body := apiclient.PostSnapshotsJSONRequestBody{Server: id64(srv.Id)}
+		body := apiclient.PostSnapshotsJSONRequestBody{Server: id64(srv.ID)}
 		if name != "" {
 			body.Name = &name
 		}
@@ -90,7 +91,7 @@ func snapshotCreateCmd(a *app) *cobra.Command {
 		if forceStop {
 			body.ForceStop = &forceStop
 		}
-		res, err := api.C.PostSnapshotsWithResponse(cmd.Context(), body)
+		res, err := api.old.PostSnapshotsWithResponse(cmd.Context(), body)
 		if err != nil {
 			return err
 		}
@@ -143,21 +144,21 @@ func snapshotListCmd(a *app) *cobra.Command {
 			c.Flags().StringVar(&server, "server", "", "only snapshots of this server id or name")
 			c.Flags().StringVar(&location, "location", "", "only snapshots in this location id or name")
 		},
-		func(c *cobra.Command, api *API) ([]apiclient.Snapshot, error) {
-			var p apiclient.GetSnapshotsParams
+		func(c *cobra.Command, api *API) ([]nebla.Snapshot, error) {
+			var p nebla.SnapshotListOpts
 			if selector != "" {
-				p.LabelSelector = &selector
+				p.LabelSelector = selector
 			}
 			if server != "" {
-				p.Server = &server
+				p.Server = server
 			}
 			if location != "" {
-				p.Location = &location
+				p.Location = location
 			}
 			return api.Snapshots(c.Context(), p)
 		},
-		func(s apiclient.Snapshot) []string {
-			return []string{id64(s.Id), s.Name, sizeString(s.Size), snapshotServer(s), s.Location.Name, string(s.Status), age(s.Created, time.Now())}
+		func(s nebla.Snapshot) []string {
+			return []string{id64(s.ID), s.Name, sizeString(s.Size), snapshotServer(s), s.Location.Name, string(s.Status), age(s.Created, time.Now())}
 		})
 }
 
@@ -180,7 +181,7 @@ func snapshotDescribeCmd(a *app) *cobra.Command {
 				return p.Object(s)
 			}
 			p.KV([][2]string{
-				{"ID", id64(s.Id)},
+				{"ID", id64(s.ID)},
 				{"Name", s.Name},
 				{"Description", s.Description},
 				{"Status", string(s.Status)},
@@ -188,7 +189,7 @@ func snapshotDescribeCmd(a *app) *cobra.Command {
 				{"Size", sizeString(s.Size)},
 				{"Server", snapshotServer(s)},
 				{"Location", s.Location.Name},
-				{"OS", strings.TrimSpace(s.OsFlavor + " " + s.OsVersion)},
+				{"OS", strings.TrimSpace(s.OSFlavor + " " + s.OSVersion)},
 				{"Labels", labelString(s.Labels)},
 				{"Protection", protectionLine(s.Protection.Delete, nil)},
 			})
@@ -234,7 +235,7 @@ func snapshotUpdateCmd(a *app) *cobra.Command {
 		if lbl != nil {
 			body.Labels = &lbl
 		}
-		res, err := api.C.PutSnapshotWithResponse(cmd.Context(), s.Id, body)
+		res, err := api.old.PutSnapshotWithResponse(cmd.Context(), s.ID, body)
 		if err != nil {
 			return err
 		}
@@ -281,14 +282,14 @@ func snapshotRestoreCmd(a *app) *cobra.Command {
 			}
 		}
 		call := func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			ref := id64(snap.Id)
-			r, err := api.C.RebuildServerWithResponse(c.Context(), id, apiclient.RebuildInput{Snapshot: &ref})
+			ref := id64(snap.ID)
+			r, err := api.old.RebuildServerWithResponse(c.Context(), id, apiclient.RebuildInput{Snapshot: &ref})
 			if err != nil {
 				return nil, err
 			}
 			return result(r.StatusCode(), r.Body, r.JSON201)
 		}
-		return runServerAction(a, cmd, wo, id64(srv.Id), call, "restored from "+snap.Name)
+		return runServerAction(a, cmd, wo, id64(srv.ID), call, "restored from "+snap.Name)
 	}
 	return cmd
 }
@@ -305,7 +306,7 @@ func snapshotDeleteCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		res, err := api.C.DeleteSnapshotWithResponse(cmd.Context(), s.Id)
+		res, err := api.old.DeleteSnapshotWithResponse(cmd.Context(), s.ID)
 		if err != nil {
 			return err
 		}
@@ -320,7 +321,7 @@ func snapshotDeleteCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			act = done[0]
+			act = oldAction(done[0])
 		}
 		if a.flags.output != "table" {
 			return a.printer().Object(act)

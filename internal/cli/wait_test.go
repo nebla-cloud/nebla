@@ -27,7 +27,7 @@ import (
 	"testing"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 )
 
 func TestWaitSuccess(t *testing.T) {
@@ -38,7 +38,7 @@ func TestWaitSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Status != apiclient.ActionStatusSuccess || got[0].Id != s.ActionID {
+	if len(got) != 1 || got[0].Status != nebla.ActionStatusSuccess || got[0].ID != s.ActionID {
 		t.Fatalf("got=%+v", got)
 	}
 	want := fmt.Sprintf("Waiting for create_server (%d)\ncreate_server (%d): success\n", s.ActionID, s.ActionID)
@@ -103,7 +103,7 @@ func TestWaitRetriesTransient(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := a.Wait(context.Background(), io.Discard, false, s.ActionID)
-	if err != nil || len(got) != 1 || got[0].Status != apiclient.ActionStatusSuccess {
+	if err != nil || len(got) != 1 || got[0].Status != nebla.ActionStatusSuccess {
 		t.Fatalf("got=%+v err=%v", got, err)
 	}
 	if f.n.Load() < 2 {

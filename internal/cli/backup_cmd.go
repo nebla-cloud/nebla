@@ -88,7 +88,7 @@ func setBackups(a *app, cmd *cobra.Command, ref string, enabled bool, keep *int,
 	if keep != nil {
 		k = *keep
 	}
-	res, err := api.C.PutServerWithResponse(cmd.Context(), s.Id, apiclient.PutServerJSONRequestBody{
+	res, err := api.old.PutServerWithResponse(cmd.Context(), s.ID, apiclient.PutServerJSONRequestBody{
 		Backups: &apiclient.BackupSettings{Enabled: enabled, Keep: k},
 	})
 	if err != nil {
@@ -142,7 +142,7 @@ func backupNowCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		res, err := api.C.PostServerBackupsWithResponse(cmd.Context(), s.Id)
+		res, err := api.old.PostServerBackupsWithResponse(cmd.Context(), s.ID)
 		if err != nil {
 			return err
 		}
@@ -156,7 +156,7 @@ func backupNowCmd(a *app) *cobra.Command {
 		}
 		if !wo.NoWait {
 			api.Timeout = wo.Timeout
-			if b, err = api.waitBackup(cmd.Context(), a.env.Stderr, s.Id, s.Name, b.Id, wo.Timeout); err != nil {
+			if b, err = api.waitBackup(cmd.Context(), a.env.Stderr, s.ID, s.Name, b.Id, wo.Timeout); err != nil {
 				return err
 			}
 		}
@@ -184,7 +184,7 @@ func (a *API) waitBackup(ctx context.Context, w interface{ Write([]byte) (int, e
 	fmt.Fprintf(w, "Waiting for backup %d\n", id)
 	delay := pollBase
 	for {
-		res, err := a.C.GetServerBackupWithResponse(ctx, server, id)
+		res, err := a.old.GetServerBackupWithResponse(ctx, server, id)
 		if err == nil {
 			var b *apiclient.Backup
 			if b, err = result(res.StatusCode(), res.Body, res.JSON200); err == nil {
@@ -251,7 +251,7 @@ func backupListCmd(a *app) *cobra.Command {
 			k := apiclient.BackupKind(kind)
 			p.Kind = &k
 		}
-		res, err := api.C.GetServerBackupsWithResponse(cmd.Context(), s.Id, &p)
+		res, err := api.old.GetServerBackupsWithResponse(cmd.Context(), s.ID, &p)
 		if err != nil {
 			return err
 		}
@@ -300,7 +300,7 @@ func backupDeleteCmd(a *app) *cobra.Command {
 				return err
 			}
 		}
-		res, err := api.C.DeleteServerBackupWithResponse(cmd.Context(), s.Id, bid)
+		res, err := api.old.DeleteServerBackupWithResponse(cmd.Context(), s.ID, bid)
 		if err != nil {
 			return err
 		}
@@ -332,7 +332,7 @@ func backupRestoreCmd(a *app) *cobra.Command {
 			return err
 		}
 		if !yes {
-			bres, err := api.C.GetServerBackupWithResponse(cmd.Context(), s.Id, bid)
+			bres, err := api.old.GetServerBackupWithResponse(cmd.Context(), s.ID, bid)
 			if err != nil {
 				return err
 			}
@@ -347,7 +347,7 @@ func backupRestoreCmd(a *app) *cobra.Command {
 				return err
 			}
 		}
-		res, err := api.C.RestoreServerBackupWithResponse(cmd.Context(), s.Id, apiclient.RestoreBackupInput{Backup: bid})
+		res, err := api.old.RestoreServerBackupWithResponse(cmd.Context(), s.ID, apiclient.RestoreBackupInput{Backup: bid})
 		if err != nil {
 			return err
 		}
@@ -368,7 +368,7 @@ func finishBackupAction(a *app, cmd *cobra.Command, api *API, wo *waitOpts, act 
 		if err != nil {
 			return err
 		}
-		act = fin[0]
+		act = oldAction(fin[0])
 	}
 	if a.flags.output != "table" {
 		return a.printer().Object(act)

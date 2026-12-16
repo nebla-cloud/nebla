@@ -70,19 +70,19 @@ func serverSSHCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		ip := srv.PublicNet.Ipv4
-		has4 := ip != nil && ip.Ip != ""
+		ip := srv.PublicNet.IPv4
+		has4 := ip != nil && ip.IP != ""
 		if v6 || !has4 {
-			ip = srv.PublicNet.Ipv6
+			ip = srv.PublicNet.IPv6
 		}
-		if ip == nil || ip.Ip == "" {
+		if ip == nil || ip.IP == "" {
 			if v6 && has4 {
 				return fmt.Errorf("server %s has no IPv6 address", srv.Name)
 			}
 			return fmt.Errorf("server %s has no public IP", srv.Name)
 		}
 		if user == "" {
-			user = sshUser(srv.OsFlavor)
+			user = sshUser(srv.OSFlavor)
 		}
 		look := a.env.LookPath
 		if look == nil {
@@ -97,7 +97,7 @@ func serverSSHCmd(a *app) *cobra.Command {
 			argv = append(argv, "-p", fmt.Sprint(port))
 		}
 		argv = append(argv, extra...)
-		argv = append(argv, user+"@"+ip.Ip)
+		argv = append(argv, user+"@"+ip.IP)
 		return a.env.Exec(path, argv, os.Environ())
 	}
 	f := cmd.Flags()

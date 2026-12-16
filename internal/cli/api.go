@@ -18,6 +18,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -28,9 +29,6 @@ import (
 	"github.com/nebla-cloud/nebla/sdk/nebla"
 )
 
-// Throwaway import so go mod tidy keeps the sdk require; replaced by real use.
-var _ = nebla.Version
-
 var (
 	retryBaseDelay = 500 * time.Millisecond
 	retryMaxDelay  = 5 * time.Second
@@ -38,16 +36,17 @@ var (
 	requestTimeout = 30 * time.Second
 )
 
-const (
-	retryAttempts = 5
-	perPage       = 50
-)
+const retryAttempts = 5
 
-// API is the generated client with retries, auth and the CLI's helpers.
+// API is the SDK client with the CLI's helpers.
 type API struct {
-	C *apiclient.ClientWithResponses
+	C *nebla.Client
 	// Timeout bounds Wait; zero means no limit.
 	Timeout time.Duration
+	// endpoint is the normalized endpoint, used in resolver messages.
+	endpoint string
+	// old serves write calls not yet ported to the SDK.
+	old *apiclient.ClientWithResponses
 }
 
 func newAPI(env Env, t Target) (*API, error) {
@@ -61,7 +60,7 @@ func newAPI(env Env, t Target) (*API, error) {
 	}
 	hc := &http.Client{Transport: retryTransport{base: base}}
 	token := t.Token
-	c, err := apiclient.NewClientWithResponses(ep+"/v1",
+	old, err := apiclient.NewClientWithResponses(ep+"/v1",
 		apiclient.WithHTTPClient(hc),
 		apiclient.WithRequestEditorFn(func(_ context.Context, r *http.Request) error {
 			r.Header.Set("Authorization", "Bearer "+token)
@@ -71,7 +70,13 @@ func newAPI(env Env, t Target) (*API, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &API{C: c}, nil
+	c := nebla.NewClient(
+		nebla.WithEndpoint(ep),
+		nebla.WithToken(token),
+		nebla.WithUserAgent("nebla-cli/"+Version),
+		nebla.WithHTTPClient(hc),
+		nebla.WithRetry(nebla.RetryPolicy{MaxAttempts: 1}))
+	return &API{C: c, endpoint: ep, old: old}, nil
 }
 
 // retryTransport retries GETs on 429, 502, 503, 504 and network errors.
@@ -171,123 +176,76 @@ func result[T any](status int, body []byte, v *T) (*T, error) {
 	return v, nil
 }
 
-func pageAll[T any](fetch func(page *int) ([]T, apiclient.Meta, error)) ([]T, error) {
-	var all []T
-	for page := 1; ; page++ {
-		items, meta, err := fetch(&page)
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, items...)
-		if len(items) == 0 || page*perPage >= meta.Pagination.TotalEntries {
-			return all, nil
-		}
-	}
-}
-
-// Servers lists every server matching params.
-func (a *API) Servers(ctx context.Context, params apiclient.GetServersParams) ([]apiclient.Server, error) {
-	pp := perPage
-	params.PerPage = &pp
-	return pageAll(func(page *int) ([]apiclient.Server, apiclient.Meta, error) {
-		params.Page = page
-		res, err := a.C.GetServersWithResponse(ctx, &params)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		v, err := result(res.StatusCode(), res.Body, res.JSON200)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		return v.Servers, v.Meta, nil
-	})
+// Servers lists every server matching opts.
+func (a *API) Servers(ctx context.Context, opts nebla.ServerListOpts) ([]nebla.Server, error) {
+	return a.C.Servers.All(ctx, opts)
 }
 
 // SSHKeys lists every SSH key.
-func (a *API) SSHKeys(ctx context.Context) ([]apiclient.SshKey, error) {
-	pp := perPage
-	return pageAll(func(page *int) ([]apiclient.SshKey, apiclient.Meta, error) {
-		res, err := a.C.GetSshKeysWithResponse(ctx, &apiclient.GetSshKeysParams{Page: page, PerPage: &pp})
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		v, err := result(res.StatusCode(), res.Body, res.JSON200)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		return v.SshKeys, v.Meta, nil
-	})
+func (a *API) SSHKeys(ctx context.Context) ([]nebla.SSHKey, error) {
+	return a.C.SSHKeys.All(ctx)
 }
 
 // Images lists every image, only those in location when it is set.
-func (a *API) Images(ctx context.Context, location string) ([]apiclient.Image, error) {
-	pp := perPage
-	var loc *string
-	if location != "" {
-		loc = &location
-	}
-	return pageAll(func(page *int) ([]apiclient.Image, apiclient.Meta, error) {
-		res, err := a.C.GetImagesWithResponse(ctx, &apiclient.GetImagesParams{Page: page, PerPage: &pp, Location: loc})
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		v, err := result(res.StatusCode(), res.Body, res.JSON200)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		return v.Images, v.Meta, nil
-	})
+func (a *API) Images(ctx context.Context, location string) ([]nebla.Image, error) {
+	return a.C.Images.All(ctx, nebla.ImageListOpts{Location: location})
 }
 
 // ServerTypes lists every server type.
-func (a *API) ServerTypes(ctx context.Context) ([]apiclient.ServerType, error) {
-	pp := perPage
-	return pageAll(func(page *int) ([]apiclient.ServerType, apiclient.Meta, error) {
-		res, err := a.C.GetServerTypesWithResponse(ctx, &apiclient.GetServerTypesParams{Page: page, PerPage: &pp})
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		v, err := result(res.StatusCode(), res.Body, res.JSON200)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		return v.ServerTypes, v.Meta, nil
-	})
+func (a *API) ServerTypes(ctx context.Context) ([]nebla.ServerType, error) {
+	return a.C.ServerTypes.All(ctx)
 }
 
 // Locations lists every location.
-func (a *API) Locations(ctx context.Context) ([]apiclient.Location, error) {
-	pp := perPage
-	return pageAll(func(page *int) ([]apiclient.Location, apiclient.Meta, error) {
-		res, err := a.C.GetLocationsWithResponse(ctx, &apiclient.GetLocationsParams{Page: page, PerPage: &pp})
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		v, err := result(res.StatusCode(), res.Body, res.JSON200)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		return v.Locations, v.Meta, nil
-	})
+func (a *API) Locations(ctx context.Context) ([]nebla.Location, error) {
+	return a.C.Locations.All(ctx)
+}
+
+// Firewalls lists every firewall.
+func (a *API) Firewalls(ctx context.Context) ([]nebla.Firewall, error) {
+	return a.C.Firewalls.All(ctx, nebla.FirewallListOpts{})
+}
+
+// Volumes lists every volume matching opts.
+func (a *API) Volumes(ctx context.Context, opts nebla.VolumeListOpts) ([]nebla.Volume, error) {
+	return a.C.Volumes.All(ctx, opts)
+}
+
+// FloatingIPs lists every floating IP matching opts.
+func (a *API) FloatingIPs(ctx context.Context, opts nebla.FloatingIPListOpts) ([]nebla.FloatingIP, error) {
+	return a.C.FloatingIPs.All(ctx, opts)
+}
+
+// Networks lists every private network matching opts.
+func (a *API) Networks(ctx context.Context, opts nebla.NetworkListOpts) ([]nebla.Network, error) {
+	return a.C.Networks.All(ctx, opts)
+}
+
+// PrimaryIPs lists every primary IP matching opts.
+func (a *API) PrimaryIPs(ctx context.Context, opts nebla.PrimaryIPListOpts) ([]nebla.PrimaryIP, error) {
+	return a.C.PrimaryIPs.All(ctx, opts)
+}
+
+// Snapshots lists every snapshot matching opts.
+func (a *API) Snapshots(ctx context.Context, opts nebla.SnapshotListOpts) ([]nebla.Snapshot, error) {
+	return a.C.Snapshots.All(ctx, opts)
 }
 
 // resolve tries ref as an id when it is a positive integer, then as a name.
-func resolve[T any](ref, kind string, byID func(int64) (*T, *http.Response, []byte, error), byName func(string) (*T, error)) (T, error) {
+func resolve[T any](ref, kind, path string, a *API, byID func(int64) (*T, error), byName func(string) (*T, error)) (T, error) {
 	var zero T
 	if id, err := strconv.ParseInt(ref, 10, 64); err == nil && id > 0 {
-		v, res, b, err := byID(id)
-		if err != nil {
-			return zero, err
-		}
-		switch res.StatusCode {
-		case http.StatusOK:
-			if v == nil {
-				return zero, fmt.Errorf("unexpected response from %s; is the endpoint a Nebla panel?", res.Request.URL)
-			}
+		v, err := byID(id)
+		var apiErr *nebla.Error
+		var decErr *nebla.DecodeError
+		switch {
+		case err == nil:
 			return *v, nil
-		case http.StatusNotFound:
+		case errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound:
+		case errors.As(err, &decErr):
+			return zero, fmt.Errorf("unexpected response from %s/v1/%s/%d; is the endpoint a Nebla panel?", a.endpoint, path, id)
 		default:
-			return zero, apiErr(res.StatusCode, b)
+			return zero, err
 		}
 	}
 	v, err := byName(ref)
@@ -310,308 +268,158 @@ func named[T any](items []T, name func(T) string, ref string) *T {
 }
 
 // Server finds a server by id or name.
-func (a *API) Server(ctx context.Context, ref string) (apiclient.Server, error) {
-	return resolve(ref, "server", func(id int64) (*apiclient.Server, *http.Response, []byte, error) {
-		res, err := a.C.GetServerWithResponse(ctx, id)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		return res.JSON200, res.HTTPResponse, res.Body, nil
-	}, func(name string) (*apiclient.Server, error) {
-		list, err := a.Servers(ctx, apiclient.GetServersParams{Name: &name})
+func (a *API) Server(ctx context.Context, ref string) (nebla.Server, error) {
+	return resolve(ref, "server", "servers", a, func(id int64) (*nebla.Server, error) {
+		return a.C.Servers.Get(ctx, id)
+	}, func(name string) (*nebla.Server, error) {
+		list, err := a.Servers(ctx, nebla.ServerListOpts{Name: name})
 		if err != nil {
 			return nil, err
 		}
-		return named(list, func(s apiclient.Server) string { return s.Name }, name), nil
+		return named(list, func(s nebla.Server) string { return s.Name }, name), nil
 	})
 }
 
 // SSHKey finds an SSH key by id or name.
-func (a *API) SSHKey(ctx context.Context, ref string) (apiclient.SshKey, error) {
-	return resolve(ref, "SSH key", func(id int64) (*apiclient.SshKey, *http.Response, []byte, error) {
-		res, err := a.C.GetSshKeyWithResponse(ctx, id)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		return res.JSON200, res.HTTPResponse, res.Body, nil
-	}, func(name string) (*apiclient.SshKey, error) {
+func (a *API) SSHKey(ctx context.Context, ref string) (nebla.SSHKey, error) {
+	return resolve(ref, "SSH key", "ssh_keys", a, func(id int64) (*nebla.SSHKey, error) {
+		return a.C.SSHKeys.Get(ctx, id)
+	}, func(name string) (*nebla.SSHKey, error) {
 		list, err := a.SSHKeys(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return named(list, func(k apiclient.SshKey) string { return k.Name }, name), nil
+		return named(list, func(k nebla.SSHKey) string { return k.Name }, name), nil
 	})
 }
 
 // Image finds an image by id or name.
-func (a *API) Image(ctx context.Context, ref string) (apiclient.Image, error) {
-	return resolve(ref, "image", func(id int64) (*apiclient.Image, *http.Response, []byte, error) {
-		res, err := a.C.GetImageWithResponse(ctx, id)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		return res.JSON200, res.HTTPResponse, res.Body, nil
-	}, func(name string) (*apiclient.Image, error) {
+func (a *API) Image(ctx context.Context, ref string) (nebla.Image, error) {
+	return resolve(ref, "image", "images", a, func(id int64) (*nebla.Image, error) {
+		return a.C.Images.Get(ctx, id)
+	}, func(name string) (*nebla.Image, error) {
 		list, err := a.Images(ctx, "")
 		if err != nil {
 			return nil, err
 		}
-		return named(list, func(i apiclient.Image) string { return i.Name }, name), nil
+		return named(list, func(i nebla.Image) string { return i.Name }, name), nil
 	})
 }
 
 // ServerType finds a server type by id or name.
-func (a *API) ServerType(ctx context.Context, ref string) (apiclient.ServerType, error) {
-	return resolve(ref, "server type", func(id int64) (*apiclient.ServerType, *http.Response, []byte, error) {
-		res, err := a.C.GetServerTypeWithResponse(ctx, id)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		return res.JSON200, res.HTTPResponse, res.Body, nil
-	}, func(name string) (*apiclient.ServerType, error) {
+func (a *API) ServerType(ctx context.Context, ref string) (nebla.ServerType, error) {
+	return resolve(ref, "server type", "server_types", a, func(id int64) (*nebla.ServerType, error) {
+		return a.C.ServerTypes.Get(ctx, id)
+	}, func(name string) (*nebla.ServerType, error) {
 		list, err := a.ServerTypes(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return named(list, func(s apiclient.ServerType) string { return s.Name }, name), nil
+		return named(list, func(s nebla.ServerType) string { return s.Name }, name), nil
 	})
 }
 
 // Location finds a location by id or name.
-func (a *API) Location(ctx context.Context, ref string) (apiclient.Location, error) {
-	return resolve(ref, "location", func(id int64) (*apiclient.Location, *http.Response, []byte, error) {
-		res, err := a.C.GetLocationWithResponse(ctx, id)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		return res.JSON200, res.HTTPResponse, res.Body, nil
-	}, func(name string) (*apiclient.Location, error) {
+func (a *API) Location(ctx context.Context, ref string) (nebla.Location, error) {
+	return resolve(ref, "location", "locations", a, func(id int64) (*nebla.Location, error) {
+		return a.C.Locations.Get(ctx, id)
+	}, func(name string) (*nebla.Location, error) {
 		list, err := a.Locations(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return named(list, func(l apiclient.Location) string { return l.Name }, name), nil
-	})
-}
-
-// Firewalls lists every firewall.
-func (a *API) Firewalls(ctx context.Context) ([]apiclient.Firewall, error) {
-	pp := perPage
-	return pageAll(func(page *int) ([]apiclient.Firewall, apiclient.Meta, error) {
-		res, err := a.C.GetFirewallsWithResponse(ctx, &apiclient.GetFirewallsParams{Page: page, PerPage: &pp})
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		v, err := result(res.StatusCode(), res.Body, res.JSON200)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		return v.Firewalls, v.Meta, nil
+		return named(list, func(l nebla.Location) string { return l.Name }, name), nil
 	})
 }
 
 // Firewall finds a firewall by id or name.
-func (a *API) Firewall(ctx context.Context, ref string) (apiclient.Firewall, error) {
-	return resolve(ref, "firewall", func(id int64) (*apiclient.Firewall, *http.Response, []byte, error) {
-		res, err := a.C.GetFirewallWithResponse(ctx, id)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		return res.JSON200, res.HTTPResponse, res.Body, nil
-	}, func(name string) (*apiclient.Firewall, error) {
+func (a *API) Firewall(ctx context.Context, ref string) (nebla.Firewall, error) {
+	return resolve(ref, "firewall", "firewalls", a, func(id int64) (*nebla.Firewall, error) {
+		return a.C.Firewalls.Get(ctx, id)
+	}, func(name string) (*nebla.Firewall, error) {
 		list, err := a.Firewalls(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return named(list, func(f apiclient.Firewall) string { return f.Name }, name), nil
-	})
-}
-
-// Volumes lists every volume matching params.
-func (a *API) Volumes(ctx context.Context, params apiclient.GetVolumesParams) ([]apiclient.Volume, error) {
-	pp := perPage
-	params.PerPage = &pp
-	return pageAll(func(page *int) ([]apiclient.Volume, apiclient.Meta, error) {
-		params.Page = page
-		res, err := a.C.GetVolumesWithResponse(ctx, &params)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		v, err := result(res.StatusCode(), res.Body, res.JSON200)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		return v.Volumes, v.Meta, nil
+		return named(list, func(f nebla.Firewall) string { return f.Name }, name), nil
 	})
 }
 
 // Volume finds a volume by id or name.
-func (a *API) Volume(ctx context.Context, ref string) (apiclient.Volume, error) {
-	return resolve(ref, "volume", func(id int64) (*apiclient.Volume, *http.Response, []byte, error) {
-		res, err := a.C.GetVolumeWithResponse(ctx, id)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		return res.JSON200, res.HTTPResponse, res.Body, nil
-	}, func(name string) (*apiclient.Volume, error) {
-		list, err := a.Volumes(ctx, apiclient.GetVolumesParams{Name: &name})
+func (a *API) Volume(ctx context.Context, ref string) (nebla.Volume, error) {
+	return resolve(ref, "volume", "volumes", a, func(id int64) (*nebla.Volume, error) {
+		return a.C.Volumes.Get(ctx, id)
+	}, func(name string) (*nebla.Volume, error) {
+		list, err := a.Volumes(ctx, nebla.VolumeListOpts{Name: name})
 		if err != nil {
 			return nil, err
 		}
-		return named(list, func(v apiclient.Volume) string { return v.Name }, name), nil
-	})
-}
-
-// FloatingIPs lists every floating IP matching params.
-func (a *API) FloatingIPs(ctx context.Context, params apiclient.GetFloatingIpsParams) ([]apiclient.FloatingIp, error) {
-	pp := perPage
-	params.PerPage = &pp
-	return pageAll(func(page *int) ([]apiclient.FloatingIp, apiclient.Meta, error) {
-		params.Page = page
-		res, err := a.C.GetFloatingIpsWithResponse(ctx, &params)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		v, err := result(res.StatusCode(), res.Body, res.JSON200)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		return v.FloatingIps, v.Meta, nil
+		return named(list, func(v nebla.Volume) string { return v.Name }, name), nil
 	})
 }
 
 // FloatingIP finds a floating IP by id, name or address.
-func (a *API) FloatingIP(ctx context.Context, ref string) (apiclient.FloatingIp, error) {
-	return resolve(ref, "floating IP", func(id int64) (*apiclient.FloatingIp, *http.Response, []byte, error) {
-		res, err := a.C.GetFloatingIpWithResponse(ctx, id)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		return res.JSON200, res.HTTPResponse, res.Body, nil
-	}, func(name string) (*apiclient.FloatingIp, error) {
-		list, err := a.FloatingIPs(ctx, apiclient.GetFloatingIpsParams{Name: &name})
+func (a *API) FloatingIP(ctx context.Context, ref string) (nebla.FloatingIP, error) {
+	return resolve(ref, "floating IP", "floating_ips", a, func(id int64) (*nebla.FloatingIP, error) {
+		return a.C.FloatingIPs.Get(ctx, id)
+	}, func(name string) (*nebla.FloatingIP, error) {
+		list, err := a.FloatingIPs(ctx, nebla.FloatingIPListOpts{Name: name})
 		if err != nil {
 			return nil, err
 		}
-		if f := named(list, func(f apiclient.FloatingIp) string { return f.Name }, name); f != nil {
+		if f := named(list, func(f nebla.FloatingIP) string { return f.Name }, name); f != nil {
 			return f, nil
 		}
-		all, err := a.FloatingIPs(ctx, apiclient.GetFloatingIpsParams{})
+		all, err := a.FloatingIPs(ctx, nebla.FloatingIPListOpts{})
 		if err != nil {
 			return nil, err
 		}
-		return named(all, func(f apiclient.FloatingIp) string { return f.Ip }, name), nil
-	})
-}
-
-// Networks lists every private network matching params.
-func (a *API) Networks(ctx context.Context, params apiclient.GetNetworksParams) ([]apiclient.Network, error) {
-	pp := perPage
-	params.PerPage = &pp
-	return pageAll(func(page *int) ([]apiclient.Network, apiclient.Meta, error) {
-		params.Page = page
-		res, err := a.C.GetNetworksWithResponse(ctx, &params)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		v, err := result(res.StatusCode(), res.Body, res.JSON200)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		return v.Networks, v.Meta, nil
+		return named(all, func(f nebla.FloatingIP) string { return f.IP }, name), nil
 	})
 }
 
 // Network finds a private network by id or name.
-func (a *API) Network(ctx context.Context, ref string) (apiclient.Network, error) {
-	return resolve(ref, "network", func(id int64) (*apiclient.Network, *http.Response, []byte, error) {
-		res, err := a.C.GetNetworkWithResponse(ctx, id)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		return res.JSON200, res.HTTPResponse, res.Body, nil
-	}, func(name string) (*apiclient.Network, error) {
-		list, err := a.Networks(ctx, apiclient.GetNetworksParams{Name: &name})
+func (a *API) Network(ctx context.Context, ref string) (nebla.Network, error) {
+	return resolve(ref, "network", "networks", a, func(id int64) (*nebla.Network, error) {
+		return a.C.Networks.Get(ctx, id)
+	}, func(name string) (*nebla.Network, error) {
+		list, err := a.Networks(ctx, nebla.NetworkListOpts{Name: name})
 		if err != nil {
 			return nil, err
 		}
-		return named(list, func(n apiclient.Network) string { return n.Name }, name), nil
-	})
-}
-
-// PrimaryIPs lists every primary IP matching params.
-func (a *API) PrimaryIPs(ctx context.Context, params apiclient.GetPrimaryIpsParams) ([]apiclient.PrimaryIp, error) {
-	pp := perPage
-	params.PerPage = &pp
-	return pageAll(func(page *int) ([]apiclient.PrimaryIp, apiclient.Meta, error) {
-		params.Page = page
-		res, err := a.C.GetPrimaryIpsWithResponse(ctx, &params)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		v, err := result(res.StatusCode(), res.Body, res.JSON200)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		return v.PrimaryIps, v.Meta, nil
+		return named(list, func(n nebla.Network) string { return n.Name }, name), nil
 	})
 }
 
 // PrimaryIP finds a primary IP by id, name or address.
-func (a *API) PrimaryIP(ctx context.Context, ref string) (apiclient.PrimaryIp, error) {
-	return resolve(ref, "primary IP", func(id int64) (*apiclient.PrimaryIp, *http.Response, []byte, error) {
-		res, err := a.C.GetPrimaryIpWithResponse(ctx, id)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		return res.JSON200, res.HTTPResponse, res.Body, nil
-	}, func(name string) (*apiclient.PrimaryIp, error) {
-		list, err := a.PrimaryIPs(ctx, apiclient.GetPrimaryIpsParams{Name: &name})
+func (a *API) PrimaryIP(ctx context.Context, ref string) (nebla.PrimaryIP, error) {
+	return resolve(ref, "primary IP", "primary_ips", a, func(id int64) (*nebla.PrimaryIP, error) {
+		return a.C.PrimaryIPs.Get(ctx, id)
+	}, func(name string) (*nebla.PrimaryIP, error) {
+		list, err := a.PrimaryIPs(ctx, nebla.PrimaryIPListOpts{Name: name})
 		if err != nil {
 			return nil, err
 		}
-		if p := named(list, func(p apiclient.PrimaryIp) string { return p.Name }, name); p != nil {
+		if p := named(list, func(p nebla.PrimaryIP) string { return p.Name }, name); p != nil {
 			return p, nil
 		}
-		all, err := a.PrimaryIPs(ctx, apiclient.GetPrimaryIpsParams{})
+		all, err := a.PrimaryIPs(ctx, nebla.PrimaryIPListOpts{})
 		if err != nil {
 			return nil, err
 		}
-		return named(all, func(p apiclient.PrimaryIp) string { return p.Ip }, name), nil
-	})
-}
-
-// Snapshots lists every snapshot matching params.
-func (a *API) Snapshots(ctx context.Context, params apiclient.GetSnapshotsParams) ([]apiclient.Snapshot, error) {
-	pp := perPage
-	params.PerPage = &pp
-	return pageAll(func(page *int) ([]apiclient.Snapshot, apiclient.Meta, error) {
-		params.Page = page
-		res, err := a.C.GetSnapshotsWithResponse(ctx, &params)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		v, err := result(res.StatusCode(), res.Body, res.JSON200)
-		if err != nil {
-			return nil, apiclient.Meta{}, err
-		}
-		return v.Snapshots, v.Meta, nil
+		return named(all, func(p nebla.PrimaryIP) string { return p.IP }, name), nil
 	})
 }
 
 // Snapshot finds a snapshot by id or name.
-func (a *API) Snapshot(ctx context.Context, ref string) (apiclient.Snapshot, error) {
-	return resolve(ref, "snapshot", func(id int64) (*apiclient.Snapshot, *http.Response, []byte, error) {
-		res, err := a.C.GetSnapshotWithResponse(ctx, id)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		return res.JSON200, res.HTTPResponse, res.Body, nil
-	}, func(name string) (*apiclient.Snapshot, error) {
-		list, err := a.Snapshots(ctx, apiclient.GetSnapshotsParams{Name: &name})
+func (a *API) Snapshot(ctx context.Context, ref string) (nebla.Snapshot, error) {
+	return resolve(ref, "snapshot", "snapshots", a, func(id int64) (*nebla.Snapshot, error) {
+		return a.C.Snapshots.Get(ctx, id)
+	}, func(name string) (*nebla.Snapshot, error) {
+		list, err := a.Snapshots(ctx, nebla.SnapshotListOpts{Name: name})
 		if err != nil {
 			return nil, err
 		}
-		return named(list, func(v apiclient.Snapshot) string { return v.Name }, name), nil
+		return named(list, func(v nebla.Snapshot) string { return v.Name }, name), nil
 	})
 }

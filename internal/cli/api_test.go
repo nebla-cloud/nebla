@@ -101,7 +101,7 @@ func TestNoRetryOnPOST(t *testing.T) {
 	a, n := stubAPI(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	})
-	res, err := a.C.PostSshKeysWithResponse(context.Background(), apiclient.PostSshKeysJSONRequestBody{Name: "k", PublicKey: "x"})
+	res, err := a.old.PostSshKeysWithResponse(context.Background(), apiclient.PostSshKeysJSONRequestBody{Name: "k", PublicKey: "x"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestResolveServerNumericName(t *testing.T) {
 		t.Fatal("server id collides with its name")
 	}
 	got, err := h.api().Server(context.Background(), "123")
-	if err != nil || got.Id != s.ServerID {
+	if err != nil || got.ID != s.ServerID {
 		t.Fatalf("got=%+v err=%v", got, err)
 	}
 	byID, err := h.api().Server(context.Background(), fmt.Sprint(s.ServerID))
@@ -197,13 +197,13 @@ func TestResolveNotFound(t *testing.T) {
 	if _, err := a.SSHKey(ctx, "999"); err == nil || err.Error() != `SSH key "999" not found` {
 		t.Fatalf("err=%v", err)
 	}
-	if img, err := a.Image(ctx, "ubuntu"); err != nil || img.Id != h.Env.Image {
+	if img, err := a.Image(ctx, "ubuntu"); err != nil || img.ID != h.Env.Image {
 		t.Fatalf("img=%+v err=%v", img, err)
 	}
 	if st, err := a.ServerType(ctx, fmt.Sprint(h.Env.Type)); err != nil || st.Name != "small" {
 		t.Fatalf("st=%+v err=%v", st, err)
 	}
-	if l, err := a.Location(ctx, "eu-1"); err != nil || l.Id != h.Env.Location {
+	if l, err := a.Location(ctx, "eu-1"); err != nil || l.ID != h.Env.Location {
 		t.Fatalf("l=%+v err=%v", l, err)
 	}
 	if _, err := a.ServerType(ctx, "huge"); err == nil || err.Error() != `server type "huge" not found` {
@@ -280,5 +280,49 @@ func TestCheckTokenTimeout(t *testing.T) {
 	err := checkToken(context.Background(), Env{}, Target{Endpoint: srv.URL, Token: "tok"})
 	if err == nil || time.Since(start) > 5*time.Second {
 		t.Fatalf("err=%v after %s", err, time.Since(start))
+	}
+}
+
+// runStub runs the CLI against a stub panel and returns the exit code, stderr and request count.
+func runStub(t *testing.T, h http.HandlerFunc, args ...string) (int, string, int32) {
+	t.Helper()
+	var n atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n.Add(1)
+		h(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	env := map[string]string{"NEBLA_ENDPOINT": srv.URL, "NEBLA_TOKEN": "tok"}
+	var stdout, stderr strings.Builder
+	code := Run(context.Background(), args, Env{
+		Stdin:      strings.NewReader(""),
+		Stdout:     &stdout,
+		Stderr:     &stderr,
+		Getenv:     func(k string) string { return env[k] },
+		HTTPClient: srv.Client(),
+	})
+	return code, stderr.String(), n.Load()
+}
+
+func TestNonJSON200TopLevelMessage(t *testing.T) {
+	code, stderr, _ := runStub(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, "<html>panel</html>")
+	}, "location", "list")
+	want := "error: unexpected response (status 200); is the endpoint a Nebla panel?\n"
+	if code != 1 || stderr != want {
+		t.Fatalf("code=%d stderr=%q want %q", code, stderr, want)
+	}
+}
+
+func TestEmpty200NoFollowUp(t *testing.T) {
+	code, stderr, n := runStub(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}, "server", "describe", "5")
+	if code != 1 || !strings.Contains(stderr, "/v1/servers/5; is the endpoint a Nebla panel?") || !strings.HasPrefix(stderr, "error: unexpected response from http://") {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+	if n != 1 {
+		t.Fatalf("requests=%d", n)
 	}
 }

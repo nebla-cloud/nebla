@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
 
@@ -40,28 +41,28 @@ func netListCmd(a *app) *cobra.Command {
 			c.Flags().StringVarP(&selector, "selector", "l", "", "label selector, e.g. env=prod")
 			c.Flags().StringVar(&location, "location", "", "only networks in this location id or name")
 		},
-		func(c *cobra.Command, api *API) ([]apiclient.Network, error) {
-			var p apiclient.GetNetworksParams
+		func(c *cobra.Command, api *API) ([]nebla.Network, error) {
+			var p nebla.NetworkListOpts
 			if selector != "" {
-				p.LabelSelector = &selector
+				p.LabelSelector = selector
 			}
 			if location != "" {
-				p.Location = &location
+				p.Location = location
 			}
 			return api.Networks(c.Context(), p)
 		},
-		func(n apiclient.Network) []string {
-			return []string{id64(n.Id), n.Name, n.Location.Name, n.IpRange, strconv.Itoa(len(n.Servers))}
+		func(n nebla.Network) []string {
+			return []string{id64(n.ID), n.Name, n.Location.Name, n.IPRange, strconv.Itoa(len(n.Servers))}
 		})
 }
 
-func netServers(n apiclient.Network) string {
+func netServers(n nebla.Network) string {
 	if len(n.Servers) == 0 {
 		return "-"
 	}
 	parts := make([]string, 0, len(n.Servers))
 	for _, s := range n.Servers {
-		parts = append(parts, fmt.Sprintf("%s (%s)", s.Name, s.Ip))
+		parts = append(parts, fmt.Sprintf("%s (%s)", s.Name, s.IP))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -85,9 +86,9 @@ func netDescribeCmd(a *app) *cobra.Command {
 				return p.Object(n)
 			}
 			p.KV([][2]string{
-				{"ID", id64(n.Id)},
+				{"ID", id64(n.ID)},
 				{"Name", n.Name},
-				{"Range", n.IpRange},
+				{"Range", n.IPRange},
 				{"Created", n.Created.Format(time.RFC3339)},
 				{"Location", n.Location.Name},
 				{"Servers", netServers(n)},
@@ -125,7 +126,7 @@ func netCreateCmd(a *app) *cobra.Command {
 		if lbl != nil {
 			body.Labels = &lbl
 		}
-		res, err := api.C.PostNetworksWithResponse(cmd.Context(), body)
+		res, err := api.old.PostNetworksWithResponse(cmd.Context(), body)
 		if err != nil {
 			return err
 		}
@@ -171,7 +172,7 @@ func netUpdateCmd(a *app) *cobra.Command {
 		if lbl != nil {
 			body.Labels = &lbl
 		}
-		res, err := api.C.PutNetworkWithResponse(cmd.Context(), n.Id, body)
+		res, err := api.old.PutNetworkWithResponse(cmd.Context(), n.ID, body)
 		if err != nil {
 			return err
 		}
@@ -202,7 +203,7 @@ func netDeleteCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := api.C.DeleteNetworkWithResponse(cmd.Context(), n.Id)
+			res, err := api.old.DeleteNetworkWithResponse(cmd.Context(), n.ID)
 			if err != nil {
 				return err
 			}
@@ -219,7 +220,7 @@ func netDeleteCmd(a *app) *cobra.Command {
 }
 
 // printNetworkGuestConfig writes the commands to run inside the server; it prints nothing when there are none.
-func printNetworkGuestConfig(a *app, g *apiclient.NetworkGuestConfig, server string) {
+func printNetworkGuestConfig(a *app, g *nebla.NetworkGuestConfig, server string) {
 	if g == nil {
 		return
 	}
@@ -266,7 +267,7 @@ func serverNetworkCmd(a *app, use, short, past string, attach bool) *cobra.Comma
 			if ip != "" {
 				body.Ip = &ip
 			}
-			res, err := api.C.AttachServerToNetworkWithResponse(cmd.Context(), s.Id, body)
+			res, err := api.old.AttachServerToNetworkWithResponse(cmd.Context(), s.ID, body)
 			if err != nil {
 				return err
 			}
@@ -275,7 +276,7 @@ func serverNetworkCmd(a *app, use, short, past string, attach bool) *cobra.Comma
 				return err
 			}
 		} else {
-			res, err := api.C.DetachServerFromNetworkWithResponse(cmd.Context(), s.Id, apiclient.NetworkDetachInput{Network: network})
+			res, err := api.old.DetachServerFromNetworkWithResponse(cmd.Context(), s.ID, apiclient.NetworkDetachInput{Network: network})
 			if err != nil {
 				return err
 			}
@@ -291,7 +292,7 @@ func serverNetworkCmd(a *app, use, short, past string, attach bool) *cobra.Comma
 			if err != nil {
 				return err
 			}
-			out.Action = fin[0]
+			out.Action = oldAction(fin[0])
 		}
 		if a.flags.output != "table" {
 			return a.printer().Object(out)
@@ -301,7 +302,7 @@ func serverNetworkCmd(a *app, use, short, past string, attach bool) *cobra.Comma
 		} else {
 			fmt.Fprintf(a.env.Stdout, "Server %s %s network %s\n", s.Name, past, network)
 		}
-		printNetworkGuestConfig(a, out.GuestConfig, s.Name)
+		printNetworkGuestConfig(a, sdkValue[*nebla.NetworkGuestConfig](out.GuestConfig), s.Name)
 		return nil
 	}
 	return cmd

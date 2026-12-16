@@ -23,7 +23,9 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -116,7 +118,10 @@ func Run(ctx context.Context, args []string, env Env) int {
 // annotate names the context behind a 401 so the user knows which one to recreate.
 func (a *app) annotate(err error) error {
 	var ae *APIError
-	if errors.As(err, &ae) && ae.Status == http.StatusUnauthorized && a.target.Source != "" {
+	var ne *nebla.Error
+	unauthorized := errors.As(err, &ae) && ae.Status == http.StatusUnauthorized ||
+		errors.As(err, &ne) && ne.StatusCode == http.StatusUnauthorized
+	if unauthorized && a.target.Source != "" {
 		return fmt.Errorf("%w (%s, %s)", err, a.target.Source, a.target.Endpoint)
 	}
 	return err
@@ -139,7 +144,12 @@ func exitCode(stderr io.Writer, err error) int {
 		fmt.Fprintln(stderr, err)
 		return 130
 	}
-	fmt.Fprintf(stderr, "error: %v\n", err)
+	msg := err.Error()
+	var de *nebla.DecodeError
+	if errors.As(err, &de) {
+		msg = strings.Replace(msg, de.Error(), fmt.Sprintf("unexpected response (status %d); is the endpoint a Nebla panel?", de.StatusCode), 1)
+	}
+	fmt.Fprintf(stderr, "error: %s\n", msg)
 	return 1
 }
 

@@ -26,30 +26,31 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
 
 // ipString returns the address or "-" when the server has none.
-func ipString(ip *apiclient.ServerIp) string {
-	if ip == nil || ip.Ip == "" {
+func ipString(ip *nebla.ServerIP) string {
+	if ip == nil || ip.IP == "" {
 		return "-"
 	}
-	return ip.Ip
+	return ip.IP
 }
 
 // ipWithName adds the primary IP's name to its address when it is known.
-func ipWithName(ip *apiclient.ServerIp, names map[int64]string) string {
+func ipWithName(ip *nebla.ServerIP, names map[int64]string) string {
 	if n, ok := names[idOf(ip)]; ok && ip != nil {
-		return ip.Ip + " (" + n + ")"
+		return ip.IP + " (" + n + ")"
 	}
 	return ipString(ip)
 }
 
-func idOf(ip *apiclient.ServerIp) int64 {
+func idOf(ip *nebla.ServerIP) int64 {
 	if ip == nil {
 		return 0
 	}
-	return ip.Id
+	return ip.ID
 }
 
 func labelString(l apiclient.Labels) string {
@@ -64,7 +65,7 @@ func labelString(l apiclient.Labels) string {
 	return strings.Join(parts, ", ")
 }
 
-func serverFirewalls(fws []apiclient.ServerFirewall) string {
+func serverFirewalls(fws []nebla.ServerFirewall) string {
 	if len(fws) == 0 {
 		return "-"
 	}
@@ -79,13 +80,13 @@ func serverFirewalls(fws []apiclient.ServerFirewall) string {
 	return strings.Join(parts, ", ")
 }
 
-func serverPrivateNets(s apiclient.Server) string {
+func serverPrivateNets(s nebla.Server) string {
 	if len(s.PrivateNet) == 0 {
 		return "-"
 	}
 	parts := make([]string, 0, len(s.PrivateNet))
 	for _, n := range s.PrivateNet {
-		parts = append(parts, fmt.Sprintf("%s (%s)", n.Name, n.Ip))
+		parts = append(parts, fmt.Sprintf("%s (%s)", n.Name, n.IP))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -211,7 +212,7 @@ func serverCreateCmd(a *app) *cobra.Command {
 				}
 				fws = append(fws, struct {
 					Firewall int64 `json:"firewall"`
-				}{f.Id})
+				}{f.ID})
 			}
 			body.Firewalls = &fws
 		}
@@ -241,7 +242,7 @@ func serverCreateCmd(a *app) *cobra.Command {
 			s := string(b)
 			body.UserData = &s
 		}
-		res, err := api.C.PostServersWithResponse(cmd.Context(), body)
+		res, err := api.old.PostServersWithResponse(cmd.Context(), body)
 		if err != nil {
 			return err
 		}
@@ -269,7 +270,7 @@ func serverCreateCmd(a *app) *cobra.Command {
 		if err != nil {
 			return after(err)
 		}
-		sres, err := api.C.GetServerWithResponse(cmd.Context(), created.Server.Id)
+		sres, err := api.old.GetServerWithResponse(cmd.Context(), created.Server.Id)
 		if err != nil {
 			return after(err)
 		}
@@ -282,10 +283,10 @@ func serverCreateCmd(a *app) *cobra.Command {
 		}
 		fmt.Fprintf(out, "Server %s created\n", id64(srv.Id))
 		if srv.PublicNet.Ipv4 != nil {
-			fmt.Fprintf(out, "IPv4: %s\n", ipString(srv.PublicNet.Ipv4))
+			fmt.Fprintf(out, "IPv4: %s\n", ipString(sdkValue[*nebla.ServerIP](srv.PublicNet.Ipv4)))
 		}
 		if srv.PublicNet.Ipv6 != nil {
-			fmt.Fprintf(out, "IPv6: %s\n", ipString(srv.PublicNet.Ipv6))
+			fmt.Fprintf(out, "IPv6: %s\n", ipString(sdkValue[*nebla.ServerIP](srv.PublicNet.Ipv6)))
 		}
 		return nil
 	}
@@ -325,18 +326,20 @@ func serverListCmd(a *app) *cobra.Command {
 			c.Flags().StringVar(&selector, "selector", "", "label selector, e.g. env=prod")
 			c.Flags().StringArrayVar(&statuses, "status", nil, "only servers in this status (repeatable)")
 		},
-		func(c *cobra.Command, api *API) ([]apiclient.Server, error) {
-			var p apiclient.GetServersParams
+		func(c *cobra.Command, api *API) ([]nebla.Server, error) {
+			var p nebla.ServerListOpts
 			if selector != "" {
-				p.LabelSelector = &selector
+				p.LabelSelector = selector
 			}
 			if len(statuses) > 0 {
-				p.Status = &statuses
+				for _, st := range statuses {
+					p.Status = append(p.Status, nebla.ServerStatus(st))
+				}
 			}
 			return api.Servers(c.Context(), p)
 		},
-		func(s apiclient.Server) []string {
-			return []string{id64(s.Id), s.Name, string(s.Status), ipString(s.PublicNet.Ipv4), ipString(s.PublicNet.Ipv6),
+		func(s nebla.Server) []string {
+			return []string{id64(s.ID), s.Name, string(s.Status), ipString(s.PublicNet.IPv4), ipString(s.PublicNet.IPv6),
 				s.ServerType.Name, serverImageName(s), s.Location.Name, age(s.Created, time.Now())}
 		})
 }
@@ -360,18 +363,18 @@ func serverDescribeCmd(a *app) *cobra.Command {
 				return p.Object(s)
 			}
 			t := s.ServerType
-			names := serverIPNames(cmd.Context(), api, s.Id)
+			names := serverIPNames(cmd.Context(), api, s.ID)
 			p.KV([][2]string{
-				{"ID", id64(s.Id)},
+				{"ID", id64(s.ID)},
 				{"Name", s.Name},
 				{"Status", string(s.Status)},
 				{"Created", s.Created.Format(time.RFC3339)},
-				{"IPv4", ipWithName(s.PublicNet.Ipv4, names)},
-				{"IPv6", ipWithName(s.PublicNet.Ipv6, names)},
-				{"Type", fmt.Sprintf("%s (%d cores, %s, %d GB)", t.Name, t.Cores, memoryString(t.MemoryMb), t.DiskGb)},
+				{"IPv4", ipWithName(s.PublicNet.IPv4, names)},
+				{"IPv6", ipWithName(s.PublicNet.IPv6, names)},
+				{"Type", fmt.Sprintf("%s (%d cores, %s, %d GB)", t.Name, t.Cores, memoryString(t.MemoryMB), t.DiskGB)},
 				{"Image", serverImageName(s)},
 				{"Location", s.Location.Name},
-				{"Disk", fmt.Sprintf("%d GB", s.DiskGb)},
+				{"Disk", fmt.Sprintf("%d GB", s.DiskGB)},
 				{"Labels", labelString(s.Labels)},
 				{"Firewalls", serverFirewalls(s.Firewalls)},
 				{"Private networks", serverPrivateNets(s)},
@@ -413,7 +416,7 @@ func serverDeleteCmd(a *app) *cobra.Command {
 		if a.flags.output == "table" && len(plan.survivors) > 0 {
 			fmt.Fprintf(a.env.Stderr, "These primary IPs stay in the project after the delete: %s\n", pipNames(plan.survivors))
 		}
-		res, err := api.C.DeleteServerWithResponse(cmd.Context(), s.Id)
+		res, err := api.old.DeleteServerWithResponse(cmd.Context(), s.ID)
 		var v *struct {
 			Action apiclient.Action `json:"action"`
 		}
@@ -426,7 +429,7 @@ func serverDeleteCmd(a *app) *cobra.Command {
 			}
 			return err
 		}
-		act, err := a.waitAction(cmd, api, wo, v.Action)
+		act, err := a.waitActionOld(cmd, api, wo, v.Action)
 		if err != nil {
 			return err
 		}
@@ -439,7 +442,7 @@ func serverDeleteCmd(a *app) *cobra.Command {
 		}
 		fmt.Fprintf(a.env.Stdout, "Server %s deleted\n", s.Name)
 		for _, p := range kept {
-			fmt.Fprintf(a.env.Stdout, "Kept %s (%s); it stays in the project and counts toward quota\n", p.Name, p.Ip)
+			fmt.Fprintf(a.env.Stdout, "Kept %s (%s); it stays in the project and counts toward quota\n", p.Name, p.IP)
 		}
 		return nil
 	}
@@ -448,25 +451,25 @@ func serverDeleteCmd(a *app) *cobra.Command {
 
 // keepPlan is what keepPrimaryIPs did: the IPs asked to be kept, the ones whose auto-delete it turned off, and every IP that survives.
 type keepPlan struct {
-	kept, changed, survivors []apiclient.PrimaryIp
+	kept, changed, survivors []nebla.PrimaryIP
 }
 
-func pipNames(ps []apiclient.PrimaryIp) string {
+func pipNames(ps []nebla.PrimaryIP) string {
 	names := make([]string, len(ps))
 	for i, p := range ps {
-		names[i] = fmt.Sprintf("%s (%s)", p.Name, p.Ip)
+		names[i] = fmt.Sprintf("%s (%s)", p.Name, p.IP)
 	}
 	return strings.Join(names, ", ")
 }
 
 // keepPrimaryIPs turns off auto-delete on the server's IPs that should outlive it, before the delete.
-func keepPrimaryIPs(ctx context.Context, api *API, s apiclient.Server, all bool, refs []string) (keepPlan, error) {
+func keepPrimaryIPs(ctx context.Context, api *API, s nebla.Server, all bool, refs []string) (keepPlan, error) {
 	var plan keepPlan
 	if all && len(refs) > 0 {
 		return plan, errors.New("use either --keep-ips or --keep-ip, not both")
 	}
-	sid := id64(s.Id)
-	own, err := api.PrimaryIPs(ctx, apiclient.GetPrimaryIpsParams{Server: &sid})
+	sid := id64(s.ID)
+	own, err := api.PrimaryIPs(ctx, nebla.PrimaryIPListOpts{Server: sid})
 	if err != nil {
 		return plan, err
 	}
@@ -478,7 +481,7 @@ func keepPrimaryIPs(ctx context.Context, api *API, s apiclient.Server, all bool,
 		if err != nil {
 			return plan, err
 		}
-		if p.Server == nil || p.Server.Id != s.Id {
+		if p.Server == nil || p.Server.ID != s.ID {
 			return plan, fmt.Errorf("primary IP %q is not assigned to server %s", ref, s.Name)
 		}
 		plan.kept = append(plan.kept, p)
@@ -488,20 +491,20 @@ func keepPrimaryIPs(ctx context.Context, api *API, s apiclient.Server, all bool,
 		if !p.AutoDelete || p.Protection.Delete {
 			continue
 		}
-		if _, err := putPrimaryIP(ctx, api, p.Id, apiclient.PutPrimaryIpJSONRequestBody{AutoDelete: &off}); err != nil {
+		if _, err := putPrimaryIP(ctx, api, p.ID, apiclient.PutPrimaryIpJSONRequestBody{AutoDelete: &off}); err != nil {
 			return plan, err
 		}
 		plan.changed = append(plan.changed, p)
 	}
 	// A delete-protected IP is unassigned and kept by the delete itself, whatever its auto-delete.
 	for _, p := range own {
-		if p.Protection.Delete && p.AutoDelete && !slices.ContainsFunc(plan.kept, func(k apiclient.PrimaryIp) bool { return k.Id == p.Id }) {
+		if p.Protection.Delete && p.AutoDelete && !slices.ContainsFunc(plan.kept, func(k nebla.PrimaryIP) bool { return k.ID == p.ID }) {
 			plan.kept = append(plan.kept, p)
 		}
 	}
 	// Survivors: the ones just kept plus the ones already stored with auto-delete off.
 	for _, p := range own {
-		if !p.AutoDelete || slices.ContainsFunc(plan.kept, func(k apiclient.PrimaryIp) bool { return k.Id == p.Id }) {
+		if !p.AutoDelete || slices.ContainsFunc(plan.kept, func(k nebla.PrimaryIP) bool { return k.ID == p.ID }) {
 			plan.survivors = append(plan.survivors, p)
 		}
 	}
@@ -526,7 +529,7 @@ func serverRenameCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := api.C.PutServerWithResponse(cmd.Context(), s.Id, apiclient.PutServerJSONRequestBody{Name: &newName})
+			res, err := api.old.PutServerWithResponse(cmd.Context(), s.ID, apiclient.PutServerJSONRequestBody{Name: &newName})
 			if err != nil {
 				return err
 			}
@@ -544,7 +547,7 @@ func serverRenameCmd(a *app) *cobra.Command {
 }
 
 // serverImageName is the server's image, or "-" when it was built from a snapshot whose image is gone.
-func serverImageName(s apiclient.Server) string {
+func serverImageName(s nebla.Server) string {
 	if s.Image == nil {
 		return "-"
 	}
@@ -584,7 +587,7 @@ func serverUpdateCmd(a *app) *cobra.Command {
 		if lbl != nil {
 			body.Labels = &lbl
 		}
-		res, err := api.C.PutServerWithResponse(cmd.Context(), s.Id, body)
+		res, err := api.old.PutServerWithResponse(cmd.Context(), s.ID, body)
 		if err != nil {
 			return err
 		}

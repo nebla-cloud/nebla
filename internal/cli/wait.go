@@ -17,12 +17,14 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
 
@@ -55,14 +57,14 @@ func addWaitFlags(cmd *cobra.Command) *waitOpts {
 }
 
 // Wait polls each action in order until it finishes, writing progress to w.
-func (a *API) Wait(ctx context.Context, w io.Writer, tty bool, ids ...int64) ([]apiclient.Action, error) {
+func (a *API) Wait(ctx context.Context, w io.Writer, tty bool, ids ...int64) ([]nebla.Action, error) {
 	parent := ctx
 	if a.Timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, a.Timeout)
 		defer cancel()
 	}
-	done := make([]apiclient.Action, 0, len(ids))
+	done := make([]nebla.Action, 0, len(ids))
 	for _, id := range ids {
 		act, err := a.waitOne(ctx, w, tty, id)
 		if err != nil {
@@ -75,7 +77,7 @@ func (a *API) Wait(ctx context.Context, w io.Writer, tty bool, ids ...int64) ([]
 				}
 				return done, interruptedError{id}
 			}
-			if tty && act.Status != apiclient.ActionStatusError {
+			if tty && act.Status != nebla.ActionStatusError {
 				fmt.Fprintln(w)
 			}
 			return done, err
@@ -85,46 +87,42 @@ func (a *API) Wait(ctx context.Context, w io.Writer, tty bool, ids ...int64) ([]
 	return done, nil
 }
 
-func (a *API) waitOne(ctx context.Context, w io.Writer, tty bool, id int64) (apiclient.Action, error) {
+func (a *API) waitOne(ctx context.Context, w io.Writer, tty bool, id int64) (nebla.Action, error) {
 	delay := pollBase
 	for n := 0; ; n++ {
-		res, err := a.C.GetActionWithResponse(ctx, id)
+		v, err := a.C.Actions.Get(ctx, id)
 		if err != nil {
-			return apiclient.Action{}, err
-		}
-		v, err := result(res.StatusCode(), res.Body, res.JSON200)
-		if err != nil {
-			return apiclient.Action{}, err
+			return nebla.Action{}, err
 		}
 		act := *v
-		label := fmt.Sprintf("%s (%d)", act.Command, act.Id)
+		label := fmt.Sprintf("%s (%d)", act.Command, act.ID)
 		if tty {
 			fmt.Fprintf(w, "\rWaiting for %s ... %d%%", label, act.Progress)
 		} else if n == 0 {
 			fmt.Fprintf(w, "Waiting for %s\n", label)
 		}
 		switch act.Status {
-		case apiclient.ActionStatusSuccess:
+		case nebla.ActionStatusSuccess:
 			if tty {
 				fmt.Fprintf(w, "\rWaiting for %s ... done\n", label)
 			} else {
 				fmt.Fprintf(w, "%s: success\n", label)
 			}
 			return act, nil
-		case apiclient.ActionStatusError:
+		case nebla.ActionStatusError:
 			if tty {
 				fmt.Fprintf(w, "\rWaiting for %s ... error\n", label)
 			} else {
 				fmt.Fprintf(w, "%s: error\n", label)
 			}
-			e := APIError{}
-			if act.Error != nil {
-				e.Code, e.Message = act.Error.Code, act.Error.Message
+			msg := "unknown error"
+			if act.Error != nil && act.Error.Message != "" {
+				msg = act.Error.Message
+				if act.Error.Code != "" {
+					msg = fmt.Sprintf("%s (%s)", msg, act.Error.Code)
+				}
 			}
-			if e.Message == "" {
-				e.Message = "unknown error"
-			}
-			return act, fmt.Errorf("action %s failed: %s", label, e.Error())
+			return act, fmt.Errorf("action %s failed: %s", label, msg)
 		}
 		t := time.NewTimer(delay)
 		select {
@@ -138,14 +136,54 @@ func (a *API) waitOne(ctx context.Context, w io.Writer, tty bool, id int64) (api
 }
 
 // waitAction waits for act unless --no-wait and returns its final state.
-func (a *app) waitAction(cmd *cobra.Command, api *API, wo *waitOpts, act apiclient.Action) (apiclient.Action, error) {
+func (a *app) waitAction(cmd *cobra.Command, api *API, wo *waitOpts, act nebla.Action) (nebla.Action, error) {
 	if wo.NoWait {
 		return act, nil
 	}
 	api.Timeout = wo.Timeout
-	done, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), act.Id)
+	done, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), act.ID)
 	if err != nil {
 		return act, err
 	}
 	return done[0], nil
+}
+
+// waitActionOld is waitAction for write paths still on the old client. It
+// converts through JSON because both action shapes are identical.
+// Removed once every write path is ported.
+func (a *app) waitActionOld(cmd *cobra.Command, api *API, wo *waitOpts, act apiclient.Action) (apiclient.Action, error) {
+	var in nebla.Action
+	if err := convertJSON(act, &in); err != nil {
+		return act, err
+	}
+	out, err := a.waitAction(cmd, api, wo, in)
+	var res apiclient.Action
+	if cerr := convertJSON(out, &res); cerr != nil {
+		return act, cerr
+	}
+	return res, err
+}
+
+func convertJSON(from, to any) error {
+	b, err := json.Marshal(from)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, to)
+}
+
+// oldAction converts an SDK action to the old client's shape for write paths
+// not yet ported. Removed with waitActionOld.
+func oldAction(act nebla.Action) apiclient.Action {
+	var out apiclient.Action
+	_ = convertJSON(act, &out)
+	return out
+}
+
+// sdkValue converts a value from the old client to its SDK type. The shapes are
+// identical, so it cannot fail for the types used. Removed with waitActionOld.
+func sdkValue[T any](old any) T {
+	var out T
+	_ = convertJSON(old, &out)
+	return out
 }

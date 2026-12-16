@@ -255,7 +255,7 @@ func checkToken(ctx context.Context, env Env, t Target) error {
 		return err
 	}
 	one := 1
-	res, err := api.C.GetLocationsWithResponse(ctx, &apiclient.GetLocationsParams{PerPage: &one})
+	res, err := api.old.GetLocationsWithResponse(ctx, &apiclient.GetLocationsParams{PerPage: &one})
 	if err != nil {
 		return err
 	}

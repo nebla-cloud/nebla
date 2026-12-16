@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
 
@@ -35,14 +36,14 @@ func newVolumeCmd(a *app) *cobra.Command {
 func sizeString(gb int) string { return fmt.Sprintf("%d GB", gb) }
 
 // serverNames maps server ids to names; ids it cannot resolve stay unmapped.
-func serverNames(ctx context.Context, api *API, vols ...apiclient.Volume) map[int64]string {
+func serverNames(ctx context.Context, api *API, vols ...nebla.Volume) map[int64]string {
 	names := map[int64]string{}
 	for _, v := range vols {
 		if v.Server != nil {
-			list, err := api.Servers(ctx, apiclient.GetServersParams{})
+			list, err := api.Servers(ctx, nebla.ServerListOpts{})
 			if err == nil {
 				for _, s := range list {
-					names[s.Id] = s.Name
+					names[s.ID] = s.Name
 				}
 			}
 			break
@@ -51,7 +52,7 @@ func serverNames(ctx context.Context, api *API, vols ...apiclient.Volume) map[in
 	return names
 }
 
-func volumeServer(v apiclient.Volume, names map[int64]string) string {
+func volumeServer(v nebla.Volume, names map[int64]string) string {
 	if v.Server == nil {
 		return "-"
 	}
@@ -91,10 +92,10 @@ func volumeCreateCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ref := id64(s.Id)
+			ref := id64(s.ID)
 			body.Server = &ref
 		}
-		res, err := api.C.PostVolumesWithResponse(cmd.Context(), body)
+		res, err := api.old.PostVolumesWithResponse(cmd.Context(), body)
 		if err != nil {
 			return err
 		}
@@ -118,7 +119,7 @@ func volumeCreateCmd(a *app) *cobra.Command {
 		if err != nil {
 			return after(err)
 		}
-		vres, err := api.C.GetVolumeWithResponse(cmd.Context(), created.Volume.Id)
+		vres, err := api.old.GetVolumeWithResponse(cmd.Context(), created.Volume.Id)
 		if err != nil {
 			return after(err)
 		}
@@ -153,18 +154,18 @@ func volumeListCmd(a *app) *cobra.Command {
 			c.Flags().StringVarP(&selector, "selector", "l", "", "label selector, e.g. env=prod")
 			c.Flags().StringVar(&server, "server", "", "only volumes attached to this server id or name")
 		},
-		func(c *cobra.Command, api *API) ([]apiclient.Volume, error) {
-			var p apiclient.GetVolumesParams
+		func(c *cobra.Command, api *API) ([]nebla.Volume, error) {
+			var p nebla.VolumeListOpts
 			if selector != "" {
-				p.LabelSelector = &selector
+				p.LabelSelector = selector
 			}
 			if server != "" {
 				s, err := api.Server(c.Context(), server)
 				if err != nil {
 					return nil, err
 				}
-				ref := id64(s.Id)
-				p.Server = &ref
+				ref := id64(s.ID)
+				p.Server = ref
 			}
 			vols, err := api.Volumes(c.Context(), p)
 			if err != nil {
@@ -175,8 +176,8 @@ func volumeListCmd(a *app) *cobra.Command {
 			}
 			return vols, nil
 		},
-		func(v apiclient.Volume) []string {
-			return []string{id64(v.Id), v.Name, sizeString(v.Size), volumeServer(v, volNames), v.Location.Name, string(v.Status)}
+		func(v nebla.Volume) []string {
+			return []string{id64(v.ID), v.Name, sizeString(v.Size), volumeServer(v, volNames), v.Location.Name, string(v.Status)}
 		})
 }
 
@@ -199,7 +200,7 @@ func volumeDescribeCmd(a *app) *cobra.Command {
 				return p.Object(v)
 			}
 			p.KV([][2]string{
-				{"ID", id64(v.Id)},
+				{"ID", id64(v.ID)},
 				{"Name", v.Name},
 				{"Status", string(v.Status)},
 				{"Created", v.Created.Format(time.RFC3339)},
@@ -247,7 +248,7 @@ func volumeUpdateCmd(a *app) *cobra.Command {
 		if lbl != nil {
 			body.Labels = &lbl
 		}
-		res, err := api.C.PutVolumeWithResponse(cmd.Context(), v.Id, body)
+		res, err := api.old.PutVolumeWithResponse(cmd.Context(), v.ID, body)
 		if err != nil {
 			return err
 		}
@@ -274,7 +275,7 @@ func runVolumeAction(a *app, cmd *cobra.Command, wo *waitOpts, ref string, call 
 	if err != nil {
 		return err
 	}
-	created, err := call(api, cmd, v.Id)
+	created, err := call(api, cmd, v.ID)
 	if err != nil {
 		return err
 	}
@@ -285,7 +286,7 @@ func runVolumeAction(a *app, cmd *cobra.Command, wo *waitOpts, ref string, call 
 		if err != nil {
 			return err
 		}
-		act = fin[0]
+		act = oldAction(fin[0])
 	}
 	if a.flags.output != "table" {
 		return a.printer().Object(act)
@@ -310,7 +311,7 @@ func volumeAttachCmd(a *app) *cobra.Command {
 			if err != nil {
 				return nil, err
 			}
-			r, err := api.C.AttachVolumeWithResponse(c.Context(), id, apiclient.VolumeAttachInput{Server: id64(s.Id)})
+			r, err := api.old.AttachVolumeWithResponse(c.Context(), id, apiclient.VolumeAttachInput{Server: id64(s.ID)})
 			if err != nil {
 				return nil, err
 			}
@@ -326,7 +327,7 @@ func volumeDetachCmd(a *app) *cobra.Command {
 	wo := addWaitFlags(cmd)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		call := func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.C.DetachVolumeWithResponse(c.Context(), id)
+			r, err := api.old.DetachVolumeWithResponse(c.Context(), id)
 			if err != nil {
 				return nil, err
 			}
@@ -345,7 +346,7 @@ func volumeResizeCmd(a *app) *cobra.Command {
 	_ = cmd.MarkFlagRequired("size")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		call := func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.C.ResizeVolumeWithResponse(c.Context(), id, apiclient.VolumeResizeInput{Size: size})
+			r, err := api.old.ResizeVolumeWithResponse(c.Context(), id, apiclient.VolumeResizeInput{Size: size})
 			if err != nil {
 				return nil, err
 			}
@@ -368,7 +369,7 @@ func volumeDeleteCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		res, err := api.C.DeleteVolumeWithResponse(cmd.Context(), v.Id)
+		res, err := api.old.DeleteVolumeWithResponse(cmd.Context(), v.ID)
 		if err != nil {
 			return err
 		}
@@ -383,7 +384,7 @@ func volumeDeleteCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			act = done[0]
+			act = oldAction(done[0])
 		}
 		if a.flags.output != "table" {
 			return a.printer().Object(act)

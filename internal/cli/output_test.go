@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 )
 
 func TestTableAndNoHeader(t *testing.T) {
@@ -45,8 +45,8 @@ func TestTableAndNoHeader(t *testing.T) {
 }
 
 func TestObjectJSONAndYAML(t *testing.T) {
-	s := apiclient.Server{Id: 7, Name: "web"}
-	s.PublicNet.Ipv4 = &apiclient.ServerIp{Ip: "10.0.0.10"}
+	s := nebla.Server{ID: 7, Name: "web"}
+	s.PublicNet.IPv4 = &nebla.ServerIP{IP: "10.0.0.10"}
 	var b bytes.Buffer
 	if err := (Printer{Format: "json", Out: &b}).Object(s); err != nil {
 		t.Fatal(err)

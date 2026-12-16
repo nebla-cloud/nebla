@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
 
@@ -34,7 +35,7 @@ func newPrimaryIPCmd(a *app) *cobra.Command {
 	return cmd
 }
 
-func pipServer(p apiclient.PrimaryIp) string {
+func pipServer(p nebla.PrimaryIP) string {
 	if p.Server == nil {
 		return "-"
 	}
@@ -51,25 +52,24 @@ func pipListCmd(a *app) *cobra.Command {
 			c.Flags().StringVar(&location, "location", "", "only primary IPs in this location id or name")
 			c.Flags().StringVar(&typ, "type", "", "only this address family: ipv4 or ipv6")
 		},
-		func(c *cobra.Command, api *API) ([]apiclient.PrimaryIp, error) {
-			var p apiclient.GetPrimaryIpsParams
+		func(c *cobra.Command, api *API) ([]nebla.PrimaryIP, error) {
+			var p nebla.PrimaryIPListOpts
 			if selector != "" {
-				p.LabelSelector = &selector
+				p.LabelSelector = selector
 			}
 			if server != "" {
-				p.Server = &server
+				p.Server = server
 			}
 			if location != "" {
-				p.Location = &location
+				p.Location = location
 			}
 			if typ != "" {
-				t := apiclient.GetPrimaryIpsParamsType(typ)
-				p.Type = &t
+				p.Type = nebla.IPType(typ)
 			}
 			return api.PrimaryIPs(c.Context(), p)
 		},
-		func(p apiclient.PrimaryIp) []string {
-			return []string{id64(p.Id), p.Name, p.Ip, string(p.Type), p.Location.Name, pipServer(p), strconv.FormatBool(p.AutoDelete)}
+		func(p nebla.PrimaryIP) []string {
+			return []string{id64(p.ID), p.Name, p.IP, string(p.Type), p.Location.Name, pipServer(p), strconv.FormatBool(p.AutoDelete)}
 		})
 }
 
@@ -91,11 +91,11 @@ func pipDescribeCmd(a *app) *cobra.Command {
 				return a.printer().Object(p)
 			}
 			a.printer().KV([][2]string{
-				{"ID", id64(p.Id)},
+				{"ID", id64(p.ID)},
 				{"Name", p.Name},
 				{"Description", p.Description},
 				{"Type", string(p.Type)},
-				{"IP", p.Ip},
+				{"IP", p.IP},
 				{"Status", string(p.Status)},
 				{"Auto-delete", strconv.FormatBool(p.AutoDelete)},
 				{"Created", p.Created.Format(time.RFC3339)},
@@ -137,7 +137,7 @@ func pipCreateCmd(a *app) *cobra.Command {
 			off := false
 			body.AutoDelete = &off
 		}
-		res, err := api.C.PostPrimaryIpsWithResponse(cmd.Context(), body)
+		res, err := api.old.PostPrimaryIpsWithResponse(cmd.Context(), body)
 		if err != nil {
 			return err
 		}
@@ -214,7 +214,7 @@ func pipUpdateCmd(a *app) *cobra.Command {
 		if lbl != nil {
 			body.Labels = &lbl
 		}
-		upd, err := putPrimaryIP(cmd.Context(), api, p.Id, body)
+		upd, err := putPrimaryIP(cmd.Context(), api, p.ID, body)
 		if err != nil {
 			return err
 		}
@@ -227,26 +227,27 @@ func pipUpdateCmd(a *app) *cobra.Command {
 	return cmd
 }
 
-func putPrimaryIP(ctx context.Context, api *API, id int64, body apiclient.PutPrimaryIpJSONRequestBody) (*apiclient.PrimaryIp, error) {
-	res, err := api.C.PutPrimaryIpWithResponse(ctx, id, body)
+func putPrimaryIP(ctx context.Context, api *API, id int64, body apiclient.PutPrimaryIpJSONRequestBody) (*nebla.PrimaryIP, error) {
+	res, err := api.old.PutPrimaryIpWithResponse(ctx, id, body)
 	if err != nil {
 		return nil, err
 	}
-	return result(res.StatusCode(), res.Body, res.JSON200)
+	v, err := result(res.StatusCode(), res.Body, res.JSON200)
+	if err != nil {
+		return nil, err
+	}
+	out := sdkValue[nebla.PrimaryIP](v)
+	return &out, nil
 }
 
 // pipFinish waits for the assign or unassign action, then prints the result; warnings go to stderr in table output.
-func pipFinish(a *app, cmd *cobra.Command, api *API, wo *waitOpts, p apiclient.PrimaryIp, created *apiclient.PrimaryIpActionCreated, started, done string) error {
-	act, err := a.waitAction(cmd, api, wo, created.Action)
+func pipFinish(a *app, cmd *cobra.Command, api *API, wo *waitOpts, p nebla.PrimaryIP, created *apiclient.PrimaryIpActionCreated, started, done string) error {
+	act, err := a.waitActionOld(cmd, api, wo, created.Action)
 	if err != nil {
 		return err
 	}
 	if !wo.NoWait {
-		res, err := api.C.GetPrimaryIpWithResponse(cmd.Context(), p.Id)
-		if err != nil {
-			return err
-		}
-		cur, err := result(res.StatusCode(), res.Body, res.JSON200)
+		cur, err := api.C.PrimaryIPs.Get(cmd.Context(), p.ID)
 		if err != nil {
 			return err
 		}
@@ -278,7 +279,7 @@ func pipAssignCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		res, err := api.C.AssignPrimaryIpWithResponse(cmd.Context(), p.Id, apiclient.PrimaryIpAssignInput{Server: args[1]})
+		res, err := api.old.AssignPrimaryIpWithResponse(cmd.Context(), p.ID, apiclient.PrimaryIpAssignInput{Server: args[1]})
 		if err != nil {
 			return err
 		}
@@ -303,7 +304,7 @@ func pipUnassignCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		res, err := api.C.UnassignPrimaryIpWithResponse(cmd.Context(), p.Id)
+		res, err := api.old.UnassignPrimaryIpWithResponse(cmd.Context(), p.ID)
 		if err != nil {
 			return err
 		}
@@ -327,7 +328,7 @@ func pipDeleteCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		res, err := api.C.DeletePrimaryIpWithResponse(cmd.Context(), p.Id)
+		res, err := api.old.DeletePrimaryIpWithResponse(cmd.Context(), p.ID)
 		if err != nil {
 			return err
 		}
@@ -347,9 +348,9 @@ func pipDeleteCmd(a *app) *cobra.Command {
 func serverIPNames(ctx context.Context, api *API, serverID int64) map[int64]string {
 	ref := id64(serverID)
 	names := map[int64]string{}
-	if list, err := api.PrimaryIPs(ctx, apiclient.GetPrimaryIpsParams{Server: &ref}); err == nil {
+	if list, err := api.PrimaryIPs(ctx, nebla.PrimaryIPListOpts{Server: ref}); err == nil {
 		for _, p := range list {
-			names[p.Id] = p.Name
+			names[p.ID] = p.Name
 		}
 	}
 	return names

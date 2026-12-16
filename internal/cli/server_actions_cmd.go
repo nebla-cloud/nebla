@@ -34,7 +34,7 @@ func runServerAction(a *app, cmd *cobra.Command, wo *waitOpts, ref string, call 
 	if err != nil {
 		return err
 	}
-	v, err := call(api, cmd, s.Id)
+	v, err := call(api, cmd, s.ID)
 	if err != nil {
 		return err
 	}
@@ -45,7 +45,7 @@ func runServerAction(a *app, cmd *cobra.Command, wo *waitOpts, ref string, call 
 		if err != nil {
 			return err
 		}
-		act = fin[0]
+		act = oldAction(fin[0])
 	}
 	if a.flags.output != "table" {
 		return a.printer().Object(act)
@@ -64,35 +64,35 @@ func serverActionCmds(a *app) []*cobra.Command {
 		call             actionCall
 	}{
 		{"poweron", "Power on a server", "powered on", func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.C.PoweronServerWithResponse(c.Context(), id)
+			r, err := api.old.PoweronServerWithResponse(c.Context(), id)
 			if err != nil {
 				return nil, err
 			}
 			return result(r.StatusCode(), r.Body, r.JSON201)
 		}},
 		{"poweroff", "Power off a server", "powered off", func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.C.PoweroffServerWithResponse(c.Context(), id)
+			r, err := api.old.PoweroffServerWithResponse(c.Context(), id)
 			if err != nil {
 				return nil, err
 			}
 			return result(r.StatusCode(), r.Body, r.JSON201)
 		}},
 		{"reboot", "Reboot a server", "rebooted", func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.C.RebootServerWithResponse(c.Context(), id)
+			r, err := api.old.RebootServerWithResponse(c.Context(), id)
 			if err != nil {
 				return nil, err
 			}
 			return result(r.StatusCode(), r.Body, r.JSON201)
 		}},
 		{"reset", "Hard reset a server", "reset", func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.C.ResetServerWithResponse(c.Context(), id)
+			r, err := api.old.ResetServerWithResponse(c.Context(), id)
 			if err != nil {
 				return nil, err
 			}
 			return result(r.StatusCode(), r.Body, r.JSON201)
 		}},
 		{"shutdown", "Gracefully shut down a server", "shut down", func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.C.ShutdownServerWithResponse(c.Context(), id)
+			r, err := api.old.ShutdownServerWithResponse(c.Context(), id)
 			if err != nil {
 				return nil, err
 			}
@@ -128,7 +128,7 @@ func serverRebuildCmd(a *app) *cobra.Command {
 			body, from = apiclient.RebuildInput{Snapshot: &snapshot}, snapshot
 		}
 		call := func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.C.RebuildServerWithResponse(c.Context(), id, body)
+			r, err := api.old.RebuildServerWithResponse(c.Context(), id, body)
 			if err != nil {
 				return nil, err
 			}
@@ -149,7 +149,7 @@ func serverChangeTypeCmd(a *app) *cobra.Command {
 	_ = cmd.MarkFlagRequired("type")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		call := func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.C.ChangeServerTypeWithResponse(c.Context(), id, apiclient.ChangeTypeInput{ServerType: typ, UpgradeDisk: upgrade})
+			r, err := api.old.ChangeServerTypeWithResponse(c.Context(), id, apiclient.ChangeTypeInput{ServerType: typ, UpgradeDisk: upgrade})
 			if err != nil {
 				return nil, err
 			}
@@ -178,7 +178,7 @@ func serverResetPasswordCmd(a *app) *cobra.Command {
 				return err
 			}
 		}
-		r, err := api.C.ResetServerPasswordWithResponse(cmd.Context(), s.Id)
+		r, err := api.old.ResetServerPasswordWithResponse(cmd.Context(), s.ID)
 		if err != nil {
 			return err
 		}
