@@ -327,16 +327,16 @@ func (e IpPoolInputFamily) Valid() bool {
 
 // Defines values for LocationEnrollmentState.
 const (
-	Reported LocationEnrollmentState = "reported"
-	Waiting  LocationEnrollmentState = "waiting"
+	LocationEnrollmentStateReported LocationEnrollmentState = "reported"
+	LocationEnrollmentStateWaiting  LocationEnrollmentState = "waiting"
 )
 
 // Valid indicates whether the value is a known member of the LocationEnrollmentState enum.
 func (e LocationEnrollmentState) Valid() bool {
 	switch e {
-	case Reported:
+	case LocationEnrollmentStateReported:
 		return true
-	case Waiting:
+	case LocationEnrollmentStateWaiting:
 		return true
 	default:
 		return false
@@ -565,6 +565,30 @@ func (e SnapshotInputFormat) Valid() bool {
 	case SnapshotInputFormatRaw:
 		return true
 	case SnapshotInputFormatVmdk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SnapshotUploadStatusState.
+const (
+	SnapshotUploadStatusStateClosed     SnapshotUploadStatusState = "closed"
+	SnapshotUploadStatusStateProcessing SnapshotUploadStatusState = "processing"
+	SnapshotUploadStatusStateReceiving  SnapshotUploadStatusState = "receiving"
+	SnapshotUploadStatusStateWaiting    SnapshotUploadStatusState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the SnapshotUploadStatusState enum.
+func (e SnapshotUploadStatusState) Valid() bool {
+	switch e {
+	case SnapshotUploadStatusStateClosed:
+		return true
+	case SnapshotUploadStatusStateProcessing:
+		return true
+	case SnapshotUploadStatusStateReceiving:
+		return true
+	case SnapshotUploadStatusStateWaiting:
 		return true
 	default:
 		return false
@@ -1004,7 +1028,7 @@ type EnrollmentReportStorage struct {
 // Error defines model for Error.
 type Error struct {
 	Error struct {
-		// Code Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409). Image imports add import_url_forbidden (422), import_disabled (403) and import_unavailable (409), and an import action fails with download_failed, image_too_large, image_invalid or checksum_mismatch; quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403).
+		// Code Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409). Image imports add import_url_forbidden (422), import_disabled (403) and import_unavailable (409), and an import action fails with download_failed, image_too_large, image_invalid or checksum_mismatch. Uploads add upload_offset_mismatch and upload_not_ready (409), upload_closed (410), and the action failures upload_interrupted, upload_cancelled and upload_failed; quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403).
 		Code    string `json:"code"`
 		Message string `json:"message"`
 	} `json:"error"`
@@ -2046,7 +2070,7 @@ type SnapshotSource string
 // SnapshotStatus defines model for Snapshot.Status.
 type SnapshotStatus string
 
-// SnapshotInput Give exactly one of server and url
+// SnapshotInput Give exactly one of server, url and upload
 type SnapshotInput struct {
 	// Checksum Import only: sha256:<hex> or sha512:<hex>
 	Checksum    *string `json:"checksum,omitempty"`
@@ -2061,7 +2085,7 @@ type SnapshotInput struct {
 	// Labels At most 64; keys and values are 1-63 of [A-Za-z0-9._-] (keys may also use /), starting and ending alphanumeric; values may be empty
 	Labels *Labels `json:"labels,omitempty"`
 
-	// Location Location id or name; required with url
+	// Location Location id or name; required with url and upload
 	Location *string `json:"location,omitempty"`
 
 	// Name Defaults to <server>-<YYYYMMDD-HHMM> in UTC, or for an import the URL's file name plus -<YYYYMMDD-HHMM>
@@ -2078,6 +2102,15 @@ type SnapshotInput struct {
 
 	// Server Server id or name
 	Server *string `json:"server,omitempty"`
+
+	// Upload An image the member sends to Nebla in chunks after this request
+	Upload *struct {
+		// FileName Gives the default name and the format when it isn't given (.qcow2, .img, .raw, .vmdk)
+		FileName string `json:"file_name"`
+
+		// Size The file's size in bytes
+		Size int64 `json:"size"`
+	} `json:"upload,omitempty"`
 
 	// Url The http(s) address of a disk image to import
 	Url *string `json:"url,omitempty"`
@@ -2097,6 +2130,31 @@ type SnapshotUpdate struct {
 	// Protection A missing field keeps its current value; false on create
 	Protection *ProtectionInput `json:"protection,omitempty"`
 }
+
+// SnapshotUpload defines model for SnapshotUpload.
+type SnapshotUpload struct {
+	// ChunkMax The most bytes one chunk can carry
+	ChunkMax int64 `json:"chunk_max"`
+
+	// Offset How many bytes Nebla has taken
+	Offset int64 `json:"offset"`
+
+	// Size The file's size in bytes
+	Size int64 `json:"size"`
+}
+
+// SnapshotUploadStatus defines model for SnapshotUploadStatus.
+type SnapshotUploadStatus struct {
+	// Offset How many bytes Nebla has taken; send the next chunk from here
+	Offset int64 `json:"offset"`
+	Size   int64 `json:"size"`
+
+	// State waiting (nothing received yet), receiving, processing (every byte is in and the import job is working) or closed
+	State SnapshotUploadStatusState `json:"state"`
+}
+
+// SnapshotUploadStatusState waiting (nothing received yet), receiving, processing (every byte is in and the import job is working) or closed
+type SnapshotUploadStatusState string
 
 // SshKey defines model for SshKey.
 type SshKey struct {
@@ -2623,6 +2681,12 @@ type GetSnapshotActionsParams struct {
 
 	// Sort id, id:asc or id:desc (default)
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
+}
+
+// PutSnapshotUploadParams defines parameters for PutSnapshotUpload.
+type PutSnapshotUploadParams struct {
+	// UploadOffset Where this chunk starts, in bytes
+	UploadOffset int64 `json:"Upload-Offset"`
 }
 
 // GetSshKeysParams defines parameters for GetSshKeys.
@@ -3440,7 +3504,7 @@ type ServerInterface interface {
 	// GetSnapshots List the project's snapshots
 	// (GET /snapshots)
 	GetSnapshots(w http.ResponseWriter, r *http.Request, params GetSnapshotsParams)
-	// PostSnapshots Snapshot a server's boot disk, or import a disk image from a URL
+	// PostSnapshots Snapshot a server's boot disk, or import a disk image from a URL or an upload
 	// (POST /snapshots)
 	PostSnapshots(w http.ResponseWriter, r *http.Request)
 	// DeleteSnapshot Delete a snapshot
@@ -3455,6 +3519,15 @@ type ServerInterface interface {
 	// GetSnapshotActions List a snapshot's actions
 	// (GET /snapshots/{id}/actions)
 	GetSnapshotActions(w http.ResponseWriter, r *http.Request, id ID, params GetSnapshotActionsParams)
+	// DeleteSnapshotUpload Cancel an image upload
+	// (DELETE /snapshots/{id}/upload)
+	DeleteSnapshotUpload(w http.ResponseWriter, r *http.Request, id ID)
+	// GetSnapshotUpload Where an image upload stands
+	// (GET /snapshots/{id}/upload)
+	GetSnapshotUpload(w http.ResponseWriter, r *http.Request, id ID)
+	// PutSnapshotUpload Send one chunk of an image upload
+	// (PUT /snapshots/{id}/upload)
+	PutSnapshotUpload(w http.ResponseWriter, r *http.Request, id ID, params PutSnapshotUploadParams)
 	// GetSshKeys List the project's SSH keys
 	// (GET /ssh_keys)
 	GetSshKeys(w http.ResponseWriter, r *http.Request, params GetSshKeysParams)
@@ -4400,7 +4473,7 @@ func (_ Unimplemented) GetSnapshots(w http.ResponseWriter, r *http.Request, para
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// PostSnapshots Snapshot a server's boot disk, or import a disk image from a URL
+// PostSnapshots Snapshot a server's boot disk, or import a disk image from a URL or an upload
 // (POST /snapshots)
 func (_ Unimplemented) PostSnapshots(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -4427,6 +4500,24 @@ func (_ Unimplemented) PutSnapshot(w http.ResponseWriter, r *http.Request, id ID
 // GetSnapshotActions List a snapshot's actions
 // (GET /snapshots/{id}/actions)
 func (_ Unimplemented) GetSnapshotActions(w http.ResponseWriter, r *http.Request, id ID, params GetSnapshotActionsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteSnapshotUpload Cancel an image upload
+// (DELETE /snapshots/{id}/upload)
+func (_ Unimplemented) DeleteSnapshotUpload(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSnapshotUpload Where an image upload stands
+// (GET /snapshots/{id}/upload)
+func (_ Unimplemented) GetSnapshotUpload(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutSnapshotUpload Send one chunk of an image upload
+// (PUT /snapshots/{id}/upload)
+func (_ Unimplemented) PutSnapshotUpload(w http.ResponseWriter, r *http.Request, id ID, params PutSnapshotUploadParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -9322,6 +9413,112 @@ func (siw *ServerInterfaceWrapper) GetSnapshotActions(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteSnapshotUpload operation middleware
+func (siw *ServerInterfaceWrapper) DeleteSnapshotUpload(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteSnapshotUpload(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSnapshotUpload operation middleware
+func (siw *ServerInterfaceWrapper) GetSnapshotUpload(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSnapshotUpload(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutSnapshotUpload operation middleware
+func (siw *ServerInterfaceWrapper) PutSnapshotUpload(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutSnapshotUploadParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Upload-Offset" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Upload-Offset")]; found {
+		var UploadOffset int64
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Upload-Offset", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Upload-Offset", valueList[0], &UploadOffset, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "integer", Format: "int64"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Upload-Offset", Err: err})
+			return
+		}
+
+		params.UploadOffset = UploadOffset
+
+	} else {
+		err := fmt.Errorf("Header parameter Upload-Offset is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Upload-Offset", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutSnapshotUpload(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSshKeys operation middleware
 func (siw *ServerInterfaceWrapper) GetSshKeys(w http.ResponseWriter, r *http.Request) {
 
@@ -10380,6 +10577,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/snapshots/{id}", wrapper.PutSnapshot)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/snapshots/{id}/upload", wrapper.DeleteSnapshotUpload)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/snapshots/{id}/upload", wrapper.GetSnapshotUpload)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/snapshots/{id}/upload", wrapper.PutSnapshotUpload)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/snapshots/{id}/actions", wrapper.GetSnapshotActions)
@@ -24048,6 +24254,9 @@ type PostSnapshotsResponseObject interface {
 type PostSnapshots201JSONResponse struct {
 	Action   Action   `json:"action"`
 	Snapshot Snapshot `json:"snapshot"`
+
+	// Upload Only for an upload; send the image to PUT /snapshots/{id}/upload
+	Upload *SnapshotUpload `json:"upload,omitempty"`
 }
 
 func (response PostSnapshots201JSONResponse) VisitPostSnapshotsResponse(w http.ResponseWriter) error {
@@ -24525,6 +24734,301 @@ type GetSnapshotActionsdefaultJSONResponse struct {
 }
 
 func (response GetSnapshotActionsdefaultJSONResponse) VisitGetSnapshotActionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSnapshotUploadRequestObject struct {
+	Id ID `json:"id"`
+}
+
+type DeleteSnapshotUploadResponseObject interface {
+	VisitDeleteSnapshotUploadResponse(w http.ResponseWriter) error
+}
+
+type DeleteSnapshotUpload204Response struct {
+}
+
+func (response DeleteSnapshotUpload204Response) VisitDeleteSnapshotUploadResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteSnapshotUpload401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteSnapshotUpload401JSONResponse) VisitDeleteSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSnapshotUpload403JSONResponse Error
+
+func (response DeleteSnapshotUpload403JSONResponse) VisitDeleteSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSnapshotUpload404JSONResponse Error
+
+func (response DeleteSnapshotUpload404JSONResponse) VisitDeleteSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSnapshotUpload410JSONResponse Error
+
+func (response DeleteSnapshotUpload410JSONResponse) VisitDeleteSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(410)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSnapshotUploaddefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteSnapshotUploaddefaultJSONResponse) VisitDeleteSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSnapshotUploadRequestObject struct {
+	Id ID `json:"id"`
+}
+
+type GetSnapshotUploadResponseObject interface {
+	VisitGetSnapshotUploadResponse(w http.ResponseWriter) error
+}
+
+type GetSnapshotUpload200JSONResponse SnapshotUploadStatus
+
+func (response GetSnapshotUpload200JSONResponse) VisitGetSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSnapshotUpload401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetSnapshotUpload401JSONResponse) VisitGetSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSnapshotUpload404JSONResponse Error
+
+func (response GetSnapshotUpload404JSONResponse) VisitGetSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSnapshotUploaddefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetSnapshotUploaddefaultJSONResponse) VisitGetSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSnapshotUploadRequestObject struct {
+	Id     ID `json:"id"`
+	Params PutSnapshotUploadParams
+	Body   io.Reader
+}
+
+type PutSnapshotUploadResponseObject interface {
+	VisitPutSnapshotUploadResponse(w http.ResponseWriter) error
+}
+
+type PutSnapshotUpload200JSONResponse SnapshotUploadStatus
+
+func (response PutSnapshotUpload200JSONResponse) VisitPutSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSnapshotUpload401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PutSnapshotUpload401JSONResponse) VisitPutSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSnapshotUpload403JSONResponse Error
+
+func (response PutSnapshotUpload403JSONResponse) VisitPutSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSnapshotUpload404JSONResponse Error
+
+func (response PutSnapshotUpload404JSONResponse) VisitPutSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSnapshotUpload409JSONResponse Error
+
+func (response PutSnapshotUpload409JSONResponse) VisitPutSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSnapshotUpload410JSONResponse Error
+
+func (response PutSnapshotUpload410JSONResponse) VisitPutSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(410)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSnapshotUpload422JSONResponse Error
+
+func (response PutSnapshotUpload422JSONResponse) VisitPutSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSnapshotUpload503JSONResponse Error
+
+func (response PutSnapshotUpload503JSONResponse) VisitPutSnapshotUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSnapshotUploaddefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PutSnapshotUploaddefaultJSONResponse) VisitPutSnapshotUploadResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -26394,7 +26898,7 @@ type StrictServerInterface interface {
 	// GetSnapshots List the project's snapshots
 	// (GET /snapshots)
 	GetSnapshots(ctx context.Context, request GetSnapshotsRequestObject) (GetSnapshotsResponseObject, error)
-	// PostSnapshots Snapshot a server's boot disk, or import a disk image from a URL
+	// PostSnapshots Snapshot a server's boot disk, or import a disk image from a URL or an upload
 	// (POST /snapshots)
 	PostSnapshots(ctx context.Context, request PostSnapshotsRequestObject) (PostSnapshotsResponseObject, error)
 	// DeleteSnapshot Delete a snapshot
@@ -26409,6 +26913,15 @@ type StrictServerInterface interface {
 	// GetSnapshotActions List a snapshot's actions
 	// (GET /snapshots/{id}/actions)
 	GetSnapshotActions(ctx context.Context, request GetSnapshotActionsRequestObject) (GetSnapshotActionsResponseObject, error)
+	// DeleteSnapshotUpload Cancel an image upload
+	// (DELETE /snapshots/{id}/upload)
+	DeleteSnapshotUpload(ctx context.Context, request DeleteSnapshotUploadRequestObject) (DeleteSnapshotUploadResponseObject, error)
+	// GetSnapshotUpload Where an image upload stands
+	// (GET /snapshots/{id}/upload)
+	GetSnapshotUpload(ctx context.Context, request GetSnapshotUploadRequestObject) (GetSnapshotUploadResponseObject, error)
+	// PutSnapshotUpload Send one chunk of an image upload
+	// (PUT /snapshots/{id}/upload)
+	PutSnapshotUpload(ctx context.Context, request PutSnapshotUploadRequestObject) (PutSnapshotUploadResponseObject, error)
 	// GetSshKeys List the project's SSH keys
 	// (GET /ssh_keys)
 	GetSshKeys(ctx context.Context, request GetSshKeysRequestObject) (GetSshKeysResponseObject, error)
@@ -30847,6 +31360,87 @@ func (sh *strictHandler) GetSnapshotActions(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSnapshotActionsResponseObject); ok {
 		if err := validResponse.VisitGetSnapshotActionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteSnapshotUpload operation middleware
+func (sh *strictHandler) DeleteSnapshotUpload(w http.ResponseWriter, r *http.Request, id ID) {
+	var request DeleteSnapshotUploadRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteSnapshotUpload(ctx, request.(DeleteSnapshotUploadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteSnapshotUpload")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteSnapshotUploadResponseObject); ok {
+		if err := validResponse.VisitDeleteSnapshotUploadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSnapshotUpload operation middleware
+func (sh *strictHandler) GetSnapshotUpload(w http.ResponseWriter, r *http.Request, id ID) {
+	var request GetSnapshotUploadRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetSnapshotUpload(ctx, request.(GetSnapshotUploadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSnapshotUpload")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSnapshotUploadResponseObject); ok {
+		if err := validResponse.VisitGetSnapshotUploadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutSnapshotUpload operation middleware
+func (sh *strictHandler) PutSnapshotUpload(w http.ResponseWriter, r *http.Request, id ID, params PutSnapshotUploadParams) {
+	var request PutSnapshotUploadRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutSnapshotUpload(ctx, request.(PutSnapshotUploadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutSnapshotUpload")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutSnapshotUploadResponseObject); ok {
+		if err := validResponse.VisitPutSnapshotUploadResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

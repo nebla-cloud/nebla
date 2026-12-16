@@ -316,6 +316,26 @@ func (c *Client) Send(method, path string, body any) *http.Response {
 	return res
 }
 
+// SendRaw performs a request with a raw body and extra headers.
+func (c *Client) SendRaw(method, path string, body io.Reader, hdr map[string]string) *http.Response {
+	c.app.t.Helper()
+	req, err := http.NewRequest(method, c.app.URL+path, body)
+	if err != nil {
+		c.app.t.Fatal(err)
+	}
+	for k, v := range c.header {
+		req.Header[k] = v
+	}
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	res, err := c.hc.Do(req)
+	if err != nil {
+		c.app.t.Fatal(err)
+	}
+	return res
+}
+
 func (c *Client) Get(path string) *http.Response { return c.Send(http.MethodGet, path, nil) }
 
 func newReq(t *testing.T, method, url string, body any) *http.Request {

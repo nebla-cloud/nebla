@@ -121,6 +121,28 @@ type server struct {
 
 const maxBodyBytes = 1 << 20
 
+// uploadReadTimeout is how long one image chunk may take to arrive, in place of the server's ReadTimeout.
+const uploadReadTimeout = 10 * time.Minute
+
+// isChunkPut reports whether r is PUT /v1/snapshots/{id}/upload, the one route whose body is not limited to
+// maxBodyBytes (the upload manager caps a chunk) and whose requests take no API rate-limit tokens.
+func isChunkPut(r *http.Request) bool {
+	rest, ok := strings.CutPrefix(r.URL.Path, "/v1/snapshots/")
+	if r.Method != http.MethodPut || !ok {
+		return false
+	}
+	id, ok := strings.CutSuffix(rest, "/upload")
+	if !ok || id == "" {
+		return false
+	}
+	for _, c := range id {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 var _ apigen.StrictServerInterface = (*server)(nil)
 
 const healthzTimeout = 2 * time.Second
@@ -225,7 +247,9 @@ func New(deps Deps) http.Handler {
 	api.Use(s.rateLimitMiddleware)
 	api.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+			if !isChunkPut(r) {
+				r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+			}
 			next.ServeHTTP(w, r)
 		})
 	})

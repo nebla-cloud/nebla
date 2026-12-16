@@ -133,3 +133,47 @@ func TestLoginLimitTrustedProxyUsesForwardedIP(t *testing.T) {
 	require.Equal(t, 429, fromIP(t, app, "POST", "/v1/auth/login", "198.51.100.1", b))
 	require.Equal(t, 401, fromIP(t, app, "POST", "/v1/auth/login", "198.51.100.2", b))
 }
+
+func TestSnapshotUploadNoRateTokens(t *testing.T) {
+	var offset atomic.Int64
+	var frozen atomic.Bool
+	start := time.Now()
+	lim := ratelimit.New(rate.Every(time.Hour/3600), 3)
+	// Until frozen, every request finds a full bucket, so the fixtures can be built.
+	lim.SetClock(func() time.Time {
+		if !frozen.Load() {
+			offset.Add(int64(2 * time.Hour))
+		}
+		return start.Add(time.Duration(offset.Load()))
+	})
+	e := uploadEnvHTTP(t, func(d *httpapi.Deps) { d.APILimiter = lim })
+	snap := postUpload(t, e, 100<<20, true).Snapshot
+	frozen.Store(true)
+	tok := e.App.TokenClient(e.Admin.CreateToken(e.Project, "read_write"))
+	frozen.Store(false)
+	offset.Add(int64(2 * time.Hour))
+	frozen.Store(true)
+
+	for i := range 10 {
+		res := putChunk(e, tok, snap.ID, itoa(int64(i)), []byte("x"))
+		require.NotEqual(t, http.StatusTooManyRequests, res.StatusCode, i)
+		require.Empty(t, res.Header.Get("RateLimit-Limit"), i)
+	}
+	// The bucket is still full: three requests pass, the fourth is limited.
+	for i := range 3 {
+		require.Equal(t, 200, tok.Get("/v1/servers").StatusCode, i)
+	}
+	require.Equal(t, http.StatusTooManyRequests, tok.Get("/v1/servers").StatusCode)
+}
+
+// A chunk PUT that fails authentication still counts against the IP, so credentials can't be guessed on it.
+func TestSnapshotUploadBadCredentialsAreLimited(t *testing.T) {
+	lim := ratelimit.New(rate.Every(time.Hour/3600), 2)
+	app := testutil.NewApp(t, func(d *httpapi.Deps) { d.APILimiter = lim })
+	bad := app.TokenClient("nope")
+	var last int
+	for range 4 {
+		last = bad.SendRaw(http.MethodPut, "/v1/snapshots/1/upload", bytes.NewReader([]byte("x")), map[string]string{"Upload-Offset": "0"}).StatusCode
+	}
+	require.Equal(t, http.StatusTooManyRequests, last)
+}

@@ -19,6 +19,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
@@ -41,6 +42,8 @@ type rlState struct {
 	w    http.ResponseWriter
 	ip   string
 	done bool
+	// free spares an authenticated request its token (chunk PUTs); failed logins and anonymous requests still count by IP.
+	free bool
 }
 
 // consume takes one token for key, writes the RateLimit headers, and returns 429 when empty.
@@ -49,6 +52,9 @@ func (st *rlState) consume(key string) error {
 		return nil
 	}
 	st.done = true
+	if st.free && !strings.HasPrefix(key, "ip:") {
+		return nil
+	}
 	res := st.s.apiLimit.Reserve(key)
 	h := st.w.Header()
 	h.Set("RateLimit-Limit", strconv.Itoa(int(float64(st.s.apiLimit.Rate())*3600+0.5)))
@@ -85,7 +91,7 @@ func newAPILimiter(l *ratelimit.Limiter) *ratelimit.Limiter {
 // rateLimitMiddleware limits anonymous requests by IP; authenticate limits credentialed ones by principal.
 func (s *server) rateLimitMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		st := &rlState{s: s, w: w, ip: realip.ClientIP(r, s.deps.Config.TrustedProxies)}
+		st := &rlState{s: s, w: w, ip: realip.ClientIP(r, s.deps.Config.TrustedProxies), free: isChunkPut(r)}
 		rw := &rlWriter{ResponseWriter: w, st: st}
 		if r.Header.Get("Authorization") == "" {
 			if _, cerr := r.Cookie(sessionCookie); cerr != nil {

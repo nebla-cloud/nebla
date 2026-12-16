@@ -17,6 +17,8 @@ package httpapi
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
@@ -102,8 +104,14 @@ func (s *server) PostSnapshots(ctx context.Context, req apigen.PostSnapshotsRequ
 		return nil, err
 	}
 	b := req.Body
-	if (b.Server == nil) == (b.Url == nil) {
-		return nil, apierr.New(http.StatusUnprocessableEntity, "invalid_input", "give exactly one of server and url")
+	given := 0
+	for _, g := range []bool{b.Server != nil, b.Url != nil, b.Upload != nil} {
+		if g {
+			given++
+		}
+	}
+	if given != 1 {
+		return nil, apierr.New(http.StatusUnprocessableEntity, "invalid_input", "give exactly one of server, url and upload")
 	}
 	var labels map[string]string
 	if b.Labels != nil {
@@ -123,14 +131,24 @@ func (s *server) PostSnapshots(ctx context.Context, req apigen.PostSnapshotsRequ
 	}
 	var v snapshots.Snapshot
 	var a actions.Action
-	if b.Url != nil {
+	var upload *apigen.SnapshotUpload
+	switch {
+	case b.Upload != nil:
+		if deref(b.ForceStop) {
+			return nil, apierr.New(http.StatusUnprocessableEntity, "invalid_input", "force_stop doesn't apply to an import")
+		}
+		v, a, err = s.snapshots.Upload(ctx, sc.ProjectID, snapshots.UploadInput{FileName: b.Upload.FileName, Size: b.Upload.Size,
+			Location: deref(b.Location), Name: deref(b.Name), Format: string(deref(b.Format)), Checksum: deref(b.Checksum),
+			OSFlavor: deref(b.OsFlavor), OSVersion: deref(b.OsVersion), Description: deref(b.Description), Labels: labels, DeleteProtected: protected})
+		upload = &apigen.SnapshotUpload{Offset: 0, Size: b.Upload.Size, ChunkMax: snapshots.MaxChunk}
+	case b.Url != nil:
 		if deref(b.ForceStop) {
 			return nil, apierr.New(http.StatusUnprocessableEntity, "invalid_input", "force_stop doesn't apply to an import")
 		}
 		v, a, err = s.snapshots.Import(ctx, sc.ProjectID, snapshots.ImportInput{URL: *b.Url, Location: deref(b.Location), Name: deref(b.Name),
 			Format: string(deref(b.Format)), Checksum: deref(b.Checksum), OSFlavor: deref(b.OsFlavor), OSVersion: deref(b.OsVersion),
 			Description: deref(b.Description), Labels: labels, DeleteProtected: protected})
-	} else {
+	default:
 		v, a, err = s.snapshots.Create(ctx, sc.ProjectID, snapshots.CreateInput{Server: *b.Server, Name: deref(b.Name),
 			Description: deref(b.Description), Labels: labels, ForceStop: deref(b.ForceStop), DeleteProtected: protected})
 	}
@@ -141,7 +159,7 @@ func (s *server) PostSnapshots(ctx context.Context, req apigen.PostSnapshotsRequ
 	if err != nil {
 		return nil, err
 	}
-	return apigen.PostSnapshots201JSONResponse{Snapshot: snap, Action: apiAction(a)}, nil
+	return apigen.PostSnapshots201JSONResponse{Snapshot: snap, Action: apiAction(a), Upload: upload}, nil
 }
 
 func (s *server) GetSnapshot(ctx context.Context, req apigen.GetSnapshotRequestObject) (apigen.GetSnapshotResponseObject, error) {
@@ -209,4 +227,76 @@ func (s *server) GetSnapshotActions(ctx context.Context, req apigen.GetSnapshotA
 		out.Actions[i] = apiAction(a)
 	}
 	return out, nil
+}
+
+// uploads is the upload manager, or 503 when the panel runs without one.
+func (s *server) uploads() (*snapshots.Uploads, error) {
+	if s.deps.Uploads == nil {
+		return nil, apierr.New(http.StatusServiceUnavailable, "service_unavailable", "image uploads are not running")
+	}
+	return s.deps.Uploads, nil
+}
+
+func apiUploadStatus(st snapshots.UploadStatus) apigen.SnapshotUploadStatus {
+	return apigen.SnapshotUploadStatus{Offset: st.Offset, Size: st.Size, State: apigen.SnapshotUploadStatusState(st.State)}
+}
+
+func (s *server) GetSnapshotUpload(ctx context.Context, req apigen.GetSnapshotUploadRequestObject) (apigen.GetSnapshotUploadResponseObject, error) {
+	sc, err := mustScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	up, err := s.uploads()
+	if err != nil {
+		return nil, err
+	}
+	st, err := up.Status(ctx, sc.ProjectID, req.Id)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetSnapshotUpload200JSONResponse(apiUploadStatus(st)), nil
+}
+
+func (s *server) PutSnapshotUpload(ctx context.Context, req apigen.PutSnapshotUploadRequestObject) (apigen.PutSnapshotUploadResponseObject, error) {
+	sc, err := mustScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Params.UploadOffset < 0 {
+		return nil, apierr.New(http.StatusUnprocessableEntity, "invalid_input", "Upload-Offset can't be negative")
+	}
+	if r, ok := ctx.Value(requestKey).(*http.Request); ok && r.ContentLength > snapshots.MaxChunk {
+		return nil, apierr.New(http.StatusUnprocessableEntity, "invalid_input", fmt.Sprintf("a chunk can be at most %d bytes", snapshots.MaxChunk))
+	}
+	up, err := s.uploads()
+	if err != nil {
+		return nil, err
+	}
+	st, err := up.Put(ctx, sc.ProjectID, req.Id, req.Params.UploadOffset, req.Body)
+	if err != nil {
+		var e apierr.E
+		var pe *apierr.E
+		if !errors.As(err, &e) && !errors.As(err, &pe) {
+			// The body couldn't be read to the end: the client went away or the connection broke. The offset
+			// still moved by what got through, and the client asks for it.
+			return nil, apierr.New(http.StatusBadRequest, "invalid_input", "the chunk could not be read")
+		}
+		return nil, err
+	}
+	return apigen.PutSnapshotUpload200JSONResponse(apiUploadStatus(st)), nil
+}
+
+func (s *server) DeleteSnapshotUpload(ctx context.Context, req apigen.DeleteSnapshotUploadRequestObject) (apigen.DeleteSnapshotUploadResponseObject, error) {
+	sc, err := mustScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	up, err := s.uploads()
+	if err != nil {
+		return nil, err
+	}
+	if err := up.Cancel(ctx, sc.ProjectID, req.Id); err != nil {
+		return nil, err
+	}
+	return apigen.DeleteSnapshotUpload204Response{}, nil
 }

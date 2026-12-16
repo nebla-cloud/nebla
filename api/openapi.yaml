@@ -2904,15 +2904,17 @@ paths:
     post:
       operationId: postSnapshots
       x-nebla-scope: project
-      summary: Snapshot a server's boot disk, or import a disk image from a URL
+      summary: Snapshot a server's boot disk, or import a disk image from a URL or an upload
       description: >-
-        Give exactly one of server and url. With server, a running server is shut down and started again. With url, the image is downloaded in the
+        Give exactly one of server, url and upload. With upload, the image is sent afterwards in chunks to PUT /snapshots/{id}/upload; the response
+        has the upload's size and the largest chunk. With server, a running server is shut down and started again. With url, the image is downloaded in the
         background and becomes a snapshot (source import) in the given location; force_stop doesn't apply. Errors: snapshots_unavailable (422, the
         location has no snapshot storage), quota_exceeded (422), server_not_ready (409, the server is neither running nor off), locked (409, the
         server is busy), backup_in_progress (409), server_changed (409) and pve_unreachable (503). Imports add import_disabled (403, an admin turned
         image imports off), import_unavailable (409, the location has no import storage or no host is online) and import_url_forbidden (422, the URL
         isn't allowed); the import action
-        can fail with download_failed, image_too_large, image_invalid or checksum_mismatch.
+        can fail with download_failed, image_too_large, image_invalid or checksum_mismatch, and an upload with upload_interrupted, upload_cancelled
+        or upload_failed.
       requestBody:
         required: true
         content:
@@ -2929,6 +2931,9 @@ paths:
                 properties:
                   snapshot: { $ref: "#/components/schemas/Snapshot" }
                   action: { $ref: "#/components/schemas/Action" }
+                  upload:
+                    allOf: [{ $ref: "#/components/schemas/SnapshotUpload" }]
+                    description: Only for an upload; send the image to PUT /snapshots/{id}/upload
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -2993,6 +2998,72 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /snapshots/{id}/upload:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      operationId: getSnapshotUpload
+      x-nebla-scope: project
+      summary: Where an image upload stands
+      description: "Errors: not_found (404, not an upload of this project)."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SnapshotUploadStatus" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: putSnapshotUpload
+      x-nebla-scope: project
+      summary: Send one chunk of an image upload
+      description: >-
+        The body is raw bytes, at most 64 MiB (not subject to the usual 1 MiB request limit), starting at Upload-Offset. The offset must be the
+        upload's current offset, else upload_offset_mismatch (409; the message has the current offset, and GET has it too). The chunk that
+        reaches the file's size returns after Proxmox has the whole file and the checksum matched, so its response carries the outcome. A
+        connection that drops mid-chunk is fine: ask for the offset and resend from there. Errors: upload_not_ready (409, with Retry-After; the
+        import job hasn't picked a host yet), upload_closed (410, the upload is over), invalid_input (422, a missing or negative offset, a chunk
+        over 64 MiB, or bytes past the file's size), and the import's own failures such as image_invalid and checksum_mismatch. Chunk requests
+        don't use the API rate limit.
+      parameters:
+        - name: Upload-Offset
+          in: header
+          required: true
+          description: Where this chunk starts, in bytes
+          schema: { type: integer, format: int64, minimum: 0 }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: The chunk was taken
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SnapshotUploadStatus" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "410": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteSnapshotUpload
+      x-nebla-scope: project
+      summary: Cancel an image upload
+      description: The import action then fails with upload_cancelled; delete the snapshot once it has.
+      responses:
+        "204": { description: Cancelled }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "410": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
   /snapshots/{id}/actions:
     parameters:
@@ -4004,7 +4075,8 @@ components:
               description: >-
                 Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422),
                 and snapshot_in_use and snapshot_not_ready (409). Image imports add import_url_forbidden (422), import_disabled (403) and import_unavailable (409), and an
-                import action fails with download_failed, image_too_large, image_invalid or checksum_mismatch; quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused.
+                import action fails with download_failed, image_too_large, image_invalid or checksum_mismatch. Uploads add upload_offset_mismatch and upload_not_ready (409),
+                upload_closed (410), and the action failures upload_interrupted, upload_cancelled and upload_failed; quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused.
                 Delete and rebuild protection give protected (409).
                 Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403).
             message: { type: string }
@@ -4914,12 +4986,19 @@ components:
         created: { type: string, format: date-time }
     SnapshotInput:
       type: object
-      description: Give exactly one of server and url
+      description: Give exactly one of server, url and upload
       properties:
         protection: { $ref: "#/components/schemas/ProtectionInput" }
         server: { type: string, description: Server id or name }
         url: { type: string, description: The http(s) address of a disk image to import }
-        location: { type: string, description: Location id or name; required with url }
+        upload:
+          type: object
+          description: An image the member sends to Nebla in chunks after this request
+          required: [file_name, size]
+          properties:
+            file_name: { type: string, minLength: 1, maxLength: 255, description: "Gives the default name and the format when it isn't given (.qcow2, .img, .raw, .vmdk)" }
+            size: { type: integer, format: int64, minimum: 1, description: The file's size in bytes }
+        location: { type: string, description: Location id or name; required with url and upload }
         name: { type: string, description: "Defaults to <server>-<YYYYMMDD-HHMM> in UTC, or for an import the URL's file name plus -<YYYYMMDD-HHMM>" }
         description: { type: string }
         labels: { $ref: "#/components/schemas/Labels" }
@@ -4928,6 +5007,23 @@ components:
         checksum: { type: string, description: "Import only: sha256:<hex> or sha512:<hex>" }
         os_flavor: { type: string, description: Import only }
         os_version: { type: string, description: Import only }
+    SnapshotUpload:
+      type: object
+      required: [offset, size, chunk_max]
+      properties:
+        offset: { type: integer, format: int64, description: How many bytes Nebla has taken }
+        size: { type: integer, format: int64, description: The file's size in bytes }
+        chunk_max: { type: integer, format: int64, description: The most bytes one chunk can carry }
+    SnapshotUploadStatus:
+      type: object
+      required: [offset, size, state]
+      properties:
+        offset: { type: integer, format: int64, description: How many bytes Nebla has taken; send the next chunk from here }
+        size: { type: integer, format: int64 }
+        state:
+          type: string
+          enum: [waiting, receiving, processing, closed]
+          description: waiting (nothing received yet), receiving, processing (every byte is in and the import job is working) or closed
     SnapshotUpdate:
       type: object
       properties:

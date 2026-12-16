@@ -21,6 +21,7 @@ import (
 	"net/http"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/apigen"
 )
 
 // WriteError writes the standard error envelope.
@@ -35,11 +36,13 @@ func WriteError(w http.ResponseWriter, status int, code, msg string) {
 func (s *server) responseError(w http.ResponseWriter, _ *http.Request, err error) {
 	var pe *apierr.E
 	if errors.As(err, &pe) && pe != nil {
+		retryAfter(w, pe.Code)
 		WriteError(w, pe.Status, pe.Code, pe.Msg)
 		return
 	}
 	var e apierr.E
 	if errors.As(err, &e) {
+		retryAfter(w, e.Code)
 		WriteError(w, e.Status, e.Code, e.Msg)
 		return
 	}
@@ -47,10 +50,24 @@ func (s *server) responseError(w http.ResponseWriter, _ *http.Request, err error
 	WriteError(w, http.StatusInternalServerError, "internal_error", "internal error")
 }
 
+// retryAfter tells a client when to retry the errors that say "not yet".
+func retryAfter(w http.ResponseWriter, code string) {
+	if code == "upload_not_ready" {
+		w.Header().Set("Retry-After", "2")
+	}
+}
+
 func requestError(w http.ResponseWriter, _ *http.Request, err error) {
 	var mbe *http.MaxBytesError
 	if errors.As(err, &mbe) {
 		WriteError(w, http.StatusRequestEntityTooLarge, "request_too_large", "request body too large")
+		return
+	}
+	// The offset is the one header a member can get wrong; it is input, not a malformed request.
+	var req *apigen.RequiredHeaderError
+	var inv *apigen.InvalidParamFormatError
+	if (errors.As(err, &req) && req.ParamName == "Upload-Offset") || (errors.As(err, &inv) && inv.ParamName == "Upload-Offset") {
+		WriteError(w, http.StatusUnprocessableEntity, "invalid_input", "Upload-Offset must be the number of bytes already sent")
 		return
 	}
 	WriteError(w, http.StatusBadRequest, "invalid_input", err.Error())

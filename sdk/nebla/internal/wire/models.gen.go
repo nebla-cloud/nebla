@@ -320,16 +320,16 @@ func (e IPPoolInputFamily) Valid() bool {
 
 // Defines values for LocationEnrollmentState.
 const (
-	Reported LocationEnrollmentState = "reported"
-	Waiting  LocationEnrollmentState = "waiting"
+	LocationEnrollmentStateReported LocationEnrollmentState = "reported"
+	LocationEnrollmentStateWaiting  LocationEnrollmentState = "waiting"
 )
 
 // Valid indicates whether the value is a known member of the LocationEnrollmentState enum.
 func (e LocationEnrollmentState) Valid() bool {
 	switch e {
-	case Reported:
+	case LocationEnrollmentStateReported:
 		return true
-	case Waiting:
+	case LocationEnrollmentStateWaiting:
 		return true
 	default:
 		return false
@@ -558,6 +558,30 @@ func (e SnapshotInputFormat) Valid() bool {
 	case SnapshotInputFormatRaw:
 		return true
 	case SnapshotInputFormatVmdk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SnapshotUploadStatusState.
+const (
+	SnapshotUploadStatusStateClosed     SnapshotUploadStatusState = "closed"
+	SnapshotUploadStatusStateProcessing SnapshotUploadStatusState = "processing"
+	SnapshotUploadStatusStateReceiving  SnapshotUploadStatusState = "receiving"
+	SnapshotUploadStatusStateWaiting    SnapshotUploadStatusState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the SnapshotUploadStatusState enum.
+func (e SnapshotUploadStatusState) Valid() bool {
+	switch e {
+	case SnapshotUploadStatusStateClosed:
+		return true
+	case SnapshotUploadStatusStateProcessing:
+		return true
+	case SnapshotUploadStatusStateReceiving:
+		return true
+	case SnapshotUploadStatusStateWaiting:
 		return true
 	default:
 		return false
@@ -997,7 +1021,7 @@ type EnrollmentReportStorage struct {
 // Error defines model for Error.
 type Error struct {
 	Error struct {
-		// Code Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409). Image imports add import_url_forbidden (422), import_disabled (403) and import_unavailable (409), and an import action fails with download_failed, image_too_large, image_invalid or checksum_mismatch; quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403).
+		// Code Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409). Image imports add import_url_forbidden (422), import_disabled (403) and import_unavailable (409), and an import action fails with download_failed, image_too_large, image_invalid or checksum_mismatch. Uploads add upload_offset_mismatch and upload_not_ready (409), upload_closed (410), and the action failures upload_interrupted, upload_cancelled and upload_failed; quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403).
 		Code    string `json:"code"`
 		Message string `json:"message"`
 	} `json:"error"`
@@ -2039,7 +2063,7 @@ type SnapshotSource string
 // SnapshotStatus defines model for Snapshot.Status.
 type SnapshotStatus string
 
-// SnapshotInput Give exactly one of server and url
+// SnapshotInput Give exactly one of server, url and upload
 type SnapshotInput struct {
 	// Checksum Import only: sha256:<hex> or sha512:<hex>
 	Checksum    *string `json:"checksum,omitempty"`
@@ -2054,7 +2078,7 @@ type SnapshotInput struct {
 	// Labels At most 64; keys and values are 1-63 of [A-Za-z0-9._-] (keys may also use /), starting and ending alphanumeric; values may be empty
 	Labels *Labels `json:"labels,omitempty"`
 
-	// Location Location id or name; required with url
+	// Location Location id or name; required with url and upload
 	Location *string `json:"location,omitempty"`
 
 	// Name Defaults to <server>-<YYYYMMDD-HHMM> in UTC, or for an import the URL's file name plus -<YYYYMMDD-HHMM>
@@ -2071,6 +2095,15 @@ type SnapshotInput struct {
 
 	// Server Server id or name
 	Server *string `json:"server,omitempty"`
+
+	// Upload An image the member sends to Nebla in chunks after this request
+	Upload *struct {
+		// FileName Gives the default name and the format when it isn't given (.qcow2, .img, .raw, .vmdk)
+		FileName string `json:"file_name"`
+
+		// Size The file's size in bytes
+		Size int64 `json:"size"`
+	} `json:"upload,omitempty"`
 
 	// URL The http(s) address of a disk image to import
 	URL *string `json:"url,omitempty"`
@@ -2090,6 +2123,31 @@ type SnapshotUpdate struct {
 	// Protection A missing field keeps its current value; false on create
 	Protection *ProtectionInput `json:"protection,omitempty"`
 }
+
+// SnapshotUpload defines model for SnapshotUpload.
+type SnapshotUpload struct {
+	// ChunkMax The most bytes one chunk can carry
+	ChunkMax int64 `json:"chunk_max"`
+
+	// Offset How many bytes Nebla has taken
+	Offset int64 `json:"offset"`
+
+	// Size The file's size in bytes
+	Size int64 `json:"size"`
+}
+
+// SnapshotUploadStatus defines model for SnapshotUploadStatus.
+type SnapshotUploadStatus struct {
+	// Offset How many bytes Nebla has taken; send the next chunk from here
+	Offset int64 `json:"offset"`
+	Size   int64 `json:"size"`
+
+	// State waiting (nothing received yet), receiving, processing (every byte is in and the import job is working) or closed
+	State SnapshotUploadStatusState `json:"state"`
+}
+
+// SnapshotUploadStatusState waiting (nothing received yet), receiving, processing (every byte is in and the import job is working) or closed
+type SnapshotUploadStatusState string
 
 // SSHKey defines model for SshKey.
 type SSHKey struct {
@@ -2616,6 +2674,12 @@ type GetSnapshotActionsParams struct {
 
 	// Sort id, id:asc or id:desc (default)
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
+}
+
+// PutSnapshotUploadParams defines parameters for PutSnapshotUpload.
+type PutSnapshotUploadParams struct {
+	// UploadOffset Where this chunk starts, in bytes
+	UploadOffset int64 `json:"Upload-Offset"`
 }
 
 // GetSSHKeysParams defines parameters for GetSSHKeys.

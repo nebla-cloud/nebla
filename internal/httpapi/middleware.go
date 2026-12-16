@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/apigen"
@@ -201,6 +202,13 @@ func (s *server) RequireAdmin(next apigen.StrictHandlerFunc) apigen.StrictHandle
 // authMiddleware: publicOps are open, projectScopedOps go through Scope, admin ops need an admin, the rest a session.
 func (s *server) authMiddleware(next apigen.StrictHandlerFunc, op string) apigen.StrictHandlerFunc {
 	h := next
+	if op == "PutSnapshotUpload" {
+		// A chunk is up to 64 MiB on a possibly slow link: read it on its own deadline, once the caller is known.
+		h = func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
+			_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadReadTimeout))
+			return next(ctx, w, r, req)
+		}
+	}
 	switch {
 	case publicOps[op]:
 		h = func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {

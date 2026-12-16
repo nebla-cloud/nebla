@@ -1874,8 +1874,8 @@ export interface paths {
         get: operations["getSnapshots"];
         put?: never;
         /**
-         * Snapshot a server's boot disk, or import a disk image from a URL
-         * @description Give exactly one of server and url. With server, a running server is shut down and started again. With url, the image is downloaded in the background and becomes a snapshot (source import) in the given location; force_stop doesn't apply. Errors: snapshots_unavailable (422, the location has no snapshot storage), quota_exceeded (422), server_not_ready (409, the server is neither running nor off), locked (409, the server is busy), backup_in_progress (409), server_changed (409) and pve_unreachable (503). Imports add import_disabled (403, an admin turned image imports off), import_unavailable (409, the location has no import storage or no host is online) and import_url_forbidden (422, the URL isn't allowed); the import action can fail with download_failed, image_too_large, image_invalid or checksum_mismatch.
+         * Snapshot a server's boot disk, or import a disk image from a URL or an upload
+         * @description Give exactly one of server, url and upload. With upload, the image is sent afterwards in chunks to PUT /snapshots/{id}/upload; the response has the upload's size and the largest chunk. With server, a running server is shut down and started again. With url, the image is downloaded in the background and becomes a snapshot (source import) in the given location; force_stop doesn't apply. Errors: snapshots_unavailable (422, the location has no snapshot storage), quota_exceeded (422), server_not_ready (409, the server is neither running nor off), locked (409, the server is busy), backup_in_progress (409), server_changed (409) and pve_unreachable (503). Imports add import_disabled (403, an admin turned image imports off), import_unavailable (409, the location has no import storage or no host is online) and import_url_forbidden (422, the URL isn't allowed); the import action can fail with download_failed, image_too_large, image_invalid or checksum_mismatch, and an upload with upload_interrupted, upload_cancelled or upload_failed.
          */
         post: operations["postSnapshots"];
         delete?: never;
@@ -1903,6 +1903,36 @@ export interface paths {
          * @description Errors: snapshot_in_use (409, a server is being built from it), locked (409) and protected (409, delete protection is on).
          */
         delete: operations["deleteSnapshot"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/snapshots/{id}/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Where an image upload stands
+         * @description Errors: not_found (404, not an upload of this project).
+         */
+        get: operations["getSnapshotUpload"];
+        /**
+         * Send one chunk of an image upload
+         * @description The body is raw bytes, at most 64 MiB (not subject to the usual 1 MiB request limit), starting at Upload-Offset. The offset must be the upload's current offset, else upload_offset_mismatch (409; the message has the current offset, and GET has it too). The chunk that reaches the file's size returns after Proxmox has the whole file and the checksum matched, so its response carries the outcome. A connection that drops mid-chunk is fine: ask for the offset and resend from there. Errors: upload_not_ready (409, with Retry-After; the import job hasn't picked a host yet), upload_closed (410, the upload is over), invalid_input (422, a missing or negative offset, a chunk over 64 MiB, or bytes past the file's size), and the import's own failures such as image_invalid and checksum_mismatch. Chunk requests don't use the API rate limit.
+         */
+        put: operations["putSnapshotUpload"];
+        post?: never;
+        /**
+         * Cancel an image upload
+         * @description The import action then fails with upload_cancelled; delete the snapshot once it has.
+         */
+        delete: operations["deleteSnapshotUpload"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2454,7 +2484,7 @@ export interface components {
         };
         Error: {
             error: {
-                /** @description Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409). Image imports add import_url_forbidden (422), import_disabled (403) and import_unavailable (409), and an import action fails with download_failed, image_too_large, image_invalid or checksum_mismatch; quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403). */
+                /** @description Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409). Image imports add import_url_forbidden (422), import_disabled (403) and import_unavailable (409), and an import action fails with download_failed, image_too_large, image_invalid or checksum_mismatch. Uploads add upload_offset_mismatch and upload_not_ready (409), upload_closed (410), and the action failures upload_interrupted, upload_cancelled and upload_failed; quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403). */
                 code: string;
                 message: string;
             };
@@ -3250,14 +3280,24 @@ export interface components {
             /** Format: date-time */
             created: string;
         };
-        /** @description Give exactly one of server and url */
+        /** @description Give exactly one of server, url and upload */
         SnapshotInput: {
             protection?: components["schemas"]["ProtectionInput"];
             /** @description Server id or name */
             server?: string;
             /** @description The http(s) address of a disk image to import */
             url?: string;
-            /** @description Location id or name; required with url */
+            /** @description An image the member sends to Nebla in chunks after this request */
+            upload?: {
+                /** @description Gives the default name and the format when it isn't given (.qcow2, .img, .raw, .vmdk) */
+                file_name: string;
+                /**
+                 * Format: int64
+                 * @description The file's size in bytes
+                 */
+                size: number;
+            };
+            /** @description Location id or name; required with url and upload */
             location?: string;
             /** @description Defaults to <server>-<YYYYMMDD-HHMM> in UTC, or for an import the URL's file name plus -<YYYYMMDD-HHMM> */
             name?: string;
@@ -3276,6 +3316,37 @@ export interface components {
             os_flavor?: string;
             /** @description Import only */
             os_version?: string;
+        };
+        SnapshotUpload: {
+            /**
+             * Format: int64
+             * @description How many bytes Nebla has taken
+             */
+            offset: number;
+            /**
+             * Format: int64
+             * @description The file's size in bytes
+             */
+            size: number;
+            /**
+             * Format: int64
+             * @description The most bytes one chunk can carry
+             */
+            chunk_max: number;
+        };
+        SnapshotUploadStatus: {
+            /**
+             * Format: int64
+             * @description How many bytes Nebla has taken; send the next chunk from here
+             */
+            offset: number;
+            /** Format: int64 */
+            size: number;
+            /**
+             * @description waiting (nothing received yet), receiving, processing (every byte is in and the import job is working) or closed
+             * @enum {string}
+             */
+            state: "waiting" | "receiving" | "processing" | "closed";
         };
         SnapshotUpdate: {
             protection?: components["schemas"]["ProtectionInput"];
@@ -7485,6 +7556,8 @@ export interface operations {
                     "application/json": {
                         snapshot: components["schemas"]["Snapshot"];
                         action: components["schemas"]["Action"];
+                        /** @description Only for an upload; send the image to PUT /snapshots/{id}/upload */
+                        upload?: components["schemas"]["SnapshotUpload"];
                     };
                 };
             };
@@ -7581,6 +7654,93 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             503: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getSnapshotUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotUploadStatus"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putSnapshotUpload: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Where this chunk starts, in bytes */
+                "Upload-Offset": number;
+            };
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The chunk was taken */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotUploadStatus"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            410: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteSnapshotUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

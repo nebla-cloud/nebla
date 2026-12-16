@@ -16,18 +16,23 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
+	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
+	"github.com/nebla-cloud/nebla/internal/httpapi"
 	"github.com/nebla-cloud/nebla/internal/settings"
+	"github.com/nebla-cloud/nebla/internal/snapshots"
 	"github.com/nebla-cloud/nebla/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
@@ -396,7 +401,7 @@ func TestImportSnapshotInputErrors(t *testing.T) {
 		require.Equal(t, "invalid_input", errCode(t, e.App, res), name)
 	}
 	res := e.C.Send(http.MethodPost, "/v1/snapshots", map[string]any{"name": "x"})
-	require.Contains(t, e.App.Body(res), "give exactly one of server and url")
+	require.Contains(t, e.App.Body(res), "give exactly one of server, url and upload")
 }
 
 // A snapshot of a server doesn't take the import-only fields; they are refused, not ignored.
@@ -450,4 +455,200 @@ func TestLocationImageImport(t *testing.T) {
 	ok, reason = get()
 	require.False(t, ok)
 	require.Equal(t, "Your admin has turned off image imports.", reason)
+}
+
+// withUploads gives the app an upload manager over its own catalog.
+func withUploads(t *testing.T) func(*httpapi.Deps) {
+	return func(d *httpapi.Deps) {
+		_, hooks := httpapi.ServerHooks(d.ProjectHooks, d.CatalogHooks)
+		d.CatalogHooks = hooks
+		d.Catalog = catalog.New(d.SQL, d.Ent, testutil.CatalogOptions(hooks))
+		u := snapshots.NewUploads(snapshots.WorkerOptions{SQL: d.SQL, Ent: d.Ent, Catalog: d.Catalog}, time.Minute)
+		t.Cleanup(u.Close)
+		d.Uploads = u
+	}
+}
+
+func uploadEnvHTTP(t *testing.T, opts ...func(*httpapi.Deps)) *testutil.ServerEnv {
+	t.Helper()
+	opts = append([]func(*httpapi.Deps){testutil.QueueOnlyJobs(t), withUploads(t)}, opts...)
+	e := testutil.NewServerEnv(testutil.NewApp(t, opts...))
+	e.App.Ent.Location.UpdateOneID(e.Location).SetImportStorage("local").ExecX(context.Background())
+	for _, n := range []string{"pve1", "pve2"} {
+		e.App.PVE.AddStorage(n, "local", []string{"iso", "import"}, false)
+	}
+	return e
+}
+
+type uploadAnswer struct {
+	Snapshot struct {
+		apiSnap
+		Import *importFacts `json:"import"`
+	} `json:"snapshot"`
+	Action apiAct `json:"action"`
+	Upload *struct {
+		Offset   int64 `json:"offset"`
+		Size     int64 `json:"size"`
+		ChunkMax int64 `json:"chunk_max"`
+	} `json:"upload"`
+}
+
+type uploadState struct {
+	Offset int64  `json:"offset"`
+	Size   int64  `json:"size"`
+	State  string `json:"state"`
+}
+
+// postUpload queues an upload of size bytes and, when ready, marks the import job's pick step as done.
+func postUpload(t *testing.T, e *testutil.ServerEnv, size int64, ready bool) uploadAnswer {
+	t.Helper()
+	res := e.C.Send(http.MethodPost, "/v1/snapshots", map[string]any{"upload": map[string]any{"file_name": "disk.qcow2", "size": size},
+		"location": "eu-1", "name": "up"})
+	out := decodeJSON[uploadAnswer](t, e.App, res, http.StatusCreated)
+	if ready {
+		e.App.Ent.Snapshot.UpdateOneID(out.Snapshot.ID).SetImportNode("pve1").SetStorage("local-lvm").SetStep(1).ExecX(context.Background())
+	}
+	return out
+}
+
+func putChunk(e *testutil.ServerEnv, c *testutil.Client, id int64, offset string, body []byte) *http.Response {
+	hdr := map[string]string{"Content-Type": "application/octet-stream"}
+	if offset != "" {
+		hdr["Upload-Offset"] = offset
+	}
+	return c.SendRaw(http.MethodPut, "/v1/snapshots/"+itoa(id)+"/upload", bytes.NewReader(body), hdr)
+}
+
+func TestPostSnapshotUpload(t *testing.T) {
+	e := uploadEnvHTTP(t)
+	res := e.C.Send(http.MethodPost, "/v1/snapshots", map[string]any{"upload": map[string]any{"file_name": "disk.qcow2", "size": 4 << 20},
+		"location": "eu-1", "name": "up"})
+	out := decodeJSON[uploadAnswer](t, e.App, res, http.StatusCreated)
+	require.NotNil(t, out.Upload)
+	require.Equal(t, int64(0), out.Upload.Offset)
+	require.Equal(t, int64(4<<20), out.Upload.Size)
+	require.Equal(t, int64(67108864), out.Upload.ChunkMax)
+	require.Equal(t, "creating", out.Snapshot.Status)
+	require.Equal(t, &importFacts{File: "disk.qcow2", Format: "qcow2"}, out.Snapshot.Import)
+	require.Equal(t, "import_snapshot", out.Action.Command)
+
+	// Server and URL creates leave upload out.
+	e.RunningServer("web1")
+	for name, body := range map[string]map[string]any{"server": {"server": "web1"}, "url": {"url": importURL, "location": "eu-1"}} {
+		raw := decodeJSON[map[string]any](t, e.App, e.C.Send(http.MethodPost, "/v1/snapshots", body), http.StatusCreated)
+		require.NotContains(t, raw, "upload", name)
+	}
+}
+
+func TestPostSnapshotUploadExactlyOne(t *testing.T) {
+	e := uploadEnvHTTP(t)
+	up := map[string]any{"file_name": "disk.qcow2", "size": 1024}
+	for name, body := range map[string]map[string]any{
+		"url+upload":  {"url": importURL, "upload": up, "location": "eu-1"},
+		"none":        {"name": "x"},
+		"force stop":  {"upload": up, "location": "eu-1", "force_stop": true},
+		"no location": {"upload": up},
+	} {
+		res := e.C.Send(http.MethodPost, "/v1/snapshots", body)
+		require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode, name)
+		require.Equal(t, "invalid_input", errCode(t, e.App, res), name)
+	}
+	res := e.C.Send(http.MethodPost, "/v1/snapshots", map[string]any{"url": importURL, "upload": up, "location": "eu-1"})
+	require.Contains(t, e.App.Body(res), "give exactly one of server, url and upload")
+}
+
+func TestSnapshotUploadChunks(t *testing.T) {
+	e := uploadEnvHTTP(t)
+	const chunk = 2 << 20
+	snap := postUpload(t, e, 2*chunk, true).Snapshot
+	img := make([]byte, 2*chunk)
+	copy(img, "QFI\xfb")
+	for i := 80; i < len(img); i++ {
+		img[i] = byte(i * 7)
+	}
+	path := "/v1/snapshots/" + itoa(snap.ID) + "/upload"
+	require.Equal(t, uploadState{Offset: 0, Size: 2 * chunk, State: "waiting"}, decodeJSON[uploadState](t, e.App, e.C.Get(path), http.StatusOK))
+
+	got := decodeJSON[uploadState](t, e.App, putChunk(e, e.C, snap.ID, "0", img[:chunk]), http.StatusOK)
+	require.Equal(t, int64(chunk), got.Offset)
+	require.Equal(t, int64(2*chunk), got.Size)
+	require.Equal(t, uploadState{Offset: chunk, Size: 2 * chunk, State: "receiving"}, decodeJSON[uploadState](t, e.App, e.C.Get(path), http.StatusOK))
+
+	// A chunk from the wrong offset is refused, and says where the upload is.
+	res := putChunk(e, e.C, snap.ID, "0", img[:chunk])
+	require.Equal(t, http.StatusConflict, res.StatusCode)
+	require.Equal(t, "upload_offset_mismatch", errCode(t, e.App, res))
+
+	got = decodeJSON[uploadState](t, e.App, putChunk(e, e.C, snap.ID, itoa(chunk), img[chunk:]), http.StatusOK)
+	require.Equal(t, int64(2*chunk), got.Offset)
+	require.Equal(t, uploadState{Offset: 2 * chunk, Size: 2 * chunk, State: "processing"}, decodeJSON[uploadState](t, e.App, e.C.Get(path), http.StatusOK))
+}
+
+func TestSnapshotUploadMissingOffset(t *testing.T) {
+	e := uploadEnvHTTP(t)
+	snap := postUpload(t, e, 1024, true).Snapshot
+	for name, off := range map[string]string{"missing": "", "text": "abc", "negative": "-1"} {
+		res := putChunk(e, e.C, snap.ID, off, []byte("x"))
+		require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode, name)
+		require.Equal(t, "invalid_input", errCode(t, e.App, res), name)
+	}
+}
+
+func TestSnapshotUploadChunkTooLarge(t *testing.T) {
+	e := uploadEnvHTTP(t)
+	snap := postUpload(t, e, 128<<20, true).Snapshot
+	res := putChunk(e, e.C, snap.ID, "0", make([]byte, snapshots.MaxChunk+1))
+	require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode, e.App.Body(res))
+}
+
+func TestSnapshotUploadNotReadyRetryAfter(t *testing.T) {
+	e := uploadEnvHTTP(t)
+	snap := postUpload(t, e, 1024, false).Snapshot
+	res := putChunk(e, e.C, snap.ID, "0", []byte("x"))
+	require.Equal(t, http.StatusConflict, res.StatusCode)
+	require.Equal(t, "upload_not_ready", errCode(t, e.App, res))
+	require.Equal(t, "2", res.Header.Get("Retry-After"))
+}
+
+func TestSnapshotUploadOtherProject(t *testing.T) {
+	e := uploadEnvHTTP(t)
+	snap := postUpload(t, e, 1024, true).Snapshot
+	other := e.Admin.CreateProject("other")
+	oc := e.Admin.WithProject(other)
+	path := "/v1/snapshots/" + itoa(snap.ID) + "/upload"
+	for name, res := range map[string]*http.Response{
+		"get": oc.Get(path), "put": putChunk(e, oc, snap.ID, "0", []byte("x")), "delete": oc.Send(http.MethodDelete, path, nil),
+	} {
+		require.Equal(t, http.StatusNotFound, res.StatusCode, name)
+	}
+}
+
+func TestSnapshotUploadCancel(t *testing.T) {
+	e := uploadEnvHTTP(t)
+	snap := postUpload(t, e, 1024, true).Snapshot
+	path := "/v1/snapshots/" + itoa(snap.ID) + "/upload"
+	res := e.C.Send(http.MethodDelete, path, nil)
+	require.Equal(t, http.StatusNoContent, res.StatusCode)
+	res = putChunk(e, e.C, snap.ID, "0", []byte("x"))
+	require.Equal(t, http.StatusGone, res.StatusCode)
+	require.Equal(t, "upload_closed", errCode(t, e.App, res))
+}
+
+func TestSnapshotUploadCrossOrigin(t *testing.T) {
+	e := uploadEnvHTTP(t)
+	snap := postUpload(t, e, 1024, true).Snapshot
+	res := e.C.SendRaw(http.MethodPut, "/v1/snapshots/"+itoa(snap.ID)+"/upload", strings.NewReader("x"),
+		map[string]string{"Upload-Offset": "0", "Origin": "https://evil.example", "Content-Type": "application/octet-stream"})
+	require.Equal(t, http.StatusForbidden, res.StatusCode, e.App.Body(res))
+}
+
+func TestSnapshotUploadNeedsAuth(t *testing.T) {
+	e := uploadEnvHTTP(t)
+	snap := postUpload(t, e, 1024, true).Snapshot
+	res := e.App.NewClient().SendRaw(http.MethodPut, "/v1/snapshots/"+itoa(snap.ID)+"/upload", strings.NewReader("x"), map[string]string{"Upload-Offset": "0"})
+	require.Equal(t, http.StatusUnauthorized, res.StatusCode)
+	// A read-only token can't send chunks.
+	ro := e.App.TokenClient(e.Admin.CreateToken(e.Project, "read"))
+	res = putChunk(e, ro, snap.ID, "0", []byte("x"))
+	require.Equal(t, http.StatusForbidden, res.StatusCode, e.App.Body(res))
 }
