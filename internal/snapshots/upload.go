@@ -139,6 +139,10 @@ func (u *Uploads) Put(ctx context.Context, projectID, id, offset int64, body io.
 	defer s.put.Unlock()
 	st := s.status()
 	switch {
+	case st.State == UploadProcessing:
+		// Every byte is in: a resent last chunk (its PUT timed out while Proxmox settled) learns the offset, and a
+		// GET then shows processing.
+		return st, errOffsetMismatch(st.Offset)
 	case st.State != UploadReceiving:
 		return st, errUploadClosed
 	case offset != st.Offset:
@@ -199,9 +203,10 @@ func (u *Uploads) write(ctx context.Context, s *uploadSession, p []byte) error {
 	if len(p) == 0 {
 		return nil
 	}
-	n, err := s.pipe.write(ctx, p)
-	if n > 0 {
-		now := time.Now()
+	// The offset moves as Proxmox takes each piece, so a GET or a racing PUT sees it while this write is blocked.
+	var now time.Time
+	err := s.pipe.write(ctx, p, func(n int) {
+		now = time.Now()
 		s.mu.Lock()
 		s.offset += int64(n)
 		s.last = now
@@ -209,6 +214,8 @@ func (u *Uploads) write(ctx context.Context, s *uploadSession, p []byte) error {
 			s.timer.Reset(u.idle)
 		}
 		s.mu.Unlock()
+	})
+	if !now.IsZero() {
 		if now.Sub(s.seen) >= seenEvery {
 			s.seen = now
 			if err := u.o.Ent.Snapshot.UpdateOneID(s.id).SetImportUploadSeenAt(now).Exec(ctx); err != nil {
@@ -254,7 +261,8 @@ func (u *Uploads) wait(ctx context.Context, s *uploadSession) (UploadStatus, err
 	return s.status(), nil
 }
 
-// Status reports where the snapshot's upload stands.
+// Status reports where the snapshot's upload stands. Without a session, a row whose volume is already named lost
+// its session to a panel restart and is closed.
 func (u *Uploads) Status(ctx context.Context, projectID, id int64) (UploadStatus, error) {
 	if s := u.lookup(id); s != nil && s.projectID == projectID {
 		select {
@@ -274,7 +282,7 @@ func (u *Uploads) Status(ctx context.Context, projectID, id int64) (UploadStatus
 	case row.Status != snapshot.StatusCreating:
 	case row.Step >= importStepTransfer:
 		st.Offset, st.State = st.Size, UploadProcessing
-	default:
+	case row.ImportVolid == nil:
 		st.State = UploadWaiting
 	}
 	return st, nil
@@ -421,7 +429,13 @@ func (u *Uploads) open(ctx context.Context, s *uploadSession) error {
 		return err
 	}
 	switch {
-	case row.Status != snapshot.StatusCreating || row.Step >= importStepTransfer:
+	case row.Status == snapshot.StatusCreating && row.Step >= importStepTransfer:
+		return errOffsetMismatch(*row.ImportUploadSize)
+	case row.Status != snapshot.StatusCreating:
+		return errUploadClosed
+	case row.ImportVolid != nil:
+		// A session named the volume and was lost with a panel restart: the upload can't resume, and the import
+		// job fails it and deletes the volume.
 		return errUploadClosed
 	case row.ImportNode == nil:
 		return errUploadNotReady
@@ -587,7 +601,7 @@ func failureErr(f servers.Failure) error {
 var errStreamStopped = errors.New("the upload stream stopped")
 
 // feedPipe is a synchronous pipe like io.Pipe whose writes also end with their context, so a PUT whose client is
-// gone returns without closing the stream. A write returns how many bytes the reader took.
+// gone returns without closing the stream. A write reports each piece the reader takes.
 type feedPipe struct {
 	wr   chan []byte
 	rd   chan int
@@ -616,26 +630,27 @@ func (p *feedPipe) Read(b []byte) (int, error) {
 	}
 }
 
-func (p *feedPipe) write(ctx context.Context, b []byte) (int, error) {
-	var n int
+func (p *feedPipe) write(ctx context.Context, b []byte, took func(n int)) error {
 	for len(b) > 0 {
 		select {
 		case <-p.done:
-			return n, p.writeErr()
+			return p.writeErr()
 		default:
 		}
 		select {
 		case p.wr <- b:
 			m := <-p.rd
 			b = b[m:]
-			n += m
+			if m > 0 {
+				took(m)
+			}
 		case <-p.done:
-			return n, p.writeErr()
+			return p.writeErr()
 		case <-ctx.Done():
-			return n, ctx.Err()
+			return ctx.Err()
 		}
 	}
-	return n, nil
+	return nil
 }
 
 // close ends the pipe: the reader gets err, or io.EOF when nil, and writers get err, or io.ErrClosedPipe. The first

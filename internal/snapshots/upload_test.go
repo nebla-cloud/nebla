@@ -27,6 +27,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
+	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/nebla-cloud/nebla/internal/snapshots"
 	"github.com/stretchr/testify/require"
 )
@@ -306,16 +308,170 @@ func TestUploadClosed(t *testing.T) {
 	ue := newUploadEnv(t, int64(len(data)), time.Minute)
 	_, err := ue.put(0, data)
 	require.NoError(t, err)
-	_, err = ue.put(3000, nil)
-	requireAPIErr(t, err, http.StatusGone, "upload_closed")
+	// A resend of the last chunk learns that every byte is in.
+	_, err = ue.put(0, data)
+	ae := requireAPIErr(t, err, http.StatusConflict, "upload_offset_mismatch")
+	require.Equal(t, "the upload is at byte 3000", ae.Msg)
 	done, _, _ := snapshots.UploadOutcome(ue.u, ue.id)
 	require.True(t, done)
 	// Once the job has the outcome the session is gone; the row still says processing.
 	_, err = ue.put(0, data)
-	requireAPIErr(t, err, http.StatusGone, "upload_closed")
+	requireAPIErr(t, err, http.StatusConflict, "upload_offset_mismatch")
 	st, err := ue.u.Status(context.Background(), ue.Project, ue.id)
 	require.NoError(t, err)
 	require.Equal(t, snapshots.UploadStatus{Offset: 3000, Size: 3000, State: "processing"}, st)
+	// A failed snapshot's upload is closed.
+	ue.App.Ent.Snapshot.UpdateOneID(ue.id).SetStatus(snapshot.StatusError).ExecX(context.Background())
+	_, err = ue.put(3000, nil)
+	requireAPIErr(t, err, http.StatusGone, "upload_closed")
+}
+
+// gatedPVE stalls an upload: Proxmox takes only the first allow bytes until release closes, and the upload returns
+// only once settle closes.
+type gatedPVE struct {
+	pve.Client
+	allow   int64
+	release chan struct{}
+	settle  chan struct{}
+}
+
+func (g *gatedPVE) UploadImport(ctx context.Context, node, storage, filename string, r io.Reader, size int64) error {
+	err := g.Client.UploadImport(ctx, node, storage, filename, &gatedReader{ctx: ctx, r: r, g: g}, size)
+	select {
+	case <-g.settle:
+	case <-ctx.Done():
+	}
+	return err
+}
+
+type gatedReader struct {
+	ctx context.Context
+	r   io.Reader
+	g   *gatedPVE
+	n   int64
+}
+
+func (r *gatedReader) Read(p []byte) (int, error) {
+	if r.n >= r.g.allow {
+		select {
+		case <-r.g.release:
+		case <-r.ctx.Done():
+			return 0, r.ctx.Err()
+		}
+	} else {
+		p = p[:min(int64(len(p)), r.g.allow-r.n)]
+	}
+	n, err := r.r.Read(p)
+	r.n += int64(n)
+	return n, err
+}
+
+// newGatedUploadEnv is newUploadEnv whose Proxmox goes through g.
+func newGatedUploadEnv(t *testing.T, size int64, g *gatedPVE) *uploadEnv {
+	t.Helper()
+	ue := newUploadEnv(t, size, time.Minute)
+	o := snapshots.SetPVEFor(ue.opts(nil), func(ctx context.Context, locationID int64) (pve.Client, error) {
+		pc, err := ue.App.Catalog.ProxmoxFor(ctx, locationID)
+		if err != nil {
+			return nil, err
+		}
+		g.Client = pc
+		return g, nil
+	})
+	ue.u = snapshots.NewUploads(o, time.Minute)
+	t.Cleanup(ue.u.Close)
+	return ue
+}
+
+func TestUploadResendWhileSettling(t *testing.T) {
+	data := uploadImage(3000)
+	g := &gatedPVE{allow: 1 << 30, release: make(chan struct{}), settle: make(chan struct{})}
+	ue := newGatedUploadEnv(t, int64(len(data)), g)
+	_, err := ue.put(0, data[:2000])
+	require.NoError(t, err)
+	type res struct {
+		st  snapshots.UploadStatus
+		err error
+	}
+	last := make(chan res, 1)
+	go func() {
+		st, err := ue.put(2000, data[2000:])
+		last <- res{st, err}
+	}()
+	require.Eventually(t, func() bool {
+		st, err := ue.u.Status(context.Background(), ue.Project, ue.id)
+		return err == nil && st.State == "processing"
+	}, 5*time.Second, 5*time.Millisecond)
+	// The client gave up waiting and resends the last chunk while Proxmox settles.
+	_, err = ue.put(2000, data[2000:])
+	ae := requireAPIErr(t, err, http.StatusConflict, "upload_offset_mismatch")
+	require.Equal(t, "the upload is at byte 3000", ae.Msg)
+	_, _, alive := snapshots.UploadOutcome(ue.u, ue.id)
+	require.True(t, alive, "no outcome yet")
+
+	close(g.settle)
+	r := <-last
+	require.NoError(t, r.err)
+	require.Equal(t, "processing", r.st.State)
+	require.Equal(t, data, ue.uploaded(t))
+}
+
+func TestUploadPutContextCancelledMidWrite(t *testing.T) {
+	data := uploadImage(3000)
+	g := &gatedPVE{allow: 1000, release: make(chan struct{}), settle: make(chan struct{})}
+	close(g.settle)
+	ue := newGatedUploadEnv(t, int64(len(data)), g)
+	ctx, cancel := context.WithCancel(context.Background())
+	errc := make(chan error, 1)
+	go func() {
+		_, err := ue.u.Put(ctx, ue.Project, ue.id, 0, bytes.NewReader(data))
+		errc <- err
+	}()
+	// Proxmox took 1000 bytes and reads no more; the PUT is blocked handing on the rest.
+	require.Eventually(t, func() bool {
+		st, err := ue.u.Status(context.Background(), ue.Project, ue.id)
+		return err == nil && st.Offset == 1000
+	}, 5*time.Second, 5*time.Millisecond)
+	cancel()
+	select {
+	case err := <-errc:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(2 * time.Second):
+		t.Fatal("Put didn't return after its context ended")
+	}
+	st, err := ue.u.Status(context.Background(), ue.Project, ue.id)
+	require.NoError(t, err)
+	require.Equal(t, snapshots.UploadStatus{Offset: 1000, Size: 3000, State: "receiving"}, st)
+
+	close(g.release)
+	st, err = ue.put(1000, data[1000:])
+	require.NoError(t, err)
+	require.Equal(t, "processing", st.State)
+	require.Equal(t, data, ue.uploaded(t))
+}
+
+func TestUploadLostSessionAfterRestart(t *testing.T) {
+	data := uploadImage(3000)
+	ue := newUploadEnv(t, int64(len(data)), time.Minute)
+	_, err := ue.put(0, data[:1000])
+	require.NoError(t, err)
+	volid := *ue.App.Ent.Snapshot.GetX(context.Background(), ue.id).ImportVolid
+	// The panel restarts: a new manager has no session for the upload.
+	ue.u.Close()
+	ue.u = snapshots.NewUploads(ue.opts(nil), time.Minute)
+	t.Cleanup(ue.u.Close)
+	vols := ue.importVolumes(t)
+
+	_, err = ue.put(0, data)
+	requireAPIErr(t, err, http.StatusGone, "upload_closed")
+	_, err = ue.put(1000, data[1000:])
+	requireAPIErr(t, err, http.StatusGone, "upload_closed")
+	st, err := ue.u.Status(context.Background(), ue.Project, ue.id)
+	require.NoError(t, err)
+	require.Equal(t, "closed", st.State)
+	row := ue.App.Ent.Snapshot.GetX(context.Background(), ue.id)
+	require.Equal(t, volid, *row.ImportVolid, "left for the job to clean up")
+	require.Equal(t, vols, ue.importVolumes(t), "volumes untouched")
 }
 
 func TestUploadStatusNotFound(t *testing.T) {
