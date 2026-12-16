@@ -1875,7 +1875,7 @@ export interface paths {
         put?: never;
         /**
          * Snapshot a server's boot disk, or import a disk image from a URL
-         * @description Give exactly one of server and url. With server, a running server is shut down and started again. With url, the image is downloaded in the background and becomes a snapshot (source import) in the given location; force_stop doesn't apply. Errors: snapshots_unavailable (422, the location has no snapshot storage), quota_exceeded (422), server_not_ready (409, the server is neither running nor off), locked (409, the server is busy), backup_in_progress (409), server_changed (409) and pve_unreachable (503). Imports add import_unavailable (409, image imports are off, the location has no import storage or no host is online) and import_url_forbidden (422, the URL isn't allowed); the import action can fail with download_failed, image_too_large, image_invalid or checksum_mismatch.
+         * @description Give exactly one of server and url. With server, a running server is shut down and started again. With url, the image is downloaded in the background and becomes a snapshot (source import) in the given location; force_stop doesn't apply. Errors: snapshots_unavailable (422, the location has no snapshot storage), quota_exceeded (422), server_not_ready (409, the server is neither running nor off), locked (409, the server is busy), backup_in_progress (409), server_changed (409) and pve_unreachable (503). Imports add import_disabled (403, an admin turned image imports off), import_unavailable (409, the location has no import storage or no host is online) and import_url_forbidden (422, the URL isn't allowed); the import action can fail with download_failed, image_too_large, image_invalid or checksum_mismatch.
          */
         post: operations["postSnapshots"];
         delete?: never;
@@ -2454,7 +2454,7 @@ export interface components {
         };
         Error: {
             error: {
-                /** @description Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409). Image imports add import_url_forbidden (422) and import_unavailable (409), and an import action fails with download_failed, image_too_large, image_invalid or checksum_mismatch; quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403). */
+                /** @description Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409). Image imports add import_url_forbidden (422), import_disabled (403) and import_unavailable (409), and an import action fails with download_failed, image_too_large, image_invalid or checksum_mismatch; quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403). */
                 code: string;
                 message: string;
             };
@@ -3303,7 +3303,7 @@ export interface components {
                 file: string;
                 /** @enum {string} */
                 format: "qcow2" | "raw" | "vmdk";
-                /** @description sha256:<hex> or sha512:<hex> as given; empty when none was given */
+                /** @description The checksum the panel computed while downloading, sha256:<hex> unless a sha512 checksum was given; until the download is done, the checksum the member gave, if any */
                 checksum: string;
             } | null;
             location: components["schemas"]["LocationRef"];

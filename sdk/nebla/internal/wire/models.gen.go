@@ -997,7 +997,7 @@ type EnrollmentReportStorage struct {
 // Error defines model for Error.
 type Error struct {
 	Error struct {
-		// Code Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409). Image imports add import_url_forbidden (422) and import_unavailable (409), and an import action fails with download_failed, image_too_large, image_invalid or checksum_mismatch; quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403).
+		// Code Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422), and snapshot_in_use and snapshot_not_ready (409). Image imports add import_url_forbidden (422), import_disabled (403) and import_unavailable (409), and an import action fails with download_failed, image_too_large, image_invalid or checksum_mismatch; quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused. Delete and rebuild protection give protected (409). Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403).
 		Code    string `json:"code"`
 		Message string `json:"message"`
 	} `json:"error"`
@@ -1997,7 +1997,7 @@ type Snapshot struct {
 
 	// Import What was imported; null unless source is import. The URL isn't kept
 	Import *struct {
-		// Checksum sha256:<hex> or sha512:<hex> as given; empty when none was given
+		// Checksum The checksum the panel computed while downloading, sha256:<hex> unless a sha512 checksum was given; until the download is done, the checksum the member gave, if any
 		Checksum string `json:"checksum"`
 
 		// File The file name from the URL

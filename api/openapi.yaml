@@ -2909,8 +2909,9 @@ paths:
         Give exactly one of server and url. With server, a running server is shut down and started again. With url, the image is downloaded in the
         background and becomes a snapshot (source import) in the given location; force_stop doesn't apply. Errors: snapshots_unavailable (422, the
         location has no snapshot storage), quota_exceeded (422), server_not_ready (409, the server is neither running nor off), locked (409, the
-        server is busy), backup_in_progress (409), server_changed (409) and pve_unreachable (503). Imports add import_unavailable (409, image imports
-        are off, the location has no import storage or no host is online) and import_url_forbidden (422, the URL isn't allowed); the import action
+        server is busy), backup_in_progress (409), server_changed (409) and pve_unreachable (503). Imports add import_disabled (403, an admin turned
+        image imports off), import_unavailable (409, the location has no import storage or no host is online) and import_url_forbidden (422, the URL
+        isn't allowed); the import action
         can fail with download_failed, image_too_large, image_invalid or checksum_mismatch.
       requestBody:
         required: true
@@ -4002,7 +4003,7 @@ components:
               type: string
               description: >-
                 Stable machine-readable code. Snapshots add snapshots_unavailable, snapshot_too_large and snapshot_server_mismatch (422),
-                and snapshot_in_use and snapshot_not_ready (409). Image imports add import_url_forbidden (422) and import_unavailable (409), and an
+                and snapshot_in_use and snapshot_not_ready (409). Image imports add import_url_forbidden (422), import_disabled (403) and import_unavailable (409), and an
                 import action fails with download_failed, image_too_large, image_invalid or checksum_mismatch; quota_exceeded, server_not_ready, locked, server_changed, project_not_empty and invalid_input are reused.
                 Delete and rebuild protection give protected (409).
                 Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403).
@@ -4953,7 +4954,7 @@ components:
           properties:
             file: { type: string, description: The file name from the URL }
             format: { type: string, enum: [qcow2, raw, vmdk] }
-            checksum: { type: string, description: "sha256:<hex> or sha512:<hex> as given; empty when none was given" }
+            checksum: { type: string, description: "The checksum the panel computed while downloading, sha256:<hex> unless a sha512 checksum was given; until the download is done, the checksum the member gave, if any" }
         location: { $ref: "#/components/schemas/LocationRef" }
         server: { type: integer, format: int64, nullable: true, description: The source server's id; null once it is deleted }
         server_name: { type: string, description: The source server's name when the snapshot was taken }
