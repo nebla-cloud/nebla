@@ -22,7 +22,9 @@ import (
 	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/apigen"
 	"github.com/nebla-cloud/nebla/internal/auth"
+	"github.com/nebla-cloud/nebla/internal/fetch"
 	"github.com/nebla-cloud/nebla/internal/realip"
+	"github.com/nebla-cloud/nebla/internal/settings"
 )
 
 func apiUser(u auth.User) apigen.User {
@@ -182,13 +184,29 @@ func (s *server) PostAuthTotpDisable(ctx context.Context, req apigen.PostAuthTot
 	return apigen.PostAuthTotpDisable204Response{}, nil
 }
 
+func (s *server) adminSettings(ctx context.Context) apigen.AdminSettings {
+	return apigen.AdminSettings{
+		SelfSignup:   s.settings.Bool(ctx, "self_signup", false),
+		ImageImports: apigen.AdminSettingsImageImports(settings.ImageImports(ctx, s.settings)),
+	}
+}
+
 func (s *server) GetAdminSettings(ctx context.Context, _ apigen.GetAdminSettingsRequestObject) (apigen.GetAdminSettingsResponseObject, error) {
-	return apigen.GetAdminSettings200JSONResponse{SelfSignup: s.settings.Bool(ctx, "self_signup", false)}, nil
+	return apigen.GetAdminSettings200JSONResponse(s.adminSettings(ctx)), nil
 }
 
 func (s *server) PutAdminSettings(ctx context.Context, req apigen.PutAdminSettingsRequestObject) (apigen.PutAdminSettingsResponseObject, error) {
+	if req.Body.ImageImports != nil {
+		m, ok := fetch.ParseMode(string(*req.Body.ImageImports))
+		if !ok {
+			return nil, invalidInput("image_imports must be off, public or any")
+		}
+		if err := s.settings.SetString(ctx, settings.KeyImageImports, string(m)); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.settings.SetBool(ctx, "self_signup", req.Body.SelfSignup); err != nil {
 		return nil, err
 	}
-	return apigen.PutAdminSettings200JSONResponse{SelfSignup: req.Body.SelfSignup}, nil
+	return apigen.PutAdminSettings200JSONResponse(s.adminSettings(ctx)), nil
 }

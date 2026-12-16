@@ -61,6 +61,48 @@ func (e AdminActionStatus) Valid() bool {
 	}
 }
 
+// Defines values for AdminSettingsImageImports.
+const (
+	AdminSettingsImageImportsAny    AdminSettingsImageImports = "any"
+	AdminSettingsImageImportsOff    AdminSettingsImageImports = "off"
+	AdminSettingsImageImportsPublic AdminSettingsImageImports = "public"
+)
+
+// Valid indicates whether the value is a known member of the AdminSettingsImageImports enum.
+func (e AdminSettingsImageImports) Valid() bool {
+	switch e {
+	case AdminSettingsImageImportsAny:
+		return true
+	case AdminSettingsImageImportsOff:
+		return true
+	case AdminSettingsImageImportsPublic:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminSettingsInputImageImports.
+const (
+	AdminSettingsInputImageImportsAny    AdminSettingsInputImageImports = "any"
+	AdminSettingsInputImageImportsOff    AdminSettingsInputImageImports = "off"
+	AdminSettingsInputImageImportsPublic AdminSettingsInputImageImports = "public"
+)
+
+// Valid indicates whether the value is a known member of the AdminSettingsInputImageImports enum.
+func (e AdminSettingsInputImageImports) Valid() bool {
+	switch e {
+	case AdminSettingsInputImageImportsAny:
+		return true
+	case AdminSettingsInputImageImportsOff:
+		return true
+	case AdminSettingsInputImageImportsPublic:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BackupKind.
 const (
 	Manual    BackupKind = "manual"
@@ -700,8 +742,21 @@ type AdminProjectDetail struct {
 
 // AdminSettings defines model for AdminSettings.
 type AdminSettings struct {
-	SelfSignup bool `json:"self_signup"`
+	ImageImports AdminSettingsImageImports `json:"image_imports"`
+	SelfSignup   bool                      `json:"self_signup"`
 }
+
+// AdminSettingsImageImports defines model for AdminSettings.ImageImports.
+type AdminSettingsImageImports string
+
+// AdminSettingsInput defines model for AdminSettingsInput.
+type AdminSettingsInput struct {
+	ImageImports *AdminSettingsInputImageImports `json:"image_imports,omitempty"`
+	SelfSignup   bool                            `json:"self_signup"`
+}
+
+// AdminSettingsInputImageImports defines model for AdminSettingsInput.ImageImports.
+type AdminSettingsInputImageImports string
 
 // AdminUser defines model for AdminUser.
 type AdminUser struct {
@@ -2529,7 +2584,7 @@ type PostAdminServerTypesJSONRequestBody = ServerTypeInput
 type PutAdminServerTypeJSONRequestBody = ServerTypeInput
 
 // PutAdminSettingsJSONRequestBody defines body for PutAdminSettings for application/json ContentType.
-type PutAdminSettingsJSONRequestBody = AdminSettings
+type PutAdminSettingsJSONRequestBody = AdminSettingsInput
 
 // PostAdminUsersJSONRequestBody defines body for PostAdminUsers for application/json ContentType.
 type PostAdminUsersJSONRequestBody PostAdminUsersJSONBody

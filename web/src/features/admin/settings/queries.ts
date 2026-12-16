@@ -20,6 +20,7 @@ import type { components } from '@/api/schema'
 import { useSession } from '@/lib/session'
 
 export type AdminSettings = components['schemas']['AdminSettings']
+export type AdminSettingsInput = components['schemas']['AdminSettingsInput']
 
 const key = ['admin', 'settings']
 
@@ -34,7 +35,7 @@ export function useSaveSettings() {
   const qc = useQueryClient()
   const session = useSession()
   return useMutation({
-    mutationFn: async (body: AdminSettings): Promise<AdminSettings> =>
+    mutationFn: async (body: AdminSettingsInput): Promise<AdminSettings> =>
       unwrap(await api.PUT('/admin/settings', { body })),
     onSuccess: async (data) => {
       qc.setQueryData(key, data)

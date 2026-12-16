@@ -365,7 +365,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/AdminSettings" }
+            schema: { $ref: "#/components/schemas/AdminSettingsInput" }
       responses:
         "200":
           description: OK
@@ -3912,9 +3912,16 @@ components:
         password: { type: string }
     AdminSettings:
       type: object
+      required: [self_signup, image_imports]
+      properties:
+        self_signup: { type: boolean }
+        image_imports: { type: string, enum: [off, public, any] }
+    AdminSettingsInput:
+      type: object
       required: [self_signup]
       properties:
         self_signup: { type: boolean }
+        image_imports: { type: string, enum: [off, public, any] }
     Passkey:
       type: object
       required: [id, name, created_at, last_used_at]

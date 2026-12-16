@@ -2398,6 +2398,13 @@ export interface components {
         };
         AdminSettings: {
             self_signup: boolean;
+            /** @enum {string} */
+            image_imports: "off" | "public" | "any";
+        };
+        AdminSettingsInput: {
+            self_signup: boolean;
+            /** @enum {string} */
+            image_imports?: "off" | "public" | "any";
         };
         Passkey: {
             /** Format: int64 */
@@ -4013,7 +4020,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AdminSettings"];
+                "application/json": components["schemas"]["AdminSettingsInput"];
             };
         };
         responses: {

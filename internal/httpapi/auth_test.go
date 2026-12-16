@@ -121,6 +121,27 @@ func TestNonAdminForbiddenOnAdminRoute(t *testing.T) {
 	require.Equal(t, "forbidden", errCode(t, app, res))
 }
 
+func TestAdminSettingsImageImports(t *testing.T) {
+	app := testutil.NewApp(t)
+	app.CreateUser("a@example.com", true)
+	admin := app.Login("a@example.com")
+	require.JSONEq(t, `{"self_signup":false,"image_imports":"public"}`, app.Body(admin.Get("/v1/admin/settings")))
+
+	res := admin.Send("PUT", "/v1/admin/settings", map[string]any{"self_signup": false, "image_imports": "any"})
+	require.Equal(t, 200, res.StatusCode)
+	require.JSONEq(t, `{"self_signup":false,"image_imports":"any"}`, app.Body(res))
+	require.JSONEq(t, `{"self_signup":false,"image_imports":"any"}`, app.Body(admin.Get("/v1/admin/settings")))
+
+	res = admin.Send("PUT", "/v1/admin/settings", map[string]any{"self_signup": true})
+	require.Equal(t, 200, res.StatusCode)
+	require.JSONEq(t, `{"self_signup":true,"image_imports":"any"}`, app.Body(res))
+
+	res = admin.Send("PUT", "/v1/admin/settings", map[string]any{"self_signup": true, "image_imports": "bogus"})
+	require.Equal(t, 422, res.StatusCode)
+	require.Equal(t, "invalid_input", errCode(t, app, res))
+	require.JSONEq(t, `{"self_signup":true,"image_imports":"any"}`, app.Body(admin.Get("/v1/admin/settings")))
+}
+
 func TestSignupDisabledByDefault(t *testing.T) {
 	app := testutil.NewApp(t)
 	res := app.PostJSON("/v1/signup", map[string]string{"email": "n@example.com", "password": testutil.Password, "name": "N"})
@@ -133,7 +154,7 @@ func TestSignupWhenEnabled(t *testing.T) {
 	admin := app.Login("a@example.com")
 	res := admin.Send("PUT", "/v1/admin/settings", map[string]bool{"self_signup": true})
 	require.Equal(t, 200, res.StatusCode)
-	require.JSONEq(t, `{"self_signup":true}`, app.Body(admin.Get("/v1/admin/settings")))
+	require.JSONEq(t, `{"self_signup":true,"image_imports":"public"}`, app.Body(admin.Get("/v1/admin/settings")))
 
 	res = app.PostJSON("/v1/signup", map[string]string{"email": "n@example.com", "password": testutil.Password, "name": "N"})
 	require.Equal(t, 201, res.StatusCode)
