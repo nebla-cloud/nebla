@@ -170,11 +170,14 @@ func parseChecksum(s string) (alg, digest string, err error) {
 	return "", "", invalid("checksum must be sha256:<hex> or sha512:<hex>")
 }
 
-func (s *Service) importMode(ctx context.Context) fetch.Mode {
-	if s.o.Settings == nil {
+func (s *Service) importMode(ctx context.Context) fetch.Mode { return importModeOf(ctx, s.o.Settings) }
+
+// importModeOf is the admin's image_imports setting; public when there is no store.
+func importModeOf(ctx context.Context, st *settings.Store) fetch.Mode {
+	if st == nil {
 		return fetch.ModePublic
 	}
-	return settings.ImageImports(ctx, s.o.Settings)
+	return settings.ImageImports(ctx, st)
 }
 
 // ImportAvailability reports whether the location can import, and when it can't, why in words for the member.

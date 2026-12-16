@@ -132,11 +132,11 @@ func (c *create) do(ctx context.Context, n int) error {
 	case stepShutdown:
 		return c.shutdown(ctx)
 	case stepAllocate:
-		return c.allocate(ctx)
+		return c.allocate(ctx, stepAllocate)
 	case stepCreate:
-		return c.create(ctx)
+		return c.createVM(ctx, stepAllocate, stepCreate, c.createOnce)
 	case stepTemplate:
-		return c.template(ctx)
+		return c.template(ctx, stepTemplate)
 	case stepStart:
 		if c.row.WasRunning {
 			v, err := serverVM(ctx, c.pc, c.srv)
@@ -285,14 +285,15 @@ func (c *create) shutdownVM(ctx context.Context, v pve.VM) (bool, error) {
 	return c.o.waitState(ctx, c.pc, v.VMID, "stopped", time.Until(deadline))
 }
 
-func (c *create) allocate(ctx context.Context) error {
+// allocate picks a free VMID and saves it with a new nonce as step.
+func (c *create) allocate(ctx context.Context, step int) error {
 	id, err := c.freeVMID(ctx)
 	if err != nil {
 		return err
 	}
 	nonce := rand.Text()
 	return c.save(ctx, func(u *ent.SnapshotUpdateOne) {
-		u.SetVmid(id).SetNonce(nonce).SetStep(stepAllocate).ClearUpid()
+		u.SetVmid(id).SetNonce(nonce).SetStep(step).ClearUpid()
 	})
 }
 
@@ -323,24 +324,25 @@ func (c *create) ours(cfg map[string]string) bool {
 		strings.TrimSpace(cfg["description"]) == vmDescription(c.row.ID, *c.row.Nonce)
 }
 
-func (c *create) create(ctx context.Context) error {
+// createVM runs once until the VM exists, allocating again when another VM holds the VMID, and saves step.
+func (c *create) createVM(ctx context.Context, allocStep, step int, once func(context.Context) error) error {
 	for range maxAllocations {
-		err := c.createOnce(ctx)
+		err := once(ctx)
 		if !alreadyExists(err) && !lostLock(err, *c.row.Vmid) {
 			if err != nil {
 				return err
 			}
-			return c.save(ctx, func(u *ent.SnapshotUpdateOne) { u.SetStep(stepCreate).ClearUpid() })
+			return c.save(ctx, func(u *ent.SnapshotUpdateOne) { u.SetStep(step).ClearUpid() })
 		}
 		ours, err := c.claim(ctx)
 		if err != nil {
 			return err
 		}
 		if ours {
-			return c.save(ctx, func(u *ent.SnapshotUpdateOne) { u.SetStep(stepCreate).ClearUpid() })
+			return c.save(ctx, func(u *ent.SnapshotUpdateOne) { u.SetStep(step).ClearUpid() })
 		}
 		c.log.Info("vmid taken by another VM; allocating again", "vmid", *c.row.Vmid)
-		if err := c.allocate(ctx); err != nil {
+		if err := c.allocate(ctx, allocStep); err != nil {
 			return err
 		}
 	}
@@ -414,7 +416,8 @@ func (c *create) claim(ctx context.Context) (bool, error) {
 	}
 }
 
-func (c *create) template(ctx context.Context) error {
+// template converts our VM to a template, waits for the listing to show it and saves step.
+func (c *create) template(ctx context.Context, step int) error {
 	vmid := *c.row.Vmid
 	if c.row.Upid == nil {
 		v, found, err := findVM(ctx, c.pc, vmid)
@@ -451,7 +454,7 @@ func (c *create) template(ctx context.Context) error {
 	if err := c.awaitListed(ctx); err != nil {
 		return err
 	}
-	return c.save(ctx, func(u *ent.SnapshotUpdateOne) { u.SetStep(stepTemplate).ClearUpid() })
+	return c.save(ctx, func(u *ent.SnapshotUpdateOne) { u.SetStep(step).ClearUpid() })
 }
 
 // awaitListed waits until the cluster listing shows our vmid as a template; server builds read that flag.

@@ -15,6 +15,12 @@
 
 package snapshots
 
+import (
+	"net/http"
+
+	"github.com/nebla-cloud/nebla/internal/fetch"
+)
+
 // SetAfterStep makes the create workers built from o call f once each step is saved.
 func SetAfterStep(o WorkerOptions, f func(step int)) WorkerOptions {
 	o.afterStep = f
@@ -24,6 +30,12 @@ func SetAfterStep(o WorkerOptions, f func(step int)) WorkerOptions {
 // SetAfterCreatePost makes the create workers built from o call f once the create POST returns.
 func SetAfterCreatePost(o WorkerOptions, f func()) WorkerOptions {
 	o.afterCreatePost = f
+	return o
+}
+
+// SetFetchClient makes the import workers built from o download through f(mode).
+func SetFetchClient(o WorkerOptions, f func(fetch.Mode) *http.Client) WorkerOptions {
+	o.fetchClient = f
 	return o
 }
 

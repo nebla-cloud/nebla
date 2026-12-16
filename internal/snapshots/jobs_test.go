@@ -93,6 +93,10 @@ func (e *env) work(ctx context.Context, t *testing.T, o snapshots.WorkerOptions,
 		var args snapshots.CreateSnapshotArgs
 		require.NoError(t, json.Unmarshal(j.EncodedArgs, &args))
 		return snapshots.NewCreateSnapshotWorker(o).Work(ctx, jobOf(args, attempt))
+	case snapshots.KindImportSnapshot:
+		var args snapshots.ImportSnapshotArgs
+		require.NoError(t, json.Unmarshal(j.EncodedArgs, &args))
+		return snapshots.NewImportSnapshotWorker(o).Work(ctx, jobOf(args, attempt))
 	case snapshots.KindDeleteSnapshot:
 		var args snapshots.DeleteSnapshotArgs
 		require.NoError(t, json.Unmarshal(j.EncodedArgs, &args))

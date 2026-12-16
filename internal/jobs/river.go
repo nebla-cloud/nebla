@@ -40,8 +40,8 @@ const (
 	// QueueMaintenance runs periodic upkeep apart from user actions.
 	QueueMaintenance      = "maintenance"
 	MaxMaintenanceWorkers = 4
-	// RescueStuckJobsAfter must exceed every worker's Timeout.
-	RescueStuckJobsAfter = 15 * time.Minute
+	// RescueStuckJobsAfter must exceed every worker's Timeout; the longest is the 60 minute import_snapshot.
+	RescueStuckJobsAfter = 70 * time.Minute
 	// SoftStopTimeout is how long Stop lets jobs finish before cancelling their contexts.
 	SoftStopTimeout = 20 * time.Second
 )

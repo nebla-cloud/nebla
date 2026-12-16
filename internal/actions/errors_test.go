@@ -27,7 +27,9 @@ import (
 )
 
 var codes = []string{actions.CodeFailed, actions.CodeTimedOut, actions.CodeUnreachable, actions.CodeServerMissing, actions.CodeServerGone, actions.CodeOrphaned, actions.CodeFirewallUnenforced, actions.CodePowerOffRequired, actions.CodeReleasePending,
-	actions.CodeAgentDisabled, actions.CodeAgentUnavailable, actions.CodeAgentForbidden, actions.CodeUnsupportedOS}
+	actions.CodeAgentDisabled, actions.CodeAgentUnavailable, actions.CodeAgentForbidden, actions.CodeUnsupportedOS,
+	actions.CodeDownloadFailed, actions.CodeImageTooLarge, actions.CodeImageInvalid, actions.CodeChecksumMismatch, actions.CodeImportURLForbidden,
+	actions.CodeImportUnavailable, actions.CodeQuotaExceeded}
 
 func TestMessageTable(t *testing.T) {
 	commands := []string{"create_server", "delete_server", "rebuild_server", "change_server_type", "start_server",

@@ -21,18 +21,23 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/catalog"
+	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ext"
+	"github.com/nebla-cloud/nebla/internal/fetch"
+	"github.com/nebla-cloud/nebla/internal/projects"
 	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/nebla-cloud/nebla/internal/servers"
+	"github.com/nebla-cloud/nebla/internal/settings"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 )
@@ -59,7 +64,7 @@ var (
 )
 
 // Commands are the snapshot action commands; the server rescue leaves them to RescueOrphaned.
-var Commands = []string{KindCreateSnapshot, KindDeleteSnapshot}
+var Commands = []string{KindCreateSnapshot, KindDeleteSnapshot, KindImportSnapshot}
 
 // SnapshotTag is the tag that proves a template VM belongs to snapshot id.
 func SnapshotTag(id int64) string { return fmt.Sprintf("%s-%d", TagSnapshot, id) }
@@ -91,6 +96,16 @@ type WorkerOptions struct {
 	PowerWait time.Duration
 	// pveFor is Catalog.ProxmoxFor unless a test replaces it.
 	pveFor func(ctx context.Context, locationID int64) (pve.Client, error)
+	// Box opens the sealed import URL; imports need it.
+	Box *crypto.Box
+	// Settings holds the admin's image_imports mode; nil means public.
+	Settings *settings.Store
+	// Version names this build in the importer's User-Agent; "dev" when empty.
+	Version string
+	// projects reserves quota from a job; defaults to the snapshot usage over servers' unless a test replaces it.
+	projects *projects.Service
+	// fetchClient is fetch.NewClient unless a test replaces it.
+	fetchClient func(fetch.Mode) *http.Client
 	// afterStep runs once a create step is saved; tests use it to crash.
 	afterStep func(step int)
 	// afterCreatePost runs once the create POST returns, before its upid is saved.
@@ -100,6 +115,7 @@ type WorkerOptions struct {
 // RegisterWorkers adds the snapshot job workers; they follow the jobs.StartAction worker contract.
 func RegisterWorkers(w *river.Workers, o WorkerOptions) {
 	river.AddWorker(w, NewCreateSnapshotWorker(o))
+	river.AddWorker(w, NewImportSnapshotWorker(o))
 	river.AddWorker(w, NewDeleteSnapshotWorker(o))
 	river.AddWorker(w, NewUsageWorker(o))
 }
@@ -110,6 +126,16 @@ func (o *WorkerOptions) defaults() {
 	}
 	if o.pveFor == nil && o.Catalog != nil {
 		o.pveFor = o.Catalog.ProxmoxFor
+	}
+	if o.Version == "" {
+		o.Version = "dev"
+	}
+	if o.fetchClient == nil {
+		version := o.Version
+		o.fetchClient = func(m fetch.Mode) *http.Client { return fetch.NewClient(m, version) }
+	}
+	if o.projects == nil && o.Ent != nil {
+		o.projects = projects.New(o.Ent, projects.Options{Hooks: projects.Hooks{Usage: UsageWith(servers.Usage)}})
 	}
 	if o.ShutdownTimeout <= 0 {
 		o.ShutdownTimeout = ShutdownTimeout

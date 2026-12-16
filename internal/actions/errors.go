@@ -41,6 +41,14 @@ const (
 	CodeAgentForbidden = "agent_forbidden"
 	// CodeUnsupportedOS means the guest is Windows.
 	CodeUnsupportedOS = "unsupported_os"
+	// The image import kinds.
+	CodeDownloadFailed     = "download_failed"
+	CodeImageTooLarge      = "image_too_large"
+	CodeImageInvalid       = "image_invalid"
+	CodeChecksumMismatch   = "checksum_mismatch"
+	CodeImportURLForbidden = "import_url_forbidden"
+	CodeImportUnavailable  = "import_unavailable"
+	CodeQuotaExceeded      = "quota_exceeded"
 )
 
 var verbs = map[string]string{
@@ -72,6 +80,7 @@ var verbs = map[string]string{
 	"create_snapshot":      "take the snapshot",
 	"delete_snapshot":      "delete the snapshot",
 	"reset_password":       "reset the root password",
+	"import_snapshot":      "import the image",
 }
 
 var templates = map[string]string{
@@ -89,6 +98,13 @@ var templates = map[string]string{
 	CodeAgentUnavailable:   "Couldn't %s because the server's guest agent isn't responding. Install and start qemu-guest-agent on the server, then try again.",
 	CodeAgentForbidden:     "Couldn't %s because password reset isn't enabled at this server's location. Contact your admin.",
 	CodeUnsupportedOS:      "Password reset isn't supported for Windows servers.",
+	CodeDownloadFailed:     "Couldn't download the image. Check the URL, then try again.",
+	CodeImageTooLarge:      "The image is too large for this project's snapshot space.",
+	CodeImageInvalid:       "The file isn't a valid disk image in the chosen format.",
+	CodeChecksumMismatch:   "The downloaded file doesn't match the checksum you gave.",
+	CodeImportURLForbidden: "The image URL isn't allowed.",
+	CodeImportUnavailable:  "Image imports aren't available at this location right now.",
+	CodeQuotaExceeded:      "The image doesn't fit in this project's remaining snapshot space.",
 }
 
 // ValidCode reports whether code is one of the Code* kinds.

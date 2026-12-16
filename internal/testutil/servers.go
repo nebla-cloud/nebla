@@ -27,6 +27,7 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/backups"
+	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/ipaddress"
@@ -36,6 +37,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/jobs"
 	"github.com/nebla-cloud/nebla/internal/pve/fake"
 	"github.com/nebla-cloud/nebla/internal/servers"
+	"github.com/nebla-cloud/nebla/internal/settings"
 	"github.com/nebla-cloud/nebla/internal/snapshots"
 	"github.com/nebla-cloud/nebla/internal/volumes"
 	"github.com/riverqueue/river"
@@ -43,11 +45,16 @@ import (
 
 // ServerWorkers is a WorkerSetup that registers the server job workers.
 func ServerWorkers(w *river.Workers, deps *httpapi.Deps, _ *fake.Server) {
+	box, err := crypto.NewBox(deps.Config.SecretKey)
+	if err != nil {
+		panic(err)
+	}
 	servers.RegisterWorkers(w, servers.WorkerOptions{SQL: deps.SQL, Ent: deps.Ent, Catalog: deps.Catalog, Bus: deps.Bus,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), PollInterval: 20 * time.Millisecond,
 		Jobs: func() *jobs.Jobs { return deps.Jobs }})
 	snapshots.RegisterWorkers(w, snapshots.WorkerOptions{SQL: deps.SQL, Ent: deps.Ent, Catalog: deps.Catalog, Bus: deps.Bus,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), PollInterval: 20 * time.Millisecond})
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), PollInterval: 20 * time.Millisecond,
+		Box: box, Settings: settings.New(deps.Ent)})
 }
 
 // AllWorkers is a WorkerSetup that registers every resource job worker: servers, snapshots, volumes and backups.

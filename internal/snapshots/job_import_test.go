@@ -1,0 +1,460 @@
+// Copyright (C) 2026 The Nebla contributors
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+package snapshots_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/hex"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/nebla-cloud/nebla/internal/actions"
+	"github.com/nebla-cloud/nebla/internal/ent/action"
+	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
+	"github.com/nebla-cloud/nebla/internal/ext"
+	"github.com/nebla-cloud/nebla/internal/fetch"
+	"github.com/nebla-cloud/nebla/internal/servers"
+	"github.com/nebla-cloud/nebla/internal/settings"
+	"github.com/nebla-cloud/nebla/internal/snapshots"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
+	"github.com/stretchr/testify/require"
+)
+
+const gib = int64(1) << 30
+
+// qcow2 is a body the fake accepts as a qcow2 image.
+func qcow2(n int) []byte {
+	b := make([]byte, n)
+	copy(b, "QFI\xfb")
+	return b
+}
+
+// serveBytes serves body with its Content-Length; hits counts the requests.
+func serveBytes(t *testing.T, body []byte, hits *atomic.Int32) *httptest.Server {
+	t.Helper()
+	return serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		if hits != nil {
+			hits.Add(1)
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		_, _ = w.Write(body)
+	})
+}
+
+func serve(t *testing.T, h http.HandlerFunc) *httptest.Server {
+	t.Helper()
+	s := httptest.NewServer(h)
+	t.Cleanup(s.Close)
+	return s
+}
+
+// importSetup gives both nodes an import storage and lets the job reach the loopback test server.
+func (e *env) importSetup(t *testing.T) {
+	t.Helper()
+	for _, n := range []string{"pve1", "pve2"} {
+		e.App.PVE.AddStorage(n, "local", []string{"iso", "import"}, false)
+	}
+	require.NoError(t, e.settings.SetString(context.Background(), settings.KeyImageImports, "any"))
+}
+
+func importJobEnv(t *testing.T) *env {
+	t.Helper()
+	e := importEnv(t)
+	e.importSetup(t)
+	return e
+}
+
+// start queues an import of url as a qcow2 image.
+func (e *env) start(t *testing.T, url string, mod ...func(*snapshots.ImportInput)) (snapshots.Snapshot, actions.Action) {
+	t.Helper()
+	in := snapshots.ImportInput{URL: url, Location: "eu-1", Name: "imported", Format: "qcow2"}
+	for _, m := range mod {
+		m(&in)
+	}
+	snap, act, err := e.svc.Import(context.Background(), e.Project, in)
+	require.NoError(t, err)
+	return snap, act
+}
+
+// importOpts are worker options that set the virtual size of the uploaded image once it is uploaded, then call extra.
+func (e *env) importOpts(t *testing.T, snapID, virt int64, extra func(step int)) snapshots.WorkerOptions {
+	t.Helper()
+	o := e.opts(nil)
+	o.Box, o.Settings = e.box, e.settings
+	return snapshots.SetAfterStep(o, func(n int) {
+		if n == 2 {
+			row := e.App.Ent.Snapshot.GetX(context.Background(), snapID)
+			e.App.PVE.SetImportVirtualSize(*row.ImportVolid, virt)
+		}
+		if extra != nil {
+			extra(n)
+		}
+	})
+}
+
+// runImport works the action's job, attempt by attempt, until the action is finished.
+func (e *env) runImport(t *testing.T, o snapshots.WorkerOptions, actionID int64) actions.Action {
+	t.Helper()
+	for attempt := 1; attempt <= servers.MaxAttempts; attempt++ {
+		_ = e.work(context.Background(), t, o, actionID, attempt)
+		if a := e.action(t, actionID); a.Finished != nil {
+			return a
+		}
+	}
+	t.Fatalf("action %d still running after %d attempts", actionID, servers.MaxAttempts)
+	return actions.Action{}
+}
+
+// volumes lists the import volumes left on the nodes.
+func (e *env) importVolumes(t *testing.T) []string {
+	t.Helper()
+	pc, err := e.App.Catalog.ProxmoxFor(context.Background(), e.Location)
+	require.NoError(t, err)
+	var out []string
+	for _, n := range []string{"pve1", "pve2"} {
+		items, err := pc.StorageContent(context.Background(), n, "local", 0)
+		require.NoError(t, err)
+		for _, it := range items {
+			out = append(out, it.Volid)
+		}
+	}
+	return out
+}
+
+// requireForgotten asserts no import volume is left and the row's URL and volume id are NULL.
+func (e *env) requireForgotten(t *testing.T, id int64) {
+	t.Helper()
+	require.Empty(t, e.importVolumes(t), "no import volume")
+	ok, err := e.App.Ent.Snapshot.Query().Where(snapshot.ID(id), snapshot.ImportURLIsNil(), snapshot.ImportVolidIsNil()).Exist(context.Background())
+	require.NoError(t, err)
+	require.True(t, ok, "import_url and import_volid are NULL")
+}
+
+// requireClean is requireForgotten and no VM either.
+func (e *env) requireClean(t *testing.T, id int64) {
+	t.Helper()
+	require.Empty(t, e.templates(t, id), "no VM")
+	e.requireForgotten(t, id)
+}
+
+func (e *env) requireImportFailed(t *testing.T, a actions.Action, snapID int64, code string) {
+	t.Helper()
+	require.Equal(t, actions.StatusError, a.Status)
+	require.NotNil(t, a.Error)
+	require.Equal(t, code, a.Error.Code, "%+v", a.Error)
+	row := e.App.Ent.Snapshot.GetX(context.Background(), snapID)
+	require.Equal(t, snapshot.StatusError, row.Status)
+	require.Zero(t, row.SizeGB, "no GB reserved")
+	e.requireClean(t, snapID)
+}
+
+func TestImportJobHappyPath(t *testing.T) {
+	ctx := context.Background()
+	e := importJobEnv(t)
+	body := qcow2(4096)
+	srv := serveBytes(t, body, nil)
+	sum := sha256.Sum256(body)
+	snap, act := e.start(t, srv.URL+"/disk.qcow2", func(in *snapshots.ImportInput) { in.Checksum = "sha256:" + hex.EncodeToString(sum[:]) })
+	rec := &recorder{}
+	// The fake reports sizes in whole MiB, so one MiB over 10 GiB stands for "just over".
+	o := e.importOpts(t, snap.ID, 10*gib+(1<<20), nil)
+	o.Bus = rec
+
+	a := e.runImport(t, o, act.ID)
+	require.Equal(t, actions.StatusSuccess, a.Status, "%+v", a.Error)
+	require.Equal(t, 100, a.Progress)
+	row := e.App.Ent.Snapshot.GetX(ctx, snap.ID)
+	require.Equal(t, snapshot.StatusAvailable, row.Status)
+	require.Equal(t, 11, row.SizeGB, "virtual size rounded up")
+	require.Equal(t, "scsi0", row.BootKey)
+	require.Equal(t, "sha256:"+hex.EncodeToString(sum[:]), row.ImportChecksum)
+	require.Equal(t, "pve1", *row.ImportNode)
+	require.Equal(t, "", row.Node, "shared disk storage")
+	e.requireForgotten(t, snap.ID)
+
+	require.Len(t, e.templates(t, snap.ID), 1)
+	n, gb := e.usage(t)
+	require.Equal(t, 1, n)
+	require.Equal(t, 11, gb)
+	evs := rec.all()
+	require.Len(t, evs, 1)
+	require.Equal(t, ext.SnapshotCreated, evs[0].Kind)
+
+	// A server builds from the imported image.
+	_, _, err := e.servers().Create(ctx, e.Project, servers.CreateInput{Name: "web", ServerType: "small", Snapshot: "imported",
+		IPv4: servers.IPChoice{New: true}, StartAfter: true})
+	require.NoError(t, err)
+	create, err := e.App.Ent.Action.Query().Where(action.Command("create_server")).Only(ctx)
+	require.NoError(t, err)
+	sid := create.Resources[0].ID
+	w := servers.NewCreateServerWorker(servers.WorkerOptions{SQL: e.App.SQL, Ent: e.App.Ent, Catalog: e.App.Catalog, Logger: quiet()})
+	require.NoError(t, w.Work(ctx, &river.Job[servers.CreateServerArgs]{
+		JobRow: &rivertype.JobRow{ID: 1, Attempt: 1, MaxAttempts: servers.MaxAttempts + 2},
+		Args:   servers.CreateServerArgs{ServerID: sid, ActionID: create.ID, StartAfter: true}}))
+	e.requireServer(t, sid, 100+int(sid), servers.StatusRunning)
+}
+
+func TestImportJobChecksumAlgorithms(t *testing.T) {
+	ctx := context.Background()
+	body := qcow2(2048)
+	sum512 := sha512.Sum512(body)
+	sum256 := sha256.Sum256(body)
+	for name, c := range map[string]struct{ given, want string }{
+		"none given: sha256": {"", "sha256:" + hex.EncodeToString(sum256[:])},
+		"sha512":             {"sha512:" + hex.EncodeToString(sum512[:]), "sha512:" + hex.EncodeToString(sum512[:])},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := importJobEnv(t)
+			srv := serveBytes(t, body, nil)
+			snap, act := e.start(t, srv.URL+"/d.qcow2", func(in *snapshots.ImportInput) { in.Checksum = c.given })
+			a := e.runImport(t, e.importOpts(t, snap.ID, gib, nil), act.ID)
+			require.Equal(t, actions.StatusSuccess, a.Status, "%+v", a.Error)
+			require.Equal(t, c.want, e.App.Ent.Snapshot.GetX(ctx, snap.ID).ImportChecksum)
+		})
+	}
+}
+
+func TestImportJobChecksumMismatch(t *testing.T) {
+	e := importJobEnv(t)
+	srv := serveBytes(t, qcow2(2048), nil)
+	snap, act := e.start(t, srv.URL+"/d.qcow2", func(in *snapshots.ImportInput) { in.Checksum = "sha256:" + strings.Repeat("0", 64) })
+	a := e.runImport(t, e.importOpts(t, snap.ID, gib, nil), act.ID)
+	e.requireImportFailed(t, a, snap.ID, "checksum_mismatch")
+}
+
+func TestImportJobSourceStatus(t *testing.T) {
+	t.Run("404 is permanent", func(t *testing.T) {
+		e := importJobEnv(t)
+		var hits atomic.Int32
+		srv := serve(t, func(w http.ResponseWriter, _ *http.Request) { hits.Add(1); http.NotFound(w, nil) })
+		snap, act := e.start(t, srv.URL+"/missing.qcow2")
+		a := e.runImport(t, e.importOpts(t, snap.ID, gib, nil), act.ID)
+		e.requireImportFailed(t, a, snap.ID, "download_failed")
+		require.EqualValues(t, 1, hits.Load(), "no retry")
+		require.Contains(t, a.Error.Detail, "the server answered 404")
+		require.Equal(t, "Couldn't download the image. Check the URL, then try again.", a.Error.Message)
+	})
+	t.Run("503 then 200 succeeds on the retry", func(t *testing.T) {
+		e := importJobEnv(t)
+		body := qcow2(2048)
+		var hits atomic.Int32
+		srv := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+			if hits.Add(1) == 1 {
+				http.Error(w, "busy", http.StatusServiceUnavailable)
+				return
+			}
+			w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+			_, _ = w.Write(body)
+		})
+		snap, act := e.start(t, srv.URL+"/d.qcow2")
+		o := e.importOpts(t, snap.ID, gib, nil)
+		require.Error(t, e.work(context.Background(), t, o, act.ID, 1))
+		require.Equal(t, actions.StatusRunning, e.action(t, act.ID).Status, "left for the retry")
+		require.NoError(t, e.work(context.Background(), t, o, act.ID, 2))
+		require.Equal(t, actions.StatusSuccess, e.action(t, act.ID).Status)
+	})
+	t.Run("503 forever ends as download_failed", func(t *testing.T) {
+		e := importJobEnv(t)
+		srv := serve(t, func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "busy", http.StatusServiceUnavailable) })
+		snap, act := e.start(t, srv.URL+"/d.qcow2")
+		a := e.runImport(t, e.importOpts(t, snap.ID, gib, nil), act.ID)
+		e.requireImportFailed(t, a, snap.ID, "download_failed")
+	})
+}
+
+func TestImportJobTruncatedBody(t *testing.T) {
+	e := importJobEnv(t)
+	var hits atomic.Int32
+	srv := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Length", "1000")
+		_, _ = w.Write(qcow2(500))
+		// The handler returns short: the server closes the connection.
+	})
+	snap, act := e.start(t, srv.URL+"/d.qcow2")
+	a := e.runImport(t, e.importOpts(t, snap.ID, gib, nil), act.ID)
+	e.requireImportFailed(t, a, snap.ID, "download_failed")
+	require.EqualValues(t, servers.MaxAttempts, hits.Load(), "a broken transfer restarts from zero")
+}
+
+func TestImportJobUnknownLength(t *testing.T) {
+	e := importJobEnv(t)
+	srv := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(qcow2(100))
+		w.(http.Flusher).Flush() // chunked: no Content-Length
+		_, _ = w.Write(qcow2(100))
+	})
+	snap, act := e.start(t, srv.URL+"/d.qcow2")
+	a := e.runImport(t, e.importOpts(t, snap.ID, gib, nil), act.ID)
+	e.requireImportFailed(t, a, snap.ID, "download_failed")
+	require.Contains(t, a.Error.Detail, "The server didn't say how big the file is.")
+}
+
+func TestImportJobNotAnImage(t *testing.T) {
+	e := importJobEnv(t)
+	srv := serveBytes(t, []byte(strings.Repeat("not a disk image ", 100)), nil)
+	snap, act := e.start(t, srv.URL+"/d.qcow2")
+	a := e.runImport(t, e.importOpts(t, snap.ID, gib, nil), act.ID)
+	e.requireImportFailed(t, a, snap.ID, "image_invalid")
+	require.Equal(t, "The file isn't a valid disk image in the chosen format.", a.Error.Message)
+	require.Equal(t, 1, e.App.Ent.Snapshot.Query().CountX(context.Background()), "the row stays for the member to read")
+}
+
+func TestImportJobQuotaExceeded(t *testing.T) {
+	e := importJobEnv(t)
+	e.setQuota(t, 10, 10)
+	srv := serveBytes(t, qcow2(2048), nil)
+	snap, act := e.start(t, srv.URL+"/d.qcow2")
+	a := e.runImport(t, e.importOpts(t, snap.ID, 11*gib, nil), act.ID)
+	e.requireImportFailed(t, a, snap.ID, "quota_exceeded")
+	n, gb := e.usage(t)
+	require.Equal(t, 1, n, "the count stays reserved until the snapshot is deleted")
+	require.Zero(t, gb)
+}
+
+func TestImportJobTooLarge(t *testing.T) {
+	e := importJobEnv(t)
+	e.setQuota(t, 10, 1)
+	// Another snapshot already uses the project's one GB, so nothing is left to download into.
+	e.App.Ent.Snapshot.Create().SetProjectID(e.Project).SetLocationID(e.Location).SetName("full").SetLabels(map[string]string{}).
+		SetSizeGB(1).SetStatus(snapshot.StatusAvailable).SaveX(context.Background())
+	var hits atomic.Int32
+	srv := serveBytes(t, qcow2(2048), &hits)
+	snap, act := e.start(t, srv.URL+"/d.qcow2")
+	a := e.runImport(t, e.importOpts(t, snap.ID, gib, nil), act.ID)
+	e.requireImportFailed(t, a, snap.ID, "image_too_large")
+	require.Zero(t, e.countCalls("POST /nodes/pve1/storage/local/upload"), "nothing was uploaded")
+	require.EqualValues(t, 1, hits.Load(), "no retry")
+}
+
+func TestImportJobResumesEveryStep(t *testing.T) {
+	for step := 1; step <= 6; step++ {
+		t.Run(fmt.Sprint("after step ", step), func(t *testing.T) {
+			ctx := context.Background()
+			e := importJobEnv(t)
+			srv := serveBytes(t, qcow2(2048), nil)
+			snap, act := e.start(t, srv.URL+"/d.qcow2")
+
+			crashCtx, crash := context.WithCancel(ctx)
+			defer crash()
+			o := e.importOpts(t, snap.ID, 3*gib, func(n int) {
+				if n == step {
+					crash()
+				}
+			})
+			require.Error(t, e.work(crashCtx, t, o, act.ID, 1))
+			require.Equal(t, actions.StatusRunning, e.action(t, act.ID).Status)
+			require.Equal(t, step, e.App.Ent.Snapshot.GetX(ctx, snap.ID).Step)
+
+			require.NoError(t, e.work(ctx, t, e.importOpts(t, snap.ID, 3*gib, nil), act.ID, 2))
+			require.Equal(t, actions.StatusSuccess, e.action(t, act.ID).Status)
+			require.Len(t, e.templates(t, snap.ID), 1, "a single VM")
+			e.requireForgotten(t, snap.ID)
+			require.Equal(t, 3, e.App.Ent.Snapshot.GetX(ctx, snap.ID).SizeGB)
+			n, gb := e.usage(t)
+			require.Equal(t, 1, n)
+			require.Equal(t, 3, gb, "reserved once")
+		})
+	}
+}
+
+func TestImportJobImportStorageCleared(t *testing.T) {
+	ctx := context.Background()
+	e := importJobEnv(t)
+	srv := serveBytes(t, qcow2(2048), nil)
+	snap, act := e.start(t, srv.URL+"/d.qcow2")
+	require.NoError(t, e.App.Ent.Location.UpdateOneID(e.Location).SetImportStorage("").Exec(ctx))
+	a := e.runImport(t, e.importOpts(t, snap.ID, gib, nil), act.ID)
+	e.requireImportFailed(t, a, snap.ID, "import_unavailable")
+	require.Equal(t, "Image imports aren't available at this location right now.", a.Error.Message)
+}
+
+func TestImportJobForbiddenAddress(t *testing.T) {
+	ctx := context.Background()
+	e := importJobEnv(t)
+	srv := serveBytes(t, qcow2(2048), nil)
+	snap, act := e.start(t, srv.URL+"/d.qcow2")
+	// The request passed when imports allowed any address; the admin tightens the setting before the job runs.
+	require.NoError(t, e.settings.SetString(ctx, settings.KeyImageImports, "public"))
+	var mode fetch.Mode
+	o := snapshots.SetFetchClient(e.importOpts(t, snap.ID, gib, nil), func(m fetch.Mode) *http.Client {
+		mode = m
+		return fetch.NewClient(m, "test")
+	})
+	a := e.runImport(t, o, act.ID)
+	require.Equal(t, fetch.ModePublic, mode)
+	e.requireImportFailed(t, a, snap.ID, "import_url_forbidden")
+}
+
+// A URL with credentials and a signed query never reaches an action, a log line or a row.
+func TestImportJobKeepsURLSecrets(t *testing.T) {
+	cases := map[string]func(t *testing.T) string{
+		"404": func(t *testing.T) string {
+			return serve(t, func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) }).URL
+		},
+		"refused": func(t *testing.T) string {
+			s := httptest.NewServer(http.NotFoundHandler())
+			s.Close()
+			return s.URL
+		},
+		"truncated": func(t *testing.T) string {
+			return serve(t, func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Length", "1000")
+				_, _ = w.Write(qcow2(10))
+			}).URL
+		},
+	}
+	for name, base := range cases {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			e := importJobEnv(t)
+			u := strings.Replace(base(t), "http://", "http://user:secret@", 1) + "/x.qcow2?sig=TOKEN"
+			snap, act := e.start(t, u)
+			var logs bytes.Buffer
+			o := e.importOpts(t, snap.ID, gib, nil)
+			o.Logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			a := e.runImport(t, o, act.ID)
+			e.requireImportFailed(t, a, snap.ID, "download_failed")
+
+			row := e.App.Ent.Snapshot.GetX(ctx, snap.ID)
+			all := fmt.Sprintf("%+v %+v %s", a, row, logs.String())
+			require.NotContains(t, all, "secret")
+			require.NotContains(t, all, "TOKEN")
+			require.NotEmpty(t, logs.String(), "the failure is logged")
+		})
+	}
+}
+
+func TestImportJobRetryCleanupKeepsFailedRow(t *testing.T) {
+	ctx := context.Background()
+	e := importJobEnv(t)
+	srv := serveBytes(t, []byte(strings.Repeat("x", 2048)), nil)
+	snap, act := e.start(t, srv.URL+"/d.qcow2")
+	a := e.runImport(t, e.importOpts(t, snap.ID, gib, nil), act.ID)
+	e.requireImportFailed(t, a, snap.ID, "image_invalid")
+	e.retryCleanup(t, snap.ID)
+	require.Equal(t, snapshot.StatusError, e.App.Ent.Snapshot.GetX(ctx, snap.ID).Status, "the member still sees why")
+}

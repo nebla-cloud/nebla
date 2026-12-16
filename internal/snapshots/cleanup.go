@@ -32,6 +32,9 @@ import (
 // destroys the VM only when tag and nonce prove it ours, then deletes the row. Any failure leaves the row in error.
 func RetryCleanup(ctx context.Context, o WorkerOptions, row *ent.Snapshot, pc pve.Client) error {
 	o.defaults()
+	if row.Source == snapshot.SourceImport {
+		return retryImportCleanup(ctx, o, row, pc)
+	}
 	row, err := claimRetry(ctx, o, row)
 	if err != nil || row == nil {
 		return err

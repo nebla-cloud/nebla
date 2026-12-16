@@ -29,6 +29,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/backups"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/config"
+	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/enroll"
 	"github.com/nebla-cloud/nebla/internal/ext"
@@ -94,7 +95,12 @@ func run() error {
 	volumes.RegisterWorkers(workers, volumes.WorkerOptions{SQL: sqlDB, Ent: client, Catalog: cat, Bus: bus, Logger: log})
 	backups.RegisterWorkers(workers, backups.WorkerOptions{SQL: sqlDB, Ent: client, Catalog: cat, Bus: bus, Logger: log,
 		Jobs: func() *jobs.Jobs { return runner }})
-	snapshots.RegisterWorkers(workers, snapshots.WorkerOptions{SQL: sqlDB, Ent: client, Catalog: cat, Bus: bus, Logger: log})
+	box, err := crypto.NewBox(cfg.SecretKey)
+	if err != nil {
+		return err
+	}
+	snapshots.RegisterWorkers(workers, snapshots.WorkerOptions{SQL: sqlDB, Ent: client, Catalog: cat, Bus: bus, Logger: log,
+		Box: box, Settings: settings.New(client)})
 	var fips *floatingips.Service
 	var nets *networks.Service
 	var pips *primaryips.Service

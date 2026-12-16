@@ -103,6 +103,9 @@ func rescueOne(ctx context.Context, tx *sql.Tx, etx *ent.Client, ins *river.Clie
 			return err
 		}
 		args = CreateSnapshotArgs{SnapshotID: snapshotID, ActionID: actionID}
+	case KindImportSnapshot:
+		// The import resumes from its saved step; its row stays creating.
+		args = ImportSnapshotArgs{SnapshotID: snapshotID, ActionID: actionID}
 	case KindDeleteSnapshot:
 		var prev DeleteSnapshotArgs
 		if prevArgs != nil {
