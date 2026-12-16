@@ -24,6 +24,7 @@ import LocationsPage from './LocationsPage.vue'
 import LocationDetailPage from './LocationDetailPage.vue'
 
 beforeEach(() => {
+  server.use(http.get('*/v1/admin/location_enrollments', () => json(200, { enrollments: [] })))
   document.body.innerHTML = ''
 })
 
@@ -90,13 +91,24 @@ const list = (locations: AdminLocation[]) =>
   )
 
 describe('admin locations', () => {
+  it('shows enabled capacity independently of whether a node is online', async () => {
+    server.use(list([loc([node(1, 'a', 'offline', true), node(2, 'b', 'online', false)])]))
+    const { wrapper } = mountApp(LocationsPage, {
+      router: testRouter(routes.map((r) => ({ ...r, path: '/admin/' + r.path }))),
+    })
+    await vi.waitFor(() => expect(wrapper.find('[role="meter"]').exists()).toBe(true))
+    const meter = wrapper.get('[role="meter"]')
+    expect(meter.attributes('aria-valuenow')).toBe('1')
+    expect(meter.attributes('aria-valuemax')).toBe('2')
+    wrapper.unmount()
+  })
+
   it('lists locations', async () => {
     server.use(list([loc([node(2, 'pve1', 'online', true)])]))
     const { wrapper } = mountApp(LocationsPage, {
       router: testRouter(routes.map((r) => ({ ...r, path: '/admin/' + r.path }))),
     })
-    await flushPromises()
-    expect(wrapper.text()).toContain('home')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('home'))
     expect(wrapper.text()).toContain('1 node')
   })
 
@@ -125,8 +137,7 @@ describe('admin locations', () => {
     ])
     await router.push('/admin/locations/1')
     const { wrapper } = mountApp(LocationDetailPage, { router })
-    await flushPromises()
-    expect(wrapper.text()).toContain('pve1')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('pve1'))
     expect(wrapper.text()).toContain('online')
     expect(wrapper.text()).toContain('offline')
 

@@ -72,24 +72,32 @@ async function created(f: FloatingIp) {
     <UAlert v-if="error" color="error" variant="subtle" :description="errorMessage(error)" />
     <p v-else-if="isPending" class="text-muted">Loading floating IPs…</p>
     <ListGroup v-else-if="floatingIps?.length" label="Floating IPs">
+      <template #head>
+        <div
+          aria-hidden="true"
+          class="hidden gap-3 border-b border-default bg-(--nb-soft) py-2.5 pe-4 ps-9 text-[12.5px] font-medium text-muted md:grid md:grid-cols-[1.5fr_1fr_1fr]"
+        >
+          <span>Address</span><span>Location</span><span>Server</span>
+        </div>
+      </template>
       <ListRow
         v-for="f in floatingIps"
         :key="f.id"
         :to="{ name: 'floating-ip', params: { projectId, floatingIpId: f.id } }"
       >
         <template #leading><StatusDot kind="floating-ip" :status="f.status" /></template>
-        <span class="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <span class="flex min-w-0 items-center gap-1.5">
-            <ProtectedLock v-if="f.protection.delete" />
-            <span class="min-w-0 truncate">{{ f.name }}</span>
+        <span
+          class="grid items-center gap-x-3 gap-y-1 whitespace-normal md:grid-cols-[1.5fr_1fr_1fr]"
+        >
+          <span class="min-w-0">
+            <span class="flex items-center gap-1.5">
+              <ProtectedLock v-if="f.protection.delete" />
+              <span class="truncate">{{ f.name }}</span>
+            </span>
+            <span class="nb-mono text-sm font-normal wrap-anywhere text-muted">{{ f.ip }}</span>
           </span>
-          <span
-            class="flex min-w-0 flex-wrap gap-x-4 text-sm font-normal whitespace-normal text-muted"
-          >
-            <span class="nb-mono wrap-anywhere">{{ f.ip }}</span>
-            <span class="hidden sm:inline">{{ f.location.name }}</span>
-            <span class="wrap-anywhere">{{ serverName(f) }}</span>
-          </span>
+          <span class="truncate text-sm font-normal text-muted">{{ f.location.name }}</span>
+          <span class="truncate text-sm font-normal text-default">{{ serverName(f) }}</span>
         </span>
       </ListRow>
     </ListGroup>

@@ -92,6 +92,22 @@ const passkeyButton = (w: VueWrapper) =>
   w.findAll('button').find((b) => b.text() === 'Log in with a passkey')
 
 describe('LoginPage', () => {
+  it('can reveal and mask the entered password without submitting', async () => {
+    await loadSession()
+    const { wrapper } = await mountLogin()
+    const input = wrapper.get<HTMLInputElement>('input[name="password"]')
+    await input.setValue('example-password')
+    expect(input.element.type).toBe('password')
+    const toggle = wrapper.get('button[aria-label="Show password"]')
+    expect(toggle.attributes('type')).toBe('button')
+    await toggle.trigger('click')
+    expect(input.element.type).toBe('text')
+    await wrapper.get('button[aria-label="Hide password"]').trigger('click')
+    expect(input.element.type).toBe('password')
+    expect(input.element.value).toBe('example-password')
+    wrapper.unmount()
+  })
+
   it('asks for TOTP on totp_required', async () => {
     await loadSession()
     const bodies: Record<string, unknown>[] = []

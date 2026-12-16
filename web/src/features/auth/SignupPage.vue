@@ -69,10 +69,18 @@ async function submit() {
         </template>
       </UAlert>
       <UFormField label="Name" name="name">
-        <UInput v-model="form.name" name="name" autocomplete="name" required class="w-full" />
+        <UInput
+          icon="i-lucide-user"
+          v-model="form.name"
+          name="name"
+          autocomplete="name"
+          required
+          class="w-full"
+        />
       </UFormField>
       <UFormField label="Email" name="email">
         <UInput
+          icon="i-lucide-mail"
           v-model="form.email"
           name="email"
           type="email"
@@ -83,6 +91,7 @@ async function submit() {
       </UFormField>
       <UFormField label="Password" name="password" hint="At least 10 characters">
         <UInput
+          icon="i-lucide-lock-keyhole"
           v-model="form.password"
           name="password"
           type="password"

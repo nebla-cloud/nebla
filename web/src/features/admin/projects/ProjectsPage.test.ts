@@ -74,7 +74,7 @@ describe('ProjectsPage', () => {
     const { wrapper } = mount()
     await vi.waitFor(() => expect(wrapper.text()).toContain('Alpha'))
     const head = wrapper.find('thead').text()
-    for (const h of ['Name', 'Owner email', 'Servers', 'Members', 'Created']) {
+    for (const h of ['Project', 'Servers', 'Members', 'Created']) {
       expect(head).toContain(h)
     }
     const row = wrapper.findAll('tbody tr')[0]!.text()

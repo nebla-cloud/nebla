@@ -114,9 +114,8 @@ describe('UsersPage', () => {
     const last = rows[0]!.findAll('td').at(-1)!
     expect(last.attributes('data-col')).toBe('actions')
     expect(last.find('button').exists()).toBe(true)
-    expect(wrapper.text()).toContain(
-      "There's no email from here. Send them their password yourself.",
-    )
+    expect(wrapper.get('thead').text()).toContain('Access')
+    expect(rows[1]!.get('td').text()).toContain('bo@example.com')
   })
 
   it('your own row menu has only Edit', async () => {

@@ -25,7 +25,7 @@ test('take, build from, restore and delete a snapshot', async ({ page }) => {
   const tabs = page.getByRole('navigation', { name: 'Server sections' })
 
   await page.goto('/projects')
-  await page.getByRole('link', { name: /Home lab/ }).click()
+  await page.getByRole('link', { name: /^Home lab/ }).click()
   await expect(page).toHaveURL(/\/p\/\d+\/servers$/)
   const source = await createServer(page)
 

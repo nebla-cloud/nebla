@@ -26,6 +26,7 @@ import {
   actionTitle,
   relativeTime as relative,
 } from '@/components/actionLabel'
+import ResourceIcon from '@/components/ResourceIcon.vue'
 import ListGroup from '@/components/ListGroup.vue'
 import TechnicalDetails from '@/components/TechnicalDetails.vue'
 import { parseProjectId, useCurrentProject } from '@/lib/project'
@@ -77,6 +78,15 @@ function serverOf(a: Row): { id: number; label: string; found: boolean } | null 
     found: false,
   }
 }
+function actionIcon(command: string) {
+  if (command.includes('volume')) return 'i-lucide-hard-drive'
+  if (command.includes('snapshot')) return 'i-lucide-camera'
+  if (command.includes('backup')) return 'i-lucide-archive'
+  if (command.includes('firewall')) return 'i-lucide-shield'
+  if (command.includes('network') || command.endsWith('_ip')) return 'i-lucide-network'
+  return 'i-lucide-server'
+}
+
 const rows = computed(() =>
   props.actions.map((a) => ({
     a,
@@ -89,45 +99,55 @@ const rows = computed(() =>
 <template>
   <ListGroup>
     <li v-for="{ a, srv, proj } in rows" :key="a.id" class="flex flex-col gap-1 px-4 py-3">
-      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <RouterLink
-          v-if="proj"
-          :to="{ name: 'admin-project', params: { projectId: proj.id } }"
-          class="text-sm font-medium text-primary hover:underline"
-          >{{ proj.name }}</RouterLink
-        >
-        <span class="font-medium text-highlighted">{{ actionTitle(a.command) }}</span>
-        <template v-if="showResource && srv">
-          <RouterLink
-            v-if="srv.found"
-            :to="{ name: 'server', params: { projectId, serverId: srv.id } }"
-            class="text-sm text-primary hover:underline"
-            >{{ srv.label }}</RouterLink
-          >
-          <span v-else class="text-sm text-muted">{{ srv.label }}</span>
-        </template>
-        <span class="inline-flex items-center gap-1.5 text-sm font-medium text-default">
-          <span
-            data-status-dot
-            aria-hidden="true"
-            class="size-2 shrink-0 rounded-full"
-            :class="dot(a)"
-          />
-          {{ status(a) }}
-        </span>
-        <span class="ms-auto flex flex-wrap gap-x-3 text-sm text-muted">
-          <time :datetime="a.started" :title="new Date(a.started).toLocaleString('en-GB')">{{
-            relative(a.started)
-          }}</time>
-          <span>{{ duration(a) }}</span>
-          <time
-            v-if="a.finished"
-            data-finished
-            :datetime="a.finished"
-            :title="new Date(a.finished).toLocaleString('en-GB')"
-            >finished {{ relative(a.finished) }}</time
-          >
-        </span>
+      <div class="flex items-center gap-3">
+        <ResourceIcon :name="actionIcon(a.command)" class="max-sm:hidden" />
+        <div class="min-w-0 flex-1">
+          <span class="font-semibold text-highlighted">{{ actionTitle(a.command) }}</span>
+          <div class="flex flex-wrap items-baseline gap-x-2 text-sm wrap-anywhere text-muted">
+            <RouterLink
+              v-if="proj"
+              :to="{ name: 'admin-project', params: { projectId: proj.id } }"
+              class="text-sm font-medium text-primary hover:underline"
+              >{{ proj.name }}</RouterLink
+            >
+            <template v-if="showResource && srv">
+              <RouterLink
+                v-if="srv.found"
+                :to="{ name: 'server', params: { projectId, serverId: srv.id } }"
+                class="text-sm text-primary hover:underline"
+                >{{ srv.label }}</RouterLink
+              >
+              <span v-else class="text-sm text-muted">{{ srv.label }}</span>
+            </template>
+
+            <span v-if="proj || (showResource && srv)" aria-hidden="true">·</span>
+            <span>{{ duration(a) }}</span>
+          </div>
+        </div>
+        <div class="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-4">
+          <span class="inline-flex sm:w-32 items-center gap-1.5 text-sm font-medium text-default">
+            <span
+              data-status-dot
+              aria-hidden="true"
+              class="size-2 shrink-0 rounded-full"
+              :class="dot(a)"
+            />
+            {{ status(a) }}
+          </span>
+          <span class="flex flex-col items-end sm:w-40 text-sm text-muted">
+            <time :datetime="a.started" :title="new Date(a.started).toLocaleString('en-GB')">{{
+              relative(a.started)
+            }}</time>
+            <time
+              v-if="a.finished"
+              class="sr-only"
+              data-finished
+              :datetime="a.finished"
+              :title="new Date(a.finished).toLocaleString('en-GB')"
+              >finished {{ relative(a.finished) }}</time
+            >
+          </span>
+        </div>
       </div>
       <p v-if="a.status === 'error' && a.error" class="text-sm text-error">
         {{ a.error.message }}

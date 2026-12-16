@@ -61,7 +61,10 @@ async function confirmRevoke() {
 
 <template>
   <div class="flex flex-col gap-4">
-    <PageHeader title="API tokens">
+    <PageHeader
+      title="API tokens"
+      description="Review permissions and when each token was last used."
+    >
       <template v-if="tokens?.length" #actions>
         <UButton icon="i-lucide-plus" @click="creating = true">Create token</UButton>
       </template>

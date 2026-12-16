@@ -250,7 +250,7 @@ async function confirmDelete() {
 
     <div class="grid items-start gap-4 lg:grid-cols-[1.3fr_1fr]">
       <div class="flex min-w-0 flex-col gap-4">
-        <Panel>
+        <Panel title="Server details">
           <div class="flex flex-col gap-4">
             <form
               v-if="renaming"

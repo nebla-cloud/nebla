@@ -92,7 +92,9 @@ async function submit() {
     v-model:open="open"
     :title="user ? `Edit ${user.name || user.email}` : 'New user'"
     :description="
-      user ? 'Change their name, email or role.' : 'Create an account they can log in with.'
+      user
+        ? 'Change their name, email or role.'
+        : 'Nebla won’t email this user. Send them their password yourself.'
     "
   >
     <template #body>
@@ -123,12 +125,7 @@ async function submit() {
           />
         </UFormField>
         <label v-if="!isSelf" class="flex items-center gap-2 text-sm text-default">
-          <input
-            v-model="isAdmin"
-            type="checkbox"
-            name="is_admin"
-            :class="checkboxClass"
-          />
+          <input v-model="isAdmin" type="checkbox" name="is_admin" :class="checkboxClass" />
           Panel admin
         </label>
       </form>

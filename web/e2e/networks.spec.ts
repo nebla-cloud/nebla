@@ -43,7 +43,7 @@ test('create a network, join two servers, detach and delete', async ({ page }) =
 
   // server-depth and firewalls each leave a running server in Home lab.
   await page.goto('/projects')
-  await page.getByRole('link', { name: /Home lab/ }).click()
+  await page.getByRole('link', { name: /^Home lab/ }).click()
   await expect(page).toHaveURL(/\/p\/\d+\/servers$/)
 
   await nav.getByRole('link', { name: 'Networks', exact: true }).click()

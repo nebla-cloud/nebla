@@ -26,6 +26,7 @@ import ConfirmByName from '@/components/ConfirmByName.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ListGroup from '@/components/ListGroup.vue'
 import ListRow from '@/components/ListRow.vue'
+import Meter from '@/components/Meter.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { useAdminLocations } from '@/lib/adminQueries'
 import { rangeSize } from './cidr'
@@ -79,7 +80,7 @@ async function remove() {
 
 <template>
   <div class="flex flex-col gap-4">
-    <PageHeader title="IP pools">
+    <PageHeader title="IP pools" description="See which address ranges still have space.">
       <template #actions>
         <UButton icon="i-lucide-plus" @click="openForm()">New IP pool</UButton>
       </template>
@@ -110,10 +111,17 @@ async function remove() {
           <span class="whitespace-normal text-sm font-normal text-muted">
             {{ p.range_start }} to {{ p.range_end }}, gateway {{ p.gateway }}
           </span>
-          <span class="text-sm font-normal text-default">{{ usage(p) }}</span>
+          <Meter
+            class="mt-2 max-w-sm font-normal whitespace-normal"
+            :value="p.allocated"
+            :max="Number(rangeSize(p.range_start, p.range_end))"
+            :label="`Allocated addresses in ${p.cidr}`"
+            >{{ usage(p) }} ·
+            {{ rangeSize(p.range_start, p.range_end) - BigInt(p.allocated) }} free</Meter
+          >
         </span>
         <template #trailing>
-          <div class="flex gap-1">
+          <div class="flex flex-col gap-1 sm:flex-row">
             <UButton
               color="neutral"
               variant="ghost"

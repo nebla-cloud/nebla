@@ -22,6 +22,7 @@ import { resetSession, setMe } from '@/lib/session'
 import type { Project } from '@/api/types'
 import { useCrumbs, type Crumb } from '@/lib/crumbs'
 import ProjectLayout from './ProjectLayout.vue'
+import AdminLayout from './AdminLayout.vue'
 
 const longName = 'Long project '.padEnd(120, 'x')
 const project = (name: string) =>
@@ -88,6 +89,28 @@ afterEach(() => {
 })
 
 describe('ShellFrame', () => {
+  it('keeps the signed-in account and its settings accessible in admin', async () => {
+    setMe({ id: 1, email: 'kai@example.com', name: 'Kai', is_admin: true, totp_enabled: false })
+    const qc = testQueryClient()
+    qc.setDefaultOptions({ queries: { staleTime: Infinity } })
+    qc.setQueryData(['projects'], [])
+    for (const key of ['locations', 'server-types', 'ip-pools', 'images', 'catalog']) {
+      qc.setQueryData(['admin', key], [])
+    }
+    const router = testRouter([{ path: '/projects', name: 'projects', component: Stub }])
+    const { wrapper } = mountApp(AdminLayout, { router, queryClient: qc })
+    unmount = () => wrapper.unmount()
+    await flushPromises()
+    const account = wrapper
+      .findAll('aside button')
+      .find((b) => b.text().includes('kai@example.com'))
+    expect(account).toBeDefined()
+    await account!.trigger('click')
+    await flushPromises()
+    expect(document.querySelector('a[href="/account"]')?.textContent).toContain('Account settings')
+    expect(document.body.textContent).toContain('Log out')
+  })
+
   it('shows the active nav label as the title when there are no crumbs', async () => {
     await mountAt('/p/1/keys')
     expect(document.querySelector('nav[aria-label="Breadcrumb"]')).toBeNull()

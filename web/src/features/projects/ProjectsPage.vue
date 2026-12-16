@@ -16,14 +16,16 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -->
 
 <script setup lang="ts">
-import { useRoute } from 'vue-router'
+import { computed } from 'vue'
+import UIcon from '@nuxt/ui/components/Icon.vue'
+import { roleLabel } from '@/lib/roles'
+import ProjectActivity from './ProjectActivity.vue'
+import { RouterLink, useRoute } from 'vue-router'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import { errorMessage } from '@/api/errors'
 import AccountMenu from '@/components/AccountMenu.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import ListGroup from '@/components/ListGroup.vue'
-import ListRow from '@/components/ListRow.vue'
 import Lockup from '@/components/Lockup.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import Panel from '@/components/Panel.vue'
@@ -36,7 +38,7 @@ const route = useRoute()
 const { me } = useSession()
 const { data: projects, isPending, error: loadError } = useProjects()
 
-const focusNew = route.query.new !== undefined
+const focusNew = computed(() => route.query.new !== undefined)
 
 function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? '' : 's'}`
@@ -55,8 +57,12 @@ function plural(n: number, word: string) {
       </template>
     </TopBar>
 
-    <main class="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-10 sm:px-8">
-      <PageHeader title="Projects" />
+    <main class="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-10 sm:px-8">
+      <PageHeader :title="focusNew && projects?.length ? 'New project' : 'Projects'">
+        <template v-if="projects?.length && !focusNew" #actions>
+          <UButton icon="i-lucide-plus" to="/projects?new">New project</UButton>
+        </template>
+      </PageHeader>
 
       <UAlert
         v-if="loadError"
@@ -67,23 +73,34 @@ function plural(n: number, word: string) {
       <p v-else-if="isPending" class="text-muted">Loading projects…</p>
 
       <template v-else>
-        <ListGroup v-if="projects?.length">
-          <ListRow v-for="p in projects" :key="p.id" :to="`/p/${p.id}/servers`">
-            <template #leading>
-              <span
-                aria-hidden="true"
-                class="grid size-7 place-items-center rounded-[8px] bg-(--ui-bg-muted) text-xs font-bold text-highlighted ring-1 ring-default"
-                >{{ p.name.charAt(0).toUpperCase() }}</span
-              >
+        <template v-if="projects?.length">
+          <Panel v-if="focusNew" title="Group your servers, resources and members">
+            <template #header-actions>
+              <UButton color="neutral" variant="ghost" to="/projects" replace>Cancel</UButton>
             </template>
-            {{ p.name }}
-            <template #meta>{{ plural(p.usage.servers, 'server') }}</template>
-          </ListRow>
-        </ListGroup>
-
-        <Panel v-if="projects?.length" title="New project">
-          <NewProjectForm :autofocus="focusNew" />
-        </Panel>
+            <NewProjectForm autofocus />
+          </Panel>
+          <div v-else class="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+            <RouterLink
+              v-for="p in projects"
+              :key="p.id"
+              :to="`/p/${p.id}/servers`"
+              class="group flex min-w-0 flex-col gap-2 rounded-(--nb-radius-panel) border border-default bg-elevated p-5 transition-colors hover:border-(--nb-focus) focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <span class="flex items-center justify-between gap-3">
+                <span class="nb-h2 truncate text-highlighted">{{ p.name }}</span>
+                <UIcon
+                  name="i-lucide-arrow-up-right"
+                  class="size-4 shrink-0 text-muted group-hover:text-highlighted"
+                />
+              </span>
+              <span class="text-sm text-muted"
+                >{{ roleLabel(p.role) }} · {{ plural(p.usage.servers, 'server') }}</span
+              >
+            </RouterLink>
+          </div>
+          <ProjectActivity v-if="!focusNew" :projects="projects" />
+        </template>
         <EmptyState
           v-else
           title="Create your first project"

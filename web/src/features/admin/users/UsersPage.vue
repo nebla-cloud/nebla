@@ -19,6 +19,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import UAlert from '@nuxt/ui/components/Alert.vue'
+import UAvatar from '@nuxt/ui/components/Avatar.vue'
 import UBadge from '@nuxt/ui/components/Badge.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue'
@@ -140,10 +141,7 @@ async function run(
 
 <template>
   <div class="flex flex-col gap-4">
-    <PageHeader
-      title="Users"
-      description="There's no email from here. Send them their password yourself."
-    >
+    <PageHeader title="Users" description="Manage panel access and sign-in methods.">
       <template #actions>
         <UButton icon="i-lucide-user-plus" @click="openForm()">New user</UButton>
       </template>
@@ -161,9 +159,8 @@ async function run(
       <table :class="table">
         <thead :class="thead">
           <tr>
-            <th scope="col" :class="th">Name</th>
-            <th scope="col" :class="th">Email</th>
-            <th scope="col" :class="th">Admin</th>
+            <th scope="col" :class="th">User</th>
+            <th scope="col" :class="th">Access</th>
             <th scope="col" :class="th">Two-factor</th>
             <th scope="col" :class="th">Passkeys</th>
             <th scope="col" :class="th"><span class="sr-only">Actions</span></th>
@@ -172,16 +169,24 @@ async function run(
         <tbody :class="tbody">
           <tr v-for="u in users" :key="u.id" :class="[tr, 'max-sm:relative max-sm:pr-14']">
             <td :class="[td, 'min-w-0 wrap-anywhere font-semibold text-highlighted']">
-              {{ label(u) }}
-              <span v-if="isSelf(u)" class="font-normal text-muted">(you)</span>
-            </td>
-            <td :class="[td, 'order-last basis-full truncate text-muted']">
-              {{ u.email }}
+              <div class="flex items-center gap-3">
+                <UAvatar :alt="label(u)" aria-hidden="true" class="bg-mint text-ink-900" />
+                <div>
+                  {{ label(u) }}
+                  <span v-if="isSelf(u)" class="font-normal text-muted">(you)</span>
+                  <span v-if="u.name" class="block font-normal text-muted">{{ u.email }}</span>
+                </div>
+              </div>
             </td>
             <td :class="td">
               <UBadge v-if="u.is_admin" color="primary" variant="subtle">Admin</UBadge>
+              <span v-else class="text-muted">User</span>
             </td>
             <td :class="[td, 'text-muted']">
+              <span
+                class="me-1.5 inline-block size-2 rounded-full"
+                :class="u.totp_enabled ? 'bg-(--nb-run)' : 'bg-(--nb-off)'"
+              />
               <span class="sm:hidden">Two-factor </span>{{ u.totp_enabled ? 'On' : 'Off' }}
             </td>
             <td data-col="passkeys" :class="[td, 'text-muted']">
@@ -189,7 +194,10 @@ async function run(
                 <span class="sm:hidden">Passkeys </span>{{ u.passkey_count }}
               </template>
             </td>
-            <td data-col="actions" :class="[td, 'max-sm:absolute max-sm:top-2.5 max-sm:right-3 sm:text-right']">
+            <td
+              data-col="actions"
+              :class="[td, 'max-sm:absolute max-sm:top-2.5 max-sm:right-3 sm:text-right']"
+            >
               <UDropdownMenu :items="menu(u)" :content="{ align: 'end' }">
                 <UButton
                   color="neutral"

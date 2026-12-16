@@ -26,7 +26,7 @@ defineProps<{ title: string; description?: string }>()
         <h1 class="nb-h1 min-w-0 truncate text-highlighted">{{ title }}</h1>
         <slot name="meta" />
       </div>
-      <p v-if="description" class="text-muted">{{ description }}</p>
+      <p v-if="description" class="max-w-prose text-sm text-muted">{{ description }}</p>
     </div>
     <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2">
       <slot name="actions" />

@@ -41,6 +41,7 @@ const { manifest } = useSession()
 
 const form = reactive({ email: '', password: '', totp: '' })
 const needsTotp = ref(false)
+const showPassword = ref(false)
 const busy = ref(false)
 const error = ref<string | null>(null)
 const totpInput = useTemplateRef<{ inputRef?: HTMLInputElement }>('totpInput')
@@ -160,6 +161,7 @@ async function submit() {
   } catch (e) {
     if (e instanceof ApiError && e.code === 'totp_required' && !needsTotp.value) {
       needsTotp.value = true
+      showPassword.value = false
       await nextTick()
       totpInput.value?.inputRef?.focus()
     } else {
@@ -173,8 +175,10 @@ async function submit() {
 
 <template>
   <AuthLayout
-    title="Log in"
-    :description="needsTotp ? 'Enter the 6-digit code from your authenticator app.' : undefined"
+    title="Welcome back"
+    :description="
+      needsTotp ? 'Enter the 6-digit code from your authenticator app.' : 'Log in to your console'
+    "
   >
     <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
       <UAlert v-if="error" color="error" variant="subtle" :description="error" />
@@ -183,6 +187,8 @@ async function submit() {
           v-model="form.email"
           name="email"
           type="email"
+          icon="i-lucide-mail"
+          placeholder="you@example.com"
           :autocomplete="passkeys ? 'username webauthn' : 'username'"
           required
           class="w-full"
@@ -193,12 +199,24 @@ async function submit() {
         <UInput
           v-model="form.password"
           name="password"
-          type="password"
+          icon="i-lucide-lock-keyhole"
+          :type="showPassword ? 'text' : 'password'"
           autocomplete="current-password"
           required
           class="w-full"
           :disabled="needsTotp"
-        />
+        >
+          <template v-if="!needsTotp" #trailing>
+            <UButton
+              type="button"
+              color="neutral"
+              variant="link"
+              :aria-label="showPassword ? 'Hide password' : 'Show password'"
+              :icon="showPassword ? 'i-lucide-eye-off' : 'i-lucide-eye'"
+              @click="showPassword = !showPassword"
+            />
+          </template>
+        </UInput>
       </UFormField>
       <UFormField v-if="needsTotp" label="Authentication code" name="totp_code">
         <UInput
@@ -212,7 +230,15 @@ async function submit() {
           class="w-full"
         />
       </UFormField>
-      <UButton type="submit" block size="lg" :loading="busy">Log in</UButton>
+      <UButton
+        type="submit"
+        trailing-icon="i-lucide-arrow-right"
+        :ui="{ trailingIcon: 'ms-0' }"
+        block
+        size="lg"
+        :loading="busy"
+        >Log in</UButton
+      >
       <template v-if="passkeys && !needsTotp">
         <div data-passkey-divider class="flex items-center gap-3 text-sm text-muted">
           <span class="h-px flex-1 bg-(--ui-border)" />
@@ -234,7 +260,9 @@ async function submit() {
     </form>
     <template v-if="manifest?.signup_enabled" #after>
       New here?
-      <RouterLink :to="{ name: 'signup' }" class="font-medium text-primary"
+      <RouterLink
+        :to="{ name: 'signup' }"
+        class="nb-gradient-underline pb-0.5 font-semibold text-primary"
         >Create an account</RouterLink
       >
     </template>

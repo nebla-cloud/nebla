@@ -71,10 +71,18 @@ async function submit() {
     <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
       <UAlert v-if="error" color="error" variant="subtle" :description="error" />
       <UFormField label="Name" name="name">
-        <UInput v-model="form.name" name="name" autocomplete="name" required class="w-full" />
+        <UInput
+          icon="i-lucide-user"
+          v-model="form.name"
+          name="name"
+          autocomplete="name"
+          required
+          class="w-full"
+        />
       </UFormField>
       <UFormField label="Email" name="email">
         <UInput
+          icon="i-lucide-mail"
           v-model="form.email"
           name="email"
           type="email"
@@ -85,6 +93,7 @@ async function submit() {
       </UFormField>
       <UFormField label="Password" name="password">
         <UInput
+          icon="i-lucide-lock-keyhole"
           v-model="form.password"
           name="password"
           type="password"

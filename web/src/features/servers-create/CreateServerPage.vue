@@ -369,7 +369,7 @@ const cards = 'flex flex-wrap gap-2.5'
       class="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]"
     >
       <form :id="FORM_ID" class="min-w-0" novalidate @submit.prevent="submit">
-        <StepList>
+        <StepList numbered>
           <Step title="Location" :done="form.locationId !== null">
             <fieldset>
               <legend class="sr-only">Location</legend>
@@ -422,8 +422,7 @@ const cards = 'flex flex-wrap gap-2.5'
                   <span class="flex items-center gap-2.5">
                     <OsBadge :name="o.image.os_flavor" size="lg" />
                     <span class="flex min-w-0 flex-col">
-                      <span>{{ osParts(o.image)?.name ?? o.image.name }}</span
-                      >{{ ' ' }}
+                      <span>{{ osParts(o.image)?.name ?? o.image.name }}</span>{{ ' ' }}
                       <span
                         v-if="o.disabledReason || osParts(o.image)?.version"
                         class="text-[12.5px] font-normal text-muted"
@@ -453,8 +452,7 @@ const cards = 'flex flex-wrap gap-2.5'
                   <span class="flex items-center gap-2.5">
                     <OsBadge :name="s.os_flavor" size="lg" />
                     <span class="flex min-w-0 flex-col">
-                      <span>{{ s.name }}</span
-                      >{{ ' ' }}
+                      <span>{{ s.name }}</span>{{ ' ' }}
                       <span class="text-[12.5px] font-normal text-muted">
                         {{ s.size }} GB, from {{ s.server_name }}
                       </span>

@@ -25,8 +25,11 @@ import type { Action, Volume } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import ListGroup from '@/components/ListGroup.vue'
 import ListRow from '@/components/ListRow.vue'
+import Panel from '@/components/Panel.vue'
+import Meter from '@/components/Meter.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ProtectedLock from '@/components/ProtectedLock.vue'
+import ResourceIcon from '@/components/ResourceIcon.vue'
 import StatusDot from '@/components/StatusDot.vue'
 import { useLocations } from '@/features/servers-create/queries'
 import { useServerNames } from '@/features/servers/queries'
@@ -43,6 +46,22 @@ const { projectId } = useCurrentProject()
 const { data: volumes, isPending, error } = useVolumes()
 const locations = useLocations()
 const available = computed(() => anyVolumes(locations.data.value))
+const filters = ['All', 'Attached', 'Not attached'] as const
+const filter = ref<(typeof filters)[number]>('All')
+const visible = computed(() =>
+  volumes.value?.filter(
+    (v) => filter.value === 'All' || (filter.value === 'Attached') === (v.server !== null),
+  ),
+)
+const storage = computed(() => {
+  let total = 0
+  let attached = 0
+  for (const volume of volumes.value ?? []) {
+    total += volume.size
+    if (volume.server !== null) attached += volume.size
+  }
+  return { total, attached }
+})
 const anyAttached = computed(() => !!volumes.value?.some((v) => v.server !== null))
 const { data: names } = useServerNames(anyAttached)
 const refresh = useRefreshVolumes()
@@ -85,28 +104,61 @@ function created(v: Volume, a: Action) {
     <p v-else-if="isPending || (locations.isPending.value && !volumes?.length)" class="text-muted">
       Loading volumes…
     </p>
-    <ListGroup v-else-if="volumes?.length" label="Volumes">
-      <ListRow
-        v-for="v in volumes"
-        :key="v.id"
-        :to="{ name: 'volume', params: { projectId, volumeId: v.id } }"
-      >
-        <template #leading><StatusDot kind="volume" :status="v.status" /></template>
-        <span class="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <span class="flex min-w-0 items-center gap-1.5">
-            <ProtectedLock v-if="v.protection.delete" />
-            <span class="min-w-0 truncate">{{ v.name }}</span>
-          </span>
+    <template v-else-if="volumes?.length">
+      <Panel title="Allocated storage">
+        <template #header-actions
+          ><strong class="text-highlighted tabular-nums">{{
+            formatSize(storage.total)
+          }}</strong></template
+        >
+        <Meter label="Attached storage in GB" :max="storage.total" :value="storage.attached">
+          {{ formatSize(storage.attached) }} attached ·
+          {{ formatSize(storage.total - storage.attached) }} not attached
+        </Meter>
+      </Panel>
+      <div role="group" aria-label="Filter by attachment" class="flex flex-wrap gap-2">
+        <button
+          v-for="option in filters"
+          :key="option"
+          type="button"
+          :aria-pressed="filter === option"
+          @click="filter = option"
+          class="h-[30px] cursor-pointer rounded-full border border-default px-3 text-sm font-medium hover:bg-elevated aria-pressed:border-inverted aria-pressed:bg-inverted aria-pressed:text-inverted"
+        >
+          {{ option }}
+        </button>
+      </div>
+      <ListGroup v-if="visible?.length" label="Volumes">
+        <ListRow
+          v-for="v in visible"
+          :key="v.id"
+          :to="{ name: 'volume', params: { projectId, volumeId: v.id } }"
+        >
+          <template #leading><ResourceIcon name="i-lucide-hard-drive" /></template>
           <span
-            class="flex min-w-0 flex-wrap gap-x-4 text-sm font-normal whitespace-normal text-muted"
+            class="grid items-center gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1fr)]"
           >
-            <span class="tabular-nums">{{ formatSize(v.size) }}</span>
-            <span class="hidden sm:inline">{{ v.location.name }}</span>
-            <span class="wrap-anywhere">{{ state(v) }}</span>
+            <span class="min-w-0">
+              <span class="flex items-center gap-1.5">
+                <ProtectedLock v-if="v.protection.delete" />
+                <span class="truncate">{{ v.name }}</span>
+              </span>
+              <span class="block truncate text-sm font-normal text-muted">{{
+                v.location.name
+              }}</span>
+            </span>
+            <span class="text-sm font-normal text-default tabular-nums">{{
+              formatSize(v.size)
+            }}</span>
+            <span class="flex items-center gap-2 text-sm font-normal text-muted">
+              <StatusDot kind="volume" :status="v.status" />
+              <span class="truncate">{{ state(v) }}</span>
+            </span>
           </span>
-        </span>
-      </ListRow>
-    </ListGroup>
+        </ListRow>
+      </ListGroup>
+      <p v-else class="text-muted">No volumes match this filter.</p>
+    </template>
     <EmptyState
       v-else-if="available === false"
       title="Volumes aren't available here yet"

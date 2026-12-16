@@ -70,8 +70,7 @@ function setPage(p: number) {
       <table :class="table">
         <thead :class="thead">
           <tr>
-            <th scope="col" :class="th">Name</th>
-            <th scope="col" :class="th">Owner email</th>
+            <th scope="col" :class="th">Project</th>
             <th scope="col" :class="th">Servers</th>
             <th scope="col" :class="th">Members</th>
             <th scope="col" :class="th">Created</th>
@@ -86,9 +85,7 @@ function setPage(p: number) {
               >
                 {{ p.name }}
               </RouterLink>
-            </td>
-            <td :class="[td, 'order-last basis-full truncate text-muted']">
-              {{ p.owner_email }}
+              <span class="block font-normal wrap-anywhere text-muted">{{ p.owner_email }}</span>
             </td>
             <td :class="[td, 'text-muted']">
               <span class="sm:hidden">Servers </span>{{ servers(p) }}

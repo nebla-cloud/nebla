@@ -26,6 +26,7 @@ import { useSession } from '@/lib/session'
 import ColorModeToggle from './ColorModeToggle.vue'
 
 const { me, logout } = useSession()
+defineProps<{ ink?: boolean }>()
 const router = useRouter()
 const qc = useQueryClient()
 const toast = useToast()
@@ -46,7 +47,12 @@ async function logOut() {
   <UPopover :content="{ side: 'top', align: 'start' }">
     <button
       type="button"
-      class="flex w-full min-w-0 items-center gap-2.5 rounded-[10px] p-2 text-left text-sm hover:bg-elevated/70 focus-visible:outline-2 focus-visible:outline-primary"
+      class="flex w-full min-w-0 items-center gap-2.5 rounded-[10px] p-2 text-left text-sm focus-visible:outline-2"
+      :class="
+        ink
+          ? 'text-ink-300 hover:bg-ink-900 focus-visible:outline-white'
+          : 'text-toned hover:bg-elevated/70 focus-visible:outline-primary'
+      "
     >
       <span
         class="grid size-7 shrink-0 place-items-center rounded-t-full rounded-b-[6px] bg-(image:--nb-gradient) text-xs font-bold text-(--nb-on-gradient)"
@@ -54,7 +60,7 @@ async function logOut() {
       >
         {{ (me?.name || me?.email || '?').charAt(0).toUpperCase() }}
       </span>
-      <span class="min-w-0 truncate text-toned">{{ me?.email }}</span>
+      <span class="min-w-0 truncate">{{ me?.email }}</span>
     </button>
     <template #content>
       <div class="flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-3 p-3">

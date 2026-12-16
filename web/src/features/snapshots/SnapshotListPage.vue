@@ -83,7 +83,7 @@ function started(s: Snapshot, a: Action) {
     <ListGroup v-else-if="snapshots?.length" label="Snapshots">
       <ListRow v-for="s in snapshots" :key="s.id">
         <template #leading><StatusDot kind="snapshot" :status="s.status" /></template>
-        <span class="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <span class="grid min-w-0 items-center gap-x-4 gap-y-1 md:grid-cols-[1fr_2fr]">
           <span class="flex min-w-0 items-center gap-1.5">
             <ProtectedLock v-if="s.protection.delete" />
             <RouterLink
@@ -94,7 +94,7 @@ function started(s: Snapshot, a: Action) {
             </RouterLink>
           </span>
           <span
-            class="flex min-w-0 flex-wrap gap-x-4 text-sm font-normal whitespace-normal text-muted"
+            class="flex min-w-0 flex-wrap gap-x-4 text-sm font-normal whitespace-normal text-muted md:grid md:grid-cols-[5rem_1fr_1fr_1fr]"
           >
             <span class="tabular-nums">{{ formatSize(s.size) }}</span>
             <RouterLink
@@ -106,7 +106,7 @@ function started(s: Snapshot, a: Action) {
             </RouterLink>
             <span v-else class="wrap-anywhere">{{ deletedSource(s.server_name) }}</span>
             <span class="hidden sm:inline">{{ s.location.name }}</span>
-            <span>{{ snapshotStatus(s.status).label }}</span>
+            <span class="font-medium text-default">{{ snapshotStatus(s.status).label }}</span>
           </span>
         </span>
         <template #trailing>

@@ -23,6 +23,7 @@ export interface StepEntry {
 }
 
 export interface StepListContext {
+  readonly numbered: boolean
   register(entry: StepEntry): { n: ComputedRef<number>; state: ComputedRef<StepState> }
   unregister(entry: StepEntry): void
   sort(): void

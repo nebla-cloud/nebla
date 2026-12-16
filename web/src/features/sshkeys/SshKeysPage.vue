@@ -27,6 +27,7 @@ import { errorMessage } from '@/api/errors'
 import ConfirmByName from '@/components/ConfirmByName.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ListGroup from '@/components/ListGroup.vue'
+import ResourceIcon from '@/components/ResourceIcon.vue'
 import ListRow from '@/components/ListRow.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { formatDate } from '@/lib/format'
@@ -89,7 +90,7 @@ async function confirmDelete() {
 
 <template>
   <div class="flex flex-col gap-4">
-    <PageHeader title="SSH keys">
+    <PageHeader title="SSH keys" description="Public keys available when creating a server.">
       <template v-if="keys?.length" #actions>
         <UButton icon="i-lucide-plus" @click="adding = true">Add key</UButton>
       </template>
@@ -111,13 +112,16 @@ async function confirmDelete() {
     </EmptyState>
     <ListGroup v-else>
       <ListRow v-for="k in keys" :key="k.id">
+        <template #leading><ResourceIcon name="i-lucide-key-round" /></template>
         <span class="flex min-w-0 flex-col gap-0.5 whitespace-normal">
-          <span class="truncate">{{ k.name }}</span>
+          <span class="flex flex-wrap items-center gap-x-3">
+            <span class="truncate">{{ k.name }}</span>
+            <span class="text-xs font-normal text-muted">Added {{ formatDate(k.created) }}</span>
+          </span>
           <span class="nb-mono break-all text-xs font-normal text-muted">{{ k.fingerprint }}</span>
-          <span class="text-xs font-normal text-muted">Added {{ formatDate(k.created) }}</span>
         </span>
         <template #trailing>
-          <span class="flex gap-1">
+          <span class="flex flex-col gap-1 sm:flex-row">
             <UButton
               color="neutral"
               variant="ghost"

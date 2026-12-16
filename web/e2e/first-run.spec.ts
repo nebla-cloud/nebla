@@ -70,7 +70,11 @@ test('first run to first server', async ({ page }) => {
   await typeForm.locator('input[name=memory_gb]').fill('4')
   await typeForm.locator('input[name=disk_gb]').fill('40')
   await typeForm.getByRole('button', { name: 'Create server type' }).click()
-  await expect(page.getByText('2 vCPU, 4 GB, 40 GB')).toBeVisible()
+  const typeRow = page.getByRole('listitem').filter({ hasText: 'small-2' })
+  await expect(typeRow).toBeVisible()
+  for (const spec of ['2 vCPU', '4 GB memory', '40 GB disk']) {
+    await expect(typeRow.getByText(spec, { exact: true })).toBeVisible()
+  }
 
   await nav.getByRole('link', { name: 'Get ready' }).click()
   await expect(step('Add server types')).toHaveAttribute('data-state', 'done')

@@ -25,7 +25,7 @@ test('create, attach, detach and delete a volume', async ({ page }) => {
 
   // server-depth leaves one server in Home lab; the volume attaches to it.
   await page.goto('/projects')
-  await page.getByRole('link', { name: /Home lab/ }).click()
+  await page.getByRole('link', { name: /^Home lab/ }).click()
   await expect(page).toHaveURL(/\/p\/\d+\/servers$/)
 
   await nav.getByRole('link', { name: 'Volumes', exact: true }).click()
@@ -52,7 +52,7 @@ test('create, attach, detach and delete a volume', async ({ page }) => {
   await expectNoLeaks(page)
 
   await page.goto('/projects')
-  await page.getByRole('link', { name: /Home lab/ }).click()
+  await page.getByRole('link', { name: /^Home lab/ }).click()
   await page.getByRole('link', { name: new RegExp(serverName) }).click()
   await expect(page.getByRole('heading', { level: 1, name: serverName })).toBeVisible()
   await page

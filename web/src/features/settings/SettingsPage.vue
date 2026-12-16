@@ -125,7 +125,7 @@ async function confirmDelete() {
 
 <template>
   <div class="flex max-w-2xl flex-col gap-4">
-    <PageHeader title="Settings" />
+    <PageHeader title="Settings" :description="project ? `Manage ${project.name}.` : undefined" />
 
     <Panel title="Project name">
       <form

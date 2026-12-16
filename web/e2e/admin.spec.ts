@@ -60,6 +60,7 @@ test('users: create, two-factor off, email change signs out, delete', async ({ b
     const user = await ctx.newPage()
     await login(user, email)
     await user.goto('/account')
+    await user.getByRole('button', { name: 'Two-factor', exact: true }).click()
     await user.locator('input[name=password]').fill(PASSWORD)
     await user.getByRole('button', { name: 'Turn on' }).click()
     const secret = (await user.getByLabel('Key', { exact: true }).inputValue()).replace(/\s/g, '')

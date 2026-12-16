@@ -63,6 +63,15 @@ async function mountPage() {
 }
 
 describe('GetReadyPage', () => {
+  it('counts configured requirements even when they were completed out of order', async () => {
+    serve({ types: [{ id: 1 }] })
+    const { wrapper } = await mountPage()
+    const progress = wrapper.get('[role="meter"]')
+    expect(progress.attributes('aria-valuenow')).toBe('2')
+    expect(progress.attributes('aria-valuemax')).toBe('4')
+    wrapper.unmount()
+  })
+
   it('current step is the first not done and has the primary button', async () => {
     serve()
     const { wrapper } = await mountPage()

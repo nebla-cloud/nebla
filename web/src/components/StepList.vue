@@ -19,11 +19,15 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { computed, provide, shallowRef } from 'vue'
 import { stepListKey, type StepEntry, type StepState } from './stepList'
 
+const props = defineProps<{ numbered?: boolean }>()
 const entries = shallowRef<StepEntry[]>([])
 const firstOpen = computed(() => entries.value.find((e) => !e.done()))
 
 // Steps register in setup order; once mounted they are re-sorted by DOM position.
 provide(stepListKey, {
+  get numbered() {
+    return !!props.numbered
+  },
   register(entry) {
     entries.value = [...entries.value, entry]
     return {

@@ -14,8 +14,34 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { AxeBuilder } from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { adminPage, adminState, createServer } from './helpers'
+
+async function checkAccessibility(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  const major = violations
+    .filter(({ impact }) => impact === 'serious' || impact === 'critical')
+    .map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))
+  expect.soft(major).toEqual([])
+  expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true)
+}
+
+test('sign-in is accessible on desktop and mobile', async ({ browser }) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    const context = await browser.newContext({ colorScheme })
+    try {
+      const page = await context.newPage()
+      await page.goto('/login')
+      await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 844 })
+        await checkAccessibility(page)
+      }
+    } finally {
+      await context.close()
+    }
+  }
+})
 
 test('core pages have no serious or critical accessibility violations', async ({ browser }) => {
   const seed = await adminPage(browser)
@@ -23,7 +49,7 @@ test('core pages have no serious or critical accessibility violations', async ({
   let detail: string
   try {
     await seed.goto('/projects')
-    await seed.getByRole('link', { name: /Home lab/ }).click()
+    await seed.getByRole('link', { name: /^Home lab/ }).click()
     serverName = await createServer(seed)
     detail = new URL(seed.url()).pathname
   } finally {
@@ -32,6 +58,9 @@ test('core pages have no serious or critical accessibility violations', async ({
 
   const servers = detail.replace(/\/\d+$/, '')
   const pages = [
+    { path: '/projects', heading: 'Projects', ready: 'Recent activity' },
+    { path: '/account', heading: 'Account settings', ready: 'Password' },
+    { path: '/admin/users', heading: 'Users', ready: 'New user' },
     { path: servers, heading: 'Servers', ready: serverName },
     { path: detail, heading: serverName, ready: 'Recent activity' },
     { path: `${servers}/new`, heading: 'Create server', ready: 'Cloud-init' },
@@ -57,11 +86,7 @@ test('core pages have no serious or critical accessibility violations', async ({
             const html = expect(page.locator('html'))
             if (colorScheme === 'dark') await html.toHaveClass(/\bdark\b/)
             else await html.not.toHaveClass(/\bdark\b/)
-            const { violations } = await new AxeBuilder({ page }).analyze()
-            const major = violations
-              .filter(({ impact }) => impact === 'serious' || impact === 'critical')
-              .map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))
-            expect.soft(major).toEqual([])
+            await checkAccessibility(page)
           })
         }
       }

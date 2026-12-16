@@ -25,6 +25,7 @@ import { errorMessage } from '@/api/errors'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import OsBadge from '@/features/servers/OsBadge.vue'
 import Panel from '@/components/Panel.vue'
 import { useAdminLocations } from '@/lib/adminQueries'
 import { table, tableWrap, tbody, td, th, thead, tr } from '@/lib/ui'
@@ -130,6 +131,7 @@ function locationNames(ids: number[]): string {
     </EmptyState>
 
     <template v-else>
+      <h2 class="nb-h2 text-highlighted">Image catalog</h2>
       <div :class="[tableWrap, 'overflow-x-auto']">
         <table :class="[table, 'sm:min-w-max']">
           <thead :class="thead">
@@ -147,9 +149,9 @@ function locationNames(ids: number[]): string {
                 class="w-full text-start font-normal sm:table-cell sm:w-auto sm:px-4 sm:py-3"
               >
                 <span
-                  class="block font-semibold"
+                  class="flex items-center gap-2 font-semibold"
                   :class="e.retired ? 'text-muted' : 'text-highlighted'"
-                  >{{ e.description }}</span
+                  ><OsBadge :name="e.os_flavor" />{{ e.description }}</span
                 >
                 <span v-if="e.retired" class="block text-xs text-muted"
                   >No longer in the catalog</span

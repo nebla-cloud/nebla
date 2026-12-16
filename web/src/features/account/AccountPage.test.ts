@@ -55,7 +55,9 @@ async function fill(name: string, value: string) {
 }
 
 async function submitFormWith(name: string) {
-  input(name).closest('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+  input(name)
+    .closest('form')!
+    .dispatchEvent(new Event('submit', { cancelable: true }))
   await settle()
 }
 
@@ -79,6 +81,19 @@ afterEach(() => {
 })
 
 describe('AccountPage', () => {
+  it('switches from the profile to password settings', async () => {
+    await mountPage()
+    const tab = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Password',
+    )
+    expect(tab).toBeDefined()
+    tab!.click()
+    await flushPromises()
+    expect(tab!.getAttribute('aria-pressed')).toBe('true')
+    expect(input('current_password').closest('[hidden]')).toBeNull()
+    expect(input('name').closest('[hidden]')).not.toBeNull()
+  })
+
   it('saves name', async () => {
     await mountPage()
     await fill('name', 'Kai D')

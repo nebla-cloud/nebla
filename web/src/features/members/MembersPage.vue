@@ -147,7 +147,14 @@ async function confirmRevoke() {
 
 <template>
   <div class="flex flex-col gap-6">
-    <PageHeader title="Members">
+    <PageHeader
+      title="Members"
+      :description="
+        members?.length && project
+          ? `${members.length} ${members.length === 1 ? 'member' : 'members'} in ${project.name}`
+          : undefined
+      "
+    >
       <template v-if="manager" #actions>
         <UButton icon="i-lucide-user-plus" @click="inviting = true">Invite</UButton>
       </template>
@@ -167,7 +174,13 @@ async function confirmRevoke() {
         class="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
       >
         <div class="flex min-w-0 items-center gap-3">
-          <UAvatar :alt="m.name || m.email" size="md" />
+          <UAvatar
+            :alt="m.name || m.email"
+            size="md"
+            aria-hidden="true"
+            class="text-ink-900"
+            :class="m.role === 'owner' ? 'bg-mint' : m.role === 'admin' ? 'bg-sky' : 'bg-rose'"
+          />
           <div class="flex min-w-0 flex-col">
             <span class="truncate font-semibold text-highlighted">
               {{ m.name || m.email }}

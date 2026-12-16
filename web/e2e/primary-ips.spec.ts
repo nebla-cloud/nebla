@@ -46,7 +46,7 @@ test('reserve a primary IP, move it between servers, then delete it', async ({ p
   const nav = page.getByRole('complementary', { name: 'Project menu' })
 
   await page.goto('/projects')
-  await page.getByRole('link', { name: /Home lab/ }).click()
+  await page.getByRole('link', { name: /^Home lab/ }).click()
   await expect(page).toHaveURL(/\/p\/\d+\/servers$/)
 
   // Reserve an address that outlives its servers.

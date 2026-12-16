@@ -53,7 +53,12 @@ const st = computed<StepState>(
             : 'border-(--ui-border) text-muted'
       "
     >
-      <UIcon v-if="st === 'done'" name="i-lucide-check" class="size-4" aria-hidden="true" />
+      <UIcon
+        v-if="st === 'done' && !list?.numbered"
+        name="i-lucide-check"
+        class="size-4"
+        aria-hidden="true"
+      />
       <template v-else>{{ num }}</template>
     </span>
     <div class="min-w-0">

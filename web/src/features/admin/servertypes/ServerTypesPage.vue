@@ -30,7 +30,7 @@ import ListGroup from '@/components/ListGroup.vue'
 import ListRow from '@/components/ListRow.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { useAdminLocations } from '@/lib/adminQueries'
-import { typeSpec } from '@/lib/format'
+import { formatMemory } from '@/lib/format'
 import ServerTypeForm from './ServerTypeForm.vue'
 import { useAdminServerTypes, useDeleteServerType } from './queries'
 
@@ -82,7 +82,7 @@ async function remove() {
 
 <template>
   <div class="flex flex-col gap-4">
-    <PageHeader title="Server types">
+    <PageHeader title="Server types" description="Hardware configurations available to projects.">
       <template #actions>
         <UButton icon="i-lucide-plus" @click="openForm()">New server type</UButton>
       </template>
@@ -103,17 +103,31 @@ async function remove() {
       <UButton @click="openForm()">New server type</UButton>
     </EmptyState>
     <ListGroup v-else>
+      <template #head>
+        <div
+          aria-hidden="true"
+          class="hidden grid-cols-[2fr_1fr_1fr_1fr] gap-3 border-b border-default bg-(--nb-soft) py-2.5 ps-4 pe-44 text-[12.5px] font-medium text-muted md:grid"
+        >
+          <span>Type</span><span>vCPU</span><span>Memory</span><span>Disk</span>
+        </div>
+      </template>
       <ListRow v-for="t in types" :key="t.id">
-        <span class="flex min-w-0 flex-col gap-0.5">
-          <span class="flex items-center gap-2">
-            <span class="truncate">{{ t.name }}</span>
-            <UBadge v-if="t.deprecated" color="neutral" variant="subtle">Deprecated</UBadge>
+        <span
+          class="grid items-center gap-x-3 gap-y-1 whitespace-normal text-sm font-normal text-default md:grid-cols-[2fr_1fr_1fr_1fr]"
+        >
+          <span class="flex min-w-0 flex-col gap-0.5 font-semibold text-highlighted">
+            <span class="flex items-center gap-2">
+              <span class="truncate">{{ t.name }}</span>
+              <UBadge v-if="t.deprecated" color="neutral" variant="subtle">Deprecated</UBadge>
+            </span>
+            <span class="text-sm font-normal text-muted">{{ scope(t) }}</span>
           </span>
-          <span class="whitespace-normal text-sm font-normal text-muted">{{ typeSpec(t) }}</span>
-          <span class="whitespace-normal text-sm font-normal text-muted">{{ scope(t) }}</span>
+          <span>{{ t.cores }}<span class="md:hidden"> vCPU</span></span>
+          <span>{{ formatMemory(t.memory_mb) }}<span class="md:hidden"> memory</span></span>
+          <span>{{ t.disk_gb }} GB<span class="md:hidden"> disk</span></span>
         </span>
         <template #trailing>
-          <div class="flex gap-1">
+          <div class="flex flex-col justify-end gap-1 sm:flex-row md:w-[148px]">
             <UButton
               color="neutral"
               variant="ghost"

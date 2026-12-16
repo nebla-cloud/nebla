@@ -99,18 +99,27 @@ const over = (l: QuotaLine) => l.max > 0 && l.after > l.used && l.after > l.max
   >
     <Panel as="div" class="flex flex-col gap-2 max-lg:contents lg:gap-4">
       <h2 class="nb-h2 hidden text-highlighted lg:block">Summary</h2>
-      <dl class="hidden grid-cols-[5.5rem_1fr] gap-x-2 gap-y-1.5 text-sm lg:grid">
+      <dl class="hidden grid-cols-[5.5rem_1fr] gap-x-3 gap-y-3 text-sm lg:grid">
         <template v-for="r in rows" :key="r.label">
           <dt class="text-muted">{{ r.label }}</dt>
-          <dd class="font-medium break-words text-default">{{ r.value }}</dd>
+          <dd class="text-right font-medium wrap-anywhere text-default">{{ r.value }}</dd>
         </template>
       </dl>
 
-      <div v-if="quota.length" class="hidden flex-col gap-2 text-sm lg:flex">
-        <h3 class="font-medium text-muted">Project quota</h3>
+      <div
+        v-if="quota.length"
+        class="hidden flex-col gap-3 border-t border-default pt-4 text-sm lg:flex"
+      >
+        <h3 class="font-semibold text-highlighted">Project quota</h3>
         <ul class="flex flex-col gap-2.5">
           <li v-for="l in quota" :key="l.label">
-            <Meter v-if="l.max > 0" :value="l.after" :max="l.max" :label="l.label">
+            <Meter
+              v-if="l.max > 0"
+              class="flex-col-reverse"
+              :value="l.after"
+              :max="l.max"
+              :label="l.label"
+            >
               <span :class="over(l) ? 'text-error' : ''">{{ quotaText(l) }}</span>
             </Meter>
             <span v-else class="text-muted">{{ quotaText(l) }}</span>

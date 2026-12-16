@@ -139,6 +139,7 @@ describe('user modals', () => {
     const btn = w.findAll('button').find((b) => b.text() === 'New user')!
     await btn.trigger('click')
     await vi.waitFor(() => expect(field('email')).not.toBeNull())
+    expect(document.body.textContent).toContain('Send them their password yourself.')
     fill('name', 'Dee')
     fill('email', 'dee@example.com')
     fill('password', 'short')

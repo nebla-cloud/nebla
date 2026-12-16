@@ -19,7 +19,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { computed, ref } from 'vue'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
-import UIcon from '@nuxt/ui/components/Icon.vue'
+import ResourceIcon from '@/components/ResourceIcon.vue'
 import { errorMessage } from '@/api/errors'
 import EmptyState from '@/components/EmptyState.vue'
 import LabelChip from '@/components/LabelChip.vue'
@@ -64,17 +64,40 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
         :key="f.id"
         :to="{ name: 'firewall', params: { projectId, firewallId: f.id } }"
       >
-        <template #leading><UIcon name="i-lucide-shield" class="size-4 text-muted" /></template>
+        <template #leading><ResourceIcon name="i-lucide-shield" /></template>
         <span class="flex min-w-0 flex-col gap-1">
           <span class="truncate">{{ f.name }}</span>
           <span class="whitespace-normal text-sm font-normal text-muted">
-            {{ ruleCounts(f).inbound }} inbound · {{ ruleCounts(f).outbound }} outbound ·
-            Applied to {{ plural(appliedServerCount(f), 'server') }}
+            {{ ruleCounts(f).inbound }} inbound · {{ ruleCounts(f).outbound }} outbound · Applied to
+            {{ plural(appliedServerCount(f), 'server') }}
           </span>
           <span v-if="Object.keys(f.labels).length" class="hidden flex-wrap gap-1 sm:flex">
             <LabelChip v-for="(v, k) in f.labels" :key="k" :k="String(k)" :v="v" />
           </span>
         </span>
+        <template v-if="f.rules.length" #below>
+          <details class="px-4 pb-4 text-sm sm:ps-16">
+            <summary class="w-fit cursor-pointer font-medium text-toned hover:text-highlighted">
+              View rules<span class="sr-only"> for {{ f.name }}</span>
+            </summary>
+            <div class="mt-3 divide-y divide-default rounded-xl bg-muted px-3">
+              <div
+                v-for="(rule, index) in f.rules"
+                :key="index"
+                class="grid gap-x-3 py-2 sm:grid-cols-[6rem_8rem_1fr]"
+              >
+                <span>{{ rule.direction === 'in' ? 'Inbound' : 'Outbound' }}</span>
+                <span class="font-medium">{{ rule.protocol.toUpperCase() }} {{ rule.port }}</span>
+                <span class="nb-mono wrap-anywhere">{{
+                  (rule.direction === 'in' ? rule.source_ips : rule.destination_ips)?.join(', ')
+                }}</span>
+                <span v-if="rule.description" class="wrap-anywhere text-muted sm:col-span-3">{{
+                  rule.description
+                }}</span>
+              </div>
+            </div>
+          </details>
+        </template>
       </ListRow>
     </ListGroup>
 

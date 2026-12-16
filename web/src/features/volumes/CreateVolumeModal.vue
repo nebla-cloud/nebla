@@ -112,50 +112,60 @@ async function submit() {
   <UModal
     v-model:open="open"
     title="Create volume"
+    :ui="{ content: 'sm:max-w-xl' }"
     description="Extra disk space that keeps its data when you detach it."
   >
     <template #body>
       <form id="create-volume" class="flex flex-col gap-4" novalidate @submit.prevent="submit">
         <UAlert v-if="formError" color="error" variant="subtle" :description="formError" />
-        <UFormField label="Name" name="name" :error="nameError ?? undefined">
-          <UInput
-            v-model="name"
-            name="name"
-            autocomplete="off"
-            spellcheck="false"
-            placeholder="data"
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField
-          label="Size"
-          name="size"
-          :help="`${MIN_SIZE_GB} to ${MAX_SIZE_GB} GB. Volumes can grow later but never shrink.`"
-          :error="sizeError ?? undefined"
-        >
-          <UInput
-            v-model="size"
-            name="size"
-            type="number"
-            inputmode="numeric"
-            :min="MIN_SIZE_GB"
-            :max="MAX_SIZE_GB"
-            class="w-full sm:w-40"
-          >
-            <template #trailing><span class="text-sm text-muted">GB</span></template>
-          </UInput>
-        </UFormField>
-        <p v-if="server" class="text-sm text-muted">
-          Attaches to <span class="font-semibold text-highlighted">{{ server.name }}</span> in
-          {{ server.location.name }}.
-        </p>
-        <template v-else>
-          <UFormField label="Location" name="location">
+        <div class="volume-steps grid grid-cols-[1.75rem_minmax(0,1fr)] gap-4">
+          <span aria-hidden="true">1</span>
+          <UFormField label="Name" name="name" :error="nameError ?? undefined">
+            <UInput
+              v-model="name"
+              name="name"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="data"
+              class="w-full"
+            />
+          </UFormField>
+          <span aria-hidden="true">2</span>
+          <div v-if="server">
+            <p class="text-sm font-medium text-highlighted">Location</p>
+            <p class="mt-1 text-sm">{{ server.location.name }}</p>
+          </div>
+          <UFormField v-else label="Location" name="location">
             <select v-model="locationId" name="location" :class="selectFullClass">
               <option v-for="l in usable" :key="l.id" :value="l.id">{{ l.name }}</option>
             </select>
           </UFormField>
+          <span aria-hidden="true">3</span>
           <UFormField
+            label="Size"
+            name="size"
+            :help="`${MIN_SIZE_GB} to ${MAX_SIZE_GB} GB. Volumes can grow later but never shrink.`"
+            :error="sizeError ?? undefined"
+          >
+            <UInput
+              v-model="size"
+              name="size"
+              type="number"
+              inputmode="numeric"
+              :min="MIN_SIZE_GB"
+              :max="MAX_SIZE_GB"
+              class="w-full sm:w-40"
+            >
+              <template #trailing><span class="text-sm text-muted">GB</span></template>
+            </UInput>
+          </UFormField>
+          <span aria-hidden="true">4</span>
+          <p v-if="server" class="text-sm text-muted">
+            Attaches to <span class="font-semibold text-highlighted">{{ server.name }}</span> in
+            {{ server.location.name }}.
+          </p>
+          <UFormField
+            v-else
             label="Attach to"
             name="server"
             hint="Optional"
@@ -173,7 +183,22 @@ async function submit() {
               </option>
             </select>
           </UFormField>
-        </template>
+        </div>
+        <div class="mt-1 rounded-xl bg-muted p-4 text-sm">
+          <h3 class="font-semibold text-highlighted">Summary</h3>
+          <dl class="mt-2 grid grid-cols-[auto_1fr] gap-1">
+            <dt class="text-muted">Location</dt>
+            <dd class="truncate text-right">
+              {{
+                server?.location.name ??
+                usable.find((l) => l.id === locationId)?.name ??
+                'Not picked'
+              }}
+            </dd>
+            <dt class="text-muted">Size</dt>
+            <dd class="text-right tabular-nums">{{ size ? `${size} GB` : 'Not set' }}</dd>
+          </dl>
+        </div>
       </form>
     </template>
     <template #footer>
@@ -184,3 +209,16 @@ async function submit() {
     </template>
   </UModal>
 </template>
+
+<style scoped>
+.volume-steps > span {
+  display: grid;
+  place-items: center;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--ui-bg-inverted);
+  color: var(--ui-text-inverted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+</style>

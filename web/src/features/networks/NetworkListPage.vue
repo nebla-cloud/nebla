@@ -25,6 +25,7 @@ import { errorMessage } from '@/api/errors'
 import type { Network } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import ListGroup from '@/components/ListGroup.vue'
+import ResourceIcon from '@/components/ResourceIcon.vue'
 import ListRow from '@/components/ListRow.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { useCurrentProject } from '@/lib/project'
@@ -38,6 +39,16 @@ const { data: networks, isPending, error } = useNetworks()
 const refresh = useRefreshNetworks()
 const creating = ref(false)
 const hasNetworks = computed(() => !!networks.value?.length)
+
+const groups = computed(() => {
+  const byLocation = new Map<number, Network[]>()
+  for (const network of networks.value ?? []) {
+    const group = byLocation.get(network.location.id) ?? []
+    group.push(network)
+    byLocation.set(network.location.id, group)
+  }
+  return Array.from(byLocation, ([id, items]) => ({ id, name: items[0]!.location.name, items }))
+})
 
 const count = (n: Network) => `${n.servers.length} ${n.servers.length === 1 ? 'server' : 'servers'}`
 
@@ -61,24 +72,27 @@ async function created(n: Network) {
 
     <UAlert v-if="error" color="error" variant="subtle" :description="errorMessage(error)" />
     <p v-else-if="isPending" class="text-muted">Loading networks…</p>
-    <ListGroup v-else-if="hasNetworks" label="Networks">
-      <ListRow
-        v-for="n in networks"
-        :key="n.id"
-        :to="{ name: 'network', params: { projectId, networkId: n.id } }"
-      >
-        <span class="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <span class="min-w-0 truncate">{{ n.name }}</span>
-          <span
-            class="flex min-w-0 flex-wrap gap-x-4 text-sm font-normal whitespace-normal text-muted"
+    <template v-else-if="hasNetworks">
+      <section v-for="group in groups" :key="group.id" class="flex flex-col gap-3">
+        <h2 class="nb-h2 text-highlighted">{{ group.name }}</h2>
+        <ListGroup :label="group.name">
+          <ListRow
+            v-for="n in group.items"
+            :key="n.id"
+            :to="{ name: 'network', params: { projectId, networkId: n.id } }"
           >
-            <span class="nb-mono wrap-anywhere">{{ n.ip_range }}</span>
-            <span class="hidden sm:inline">{{ n.location.name }}</span>
-            <span>{{ count(n) }}</span>
-          </span>
-        </span>
-      </ListRow>
-    </ListGroup>
+            <template #leading><ResourceIcon name="i-lucide-network" /></template>
+            <span class="grid items-center gap-1 sm:grid-cols-2">
+              <span class="truncate">{{ n.name }}</span>
+              <span class="nb-mono text-sm font-normal whitespace-normal text-muted">{{
+                n.ip_range
+              }}</span>
+            </span>
+            <template #meta>{{ count(n) }}</template>
+          </ListRow>
+        </ListGroup>
+      </section>
+    </template>
     <EmptyState
       v-else
       title="No networks yet"

@@ -26,7 +26,7 @@ test.beforeAll(async ({ browser }) => {
   test.setTimeout(240_000)
   page = await adminPage(browser)
   await page.goto('/projects')
-  await page.getByRole('link', { name: /Home lab/ }).click()
+  await page.getByRole('link', { name: /^Home lab/ }).click()
   await expect(page).toHaveURL(/\/p\/\d+\/servers$/)
   serverName = await createServer(page)
   serverPath = new URL(page.url()).pathname

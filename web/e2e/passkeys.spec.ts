@@ -62,6 +62,7 @@ async function logOut(page: Page) {
 
 async function addPasskey(page: Page, code?: string) {
   await page.goto('/account')
+  await page.getByRole('button', { name: 'Passkeys', exact: true }).click()
   await page.getByRole('button', { name: 'Add a passkey' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Add a passkey', { exact: true }).first()).toBeVisible()
@@ -92,6 +93,7 @@ async function passkeyLogin(page: Page) {
 
 async function removeAll(page: Page) {
   await page.goto('/account')
+  await page.getByRole('button', { name: 'Passkeys', exact: true }).click()
   await page
     .getByRole('button', { name: /^Actions for / })
     .first()
@@ -123,6 +125,7 @@ test('passkey skips totp', async ({ browser }) => {
   const page = await userPage(browser, USERS[1]!)
   try {
     await page.goto('/account')
+    await page.getByRole('button', { name: 'Two-factor', exact: true }).click()
     await page.locator('input[name=password]').fill(PASSWORD)
     await page.getByRole('button', { name: 'Turn on' }).click()
     const key = await page.getByLabel('Key', { exact: true }).inputValue()
@@ -137,6 +140,7 @@ test('passkey skips totp', async ({ browser }) => {
     expect((await page.request.get('/v1/me')).status()).toBe(200)
 
     await page.goto('/account')
+    await page.getByRole('button', { name: 'Two-factor', exact: true }).click()
     await expect(page.getByText('Two-factor login is on.')).toBeVisible()
     await page.locator('input[name=code]').first().fill(totpCode(secret))
     await page.locator('input[name=password]').first().fill(PASSWORD)

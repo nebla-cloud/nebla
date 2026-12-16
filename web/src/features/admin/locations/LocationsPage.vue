@@ -24,6 +24,7 @@ import { errorMessage } from '@/api/errors'
 import EmptyState from '@/components/EmptyState.vue'
 import ListGroup from '@/components/ListGroup.vue'
 import ListRow from '@/components/ListRow.vue'
+import Meter from '@/components/Meter.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import Panel from '@/components/Panel.vue'
 import { useAdminLocations } from '@/lib/adminQueries'
@@ -65,17 +66,20 @@ function plural(n: number, word: string) {
 
     <UAlert v-if="error" color="error" variant="subtle" :description="errorMessage(error)" />
 
-    <ListGroup v-if="!creating && enrollments?.length" label="Setups in progress">
-      <ListRow
-        v-for="e in enrollments"
-        :key="e.id"
-        :to="{ name: 'admin-location-enroll', params: { enrollmentId: e.id } }"
-      >
-        <span>{{ e.name }}</span>
-        <span v-if="e.location_id !== null" class="font-normal text-muted"> (re-run)</span>
-        <span class="font-normal text-muted"> · {{ stateLabel(e) }}</span>
-      </ListRow>
-    </ListGroup>
+    <template v-if="!creating && enrollments?.length">
+      <h2 class="nb-h2 text-highlighted">Setups in progress</h2>
+      <ListGroup label="Setups in progress">
+        <ListRow
+          v-for="e in enrollments"
+          :key="e.id"
+          :to="{ name: 'admin-location-enroll', params: { enrollmentId: e.id } }"
+        >
+          <span>{{ e.name }}</span>
+          <span v-if="e.location_id !== null" class="font-normal text-muted"> (re-run)</span>
+          <span class="font-normal text-muted"> · {{ stateLabel(e) }}</span>
+        </ListRow>
+      </ListGroup>
+    </template>
 
     <Panel v-if="creating" title="Connect a location">
       <LocationForm
@@ -103,21 +107,33 @@ function plural(n: number, word: string) {
       <UButton icon="i-lucide-plus" @click="open">Connect a location</UButton>
     </EmptyState>
 
-    <ListGroup v-else-if="locations">
-      <ListRow
-        v-for="l in locations"
-        :key="l.id"
-        :to="{ name: 'admin-location', params: { locationId: l.id } }"
-      >
-        <span class="flex min-w-0 flex-col gap-0.5">
-          <span class="truncate">{{ l.name }}</span>
-          <span class="truncate text-xs font-normal text-muted">{{ l.pve.url }}</span>
-        </span>
-        <template #meta>
-          {{ plural(l.nodes.length, 'node') }},
-          {{ l.nodes.filter((n) => n.enabled).length }} enabled
-        </template>
-      </ListRow>
-    </ListGroup>
+    <template v-else-if="locations">
+      <h2 class="nb-h2 text-highlighted">Connected locations</h2>
+      <ListGroup>
+        <ListRow
+          v-for="l in locations"
+          :key="l.id"
+          :to="{ name: 'admin-location', params: { locationId: l.id } }"
+        >
+          <span class="flex min-w-0 flex-col gap-0.5">
+            <span class="truncate">{{ l.name }}</span>
+            <span class="truncate text-xs font-normal text-muted">{{ l.pve.url }}</span>
+          </span>
+          <template #meta>
+            <Meter
+              v-if="l.nodes.length"
+              class="w-32 sm:w-44"
+              :label="`Enabled nodes in ${l.name}`"
+              :value="l.nodes.filter((n) => n.enabled).length"
+              :max="l.nodes.length"
+            >
+              {{ plural(l.nodes.length, 'node') }},
+              {{ l.nodes.filter((n) => n.enabled).length }} enabled
+            </Meter>
+            <span v-else>0 nodes</span>
+          </template>
+        </ListRow>
+      </ListGroup>
+    </template>
   </div>
 </template>

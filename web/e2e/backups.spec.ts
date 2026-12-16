@@ -37,7 +37,7 @@ test('enable backups, back up now, restore and delete', async ({ page }) => {
 
   // An earlier spec leaves a server in Home lab.
   await page.goto('/projects')
-  await page.getByRole('link', { name: /Home lab/ }).click()
+  await page.getByRole('link', { name: /^Home lab/ }).click()
   await page.getByRole('link', { name: /^(?!Create)/ }).filter({ hasText: 'Running' }).first().click()
   await expect(page).toHaveURL(/\/servers\/\d+$/)
   const title = page.getByRole('heading', { level: 1 })

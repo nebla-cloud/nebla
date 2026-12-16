@@ -152,70 +152,77 @@ onBeforeUnmount(() => clearTimeout(timer))
   <div class="flex flex-col gap-4">
     <PageHeader title="Servers" :description="description">
       <template v-if="servers?.length" #actions>
-        <UButton :to="newRoute">Create server</UButton>
+        <UButton icon="i-lucide-plus" :to="newRoute">Create server</UButton>
       </template>
     </PageHeader>
 
-    <form
-      v-if="servers?.length || selector || filter"
-      role="search"
-      novalidate
-      @submit.prevent="commit"
-    >
-      <UFormField name="labels" label="Filter by label" :error="filterError ?? undefined">
-        <UInput
-          v-model="filter"
-          name="labels"
-          placeholder="env=prod,team"
-          autocomplete="off"
-          size="sm"
-          class="w-full sm:max-w-sm"
-          :ui="{ trailing: 'pe-1' }"
-        >
-          <template v-if="filter" #trailing>
-            <UButton
-              color="neutral"
-              variant="link"
-              size="sm"
-              icon="i-lucide-circle-x"
-              aria-label="Clear filter"
-              @click="clear"
-            />
-          </template>
-        </UInput>
-      </UFormField>
-    </form>
-
     <div
-      v-if="!isPending && (servers?.length || status !== 'all' || selector)"
-      ref="chipGroup"
-      role="radiogroup"
-      aria-label="Filter by status"
-      class="flex flex-wrap items-center gap-2"
+      v-if="servers?.length || selector || filter || status !== 'all'"
+      class="flex flex-wrap items-start justify-between gap-3"
     >
-      <button
-        v-for="(o, i) in options"
-        :key="o.value"
-        type="button"
-        role="radio"
-        :aria-checked="status === o.value"
-        :tabindex="status === o.value ? 0 : -1"
-        class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--nb-focus)"
-        :class="
-          status === o.value
-            ? 'border-inverted bg-inverted text-inverted'
-            : 'border-default text-default hover:bg-elevated'
-        "
-        @click="setStatus(o.value)"
-        @keydown="onChipKey($event, i)"
+      <div
+        v-if="!isPending && (servers?.length || status !== 'all' || selector)"
+        ref="chipGroup"
+        role="radiogroup"
+        aria-label="Filter by status"
+        class="flex flex-wrap items-center gap-2"
       >
-        {{ o.label }}
-        <span class="text-xs" :class="status === o.value ? 'opacity-70' : 'text-muted'">{{
-          counts[o.value]
-        }}</span>
-      </button>
-    </div>
+        <button
+          v-for="(o, i) in options"
+          :key="o.value"
+          type="button"
+          role="radio"
+          :aria-checked="status === o.value"
+          :tabindex="status === o.value ? 0 : -1"
+          class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--nb-focus)"
+          :class="
+            status === o.value
+              ? 'border-inverted bg-inverted text-inverted'
+              : 'border-default text-default hover:bg-elevated'
+          "
+          @click="setStatus(o.value)"
+          @keydown="onChipKey($event, i)"
+        >
+          {{ o.label }}
+          <span class="text-xs" :class="status === o.value ? 'opacity-70' : 'text-muted'">{{
+            counts[o.value]
+          }}</span>
+        </button>
+      </div>
 
+      <form
+        v-if="servers?.length || selector || filter"
+        role="search"
+        class="w-full sm:w-60"
+        novalidate
+        @submit.prevent="commit"
+      >
+        <UFormField name="labels" :error="filterError ?? undefined">
+          <UInput
+            v-model="filter"
+            name="labels"
+            icon="i-lucide-tag"
+            aria-label="Filter by label"
+            placeholder="Filter by label"
+            autocomplete="off"
+            size="sm"
+            class="w-full sm:max-w-sm"
+            :ui="{ trailing: 'pe-1' }"
+          >
+            <template v-if="filter" #trailing>
+              <UButton
+                color="neutral"
+                variant="link"
+                size="sm"
+                icon="i-lucide-circle-x"
+                aria-label="Clear filter"
+                @click="clear"
+              />
+            </template>
+          </UInput>
+        </UFormField>
+      </form>
+    </div>
     <UAlert
       v-if="listError"
       color="error"
@@ -276,9 +283,11 @@ onBeforeUnmount(() => clearTimeout(timer))
         <span
           class="flex min-w-0 flex-col gap-1 whitespace-normal md:flex-row md:items-center md:gap-3"
         >
-          <span class="flex min-w-0 flex-1 items-center gap-x-2">
-            <ProtectedLock v-if="s.protection.delete" />
-            <span class="truncate">{{ s.name }}</span>
+          <span class="flex min-w-0 flex-1 flex-col items-start gap-1">
+            <span class="flex max-w-full items-center gap-x-2">
+              <ProtectedLock v-if="s.protection.delete" />
+              <span class="truncate">{{ s.name }}</span>
+            </span>
             <LabelChips :labels="s.labels" :max="3" />
           </span>
           <span :class="[cols, 'flex flex-wrap gap-x-4 text-sm font-normal text-default']">
@@ -295,7 +304,12 @@ onBeforeUnmount(() => clearTimeout(timer))
             }}</span>
             <span v-else class="text-muted">{{ serverStatus(s.status).label }}</span>
             <span>{{ s.location.name }}</span>
-            <span data-col="cpu" class="hidden xl:block">
+            <span
+              data-col="cpu"
+              class="hidden max-md:mt-1 max-md:w-32 xl:block"
+              :class="{ 'max-md:block': s.status === 'running' }"
+            >
+              <span class="sr-only">CPU, 1h</span>
               <RowSparkline :server-id="s.id" :running="s.status === 'running'" metric="cpu" />
             </span>
             <span data-col="memory" class="hidden 2xl:block">

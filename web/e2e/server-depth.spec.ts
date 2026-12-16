@@ -49,10 +49,14 @@ test.beforeAll(async ({ browser }) => {
   await typeForm.locator('input[name=memory_gb]').fill('8')
   await typeForm.locator('input[name=disk_gb]').fill('80')
   await typeForm.getByRole('button', { name: 'Create server type' }).click()
-  await expect(page.getByText('4 vCPU, 8 GB, 80 GB')).toBeVisible()
+  const typeRow = page.getByRole('listitem').filter({ hasText: 'medium-4' })
+  await expect(typeRow).toBeVisible()
+  for (const spec of ['4 vCPU', '8 GB memory', '80 GB disk']) {
+    await expect(typeRow.getByText(spec, { exact: true })).toBeVisible()
+  }
 
   await page.goto('/projects')
-  await page.getByRole('link', { name: /Home lab/ }).click()
+  await page.getByRole('link', { name: /^Home lab/ }).click()
   await expect(page).toHaveURL(/\/p\/\d+\/servers$/)
   serverName = await createServer(page)
   serverPath = new URL(page.url()).pathname

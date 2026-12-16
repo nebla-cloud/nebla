@@ -29,7 +29,7 @@ test('create, assign, move and delete a floating IP', async ({ page }) => {
 
   // server-depth and firewalls each leave a running server in Home lab.
   await page.goto('/projects')
-  await page.getByRole('link', { name: /Home lab/ }).click()
+  await page.getByRole('link', { name: /^Home lab/ }).click()
   await expect(page).toHaveURL(/\/p\/\d+\/servers$/)
 
   await nav.getByRole('link', { name: 'Floating IPs', exact: true }).click()

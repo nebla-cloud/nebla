@@ -65,26 +65,39 @@ async function created(p: PrimaryIp) {
     <UAlert v-if="error" color="error" variant="subtle" :description="errorMessage(error)" />
     <p v-else-if="isPending" class="text-muted">Loading primary IPs…</p>
     <ListGroup v-else-if="rows.length" label="Primary IPs">
+      <template #head>
+        <div
+          aria-hidden="true"
+          class="hidden gap-3 border-b border-default bg-(--nb-soft) py-2.5 pe-4 ps-9 text-[12.5px] font-medium text-muted md:grid md:grid-cols-[1.5fr_1fr_1fr_1fr]"
+        >
+          <span>Address</span><span>Location</span><span>Server</span><span>Retention</span>
+        </div>
+      </template>
       <ListRow
         v-for="p in rows"
         :key="p.id"
         :to="{ name: 'primary-ip', params: { projectId, primaryIpId: p.id } }"
       >
         <template #leading><StatusDot kind="primary-ip" :status="p.status" /></template>
-        <span class="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <span class="flex min-w-0 items-center gap-1.5">
-            <ProtectedLock v-if="p.protection.delete" />
-            <span class="min-w-0 truncate">{{ p.name }}</span>
+        <span
+          class="grid items-center gap-x-3 gap-y-1 whitespace-normal md:grid-cols-[1.5fr_1fr_1fr_1fr]"
+        >
+          <span class="min-w-0">
+            <span class="flex items-center gap-1.5">
+              <ProtectedLock v-if="p.protection.delete" />
+              <span class="truncate">{{ p.name }}</span>
+            </span>
+            <span class="nb-mono text-sm font-normal wrap-anywhere text-muted"
+              >{{ p.ip }} · {{ p.type === 'ipv4' ? 'IPv4' : 'IPv6' }}</span
+            >
           </span>
-          <span
-            class="flex min-w-0 flex-wrap gap-x-4 text-sm font-normal whitespace-normal text-muted"
-          >
-            <span class="nb-mono wrap-anywhere">{{ p.ip }}</span>
-            <span>{{ p.type === 'ipv4' ? 'IPv4' : 'IPv6' }}</span>
-            <span class="hidden sm:inline">{{ p.location.name }}</span>
-            <span class="wrap-anywhere">{{ p.server?.name ?? 'Not assigned' }}</span>
-            <span>{{ p.auto_delete ? 'Deleted with server' : 'Kept' }}</span>
-          </span>
+          <span class="truncate text-sm font-normal text-muted">{{ p.location.name }}</span>
+          <span class="truncate text-sm font-normal text-default">{{
+            p.server?.name ?? 'Not assigned'
+          }}</span>
+          <span class="text-sm font-normal text-muted">{{
+            p.auto_delete ? 'Deleted with server' : 'Kept'
+          }}</span>
         </span>
       </ListRow>
     </ListGroup>

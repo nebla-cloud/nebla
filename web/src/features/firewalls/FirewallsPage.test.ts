@@ -37,7 +37,12 @@ function serve(role: Role = 'owner') {
       firewalls = [...firewalls, f]
       return json(201, { firewall: f, actions: [] })
     }),
-    http.get('*/v1/firewalls/9', () => json(200, firewalls.find((f) => f.id === 9))),
+    http.get('*/v1/firewalls/9', () =>
+      json(
+        200,
+        firewalls.find((f) => f.id === 9),
+      ),
+    ),
   )
 }
 
@@ -101,6 +106,10 @@ describe('FirewallsPage', () => {
     expect(text()).toContain('web')
     expect(text()).toContain('2 inbound')
     expect(text()).toContain('1 outbound')
+    const details = wrapper.get('details')
+    expect(details.element.closest('a')).toBeNull()
+    expect(details.text()).toContain('TCP 443')
+    expect(details.text()).toContain('UDP 53')
     expect(document.body.querySelector('a[href="/p/7/firewalls/3"]')).not.toBeNull()
   })
 

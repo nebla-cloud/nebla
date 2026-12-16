@@ -19,6 +19,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
+import UAvatar from '@nuxt/ui/components/Avatar.vue'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
@@ -39,6 +40,8 @@ import { inlineError } from './authError'
 import PasskeysSection from './PasskeysSection.vue'
 import TwoFactorSection from './TwoFactorSection.vue'
 
+const sections = ['Profile', 'Password', 'Two-factor', 'Passkeys'] as const
+const selected = ref<(typeof sections)[number]>('Profile')
 const toast = useToast()
 const { me } = useSession()
 
@@ -133,8 +136,38 @@ async function changePassword() {
       </RouterLink>
 
       <PageHeader title="Account settings" />
+      <div
+        role="group"
+        aria-label="Account sections"
+        class="flex flex-wrap gap-x-5 border-b border-default"
+      >
+        <button
+          v-for="section in sections"
+          :key="section"
+          type="button"
+          :aria-pressed="selected === section"
+          class="-mb-px cursor-pointer border-b-2 border-transparent py-3 text-sm font-medium text-muted hover:text-highlighted aria-pressed:border-inverted aria-pressed:text-highlighted"
+          @click="selected = section"
+        >
+          {{ section }}
+        </button>
+      </div>
 
-      <Panel title="Profile">
+      <Panel :hidden="selected !== 'Profile'" title="Profile">
+        <div class="mb-5 flex items-center gap-3 border-b border-default pb-4">
+          <UAvatar
+            :alt="me?.name || me?.email"
+            size="xl"
+            class="bg-mint text-ink-900"
+            aria-hidden="true"
+          />
+          <div class="min-w-0">
+            <p class="truncate font-semibold text-highlighted">
+              {{ me?.name || me?.email }} <span class="font-normal text-muted">(you)</span>
+            </p>
+            <p v-if="me?.name" class="truncate text-sm text-muted">{{ me.email }}</p>
+          </div>
+        </div>
         <div class="flex flex-col gap-3">
           <UAlert v-if="profileError" color="error" variant="subtle" :description="profileError" />
           <form class="flex flex-col gap-4" novalidate @submit.prevent="saveName">
@@ -142,17 +175,13 @@ async function changePassword() {
               <UInput v-model="name" name="name" autocomplete="name" class="w-full" />
             </UFormField>
             <div>
-              <p class="text-sm font-medium text-highlighted">Email</p>
-              <p class="text-sm text-toned">{{ me?.email }}</p>
-            </div>
-            <div>
               <UButton type="submit" :loading="profileBusy">Save</UButton>
             </div>
           </form>
         </div>
       </Panel>
 
-      <Panel title="Password">
+      <Panel :hidden="selected !== 'Password'" title="Password">
         <div class="flex flex-col gap-3">
           <UAlert v-if="pwError" color="error" variant="subtle" :description="pwError" />
           <form class="flex flex-col gap-4" novalidate @submit.prevent="changePassword">
@@ -190,8 +219,8 @@ async function changePassword() {
         </div>
       </Panel>
 
-      <TwoFactorSection />
-      <PasskeysSection />
+      <div :hidden="selected !== 'Two-factor'"><TwoFactorSection /></div>
+      <div :hidden="selected !== 'Passkeys'"><PasskeysSection /></div>
     </main>
   </div>
 </template>

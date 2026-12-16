@@ -42,6 +42,27 @@ async function mountPage() {
 }
 
 describe('VolumeListPage', () => {
+  it('filters by attachment without changing the allocated storage total', async () => {
+    serveLists({
+      locations: [makeLocation()],
+      servers: [makeServer({ id: 5, name: 'web1' })],
+      volumes: [
+        makeVolume({ id: 1, name: 'data', size: 20, status: 'attached', server: 5 }),
+        makeVolume({ id: 2, name: 'spare', size: 100 }),
+      ],
+    })
+    const { wrapper } = await mountPage()
+    button('Not attached').click()
+    await settle()
+    expect(wrapper.findAll('li').map((r) => r.text())).toHaveLength(1)
+    expect(wrapper.get('li').text()).toContain('spare')
+    expect(wrapper.text()).toContain('120 GB')
+    button('Attached').click()
+    await settle()
+    expect(wrapper.get('li').text()).toContain('data')
+    expect(wrapper.text()).not.toContain('spare')
+  })
+
   it('shows an empty state with a create button', async () => {
     serveLists({ locations: [makeLocation()], volumes: [] })
     await mountPage()

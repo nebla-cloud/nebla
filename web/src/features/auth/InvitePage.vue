@@ -155,13 +155,27 @@ function create() {
         @submit.prevent="create"
       >
         <UFormField label="Email" name="email">
-          <UInput :model-value="invite.email" name="email" disabled class="w-full" />
+          <UInput
+            icon="i-lucide-mail"
+            :model-value="invite.email"
+            name="email"
+            disabled
+            class="w-full"
+          />
         </UFormField>
         <UFormField label="Name" name="name">
-          <UInput v-model="form.name" name="name" autocomplete="name" required class="w-full" />
+          <UInput
+            icon="i-lucide-user"
+            v-model="form.name"
+            name="name"
+            autocomplete="name"
+            required
+            class="w-full"
+          />
         </UFormField>
         <UFormField label="Password" name="password" hint="At least 10 characters">
           <UInput
+            icon="i-lucide-lock-keyhole"
             v-model="form.password"
             name="password"
             type="password"

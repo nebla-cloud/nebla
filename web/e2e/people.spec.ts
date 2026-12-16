@@ -20,7 +20,7 @@ const PASSWORD = 'correct-horse-battery'
 
 async function homeLab(page: Page): Promise<number> {
   await page.goto('/projects')
-  await page.getByRole('link', { name: /Home lab/ }).click()
+  await page.getByRole('link', { name: /^Home lab/ }).click()
   await expect(page).toHaveURL(/\/p\/\d+\/servers$/)
   return Number(/\/p\/(\d+)\//.exec(page.url())![1])
 }
@@ -142,6 +142,7 @@ test('totp: turn on, log in with a code, turn off', async ({ browser }) => {
     await expect(page).not.toHaveURL(/\/login/)
 
     await page.goto('/account')
+    await page.getByRole('button', { name: 'Two-factor', exact: true }).click()
     await page.locator('input[name=password]').fill(PASSWORD)
     await page.getByRole('button', { name: 'Turn on' }).click()
     const key = await page.getByLabel('Key', { exact: true }).inputValue()
@@ -161,6 +162,7 @@ test('totp: turn on, log in with a code, turn off', async ({ browser }) => {
     await expect(page).not.toHaveURL(/\/login/)
 
     await page.goto('/account')
+    await page.getByRole('button', { name: 'Two-factor', exact: true }).click()
     await expect(page.getByText('Two-factor login is on.')).toBeVisible()
     await page.locator('input[name=code]').fill(totpCode(secret))
     await page.locator('input[name=password]').fill(PASSWORD)
