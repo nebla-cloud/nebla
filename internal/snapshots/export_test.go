@@ -19,6 +19,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/nebla-cloud/nebla/internal/fetch"
 	"github.com/nebla-cloud/nebla/internal/pve"
@@ -49,10 +50,16 @@ func SetPVEFor(o WorkerOptions, f func(ctx context.Context, locationID int64) (p
 }
 
 var (
-	ImportName    = importName
-	InferFormat   = inferFormat
 	ParseChecksum = parseChecksum
 )
+
+// ImportName is the default name for an import from rawURL.
+func ImportName(rawURL string, now time.Time) string { return importName(urlFileName(rawURL), now) }
+
+// InferFormat is the format an import from rawURL has, given the member's choice.
+func InferFormat(rawURL, given string) (string, error) {
+	return inferFormat(urlFileName(rawURL), given)
+}
 
 // HeaderCheck wraps r in the image header check for format.
 func HeaderCheck(r io.Reader, format string) io.Reader { return newHeaderCheck(r, format) }

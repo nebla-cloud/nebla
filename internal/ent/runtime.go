@@ -567,11 +567,11 @@ func init() {
 	// snapshot.DefaultImportChecksum holds the default value on creation for the import_checksum field.
 	snapshot.DefaultImportChecksum = snapshotDescImportChecksum.Default.(string)
 	// snapshotDescDeleteProtected is the schema descriptor for delete_protected field.
-	snapshotDescDeleteProtected := snapshotFields[31].Descriptor()
+	snapshotDescDeleteProtected := snapshotFields[33].Descriptor()
 	// snapshot.DefaultDeleteProtected holds the default value on creation for the delete_protected field.
 	snapshot.DefaultDeleteProtected = snapshotDescDeleteProtected.Default.(bool)
 	// snapshotDescCreatedAt is the schema descriptor for created_at field.
-	snapshotDescCreatedAt := snapshotFields[32].Descriptor()
+	snapshotDescCreatedAt := snapshotFields[34].Descriptor()
 	// snapshot.DefaultCreatedAt holds the default value on creation for the created_at field.
 	snapshot.DefaultCreatedAt = snapshotDescCreatedAt.Default.(func() time.Time)
 	userFields := schema.User{}.Fields()

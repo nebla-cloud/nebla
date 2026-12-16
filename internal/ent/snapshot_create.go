@@ -384,6 +384,34 @@ func (_c *SnapshotCreate) SetNillableImportNode(v *string) *SnapshotCreate {
 	return _c
 }
 
+// SetImportUploadSize sets the "import_upload_size" field.
+func (_c *SnapshotCreate) SetImportUploadSize(v int64) *SnapshotCreate {
+	_c.mutation.SetImportUploadSize(v)
+	return _c
+}
+
+// SetNillableImportUploadSize sets the "import_upload_size" field if the given value is not nil.
+func (_c *SnapshotCreate) SetNillableImportUploadSize(v *int64) *SnapshotCreate {
+	if v != nil {
+		_c.SetImportUploadSize(*v)
+	}
+	return _c
+}
+
+// SetImportUploadSeenAt sets the "import_upload_seen_at" field.
+func (_c *SnapshotCreate) SetImportUploadSeenAt(v time.Time) *SnapshotCreate {
+	_c.mutation.SetImportUploadSeenAt(v)
+	return _c
+}
+
+// SetNillableImportUploadSeenAt sets the "import_upload_seen_at" field if the given value is not nil.
+func (_c *SnapshotCreate) SetNillableImportUploadSeenAt(v *time.Time) *SnapshotCreate {
+	if v != nil {
+		_c.SetImportUploadSeenAt(*v)
+	}
+	return _c
+}
+
 // SetStatus sets the "status" field.
 func (_c *SnapshotCreate) SetStatus(v snapshot.Status) *SnapshotCreate {
 	_c.mutation.SetStatus(v)
@@ -781,6 +809,14 @@ func (_c *SnapshotCreate) createSpec() (*Snapshot, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ImportNode(); ok {
 		_spec.SetField(snapshot.FieldImportNode, field.TypeString, value)
 		_node.ImportNode = &value
+	}
+	if value, ok := _c.mutation.ImportUploadSize(); ok {
+		_spec.SetField(snapshot.FieldImportUploadSize, field.TypeInt64, value)
+		_node.ImportUploadSize = &value
+	}
+	if value, ok := _c.mutation.ImportUploadSeenAt(); ok {
+		_spec.SetField(snapshot.FieldImportUploadSeenAt, field.TypeTime, value)
+		_node.ImportUploadSeenAt = &value
 	}
 	if value, ok := _c.mutation.Status(); ok {
 		_spec.SetField(snapshot.FieldStatus, field.TypeEnum, value)
@@ -1295,6 +1331,48 @@ func (u *SnapshotUpsert) UpdateImportNode() *SnapshotUpsert {
 // ClearImportNode clears the value of the "import_node" field.
 func (u *SnapshotUpsert) ClearImportNode() *SnapshotUpsert {
 	u.SetNull(snapshot.FieldImportNode)
+	return u
+}
+
+// SetImportUploadSize sets the "import_upload_size" field.
+func (u *SnapshotUpsert) SetImportUploadSize(v int64) *SnapshotUpsert {
+	u.Set(snapshot.FieldImportUploadSize, v)
+	return u
+}
+
+// UpdateImportUploadSize sets the "import_upload_size" field to the value that was provided on create.
+func (u *SnapshotUpsert) UpdateImportUploadSize() *SnapshotUpsert {
+	u.SetExcluded(snapshot.FieldImportUploadSize)
+	return u
+}
+
+// AddImportUploadSize adds v to the "import_upload_size" field.
+func (u *SnapshotUpsert) AddImportUploadSize(v int64) *SnapshotUpsert {
+	u.Add(snapshot.FieldImportUploadSize, v)
+	return u
+}
+
+// ClearImportUploadSize clears the value of the "import_upload_size" field.
+func (u *SnapshotUpsert) ClearImportUploadSize() *SnapshotUpsert {
+	u.SetNull(snapshot.FieldImportUploadSize)
+	return u
+}
+
+// SetImportUploadSeenAt sets the "import_upload_seen_at" field.
+func (u *SnapshotUpsert) SetImportUploadSeenAt(v time.Time) *SnapshotUpsert {
+	u.Set(snapshot.FieldImportUploadSeenAt, v)
+	return u
+}
+
+// UpdateImportUploadSeenAt sets the "import_upload_seen_at" field to the value that was provided on create.
+func (u *SnapshotUpsert) UpdateImportUploadSeenAt() *SnapshotUpsert {
+	u.SetExcluded(snapshot.FieldImportUploadSeenAt)
+	return u
+}
+
+// ClearImportUploadSeenAt clears the value of the "import_upload_seen_at" field.
+func (u *SnapshotUpsert) ClearImportUploadSeenAt() *SnapshotUpsert {
+	u.SetNull(snapshot.FieldImportUploadSeenAt)
 	return u
 }
 
@@ -1827,6 +1905,55 @@ func (u *SnapshotUpsertOne) UpdateImportNode() *SnapshotUpsertOne {
 func (u *SnapshotUpsertOne) ClearImportNode() *SnapshotUpsertOne {
 	return u.Update(func(s *SnapshotUpsert) {
 		s.ClearImportNode()
+	})
+}
+
+// SetImportUploadSize sets the "import_upload_size" field.
+func (u *SnapshotUpsertOne) SetImportUploadSize(v int64) *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetImportUploadSize(v)
+	})
+}
+
+// AddImportUploadSize adds v to the "import_upload_size" field.
+func (u *SnapshotUpsertOne) AddImportUploadSize(v int64) *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.AddImportUploadSize(v)
+	})
+}
+
+// UpdateImportUploadSize sets the "import_upload_size" field to the value that was provided on create.
+func (u *SnapshotUpsertOne) UpdateImportUploadSize() *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdateImportUploadSize()
+	})
+}
+
+// ClearImportUploadSize clears the value of the "import_upload_size" field.
+func (u *SnapshotUpsertOne) ClearImportUploadSize() *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.ClearImportUploadSize()
+	})
+}
+
+// SetImportUploadSeenAt sets the "import_upload_seen_at" field.
+func (u *SnapshotUpsertOne) SetImportUploadSeenAt(v time.Time) *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetImportUploadSeenAt(v)
+	})
+}
+
+// UpdateImportUploadSeenAt sets the "import_upload_seen_at" field to the value that was provided on create.
+func (u *SnapshotUpsertOne) UpdateImportUploadSeenAt() *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdateImportUploadSeenAt()
+	})
+}
+
+// ClearImportUploadSeenAt clears the value of the "import_upload_seen_at" field.
+func (u *SnapshotUpsertOne) ClearImportUploadSeenAt() *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.ClearImportUploadSeenAt()
 	})
 }
 
@@ -2529,6 +2656,55 @@ func (u *SnapshotUpsertBulk) UpdateImportNode() *SnapshotUpsertBulk {
 func (u *SnapshotUpsertBulk) ClearImportNode() *SnapshotUpsertBulk {
 	return u.Update(func(s *SnapshotUpsert) {
 		s.ClearImportNode()
+	})
+}
+
+// SetImportUploadSize sets the "import_upload_size" field.
+func (u *SnapshotUpsertBulk) SetImportUploadSize(v int64) *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetImportUploadSize(v)
+	})
+}
+
+// AddImportUploadSize adds v to the "import_upload_size" field.
+func (u *SnapshotUpsertBulk) AddImportUploadSize(v int64) *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.AddImportUploadSize(v)
+	})
+}
+
+// UpdateImportUploadSize sets the "import_upload_size" field to the value that was provided on create.
+func (u *SnapshotUpsertBulk) UpdateImportUploadSize() *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdateImportUploadSize()
+	})
+}
+
+// ClearImportUploadSize clears the value of the "import_upload_size" field.
+func (u *SnapshotUpsertBulk) ClearImportUploadSize() *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.ClearImportUploadSize()
+	})
+}
+
+// SetImportUploadSeenAt sets the "import_upload_seen_at" field.
+func (u *SnapshotUpsertBulk) SetImportUploadSeenAt(v time.Time) *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetImportUploadSeenAt(v)
+	})
+}
+
+// UpdateImportUploadSeenAt sets the "import_upload_seen_at" field to the value that was provided on create.
+func (u *SnapshotUpsertBulk) UpdateImportUploadSeenAt() *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdateImportUploadSeenAt()
+	})
+}
+
+// ClearImportUploadSeenAt clears the value of the "import_upload_seen_at" field.
+func (u *SnapshotUpsertBulk) ClearImportUploadSeenAt() *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.ClearImportUploadSeenAt()
 	})
 }
 

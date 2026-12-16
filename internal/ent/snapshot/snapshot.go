@@ -73,6 +73,10 @@ const (
 	FieldImportVolid = "import_volid"
 	// FieldImportNode holds the string denoting the import_node field in the database.
 	FieldImportNode = "import_node"
+	// FieldImportUploadSize holds the string denoting the import_upload_size field in the database.
+	FieldImportUploadSize = "import_upload_size"
+	// FieldImportUploadSeenAt holds the string denoting the import_upload_seen_at field in the database.
+	FieldImportUploadSeenAt = "import_upload_seen_at"
 	// FieldStatus holds the string denoting the status field in the database.
 	FieldStatus = "status"
 	// FieldDeleteProtected holds the string denoting the delete_protected field in the database.
@@ -151,6 +155,8 @@ var Columns = []string{
 	FieldImportChecksum,
 	FieldImportVolid,
 	FieldImportNode,
+	FieldImportUploadSize,
+	FieldImportUploadSeenAt,
 	FieldStatus,
 	FieldDeleteProtected,
 	FieldCreatedAt,
@@ -399,6 +405,16 @@ func ByImportVolid(opts ...sql.OrderTermOption) OrderOption {
 // ByImportNode orders the results by the import_node field.
 func ByImportNode(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldImportNode, opts...).ToFunc()
+}
+
+// ByImportUploadSize orders the results by the import_upload_size field.
+func ByImportUploadSize(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldImportUploadSize, opts...).ToFunc()
+}
+
+// ByImportUploadSeenAt orders the results by the import_upload_seen_at field.
+func ByImportUploadSeenAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldImportUploadSeenAt, opts...).ToFunc()
 }
 
 // ByStatus orders the results by the status field.

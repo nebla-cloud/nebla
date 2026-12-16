@@ -64,6 +64,10 @@ func (Snapshot) Fields() []ent.Field {
 		field.Text("import_volid").Optional().Nillable(),
 		// import_node is the node the upload went to, needed for cleanup.
 		field.Text("import_node").Optional().Nillable(),
+		// import_upload_size is the byte size the member declared for a browser or CLI upload; nil for a URL import.
+		field.Int64("import_upload_size").Optional().Nillable(),
+		// import_upload_seen_at is when the upload last made progress, so a stalled one can be failed.
+		field.Time("import_upload_seen_at").Optional().Nillable(),
 		field.Enum("status").
 			Values("creating", "available", "deleting", "missing", "error").
 			Default("creating"),

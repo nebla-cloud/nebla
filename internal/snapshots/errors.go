@@ -49,6 +49,10 @@ func errImportUnavailable(reason string) error {
 	return apierr.New(http.StatusConflict, "import_unavailable", reason)
 }
 
+func errImageTooLarge(limit int64) error {
+	return apierr.New(http.StatusUnprocessableEntity, "image_too_large", fmt.Sprintf("The image is too large for this project's snapshot space; at most %d GB can be imported.", limit/gib))
+}
+
 func errURLForbidden(reason string) error {
 	return apierr.New(http.StatusUnprocessableEntity, "import_url_forbidden", "The URL isn't allowed: "+reason)
 }

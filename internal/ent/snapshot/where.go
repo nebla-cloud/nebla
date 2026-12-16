@@ -190,6 +190,16 @@ func ImportNode(v string) predicate.Snapshot {
 	return predicate.Snapshot(sql.FieldEQ(FieldImportNode, v))
 }
 
+// ImportUploadSize applies equality check predicate on the "import_upload_size" field. It's identical to ImportUploadSizeEQ.
+func ImportUploadSize(v int64) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldImportUploadSize, v))
+}
+
+// ImportUploadSeenAt applies equality check predicate on the "import_upload_seen_at" field. It's identical to ImportUploadSeenAtEQ.
+func ImportUploadSeenAt(v time.Time) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldImportUploadSeenAt, v))
+}
+
 // DeleteProtected applies equality check predicate on the "delete_protected" field. It's identical to DeleteProtectedEQ.
 func DeleteProtected(v bool) predicate.Snapshot {
 	return predicate.Snapshot(sql.FieldEQ(FieldDeleteProtected, v))
@@ -1638,6 +1648,106 @@ func ImportNodeEqualFold(v string) predicate.Snapshot {
 // ImportNodeContainsFold applies the ContainsFold predicate on the "import_node" field.
 func ImportNodeContainsFold(v string) predicate.Snapshot {
 	return predicate.Snapshot(sql.FieldContainsFold(FieldImportNode, v))
+}
+
+// ImportUploadSizeEQ applies the EQ predicate on the "import_upload_size" field.
+func ImportUploadSizeEQ(v int64) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldImportUploadSize, v))
+}
+
+// ImportUploadSizeNEQ applies the NEQ predicate on the "import_upload_size" field.
+func ImportUploadSizeNEQ(v int64) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNEQ(FieldImportUploadSize, v))
+}
+
+// ImportUploadSizeIn applies the In predicate on the "import_upload_size" field.
+func ImportUploadSizeIn(vs ...int64) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldIn(FieldImportUploadSize, vs...))
+}
+
+// ImportUploadSizeNotIn applies the NotIn predicate on the "import_upload_size" field.
+func ImportUploadSizeNotIn(vs ...int64) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNotIn(FieldImportUploadSize, vs...))
+}
+
+// ImportUploadSizeGT applies the GT predicate on the "import_upload_size" field.
+func ImportUploadSizeGT(v int64) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldGT(FieldImportUploadSize, v))
+}
+
+// ImportUploadSizeGTE applies the GTE predicate on the "import_upload_size" field.
+func ImportUploadSizeGTE(v int64) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldGTE(FieldImportUploadSize, v))
+}
+
+// ImportUploadSizeLT applies the LT predicate on the "import_upload_size" field.
+func ImportUploadSizeLT(v int64) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldLT(FieldImportUploadSize, v))
+}
+
+// ImportUploadSizeLTE applies the LTE predicate on the "import_upload_size" field.
+func ImportUploadSizeLTE(v int64) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldLTE(FieldImportUploadSize, v))
+}
+
+// ImportUploadSizeIsNil applies the IsNil predicate on the "import_upload_size" field.
+func ImportUploadSizeIsNil() predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldIsNull(FieldImportUploadSize))
+}
+
+// ImportUploadSizeNotNil applies the NotNil predicate on the "import_upload_size" field.
+func ImportUploadSizeNotNil() predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNotNull(FieldImportUploadSize))
+}
+
+// ImportUploadSeenAtEQ applies the EQ predicate on the "import_upload_seen_at" field.
+func ImportUploadSeenAtEQ(v time.Time) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldImportUploadSeenAt, v))
+}
+
+// ImportUploadSeenAtNEQ applies the NEQ predicate on the "import_upload_seen_at" field.
+func ImportUploadSeenAtNEQ(v time.Time) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNEQ(FieldImportUploadSeenAt, v))
+}
+
+// ImportUploadSeenAtIn applies the In predicate on the "import_upload_seen_at" field.
+func ImportUploadSeenAtIn(vs ...time.Time) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldIn(FieldImportUploadSeenAt, vs...))
+}
+
+// ImportUploadSeenAtNotIn applies the NotIn predicate on the "import_upload_seen_at" field.
+func ImportUploadSeenAtNotIn(vs ...time.Time) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNotIn(FieldImportUploadSeenAt, vs...))
+}
+
+// ImportUploadSeenAtGT applies the GT predicate on the "import_upload_seen_at" field.
+func ImportUploadSeenAtGT(v time.Time) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldGT(FieldImportUploadSeenAt, v))
+}
+
+// ImportUploadSeenAtGTE applies the GTE predicate on the "import_upload_seen_at" field.
+func ImportUploadSeenAtGTE(v time.Time) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldGTE(FieldImportUploadSeenAt, v))
+}
+
+// ImportUploadSeenAtLT applies the LT predicate on the "import_upload_seen_at" field.
+func ImportUploadSeenAtLT(v time.Time) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldLT(FieldImportUploadSeenAt, v))
+}
+
+// ImportUploadSeenAtLTE applies the LTE predicate on the "import_upload_seen_at" field.
+func ImportUploadSeenAtLTE(v time.Time) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldLTE(FieldImportUploadSeenAt, v))
+}
+
+// ImportUploadSeenAtIsNil applies the IsNil predicate on the "import_upload_seen_at" field.
+func ImportUploadSeenAtIsNil() predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldIsNull(FieldImportUploadSeenAt))
+}
+
+// ImportUploadSeenAtNotNil applies the NotNil predicate on the "import_upload_seen_at" field.
+func ImportUploadSeenAtNotNil() predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNotNull(FieldImportUploadSeenAt))
 }
 
 // StatusEQ applies the EQ predicate on the "status" field.

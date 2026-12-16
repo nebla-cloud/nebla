@@ -229,19 +229,7 @@ func (j *importJob) pick(ctx context.Context) error {
 
 // capBytes is the most the download may be: the project's remaining snapshot GB, and never more than maxImportBytes.
 func (j *importJob) capBytes(ctx context.Context) (int64, error) {
-	p, err := j.o.Ent.Project.Get(ctx, j.row.ProjectID)
-	if err != nil {
-		return 0, err
-	}
-	limit := maxImportBytes
-	if p.MaxSnapshotGB > 0 {
-		u, err := UsageWith(servers.Usage)(ctx, j.o.Ent, j.row.ProjectID)
-		if err != nil {
-			return 0, err
-		}
-		limit = min(limit, int64(max(0, p.MaxSnapshotGB-u.SnapshotGB))*gib)
-	}
-	return limit, nil
+	return uploadCap(ctx, j.o.Ent, j.row.ProjectID)
 }
 
 // importHash is the checksum algorithm the member gave, else sha256.

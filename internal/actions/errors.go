@@ -49,6 +49,10 @@ const (
 	CodeImportURLForbidden = "import_url_forbidden"
 	CodeImportUnavailable  = "import_unavailable"
 	CodeQuotaExceeded      = "quota_exceeded"
+	// The image upload kinds.
+	CodeUploadInterrupted = "upload_interrupted"
+	CodeUploadCancelled   = "upload_cancelled"
+	CodeUploadFailed      = "upload_failed"
 )
 
 var verbs = map[string]string{
@@ -105,6 +109,9 @@ var templates = map[string]string{
 	CodeImportURLForbidden: "The image URL isn't allowed.",
 	CodeImportUnavailable:  "Image imports aren't available at this location right now.",
 	CodeQuotaExceeded:      "The image doesn't fit in this project's remaining snapshot space.",
+	CodeUploadInterrupted:  "The upload stopped before the whole file arrived. Upload the image again.",
+	CodeUploadCancelled:    "The upload was cancelled.",
+	CodeUploadFailed:       "Couldn't store the uploaded image. Try uploading it again.",
 }
 
 // ValidCode reports whether code is one of the Code* kinds.

@@ -28317,6 +28317,9 @@ type SnapshotMutation struct {
 	import_checksum        *string
 	import_volid           *string
 	import_node            *string
+	import_upload_size     *int64
+	addimport_upload_size  *int64
+	import_upload_seen_at  *time.Time
 	status                 *snapshot.Status
 	delete_protected       *bool
 	created_at             *time.Time
@@ -29667,6 +29670,125 @@ func (m *SnapshotMutation) ResetImportNode() {
 	delete(m.clearedFields, snapshot.FieldImportNode)
 }
 
+// SetImportUploadSize sets the "import_upload_size" field.
+func (m *SnapshotMutation) SetImportUploadSize(i int64) {
+	m.import_upload_size = &i
+	m.addimport_upload_size = nil
+}
+
+// ImportUploadSize returns the value of the "import_upload_size" field in the mutation.
+func (m *SnapshotMutation) ImportUploadSize() (r int64, exists bool) {
+	v := m.import_upload_size
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldImportUploadSize returns the old "import_upload_size" field's value of the Snapshot entity.
+// If the Snapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SnapshotMutation) OldImportUploadSize(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldImportUploadSize is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldImportUploadSize requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldImportUploadSize: %w", err)
+	}
+	return oldValue.ImportUploadSize, nil
+}
+
+// AddImportUploadSize adds i to the "import_upload_size" field.
+func (m *SnapshotMutation) AddImportUploadSize(i int64) {
+	if m.addimport_upload_size != nil {
+		*m.addimport_upload_size += i
+	} else {
+		m.addimport_upload_size = &i
+	}
+}
+
+// AddedImportUploadSize returns the value that was added to the "import_upload_size" field in this mutation.
+func (m *SnapshotMutation) AddedImportUploadSize() (r int64, exists bool) {
+	v := m.addimport_upload_size
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearImportUploadSize clears the value of the "import_upload_size" field.
+func (m *SnapshotMutation) ClearImportUploadSize() {
+	m.import_upload_size = nil
+	m.addimport_upload_size = nil
+	m.clearedFields[snapshot.FieldImportUploadSize] = struct{}{}
+}
+
+// ImportUploadSizeCleared returns if the "import_upload_size" field was cleared in this mutation.
+func (m *SnapshotMutation) ImportUploadSizeCleared() bool {
+	_, ok := m.clearedFields[snapshot.FieldImportUploadSize]
+	return ok
+}
+
+// ResetImportUploadSize resets all changes to the "import_upload_size" field.
+func (m *SnapshotMutation) ResetImportUploadSize() {
+	m.import_upload_size = nil
+	m.addimport_upload_size = nil
+	delete(m.clearedFields, snapshot.FieldImportUploadSize)
+}
+
+// SetImportUploadSeenAt sets the "import_upload_seen_at" field.
+func (m *SnapshotMutation) SetImportUploadSeenAt(t time.Time) {
+	m.import_upload_seen_at = &t
+}
+
+// ImportUploadSeenAt returns the value of the "import_upload_seen_at" field in the mutation.
+func (m *SnapshotMutation) ImportUploadSeenAt() (r time.Time, exists bool) {
+	v := m.import_upload_seen_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldImportUploadSeenAt returns the old "import_upload_seen_at" field's value of the Snapshot entity.
+// If the Snapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SnapshotMutation) OldImportUploadSeenAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldImportUploadSeenAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldImportUploadSeenAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldImportUploadSeenAt: %w", err)
+	}
+	return oldValue.ImportUploadSeenAt, nil
+}
+
+// ClearImportUploadSeenAt clears the value of the "import_upload_seen_at" field.
+func (m *SnapshotMutation) ClearImportUploadSeenAt() {
+	m.import_upload_seen_at = nil
+	m.clearedFields[snapshot.FieldImportUploadSeenAt] = struct{}{}
+}
+
+// ImportUploadSeenAtCleared returns if the "import_upload_seen_at" field was cleared in this mutation.
+func (m *SnapshotMutation) ImportUploadSeenAtCleared() bool {
+	_, ok := m.clearedFields[snapshot.FieldImportUploadSeenAt]
+	return ok
+}
+
+// ResetImportUploadSeenAt resets all changes to the "import_upload_seen_at" field.
+func (m *SnapshotMutation) ResetImportUploadSeenAt() {
+	m.import_upload_seen_at = nil
+	delete(m.clearedFields, snapshot.FieldImportUploadSeenAt)
+}
+
 // SetStatus sets the "status" field.
 func (m *SnapshotMutation) SetStatus(s snapshot.Status) {
 	m.status = &s
@@ -29917,7 +30039,7 @@ func (m *SnapshotMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *SnapshotMutation) Fields() []string {
-	fields := make([]string, 0, 32)
+	fields := make([]string, 0, 34)
 	if m.project != nil {
 		fields = append(fields, snapshot.FieldProjectID)
 	}
@@ -30005,6 +30127,12 @@ func (m *SnapshotMutation) Fields() []string {
 	if m.import_node != nil {
 		fields = append(fields, snapshot.FieldImportNode)
 	}
+	if m.import_upload_size != nil {
+		fields = append(fields, snapshot.FieldImportUploadSize)
+	}
+	if m.import_upload_seen_at != nil {
+		fields = append(fields, snapshot.FieldImportUploadSeenAt)
+	}
 	if m.status != nil {
 		fields = append(fields, snapshot.FieldStatus)
 	}
@@ -30080,6 +30208,10 @@ func (m *SnapshotMutation) Field(name string) (ent.Value, bool) {
 		return m.ImportVolid()
 	case snapshot.FieldImportNode:
 		return m.ImportNode()
+	case snapshot.FieldImportUploadSize:
+		return m.ImportUploadSize()
+	case snapshot.FieldImportUploadSeenAt:
+		return m.ImportUploadSeenAt()
 	case snapshot.FieldStatus:
 		return m.Status()
 	case snapshot.FieldDeleteProtected:
@@ -30153,6 +30285,10 @@ func (m *SnapshotMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldImportVolid(ctx)
 	case snapshot.FieldImportNode:
 		return m.OldImportNode(ctx)
+	case snapshot.FieldImportUploadSize:
+		return m.OldImportUploadSize(ctx)
+	case snapshot.FieldImportUploadSeenAt:
+		return m.OldImportUploadSeenAt(ctx)
 	case snapshot.FieldStatus:
 		return m.OldStatus(ctx)
 	case snapshot.FieldDeleteProtected:
@@ -30371,6 +30507,20 @@ func (m *SnapshotMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetImportNode(v)
 		return nil
+	case snapshot.FieldImportUploadSize:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetImportUploadSize(v)
+		return nil
+	case snapshot.FieldImportUploadSeenAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetImportUploadSeenAt(v)
+		return nil
 	case snapshot.FieldStatus:
 		v, ok := value.(snapshot.Status)
 		if !ok {
@@ -30412,6 +30562,9 @@ func (m *SnapshotMutation) AddedFields() []string {
 	if m.addstep != nil {
 		fields = append(fields, snapshot.FieldStep)
 	}
+	if m.addimport_upload_size != nil {
+		fields = append(fields, snapshot.FieldImportUploadSize)
+	}
 	return fields
 }
 
@@ -30428,6 +30581,8 @@ func (m *SnapshotMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedVmid()
 	case snapshot.FieldStep:
 		return m.AddedStep()
+	case snapshot.FieldImportUploadSize:
+		return m.AddedImportUploadSize()
 	}
 	return nil, false
 }
@@ -30465,6 +30620,13 @@ func (m *SnapshotMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddStep(v)
 		return nil
+	case snapshot.FieldImportUploadSize:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddImportUploadSize(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Snapshot numeric field %s", name)
 }
@@ -30496,6 +30658,12 @@ func (m *SnapshotMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(snapshot.FieldImportNode) {
 		fields = append(fields, snapshot.FieldImportNode)
+	}
+	if m.FieldCleared(snapshot.FieldImportUploadSize) {
+		fields = append(fields, snapshot.FieldImportUploadSize)
+	}
+	if m.FieldCleared(snapshot.FieldImportUploadSeenAt) {
+		fields = append(fields, snapshot.FieldImportUploadSeenAt)
 	}
 	return fields
 }
@@ -30534,6 +30702,12 @@ func (m *SnapshotMutation) ClearField(name string) error {
 		return nil
 	case snapshot.FieldImportNode:
 		m.ClearImportNode()
+		return nil
+	case snapshot.FieldImportUploadSize:
+		m.ClearImportUploadSize()
+		return nil
+	case snapshot.FieldImportUploadSeenAt:
+		m.ClearImportUploadSeenAt()
 		return nil
 	}
 	return fmt.Errorf("unknown Snapshot nullable field %s", name)
@@ -30629,6 +30803,12 @@ func (m *SnapshotMutation) ResetField(name string) error {
 		return nil
 	case snapshot.FieldImportNode:
 		m.ResetImportNode()
+		return nil
+	case snapshot.FieldImportUploadSize:
+		m.ResetImportUploadSize()
+		return nil
+	case snapshot.FieldImportUploadSeenAt:
+		m.ResetImportUploadSeenAt()
 		return nil
 	case snapshot.FieldStatus:
 		m.ResetStatus()

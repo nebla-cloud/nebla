@@ -307,3 +307,74 @@ func TestParseChecksum(t *testing.T) {
 		require.Error(t, err, bad)
 	}
 }
+
+func (e *env) uploadIn() snapshots.UploadInput {
+	return snapshots.UploadInput{FileName: "debian-12.qcow2", Size: 5 << 20, Location: "eu-1"}
+}
+
+func TestUploadCreatesImportSnapshot(t *testing.T) {
+	ctx := context.Background()
+	e := importEnv(t)
+	snap, act, err := e.svc.Upload(ctx, e.Project, e.uploadIn())
+	require.NoError(t, err)
+	require.Equal(t, "debian-12-20261123-1405", snap.Name)
+	require.Equal(t, "creating", snap.Status)
+	require.Equal(t, "import", snap.Source)
+	require.Equal(t, &snapshots.ImportFacts{File: "debian-12.qcow2", Format: "qcow2"}, snap.Import)
+	require.Equal(t, "import_snapshot", act.Command)
+	e.requireJob(t, act, "import_snapshot", snap.ID)
+
+	row := e.App.Ent.Snapshot.GetX(ctx, snap.ID)
+	require.Empty(t, row.ImportURL) // ent loads a NULL bytea as a pointer to a nil slice
+	require.NotNil(t, row.ImportUploadSize)
+	require.Equal(t, int64(5<<20), *row.ImportUploadSize)
+	require.NotNil(t, row.ImportUploadSeenAt)
+	require.Equal(t, "debian-12.qcow2", row.ImportFile)
+	require.Equal(t, "qcow2", row.ImportFormat)
+}
+
+func TestUploadValidation(t *testing.T) {
+	cases := []struct {
+		name   string
+		mod    func(*snapshots.UploadInput)
+		status int
+		code   string
+	}{
+		{"zero size", func(in *snapshots.UploadInput) { in.Size = 0 }, http.StatusUnprocessableEntity, "invalid_input"},
+		{"no file name", func(in *snapshots.UploadInput) { in.FileName = "" }, http.StatusUnprocessableEntity, "invalid_input"},
+		{"no format", func(in *snapshots.UploadInput) { in.FileName = "disk.bin" }, http.StatusUnprocessableEntity, "invalid_input"},
+		{"over the cap", func(in *snapshots.UploadInput) { in.Size = 200<<30 + 1 }, http.StatusUnprocessableEntity, "image_too_large"},
+		{"no location", func(in *snapshots.UploadInput) { in.Location = "" }, http.StatusUnprocessableEntity, "invalid_input"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := importEnv(t)
+			in := e.uploadIn()
+			c.mod(&in)
+			_, _, err := e.svc.Upload(context.Background(), e.Project, in)
+			requireAPIErr(t, err, c.status, c.code)
+		})
+	}
+	t.Run("over the remaining quota", func(t *testing.T) {
+		e := importEnv(t)
+		e.setQuota(t, 10, 1)
+		in := e.uploadIn()
+		in.Size = 1<<30 + 1
+		_, _, err := e.svc.Upload(context.Background(), e.Project, in)
+		requireAPIErr(t, err, http.StatusUnprocessableEntity, "image_too_large")
+		in.Size = 1 << 30
+		_, _, err = e.svc.Upload(context.Background(), e.Project, in)
+		require.NoError(t, err)
+	})
+	t.Run("imports off", func(t *testing.T) {
+		e := importEnv(t)
+		require.NoError(t, e.settings.SetString(context.Background(), settings.KeyImageImports, "off"))
+		_, _, err := e.svc.Upload(context.Background(), e.Project, e.uploadIn())
+		requireAPIErr(t, err, http.StatusForbidden, "import_disabled")
+	})
+	t.Run("no import storage", func(t *testing.T) {
+		e := newEnv(t)
+		_, _, err := e.svc.Upload(context.Background(), e.Project, e.uploadIn())
+		requireAPIErr(t, err, http.StatusConflict, "import_unavailable")
+	})
+}

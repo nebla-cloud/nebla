@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
@@ -454,6 +455,53 @@ func (_u *SnapshotUpdate) ClearImportNode() *SnapshotUpdate {
 	return _u
 }
 
+// SetImportUploadSize sets the "import_upload_size" field.
+func (_u *SnapshotUpdate) SetImportUploadSize(v int64) *SnapshotUpdate {
+	_u.mutation.ResetImportUploadSize()
+	_u.mutation.SetImportUploadSize(v)
+	return _u
+}
+
+// SetNillableImportUploadSize sets the "import_upload_size" field if the given value is not nil.
+func (_u *SnapshotUpdate) SetNillableImportUploadSize(v *int64) *SnapshotUpdate {
+	if v != nil {
+		_u.SetImportUploadSize(*v)
+	}
+	return _u
+}
+
+// AddImportUploadSize adds value to the "import_upload_size" field.
+func (_u *SnapshotUpdate) AddImportUploadSize(v int64) *SnapshotUpdate {
+	_u.mutation.AddImportUploadSize(v)
+	return _u
+}
+
+// ClearImportUploadSize clears the value of the "import_upload_size" field.
+func (_u *SnapshotUpdate) ClearImportUploadSize() *SnapshotUpdate {
+	_u.mutation.ClearImportUploadSize()
+	return _u
+}
+
+// SetImportUploadSeenAt sets the "import_upload_seen_at" field.
+func (_u *SnapshotUpdate) SetImportUploadSeenAt(v time.Time) *SnapshotUpdate {
+	_u.mutation.SetImportUploadSeenAt(v)
+	return _u
+}
+
+// SetNillableImportUploadSeenAt sets the "import_upload_seen_at" field if the given value is not nil.
+func (_u *SnapshotUpdate) SetNillableImportUploadSeenAt(v *time.Time) *SnapshotUpdate {
+	if v != nil {
+		_u.SetImportUploadSeenAt(*v)
+	}
+	return _u
+}
+
+// ClearImportUploadSeenAt clears the value of the "import_upload_seen_at" field.
+func (_u *SnapshotUpdate) ClearImportUploadSeenAt() *SnapshotUpdate {
+	_u.mutation.ClearImportUploadSeenAt()
+	return _u
+}
+
 // SetStatus sets the "status" field.
 func (_u *SnapshotUpdate) SetStatus(v snapshot.Status) *SnapshotUpdate {
 	_u.mutation.SetStatus(v)
@@ -671,6 +719,21 @@ func (_u *SnapshotUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.ImportNodeCleared() {
 		_spec.ClearField(snapshot.FieldImportNode, field.TypeString)
+	}
+	if value, ok := _u.mutation.ImportUploadSize(); ok {
+		_spec.SetField(snapshot.FieldImportUploadSize, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedImportUploadSize(); ok {
+		_spec.AddField(snapshot.FieldImportUploadSize, field.TypeInt64, value)
+	}
+	if _u.mutation.ImportUploadSizeCleared() {
+		_spec.ClearField(snapshot.FieldImportUploadSize, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.ImportUploadSeenAt(); ok {
+		_spec.SetField(snapshot.FieldImportUploadSeenAt, field.TypeTime, value)
+	}
+	if _u.mutation.ImportUploadSeenAtCleared() {
+		_spec.ClearField(snapshot.FieldImportUploadSeenAt, field.TypeTime)
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(snapshot.FieldStatus, field.TypeEnum, value)
@@ -1182,6 +1245,53 @@ func (_u *SnapshotUpdateOne) ClearImportNode() *SnapshotUpdateOne {
 	return _u
 }
 
+// SetImportUploadSize sets the "import_upload_size" field.
+func (_u *SnapshotUpdateOne) SetImportUploadSize(v int64) *SnapshotUpdateOne {
+	_u.mutation.ResetImportUploadSize()
+	_u.mutation.SetImportUploadSize(v)
+	return _u
+}
+
+// SetNillableImportUploadSize sets the "import_upload_size" field if the given value is not nil.
+func (_u *SnapshotUpdateOne) SetNillableImportUploadSize(v *int64) *SnapshotUpdateOne {
+	if v != nil {
+		_u.SetImportUploadSize(*v)
+	}
+	return _u
+}
+
+// AddImportUploadSize adds value to the "import_upload_size" field.
+func (_u *SnapshotUpdateOne) AddImportUploadSize(v int64) *SnapshotUpdateOne {
+	_u.mutation.AddImportUploadSize(v)
+	return _u
+}
+
+// ClearImportUploadSize clears the value of the "import_upload_size" field.
+func (_u *SnapshotUpdateOne) ClearImportUploadSize() *SnapshotUpdateOne {
+	_u.mutation.ClearImportUploadSize()
+	return _u
+}
+
+// SetImportUploadSeenAt sets the "import_upload_seen_at" field.
+func (_u *SnapshotUpdateOne) SetImportUploadSeenAt(v time.Time) *SnapshotUpdateOne {
+	_u.mutation.SetImportUploadSeenAt(v)
+	return _u
+}
+
+// SetNillableImportUploadSeenAt sets the "import_upload_seen_at" field if the given value is not nil.
+func (_u *SnapshotUpdateOne) SetNillableImportUploadSeenAt(v *time.Time) *SnapshotUpdateOne {
+	if v != nil {
+		_u.SetImportUploadSeenAt(*v)
+	}
+	return _u
+}
+
+// ClearImportUploadSeenAt clears the value of the "import_upload_seen_at" field.
+func (_u *SnapshotUpdateOne) ClearImportUploadSeenAt() *SnapshotUpdateOne {
+	_u.mutation.ClearImportUploadSeenAt()
+	return _u
+}
+
 // SetStatus sets the "status" field.
 func (_u *SnapshotUpdateOne) SetStatus(v snapshot.Status) *SnapshotUpdateOne {
 	_u.mutation.SetStatus(v)
@@ -1429,6 +1539,21 @@ func (_u *SnapshotUpdateOne) sqlSave(ctx context.Context) (_node *Snapshot, err 
 	}
 	if _u.mutation.ImportNodeCleared() {
 		_spec.ClearField(snapshot.FieldImportNode, field.TypeString)
+	}
+	if value, ok := _u.mutation.ImportUploadSize(); ok {
+		_spec.SetField(snapshot.FieldImportUploadSize, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedImportUploadSize(); ok {
+		_spec.AddField(snapshot.FieldImportUploadSize, field.TypeInt64, value)
+	}
+	if _u.mutation.ImportUploadSizeCleared() {
+		_spec.ClearField(snapshot.FieldImportUploadSize, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.ImportUploadSeenAt(); ok {
+		_spec.SetField(snapshot.FieldImportUploadSeenAt, field.TypeTime, value)
+	}
+	if _u.mutation.ImportUploadSeenAtCleared() {
+		_spec.ClearField(snapshot.FieldImportUploadSeenAt, field.TypeTime)
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(snapshot.FieldStatus, field.TypeEnum, value)
