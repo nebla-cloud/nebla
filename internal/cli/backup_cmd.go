@@ -25,7 +25,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
 
@@ -88,13 +88,9 @@ func setBackups(a *app, cmd *cobra.Command, ref string, enabled bool, keep *int,
 	if keep != nil {
 		k = *keep
 	}
-	res, err := api.old.PutServerWithResponse(cmd.Context(), s.ID, apiclient.PutServerJSONRequestBody{
-		Backups: &apiclient.BackupSettings{Enabled: enabled, Keep: k},
+	upd, err := api.C.Servers.Update(cmd.Context(), s.ID, nebla.ServerUpdateOpts{
+		Backups: &nebla.BackupSettings{Enabled: enabled, Keep: k},
 	})
-	if err != nil {
-		return err
-	}
-	upd, err := result(res.StatusCode(), res.Body, res.JSON200)
 	if err != nil {
 		return err
 	}
@@ -142,21 +138,13 @@ func backupNowCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		res, err := api.old.PostServerBackupsWithResponse(cmd.Context(), s.ID)
-		if err != nil {
-			return err
-		}
-		b := res.JSON202
-		if b == nil {
-			b = res.JSON200
-		}
-		b, err = result(res.StatusCode(), res.Body, b)
+		b, err := api.C.Backups.Create(cmd.Context(), s.ID)
 		if err != nil {
 			return err
 		}
 		if !wo.NoWait {
 			api.Timeout = wo.Timeout
-			if b, err = api.waitBackup(cmd.Context(), a.env.Stderr, s.ID, s.Name, b.Id, wo.Timeout); err != nil {
+			if b, err = api.waitBackup(cmd.Context(), a.env.Stderr, s.ID, s.Name, b.ID, wo.Timeout); err != nil {
 				return err
 			}
 		}
@@ -164,17 +152,17 @@ func backupNowCmd(a *app) *cobra.Command {
 			return a.printer().Object(b)
 		}
 		if wo.NoWait {
-			fmt.Fprintf(a.env.Stdout, "Backup %s of %s is %s\n", id64(b.Id), s.Name, b.Status)
+			fmt.Fprintf(a.env.Stdout, "Backup %s of %s is %s\n", id64(b.ID), s.Name, b.Status)
 			return nil
 		}
-		fmt.Fprintf(a.env.Stdout, "Backup %s of %s is available\n", id64(b.Id), s.Name)
+		fmt.Fprintf(a.env.Stdout, "Backup %s of %s is available\n", id64(b.ID), s.Name)
 		return nil
 	}
 	return cmd
 }
 
 // waitBackup polls the backup until it is available; any other final state, or the row going away, is an error.
-func (a *API) waitBackup(ctx context.Context, w interface{ Write([]byte) (int, error) }, server int64, serverName string, id int64, timeout time.Duration) (*apiclient.Backup, error) {
+func (a *API) waitBackup(ctx context.Context, w interface{ Write([]byte) (int, error) }, server int64, serverName string, id int64, timeout time.Duration) (*nebla.Backup, error) {
 	parent := ctx
 	if timeout > 0 {
 		var cancel context.CancelFunc
@@ -184,21 +172,18 @@ func (a *API) waitBackup(ctx context.Context, w interface{ Write([]byte) (int, e
 	fmt.Fprintf(w, "Waiting for backup %d\n", id)
 	delay := pollBase
 	for {
-		res, err := a.old.GetServerBackupWithResponse(ctx, server, id)
+		b, err := a.C.Backups.Get(ctx, server, id)
 		if err == nil {
-			var b *apiclient.Backup
-			if b, err = result(res.StatusCode(), res.Body, res.JSON200); err == nil {
-				switch b.Status {
-				case apiclient.BackupStatusAvailable:
-					fmt.Fprintf(w, "backup %d: available\n", id)
-					return b, nil
-				case apiclient.BackupStatusError, apiclient.BackupStatusMissing, apiclient.BackupStatusDeleting:
-					return b, fmt.Errorf("backup %d failed: it is %s", id, b.Status)
-				}
+			switch b.Status {
+			case nebla.BackupStatusAvailable:
+				fmt.Fprintf(w, "backup %d: available\n", id)
+				return b, nil
+			case nebla.BackupStatusError, nebla.BackupStatusMissing, nebla.BackupStatusDeleting:
+				return b, fmt.Errorf("backup %d failed: it is %s", id, b.Status)
 			}
 		}
-		var ae *APIError
-		if errors.As(err, &ae) && ae.Status == http.StatusNotFound {
+		var ne *nebla.Error
+		if errors.As(err, &ne) && ne.StatusCode == http.StatusNotFound {
 			return nil, fmt.Errorf("backup %d failed or was cancelled; see `nebla server actions %s`", id, serverName)
 		}
 		if err != nil && ctx.Err() == nil {
@@ -242,34 +227,21 @@ func backupListCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		var p apiclient.GetServerBackupsParams
-		if status != "" {
-			st := apiclient.BackupStatus(status)
-			p.Status = &st
-		}
-		if kind != "" {
-			k := apiclient.BackupKind(kind)
-			p.Kind = &k
-		}
-		res, err := api.old.GetServerBackupsWithResponse(cmd.Context(), s.ID, &p)
-		if err != nil {
-			return err
-		}
-		out, err := result(res.StatusCode(), res.Body, res.JSON200)
+		backups, err := api.C.Backups.List(cmd.Context(), s.ID, nebla.BackupListOpts{Status: nebla.BackupStatus(status), Kind: nebla.BackupKind(kind)})
 		if err != nil {
 			return err
 		}
 		pr := a.printer()
 		if a.flags.output != "table" {
-			if out.Backups == nil {
-				out.Backups = []apiclient.Backup{}
+			if backups == nil {
+				backups = []nebla.Backup{}
 			}
-			return pr.Object(out.Backups)
+			return pr.Object(backups)
 		}
 		pr.NoHeader = noHeader
-		rows := make([][]string, 0, len(out.Backups))
-		for _, b := range out.Backups {
-			rows = append(rows, []string{id64(b.Id), string(b.Kind), string(b.Status), bytesString(b.Size), age(b.Created, time.Now())})
+		rows := make([][]string, 0, len(backups))
+		for _, b := range backups {
+			rows = append(rows, []string{id64(b.ID), string(b.Kind), string(b.Status), bytesString(b.Size), age(b.Created, time.Now())})
 		}
 		pr.Table([]string{"ID", "KIND", "STATUS", "SIZE", "CREATED"}, rows)
 		return nil
@@ -300,15 +272,11 @@ func backupDeleteCmd(a *app) *cobra.Command {
 				return err
 			}
 		}
-		res, err := api.old.DeleteServerBackupWithResponse(cmd.Context(), s.ID, bid)
+		act, err := api.C.Backups.Delete(cmd.Context(), s.ID, bid)
 		if err != nil {
 			return err
 		}
-		out, err := result(res.StatusCode(), res.Body, res.JSON200)
-		if err != nil {
-			return err
-		}
-		return finishBackupAction(a, cmd, api, wo, out.Action, fmt.Sprintf("Backup %d of %s", bid, s.Name), "is being deleted", "deleted")
+		return finishBackupAction(a, cmd, api, wo, *act, fmt.Sprintf("Backup %d of %s", bid, s.Name), "is being deleted", "deleted")
 	}
 	return cmd
 }
@@ -332,11 +300,7 @@ func backupRestoreCmd(a *app) *cobra.Command {
 			return err
 		}
 		if !yes {
-			bres, err := api.old.GetServerBackupWithResponse(cmd.Context(), s.ID, bid)
-			if err != nil {
-				return err
-			}
-			b, err := result(bres.StatusCode(), bres.Body, bres.JSON200)
+			b, err := api.C.Backups.Get(cmd.Context(), s.ID, bid)
 			if err != nil {
 				return err
 			}
@@ -347,34 +311,26 @@ func backupRestoreCmd(a *app) *cobra.Command {
 				return err
 			}
 		}
-		res, err := api.old.RestoreServerBackupWithResponse(cmd.Context(), s.ID, apiclient.RestoreBackupInput{Backup: bid})
+		act, err := api.C.Servers.RestoreBackup(cmd.Context(), s.ID, nebla.ServerRestoreBackupOpts{Backup: bid})
 		if err != nil {
 			return err
 		}
-		created, err := result(res.StatusCode(), res.Body, res.JSON201)
-		if err != nil {
-			return err
-		}
-		return finishBackupAction(a, cmd, api, wo, created.Action, fmt.Sprintf("Server %s", s.Name), "is being restored", fmt.Sprintf("restored from backup %d", bid))
+		return finishBackupAction(a, cmd, api, wo, *act, fmt.Sprintf("Server %s", s.Name), "is being restored", fmt.Sprintf("restored from backup %d", bid))
 	}
 	return cmd
 }
 
 // finishBackupAction waits for the action unless --no-wait and prints the outcome.
-func finishBackupAction(a *app, cmd *cobra.Command, api *API, wo *waitOpts, act apiclient.Action, subject, started, done string) error {
-	if !wo.NoWait {
-		api.Timeout = wo.Timeout
-		fin, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), act.Id)
-		if err != nil {
-			return err
-		}
-		act = oldAction(fin[0])
+func finishBackupAction(a *app, cmd *cobra.Command, api *API, wo *waitOpts, act nebla.Action, subject, started, done string) error {
+	act, err := a.waitAction(cmd, api, wo, act)
+	if err != nil {
+		return err
 	}
 	if a.flags.output != "table" {
 		return a.printer().Object(act)
 	}
 	if wo.NoWait {
-		fmt.Fprintf(a.env.Stdout, "%s %s (action %s)\n", subject, started, id64(act.Id))
+		fmt.Fprintf(a.env.Stdout, "%s %s (action %s)\n", subject, started, id64(act.ID))
 		return nil
 	}
 	fmt.Fprintf(a.env.Stdout, "%s %s\n", subject, done)

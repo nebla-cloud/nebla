@@ -265,6 +265,9 @@ func volumeUpdateCmd(a *app) *cobra.Command {
 	return cmd
 }
 
+// actionCall starts a volume action on the old client; removed when volumes move to the SDK.
+type actionCall func(api *API, cmd *cobra.Command, id int64) (*apiclient.ActionCreated, error)
+
 // runVolumeAction resolves the volume, starts the action and waits unless --no-wait.
 func runVolumeAction(a *app, cmd *cobra.Command, wo *waitOpts, ref string, call actionCall, done string) error {
 	api, err := a.api()

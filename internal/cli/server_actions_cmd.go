@@ -18,14 +18,14 @@ package cli
 import (
 	"fmt"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
 
-type actionCall func(api *API, cmd *cobra.Command, id int64) (*apiclient.ActionCreated, error)
+type serverActionCall func(api *API, cmd *cobra.Command, id int64) (*nebla.Action, error)
 
 // runServerAction resolves the server, starts the action and waits unless --no-wait.
-func runServerAction(a *app, cmd *cobra.Command, wo *waitOpts, ref string, call actionCall, done string) error {
+func runServerAction(a *app, cmd *cobra.Command, wo *waitOpts, ref string, call serverActionCall, done string) error {
 	api, err := a.api()
 	if err != nil {
 		return err
@@ -38,20 +38,15 @@ func runServerAction(a *app, cmd *cobra.Command, wo *waitOpts, ref string, call 
 	if err != nil {
 		return err
 	}
-	act := v.Action
-	if !wo.NoWait {
-		api.Timeout = wo.Timeout
-		fin, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), act.Id)
-		if err != nil {
-			return err
-		}
-		act = oldAction(fin[0])
+	act, err := a.waitAction(cmd, api, wo, *v)
+	if err != nil {
+		return err
 	}
 	if a.flags.output != "table" {
 		return a.printer().Object(act)
 	}
 	if wo.NoWait {
-		fmt.Fprintf(a.env.Stdout, "Server %s: action %s started\n", s.Name, id64(act.Id))
+		fmt.Fprintf(a.env.Stdout, "Server %s: action %s started\n", s.Name, id64(act.ID))
 		return nil
 	}
 	fmt.Fprintf(a.env.Stdout, "Server %s %s\n", s.Name, done)
@@ -61,42 +56,22 @@ func runServerAction(a *app, cmd *cobra.Command, wo *waitOpts, ref string, call 
 func serverActionCmds(a *app) []*cobra.Command {
 	table := []struct {
 		use, short, past string
-		call             actionCall
+		call             serverActionCall
 	}{
-		{"poweron", "Power on a server", "powered on", func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.old.PoweronServerWithResponse(c.Context(), id)
-			if err != nil {
-				return nil, err
-			}
-			return result(r.StatusCode(), r.Body, r.JSON201)
+		{"poweron", "Power on a server", "powered on", func(api *API, c *cobra.Command, id int64) (*nebla.Action, error) {
+			return api.C.Servers.PowerOn(c.Context(), id)
 		}},
-		{"poweroff", "Power off a server", "powered off", func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.old.PoweroffServerWithResponse(c.Context(), id)
-			if err != nil {
-				return nil, err
-			}
-			return result(r.StatusCode(), r.Body, r.JSON201)
+		{"poweroff", "Power off a server", "powered off", func(api *API, c *cobra.Command, id int64) (*nebla.Action, error) {
+			return api.C.Servers.PowerOff(c.Context(), id)
 		}},
-		{"reboot", "Reboot a server", "rebooted", func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.old.RebootServerWithResponse(c.Context(), id)
-			if err != nil {
-				return nil, err
-			}
-			return result(r.StatusCode(), r.Body, r.JSON201)
+		{"reboot", "Reboot a server", "rebooted", func(api *API, c *cobra.Command, id int64) (*nebla.Action, error) {
+			return api.C.Servers.Reboot(c.Context(), id)
 		}},
-		{"reset", "Hard reset a server", "reset", func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.old.ResetServerWithResponse(c.Context(), id)
-			if err != nil {
-				return nil, err
-			}
-			return result(r.StatusCode(), r.Body, r.JSON201)
+		{"reset", "Hard reset a server", "reset", func(api *API, c *cobra.Command, id int64) (*nebla.Action, error) {
+			return api.C.Servers.Reset(c.Context(), id)
 		}},
-		{"shutdown", "Gracefully shut down a server", "shut down", func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.old.ShutdownServerWithResponse(c.Context(), id)
-			if err != nil {
-				return nil, err
-			}
-			return result(r.StatusCode(), r.Body, r.JSON201)
+		{"shutdown", "Gracefully shut down a server", "shut down", func(api *API, c *cobra.Command, id int64) (*nebla.Action, error) {
+			return api.C.Servers.Shutdown(c.Context(), id)
 		}},
 	}
 	var cmds []*cobra.Command
@@ -123,16 +98,12 @@ func serverRebuildCmd(a *app) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("image", "snapshot")
 	cmd.MarkFlagsOneRequired("image", "snapshot")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		body, from := apiclient.RebuildInput{Image: &image}, image
+		body, from := nebla.ServerRebuildOpts{Image: image}, image
 		if snapshot != "" {
-			body, from = apiclient.RebuildInput{Snapshot: &snapshot}, snapshot
+			body, from = nebla.ServerRebuildOpts{Snapshot: snapshot}, snapshot
 		}
-		call := func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.old.RebuildServerWithResponse(c.Context(), id, body)
-			if err != nil {
-				return nil, err
-			}
-			return result(r.StatusCode(), r.Body, r.JSON201)
+		call := func(api *API, c *cobra.Command, id int64) (*nebla.Action, error) {
+			return api.C.Servers.Rebuild(c.Context(), id, body)
 		}
 		return runServerAction(a, cmd, wo, args[0], call, "rebuilt from "+from)
 	}
@@ -148,12 +119,8 @@ func serverChangeTypeCmd(a *app) *cobra.Command {
 	cmd.Flags().BoolVar(&upgrade, "upgrade-disk", false, "grow the disk to the new type's size")
 	_ = cmd.MarkFlagRequired("type")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		call := func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.old.ChangeServerTypeWithResponse(c.Context(), id, apiclient.ChangeTypeInput{ServerType: typ, UpgradeDisk: upgrade})
-			if err != nil {
-				return nil, err
-			}
-			return result(r.StatusCode(), r.Body, r.JSON201)
+		call := func(api *API, c *cobra.Command, id int64) (*nebla.Action, error) {
+			return api.C.Servers.ChangeType(c.Context(), id, nebla.ServerChangeTypeOpts{ServerType: typ, UpgradeDisk: upgrade})
 		}
 		return runServerAction(a, cmd, wo, args[0], call, "changed to "+typ)
 	}
@@ -178,11 +145,7 @@ func serverResetPasswordCmd(a *app) *cobra.Command {
 				return err
 			}
 		}
-		r, err := api.old.ResetServerPasswordWithResponse(cmd.Context(), s.ID)
-		if err != nil {
-			return err
-		}
-		v, err := result(r.StatusCode(), r.Body, r.JSON201)
+		v, err := api.C.Servers.ResetPassword(cmd.Context(), s.ID)
 		if err != nil {
 			return err
 		}

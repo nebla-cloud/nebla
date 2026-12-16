@@ -24,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -254,12 +254,7 @@ func checkToken(ctx context.Context, env Env, t Target) error {
 	if err != nil {
 		return err
 	}
-	one := 1
-	res, err := api.old.GetLocationsWithResponse(ctx, &apiclient.GetLocationsParams{PerPage: &one})
-	if err != nil {
-		return err
-	}
-	if _, err := result(res.StatusCode(), res.Body, res.JSON200); err != nil {
+	if _, _, err := api.C.Locations.List(ctx, nebla.ListOpts{PerPage: 1}); err != nil {
 		return fmt.Errorf("token check failed: %w", err)
 	}
 	return nil

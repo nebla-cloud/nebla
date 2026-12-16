@@ -22,7 +22,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
@@ -55,18 +54,14 @@ func newSSHKeyCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := api.old.PostSshKeysWithResponse(cmd.Context(), apiclient.PostSshKeysJSONRequestBody{Name: name, PublicKey: key})
-			if err != nil {
-				return err
-			}
-			k, err := result(res.StatusCode(), res.Body, res.JSON201)
+			k, err := api.C.SSHKeys.Create(cmd.Context(), nebla.SSHKeyCreateOpts{Name: name, PublicKey: key})
 			if err != nil {
 				return err
 			}
 			if a.flags.output != "table" {
 				return a.printer().Object(k)
 			}
-			fmt.Fprintf(a.env.Stdout, "SSH key %s created\n", id64(k.Id))
+			fmt.Fprintf(a.env.Stdout, "SSH key %s created\n", id64(k.ID))
 			return nil
 		},
 	}
@@ -94,12 +89,8 @@ func newSSHKeyCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := api.old.DeleteSshKeyWithResponse(cmd.Context(), k.ID)
-			if err != nil {
+			if err := api.C.SSHKeys.Delete(cmd.Context(), k.ID); err != nil {
 				return err
-			}
-			if s := res.StatusCode(); s < 200 || s > 299 {
-				return apiErr(s, res.Body)
 			}
 			if a.flags.output != "table" {
 				return a.printer().Object(k)

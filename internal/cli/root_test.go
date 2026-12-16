@@ -19,6 +19,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -104,5 +106,36 @@ func TestUnauthorizedNamesContext(t *testing.T) {
 	_, errOut, code := h.run("server", "list")
 	if code != 1 || !strings.Contains(errOut, "(context home, "+h.URL+")") {
 		t.Fatalf("code=%d stderr=%q", code, errOut)
+	}
+}
+
+func TestUnauthorizedOnWriteAnnotated(t *testing.T) {
+	var deleted bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/servers/5":
+			fmt.Fprint(w, stubServerJSON)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/primary_ips":
+			fmt.Fprint(w, `{"primary_ips":[],"meta":{"pagination":{"page":1,"per_page":50,"total_entries":0}}}`)
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1/servers/5":
+			deleted = true
+			w.WriteHeader(http.StatusUnauthorized)
+			fmt.Fprint(w, `{"error":{"code":"unauthorized","message":"bad token"}}`)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	env := map[string]string{"NEBLA_ENDPOINT": srv.URL, "NEBLA_TOKEN": "tok"}
+	var stdout, stderr strings.Builder
+	code := Run(context.Background(), []string{"server", "delete", "5"}, Env{
+		Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr,
+		Getenv: func(k string) string { return env[k] }, HTTPClient: srv.Client(),
+	})
+	got := strings.TrimSuffix(stderr.String(), "\n")
+	if code != 1 || !deleted || !strings.HasPrefix(got, "error: bad token (unauthorized) (") || !strings.HasSuffix(got, ", "+srv.URL+")") {
+		t.Fatalf("code=%d deleted=%v stderr=%q", code, deleted, stderr.String())
 	}
 }
