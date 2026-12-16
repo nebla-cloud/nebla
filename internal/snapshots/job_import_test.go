@@ -35,6 +35,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
 	"github.com/nebla-cloud/nebla/internal/ext"
 	"github.com/nebla-cloud/nebla/internal/fetch"
+	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/nebla-cloud/nebla/internal/servers"
 	"github.com/nebla-cloud/nebla/internal/settings"
 	"github.com/nebla-cloud/nebla/internal/snapshots"
@@ -479,15 +480,26 @@ func TestImportJobResumesAfterCreatePost(t *testing.T) {
 	require.Len(t, e.templates(t, snap.ID), 1)
 }
 
+// refusingCreate is a client whose create request is refused outright, as a missing privilege is.
+type refusingCreate struct{ pve.Client }
+
+func (refusingCreate) CreateVM(context.Context, string, int, map[string]string) (pve.UPID, error) {
+	return "", &pve.Error{Status: http.StatusForbidden, Message: "Permission check failed (/vms/100, VM.Allocate)"}
+}
+
 // Only a failed create task means the image is bad; a refused request is a Proxmox problem.
 func TestImportJobSynchronousCreateErrorIsNotInvalidImage(t *testing.T) {
 	e := importJobEnv(t)
 	srv := serveBytes(t, qcow2(2048), nil)
 	snap, act := e.start(t, srv.URL+"/d.qcow2")
-	e.App.PVE.FailNext("/qemu", 503)
 	o := e.importOpts(t, snap.ID, gib, nil)
-	require.Error(t, e.work(context.Background(), t, o, act.ID, 1))
-	require.Equal(t, actions.StatusRunning, e.action(t, act.ID).Status, "retried, not failed as an invalid image")
-	require.NoError(t, e.work(context.Background(), t, o, act.ID, 2))
-	require.Equal(t, actions.StatusSuccess, e.action(t, act.ID).Status)
+	o = snapshots.SetPVEFor(o, func(ctx context.Context, id int64) (pve.Client, error) {
+		pc, err := e.App.Catalog.ProxmoxFor(ctx, id)
+		return refusingCreate{pc}, err
+	})
+	a := e.runImport(t, o, act.ID)
+	require.Equal(t, actions.StatusError, a.Status)
+	require.Equal(t, actions.CodeFailed, a.Error.Code, "a generic failure, not image_invalid: %+v", a.Error)
+	require.Contains(t, a.Error.Detail, "Permission check failed")
+	e.requireClean(t, snap.ID)
 }

@@ -16,9 +16,11 @@
 package snapshots
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/nebla-cloud/nebla/internal/fetch"
+	"github.com/nebla-cloud/nebla/internal/pve"
 )
 
 // SetAfterStep makes the create workers built from o call f once each step is saved.
@@ -36,6 +38,12 @@ func SetAfterCreatePost(o WorkerOptions, f func()) WorkerOptions {
 // SetFetchClient makes the import workers built from o download through f(mode).
 func SetFetchClient(o WorkerOptions, f func(fetch.Mode) *http.Client) WorkerOptions {
 	o.fetchClient = f
+	return o
+}
+
+// SetPVEFor makes workers built from o reach Proxmox through f instead of the catalog.
+func SetPVEFor(o WorkerOptions, f func(ctx context.Context, locationID int64) (pve.Client, error)) WorkerOptions {
+	o.pveFor = f
 	return o
 }
 
