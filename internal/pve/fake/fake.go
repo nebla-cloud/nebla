@@ -17,6 +17,7 @@
 package fake
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/sha256"
 	"encoding/json"
@@ -177,6 +178,10 @@ type Server struct {
 	downloads        []FakeDownload
 	failDl           []string
 	uploads          []string
+	// uploadedImports are the import volumes created by upload, the only ones whose bytes are validated;
+	// importVirt overrides their virtual size (default: the byte length).
+	uploadedImports map[string]bool
+	importVirt      map[string]int64
 
 	clusterFWOff bool
 	failRule     bool
@@ -710,6 +715,28 @@ func (s *Server) PutVolume(id string, data []byte) {
 	s.volumes[id] = slices.Clone(data)
 }
 
+// SetImportVirtualSize sets the disk size an import-from of volid reports, in bytes.
+// A real import reads it from the image header; the default is the uploaded byte length.
+func (s *Server) SetImportVirtualSize(volid string, n int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.importVirt == nil {
+		s.importVirt = map[string]int64{}
+	}
+	s.importVirt[volid] = n
+}
+
+// validImage reports whether data looks like the image format its volid's extension names.
+func validImage(volid string, data []byte) bool {
+	switch path.Ext(volid) {
+	case ".qcow2":
+		return bytes.HasPrefix(data, []byte("QFI\xfb"))
+	case ".vmdk":
+		return bytes.HasPrefix(data, []byte("KDMV"))
+	}
+	return true // raw has no magic
+}
+
 func (s *Server) Volume(id string) ([]byte, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -997,8 +1024,14 @@ func (s *Server) importDisks(nodeName string, vmid int, full map[string]string) 
 		}
 		store, _, _ := strings.Cut(disk, ":")
 		size := int64(3) << 30 // ISO-storage sources carry no size
+		if s.uploadedImports[src] && !validImage(src, s.volumes[src]) {
+			return "ERROR: not a valid disk image"
+		}
 		if st, ok := s.storageOf(nodeName, src); ok {
 			size = st.vols[src].size
+			if v, ok := s.importVirt[src]; ok && s.uploadedImports[src] {
+				size = v
+			}
 		} else if _, ok := s.volumes[src]; !ok {
 			return fmt.Sprintf("ERROR: volume '%s' does not exist", src)
 		}
@@ -1989,7 +2022,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 				fname, data = part.FileName(), b
 			}
 		}
-		if content != "iso" || fname == "" {
+		if (content != "iso" && content != "import") || fname == "" {
 			return nil, &apiErr{400, "parameter verification failed: content/filename"}
 		}
 		s.mu.Lock()
@@ -1999,8 +2032,28 @@ func (s *Server) routes(mux *http.ServeMux) {
 			return nil, e
 		}
 		st := r.PathValue("storage")
-		if _, ok := n.storages[st]; !ok {
+		stor, ok := n.storages[st]
+		if !ok {
 			return nil, &apiErr{500, "storage '" + st + "' does not exist"}
+		}
+		if content == "import" {
+			if !slices.Contains(stor.content, "import") {
+				return nil, &apiErr{500, "storage '" + st + "' does not support content type 'import'"}
+			}
+			id := st + ":import/" + fname
+			if _, dup := s.volumes[id]; dup {
+				return nil, &apiErr{500, "volume '" + id + "' already exists"}
+			}
+			s.volumes[id] = data
+			if stor.vols == nil {
+				stor.vols = map[string]*volume{}
+			}
+			stor.vols[id] = &volume{size: int64(len(data))}
+			if s.uploadedImports == nil {
+				s.uploadedImports = map[string]bool{}
+			}
+			s.uploadedImports[id] = true
+			return s.newTask(n.name, "imgcopy", 0, nil, nil), nil
 		}
 		s.volumes[st+":iso/"+fname] = data
 		s.uploads = append(s.uploads, st+":iso/"+fname)
@@ -2082,6 +2135,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 		}
 		if st, ok := n.storages[r.PathValue("storage")]; ok && st.vols[id] != nil {
 			delete(st.vols, id)
+			if s.uploadedImports[id] {
+				delete(s.uploadedImports, id)
+				delete(s.volumes, id)
+			}
 			return s.newTask(n.name, "imgdel", 0, nil, nil), nil
 		}
 		if _, ok := s.volumes[id]; !ok {

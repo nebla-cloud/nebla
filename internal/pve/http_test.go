@@ -22,11 +22,14 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"mime"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -1060,5 +1063,141 @@ func TestAgentErrorsMatchRealProxmoxText(t *testing.T) {
 		if err := (&pve.Error{Status: 500, Message: c.msg}); !errors.Is(err, c.want) {
 			t.Errorf("%q: not %v", c.msg, c.want)
 		}
+	}
+}
+
+// patternReader yields n bytes of a repeating pattern without holding them.
+type patternReader struct {
+	n    int64
+	seen func(read int64)
+	read int64
+}
+
+func (p *patternReader) Read(b []byte) (int, error) {
+	if p.n <= 0 {
+		return 0, io.EOF
+	}
+	m := min(int64(len(b)), p.n)
+	for i := range b[:m] {
+		b[i] = byte((p.read + int64(i)) % 251)
+	}
+	p.n -= m
+	p.read += m
+	if p.seen != nil {
+		p.seen(p.read)
+	}
+	return int(m), nil
+}
+
+func TestUploadImportStreams(t *testing.T) {
+	const size = 300 << 20
+	var fields map[string]string
+	var fname string
+	var got, contentLen int64
+	var bad int
+	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api2/json/nodes/n1/storage/local/upload" || r.Method != http.MethodPost {
+			http.NotFound(w, r)
+			return
+		}
+		contentLen = r.ContentLength
+		_, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		mr := multipart.NewReader(r.Body, params["boundary"])
+		fields = map[string]string{}
+		for {
+			part, err := mr.NextPart()
+			if err != nil {
+				break
+			}
+			if part.FormName() == "filename" {
+				fname = part.FileName()
+				buf := make([]byte, 1<<20)
+				for {
+					n, err := part.Read(buf)
+					for i, c := range buf[:n] {
+						if c != byte((got+int64(i))%251) {
+							bad++
+						}
+					}
+					got += int64(n)
+					if err != nil {
+						break
+					}
+				}
+				continue
+			}
+			b, _ := io.ReadAll(part)
+			fields[part.FormName()] = string(b)
+		}
+		fmt.Fprint(w, `{"data":null}`)
+	}))
+	t.Cleanup(stub.Close)
+	c := pve.New(pve.Conn{BaseURL: stub.URL, TokenID: "root@pam!nebla", Secret: "s"})
+
+	runtime.GC()
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	base := ms.HeapAlloc
+	var peak uint64
+	src := &patternReader{n: size, seen: func(read int64) {
+		if read%(16<<20) == 0 {
+			var m runtime.MemStats
+			runtime.ReadMemStats(&m)
+			peak = max(peak, m.HeapAlloc)
+		}
+	}}
+	if err := c.UploadImport(ctx(t), "n1", "local", "big.qcow2", src, size); err != nil {
+		t.Fatal(err)
+	}
+	if peak == 0 {
+		t.Fatal("heap was never sampled")
+	}
+	if peak > base+32<<20 {
+		t.Fatalf("heap grew by %d MB while streaming", (peak-base)>>20)
+	}
+	if fields["content"] != "import" || fname != "big.qcow2" || got != size || bad != 0 {
+		t.Fatalf("fields=%v fname=%q got=%d bad=%d", fields, fname, got, bad)
+	}
+	if contentLen < size || contentLen > size+1024 {
+		t.Fatalf("Content-Length = %d", contentLen)
+	}
+}
+
+func TestUploadImportRejectsBadLengths(t *testing.T) {
+	_, c := setup(t)
+	if err := c.UploadImport(ctx(t), "pve1", "local", "a.qcow2", strings.NewReader("x"), -1); !errors.Is(err, pve.ErrUnknownSize) {
+		t.Fatalf("unknown size err = %v", err)
+	}
+	if err := c.UploadImport(ctx(t), "pve1", "local", "a.qcow2", strings.NewReader("short"), 10); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("short err = %v", err)
+	}
+	err := c.UploadImport(ctx(t), "pve1", "local", "a.qcow2", strings.NewReader("too long"), 3)
+	if err == nil || !strings.Contains(err.Error(), "longer than") {
+		t.Fatalf("long err = %v", err)
+	}
+}
+
+func TestUploadImportRoundTrip(t *testing.T) {
+	f, c := setup(t)
+	f.AddStorage("pve1", "imp", []string{"import"}, false)
+	data := []byte("QFI\xfbrest")
+	if err := c.UploadImport(ctx(t), "pve1", "imp", "a.qcow2", bytes.NewReader(data), int64(len(data))); err != nil {
+		t.Fatal(err)
+	}
+	items, err := c.StorageContent(ctx(t), "pve1", "imp", 0)
+	if err != nil || len(items) != 1 || items[0].Volid != "imp:import/a.qcow2" || items[0].Size != int64(len(data)) {
+		t.Fatalf("items = %+v err=%v", items, err)
+	}
+	if b, ok := f.Volume("imp:import/a.qcow2"); !ok || !bytes.Equal(b, data) {
+		t.Fatalf("volume = %q %v", b, ok)
+	}
+	if err := c.DeleteVolume(ctx(t), "pve1", "imp", "imp:import/a.qcow2"); err != nil {
+		t.Fatal(err)
+	}
+	if items, _ := c.StorageContent(ctx(t), "pve1", "imp", 0); len(items) != 0 {
+		t.Fatalf("items after delete = %+v", items)
+	}
+	if _, ok := f.Volume("imp:import/a.qcow2"); ok {
+		t.Fatal("volume remains")
 	}
 }

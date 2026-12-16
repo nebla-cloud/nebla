@@ -935,6 +935,63 @@ func (c *httpClient) UploadISO(ctx context.Context, node, storage, filename stri
 	return c.settle(ctx, node, up)
 }
 
+// UploadImport streams the multipart form through a pipe. Its length is computed up front because
+// pveproxy refuses chunked bodies, so a reader that disagrees with size must fail the request rather
+// than send a body that doesn't match Content-Length.
+func (c *httpClient) UploadImport(ctx context.Context, node, storage, filename string, r io.Reader, size int64) error {
+	if size < 0 {
+		return ErrUnknownSize
+	}
+	var head bytes.Buffer
+	mw := multipart.NewWriter(&head)
+	if err := mw.WriteField("content", "import"); err != nil {
+		return err
+	}
+	if _, err := mw.CreateFormFile("filename", filename); err != nil {
+		return err
+	}
+	trailer := []byte("\r\n--" + mw.Boundary() + "--\r\n")
+	pr, pw := io.Pipe()
+	go func() {
+		pw.CloseWithError(streamImport(pw, head.Bytes(), r, size, trailer))
+	}()
+	target := c.conn.BaseURL + apiPrefix + "/nodes/" + url.PathEscape(node) + "/storage/" + url.PathEscape(storage) + "/upload"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, pr)
+	if err != nil {
+		pr.Close()
+		return err
+	}
+	req.ContentLength = int64(head.Len()) + size + int64(len(trailer))
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	var up string
+	err = c.send(req, &up)
+	pr.Close()
+	if err != nil {
+		return err
+	}
+	return c.settle(ctx, node, up)
+}
+
+// streamImport writes head, exactly size bytes of r, then trailer.
+func streamImport(w io.Writer, head []byte, r io.Reader, size int64, trailer []byte) error {
+	if _, err := w.Write(head); err != nil {
+		return err
+	}
+	n, err := io.Copy(w, io.LimitReader(r, size))
+	if err != nil {
+		return err
+	}
+	if n < size {
+		return fmt.Errorf("upload source ended after %d of %d bytes: %w", n, size, io.ErrUnexpectedEOF)
+	}
+	var extra [1]byte
+	if m, _ := io.ReadFull(r, extra[:]); m > 0 {
+		return fmt.Errorf("upload source is longer than the expected %d bytes", size)
+	}
+	_, err = w.Write(trailer)
+	return err
+}
+
 func (c *httpClient) DeleteVolume(ctx context.Context, node, storage, volid string) error {
 	if !strings.Contains(volid, ":") {
 		volid = storage + ":" + volid

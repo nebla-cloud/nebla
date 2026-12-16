@@ -222,6 +222,10 @@ type Client interface {
 	Reboot(ctx context.Context, node string, vmid int, timeout time.Duration) (UPID, error)
 	Destroy(ctx context.Context, node string, vmid int) (UPID, error)
 	UploadISO(ctx context.Context, node, storage, filename string, r io.Reader) error
+	// UploadImport streams r, exactly size bytes, to the storage as import content without buffering it.
+	// pveproxy rejects chunked bodies, so size must be known: a negative size fails with ErrUnknownSize,
+	// and a reader that yields fewer or more than size bytes fails the upload.
+	UploadImport(ctx context.Context, node, storage, filename string, r io.Reader, size int64) error
 	DeleteVolume(ctx context.Context, node, storage, volid string) error
 	// Permissions returns the token's privileges by ACL path, as GET /access/permissions?path= answers.
 	Permissions(ctx context.Context, path string) (map[string]map[string]int, error)
@@ -250,6 +254,9 @@ func AtLeast(version string, major, minor int) bool {
 }
 
 var ErrNotFound = errors.New("pve: not found")
+
+// ErrUnknownSize is returned by UploadImport when the body length isn't known up front.
+var ErrUnknownSize = errors.New("pve: upload size unknown")
 
 // Error is a non-2xx answer from Proxmox.
 type Error struct {

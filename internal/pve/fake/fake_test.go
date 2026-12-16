@@ -16,6 +16,7 @@
 package fake_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/netip"
@@ -890,5 +891,52 @@ func TestCurrentConfigAppliesAgentOnStoppedVM(t *testing.T) {
 	}
 	if cur, _ := c.CurrentConfig(ctx, "pve1", 101); cur["agent"] != "1" {
 		t.Fatalf("current agent = %q", cur["agent"])
+	}
+}
+
+func TestFakeImportUpload(t *testing.T) {
+	ctx := context.Background()
+	s, c := volEnv(t)
+	s.AddStorage("pve1", "imp", []string{"import", "images"}, false)
+	up := func(name string, data []byte) string {
+		t.Helper()
+		if err := c.UploadImport(ctx, "pve1", "imp", name, bytes.NewReader(data), int64(len(data))); err != nil {
+			t.Fatal(err)
+		}
+		return "imp:import/" + name
+	}
+	good := up("good.qcow2", []byte("QFI\xfb0000"))
+	bad := up("bad.qcow2", []byte("not an image"))
+	vmdk := up("d.vmdk", []byte("KDMV0000"))
+	raw := up("r.raw", []byte("anything"))
+	for i, v := range []string{good, vmdk, raw} {
+		if err := waitCreate(t, c, 300+i, map[string]string{"scsi0": "imp:0,import-from=" + v}); err != nil {
+			t.Fatalf("%s: %v", v, err)
+		}
+	}
+	if err := waitCreate(t, c, 310, map[string]string{"scsi0": "imp:0,import-from=" + bad}); err == nil || !strings.Contains(err.Error(), "not a valid disk image") {
+		t.Fatalf("bad image err = %v", err)
+	}
+	if _, ok := s.VM(310); ok {
+		t.Fatal("failed import left a VM")
+	}
+	// The default virtual size is the byte length; a test can set what the image header would say.
+	if v, _ := s.VM(300); v.Config["scsi0"] != "imp:vm-300-disk-0,size=0M" {
+		t.Fatalf("default size config = %q", v.Config["scsi0"])
+	}
+	s.SetImportVirtualSize(good, 8<<30)
+	if err := waitCreate(t, c, 320, map[string]string{"scsi0": "imp:0,import-from=" + good}); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := s.VM(320); v.Config["scsi0"] != "imp:vm-320-disk-0,size=8G" {
+		t.Fatalf("config = %q", v.Config["scsi0"])
+	}
+}
+
+func TestFakeImportUploadNeedsImportStorage(t *testing.T) {
+	_, c := volEnv(t)
+	err := c.UploadImport(context.Background(), "pve1", "local-lvm", "a.raw", strings.NewReader("x"), 1)
+	if err == nil || !strings.Contains(err.Error(), "does not support content type 'import'") {
+		t.Fatalf("err = %v", err)
 	}
 }
