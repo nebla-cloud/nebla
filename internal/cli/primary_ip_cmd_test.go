@@ -22,9 +22,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/testutil"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 )
 
 const oldServerWarning = "This server was created before IP changes were supported."
@@ -45,15 +45,15 @@ func waitCreated(t *testing.T, h *harness, s testutil.CreatedServer) {
 // settleRelease finishes the release the queue-only harness never runs.
 func settleRelease(t *testing.T, h *harness, ref string) {
 	t.Helper()
-	if err := h.Env.App.Ent.IPAddress.UpdateOneID(primaryIPJSON(t, h, ref).Id).ClearReleasingFrom().Exec(t.Context()); err != nil {
+	if err := h.Env.App.Ent.IPAddress.UpdateOneID(primaryIPJSON(t, h, ref).ID).ClearReleasingFrom().Exec(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func primaryIPJSON(t *testing.T, h *harness, ref string) apiclient.PrimaryIp {
+func primaryIPJSON(t *testing.T, h *harness, ref string) nebla.PrimaryIP {
 	t.Helper()
 	out, errOut, code := h.run("-o", "json", "primary-ip", "describe", ref)
-	var p apiclient.PrimaryIp
+	var p nebla.PrimaryIP
 	if err := json.Unmarshal([]byte(out), &p); code != 0 || err != nil {
 		t.Fatalf("describe %s: %d %v %q %q", ref, code, err, out, errOut)
 	}
@@ -246,13 +246,13 @@ func TestServerCreateIPv4Ref(t *testing.T) {
 	}
 	spare := primaryIPJSON(t, h, "spare")
 	out, errOut, code := h.run("server", "create", "--name", "web", "--type", "small", "--image", "ubuntu", "--location", "eu-1", "--ipv4", "spare", "--ipv6", "true")
-	if code != 0 || !strings.Contains(out, "IPv4: "+spare.Ip) {
+	if code != 0 || !strings.Contains(out, "IPv4: "+spare.IP) {
 		t.Fatalf("create: %d %q %q", code, out, errOut)
 	}
 	if p := primaryIPJSON(t, h, "spare"); p.Server == nil || p.Server.Name != "web" {
 		t.Fatalf("spare not assigned: %+v", p)
 	}
-	if out, errOut, code := h.run("server", "describe", "web"); code != 0 || !strings.Contains(out, spare.Ip+" (spare)") || !strings.Contains(out, "(web-ipv6)") {
+	if out, errOut, code := h.run("server", "describe", "web"); code != 0 || !strings.Contains(out, spare.IP+" (spare)") || !strings.Contains(out, "(web-ipv6)") {
 		t.Fatalf("describe names: %d %q %q", code, out, errOut)
 	}
 	if out, errOut, code := h.run("server", "create", "--name", "w2", "--type", "small", "--image", "ubuntu", "--location", "eu-1", "--ipv4", "spare", "--without-ipv4"); code == 0 || !strings.Contains(out+errOut, "--without-ipv4") {

@@ -18,7 +18,7 @@ package cli
 import (
 	"encoding/json"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"regexp"
 	"strings"
 	"testing"
@@ -55,7 +55,7 @@ func TestImageListUnknownLocation(t *testing.T) {
 func TestServerTypeListJSON(t *testing.T) {
 	h := newHarness(t)
 	out, e, code := h.run("-o", "json", "server-type", "list")
-	var types []apiclient.ServerType
+	var types []nebla.ServerType
 	if code != 0 || json.Unmarshal([]byte(out), &types) != nil || len(types) == 0 {
 		t.Fatalf("json: %d %q %q", code, out, e)
 	}

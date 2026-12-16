@@ -22,7 +22,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 )
 
 const testPubKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl test@example\n"
@@ -75,7 +75,7 @@ func TestSSHKeyListJSON(t *testing.T) {
 		t.Fatal(e)
 	}
 	out, _, code := h.run("-o", "json", "ssh-key", "list")
-	var keys []apiclient.SshKey
+	var keys []nebla.SSHKey
 	if code != 0 || json.Unmarshal([]byte(out), &keys) != nil || len(keys) != 1 || keys[0].Name != "laptop" {
 		t.Fatalf("json: %d %q", code, out)
 	}
@@ -87,7 +87,7 @@ func TestSSHKeyDeleteJSON(t *testing.T) {
 		t.Fatal(e)
 	}
 	out, errOut, code := h.run("-o", "json", "ssh-key", "delete", "laptop")
-	var k apiclient.SshKey
+	var k nebla.SSHKey
 	if code != 0 || json.Unmarshal([]byte(out), &k) != nil || k.Name != "laptop" {
 		t.Fatalf("delete json: %d %q %q", code, out, errOut)
 	}

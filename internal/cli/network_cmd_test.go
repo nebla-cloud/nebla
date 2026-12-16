@@ -22,10 +22,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
 	"github.com/nebla-cloud/nebla/internal/pve"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 )
 
 func newNetHarness(t *testing.T) *harness {
@@ -116,11 +116,15 @@ func TestServerAttachJSONNoProse(t *testing.T) {
 		t.Fatal(errOut)
 	}
 	out, errOut, code := h.run("-o", "json", "server", "attach-to-network", "web", "--network", "backend", "--ip", "10.1.0.9")
-	var v apiclient.NetworkActionCreated
-	if err := json.Unmarshal([]byte(out), &v); code != 0 || err != nil || v.GuestConfig == nil || deref(v.GuestConfig.Apply) == "" {
+	var v struct {
+		GuestConfig *struct {
+			Apply string `json:"apply"`
+		} `json:"guest_config"`
+	}
+	if err := json.Unmarshal([]byte(out), &v); code != 0 || err != nil || v.GuestConfig == nil || v.GuestConfig.Apply == "" {
 		t.Fatalf("json attach: %d %v %q %q", code, err, out, errOut)
 	}
-	if !strings.Contains(deref(v.GuestConfig.Apply), "10.1.0.9") || strings.Contains(out, "Run this on") {
+	if !strings.Contains(v.GuestConfig.Apply, "10.1.0.9") || strings.Contains(out, "Run this on") {
 		t.Fatalf("json attach content: %q", out)
 	}
 }
@@ -138,12 +142,12 @@ func TestServerCreateWithNetworks(t *testing.T) {
 		t.Fatalf("create: %d %q %q", code, out, errOut)
 	}
 	var v struct {
-		Server apiclient.Server `json:"server"`
+		Server nebla.Server `json:"server"`
 	}
 	if err := json.Unmarshal([]byte(out), &v); err != nil || len(v.Server.PrivateNet) != 2 {
 		t.Fatalf("private_net: %v %q", err, out)
 	}
-	if v.Server.PrivateNet[0].Name != "backend" || v.Server.PrivateNet[1].Name != "db" || v.Server.PrivateNet[1].Ip != "10.2.0.5" {
+	if v.Server.PrivateNet[0].Name != "backend" || v.Server.PrivateNet[1].Name != "db" || v.Server.PrivateNet[1].IP != "10.2.0.5" {
 		t.Fatalf("nets %+v", v.Server.PrivateNet)
 	}
 }

@@ -17,7 +17,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -25,7 +24,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/sdk/nebla"
 )
 
@@ -45,8 +43,6 @@ type API struct {
 	Timeout time.Duration
 	// endpoint is the normalized endpoint, used in resolver messages.
 	endpoint string
-	// old serves write calls not yet ported to the SDK.
-	old *apiclient.ClientWithResponses
 }
 
 func newAPI(env Env, t Target) (*API, error) {
@@ -60,23 +56,13 @@ func newAPI(env Env, t Target) (*API, error) {
 	}
 	hc := &http.Client{Transport: retryTransport{base: base}}
 	token := t.Token
-	old, err := apiclient.NewClientWithResponses(ep+"/v1",
-		apiclient.WithHTTPClient(hc),
-		apiclient.WithRequestEditorFn(func(_ context.Context, r *http.Request) error {
-			r.Header.Set("Authorization", "Bearer "+token)
-			r.Header.Set("User-Agent", "nebla-cli/"+Version)
-			return nil
-		}))
-	if err != nil {
-		return nil, err
-	}
 	c := nebla.NewClient(
 		nebla.WithEndpoint(ep),
 		nebla.WithToken(token),
 		nebla.WithUserAgent("nebla-cli/"+Version),
 		nebla.WithHTTPClient(hc),
 		nebla.WithRetry(nebla.RetryPolicy{MaxAttempts: 1}))
-	return &API{C: c, endpoint: ep, old: old}, nil
+	return &API{C: c, endpoint: ep}, nil
 }
 
 // retryTransport retries GETs on 429, 502, 503, 504 and network errors.
@@ -142,38 +128,6 @@ func (c cancelOnClose) Close() error {
 	err := c.ReadCloser.Close()
 	c.cancel()
 	return err
-}
-
-// APIError is an error response from the panel.
-type APIError struct {
-	Status        int
-	Code, Message string
-}
-
-func (e *APIError) Error() string {
-	if e.Code == "" {
-		return e.Message
-	}
-	return fmt.Sprintf("%s (%s)", e.Message, e.Code)
-}
-
-func apiErr(status int, body []byte) error {
-	var e apiclient.Error
-	if json.Unmarshal(body, &e) != nil || e.Error.Code == "" {
-		return &APIError{Status: status, Message: fmt.Sprintf("unexpected status %d", status)}
-	}
-	return &APIError{Status: status, Code: e.Error.Code, Message: e.Error.Message}
-}
-
-// result returns v for a 2xx response and an APIError otherwise.
-func result[T any](status int, body []byte, v *T) (*T, error) {
-	if status < 200 || status > 299 {
-		return nil, apiErr(status, body)
-	}
-	if v == nil {
-		return nil, fmt.Errorf("unexpected response (status %d); is the endpoint a Nebla panel?", status)
-	}
-	return v, nil
 }
 
 // Servers lists every server matching opts.

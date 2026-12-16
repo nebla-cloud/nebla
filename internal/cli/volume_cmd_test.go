@@ -23,9 +23,9 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
 	"github.com/nebla-cloud/nebla/internal/ent/volume"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 )
 
 // newVolumeHarness offers volumes at eu-1 and succeeds every running action in the background.
@@ -121,7 +121,7 @@ func TestVolumeDescribeJSON(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("describe: %d %q", code, errOut)
 	}
-	var v apiclient.Volume
+	var v nebla.Volume
 	if err := json.Unmarshal([]byte(out), &v); err != nil || v.Name != "data" || !strings.HasPrefix(v.LinuxDevice, "/dev/disk/by-id/") {
 		t.Fatalf("got %v %+v", err, v)
 	}

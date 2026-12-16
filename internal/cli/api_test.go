@@ -28,7 +28,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -98,20 +98,31 @@ func TestRetryGETOn503ThenOK(t *testing.T) {
 }
 
 func TestNoRetryOnPOST(t *testing.T) {
-	a, n := stubAPI(t, func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusServiceUnavailable)
-	})
-	res, err := a.old.PostSshKeysWithResponse(context.Background(), apiclient.PostSshKeysJSONRequestBody{Name: "k", PublicKey: "x"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = apiErr(res.StatusCode(), res.Body)
-	var ae *APIError
-	if !errors.As(err, &ae) || ae.Status != 503 {
-		t.Fatalf("err=%v", err)
-	}
-	if n.Load() != 1 {
-		t.Fatalf("requests=%d", n.Load())
+	for name, body := range map[string]string{
+		"no body":   "",
+		"html body": "<html><body>502 Bad Gateway</body></html>",
+	} {
+		t.Run(name, func(t *testing.T) {
+			status := http.StatusServiceUnavailable
+			if body != "" {
+				status = http.StatusBadGateway
+			}
+			a, n := stubAPI(t, func(w http.ResponseWriter, r *http.Request) {
+				if body != "" {
+					w.Header().Set("Content-Type", "text/html")
+				}
+				w.WriteHeader(status)
+				fmt.Fprint(w, body)
+			})
+			_, err := a.C.SSHKeys.Create(context.Background(), nebla.SSHKeyCreateOpts{Name: "k", PublicKey: "x"})
+			var ne *nebla.Error
+			if !errors.As(err, &ne) || ne.StatusCode != status || err.Error() != fmt.Sprintf("unexpected status %d", status) {
+				t.Fatalf("err=%v", err)
+			}
+			if n.Load() != 1 {
+				t.Fatalf("requests=%d", n.Load())
+			}
+		})
 	}
 }
 
@@ -129,12 +140,22 @@ func TestRetryGivesUpAfterFive(t *testing.T) {
 }
 
 func TestAPIErrorDecode(t *testing.T) {
-	err := apiErr(409, []byte(`{"error":{"code":"conflict","message":"busy"}}`))
-	var ae *APIError
-	if !errors.As(err, &ae) || ae.Status != 409 || err.Error() != "busy (conflict)" {
+	a, _ := stubAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v1/locations") {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			fmt.Fprint(w, `{"error":{"code":"conflict","message":"busy"}}`)
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+		fmt.Fprint(w, "oops")
+	})
+	_, err := a.C.Locations.Get(context.Background(), 1)
+	var ne *nebla.Error
+	if !errors.As(err, &ne) || ne.StatusCode != 409 || err.Error() != "busy (conflict)" {
 		t.Fatalf("err=%v", err)
 	}
-	if err := apiErr(500, []byte("oops")); err.Error() != "unexpected status 500" {
+	if _, err := a.C.Servers.Get(context.Background(), 1); err == nil || err.Error() != "unexpected status 500" {
 		t.Fatalf("err=%v", err)
 	}
 }

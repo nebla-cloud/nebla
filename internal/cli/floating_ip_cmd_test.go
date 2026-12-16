@@ -23,8 +23,8 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 )
 
 // newFIPHarness succeeds every running action in the background.
@@ -82,7 +82,7 @@ func TestFloatingIPAssignPrintsCommands(t *testing.T) {
 		t.Fatalf("assign: %d %q %q", code, out, errOut)
 	}
 	jout, _, code := h.run("-o", "json", "floating-ip", "describe", "vip")
-	var f apiclient.FloatingIp
+	var f nebla.FloatingIP
 	if err := json.Unmarshal([]byte(jout), &f); err != nil || code != 0 || f.GuestConfig == nil || deref(f.GuestConfig.Apply) == "" {
 		t.Fatalf("describe json: %d %v %q", code, err, jout)
 	}
@@ -98,7 +98,7 @@ func TestFloatingIPJSONAssignNoProse(t *testing.T) {
 		t.Fatal(errOut)
 	}
 	out, errOut, code := h.run("-o", "json", "floating-ip", "assign", "vip", "web")
-	var f apiclient.FloatingIp
+	var f nebla.FloatingIP
 	if err := json.Unmarshal([]byte(out), &f); code != 0 || err != nil || f.GuestConfig == nil || deref(f.GuestConfig.Apply) == "" {
 		t.Fatalf("json assign: %d %v %q %q", code, err, out, errOut)
 	}
@@ -122,11 +122,11 @@ func TestFloatingIPDescribeByAddress(t *testing.T) {
 		t.Fatal(errOut)
 	}
 	jout, _, _ := h.run("-o", "json", "floating-ip", "describe", "vip")
-	var f apiclient.FloatingIp
-	if err := json.Unmarshal([]byte(jout), &f); err != nil || f.Ip == "" {
+	var f nebla.FloatingIP
+	if err := json.Unmarshal([]byte(jout), &f); err != nil || f.IP == "" {
 		t.Fatalf("%v %q", err, jout)
 	}
-	out, errOut, code := h.run("floating-ip", "describe", f.Ip)
+	out, errOut, code := h.run("floating-ip", "describe", f.IP)
 	if code != 0 || !strings.Contains(out, "Name:") || !strings.Contains(out, "vip") {
 		t.Fatalf("describe by address: %d %q %q", code, out, errOut)
 	}

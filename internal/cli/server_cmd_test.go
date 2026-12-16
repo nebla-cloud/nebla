@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 )
 
 func createArgs(name string, extra ...string) []string {
@@ -50,20 +50,20 @@ func TestServerCreateJSONIsClean(t *testing.T) {
 		t.Fatalf("create: %d %q", code, errOut)
 	}
 	var doc struct {
-		Server      apiclient.Server   `json:"server"`
-		Action      apiclient.Action   `json:"action"`
-		NextActions []apiclient.Action `json:"next_actions"`
+		Server      nebla.Server   `json:"server"`
+		Action      nebla.Action   `json:"action"`
+		NextActions []nebla.Action `json:"next_actions"`
 	}
 	dec := json.NewDecoder(strings.NewReader(out))
 	if err := dec.Decode(&doc); err != nil || dec.More() {
 		t.Fatalf("stdout is not one JSON document: %v %q", err, out)
 	}
-	if doc.Server.Status != "running" || doc.Action.Status != apiclient.ActionStatusSuccess {
+	if doc.Server.Status != "running" || doc.Action.Status != nebla.ActionStatusSuccess {
 		t.Fatalf("got server %q action %q", doc.Server.Status, doc.Action.Status)
 	}
 	for _, a := range doc.NextActions {
-		if a.Status != apiclient.ActionStatusSuccess {
-			t.Fatalf("next action %d is %q", a.Id, a.Status)
+		if a.Status != nebla.ActionStatusSuccess {
+			t.Fatalf("next action %d is %q", a.ID, a.Status)
 		}
 	}
 	if !strings.Contains(errOut, "Waiting for") {

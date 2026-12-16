@@ -22,7 +22,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 )
 
 const inRule = `[{"direction":"in","protocol":"tcp","port":"22","source_ips":["0.0.0.0/0"],"description":"ssh"}]`
@@ -104,7 +104,7 @@ func TestFirewallJSONOutput(t *testing.T) {
 	if code != 0 {
 		t.Fatal(e)
 	}
-	var fw apiclient.Firewall
+	var fw nebla.Firewall
 	if err := json.Unmarshal([]byte(out), &fw); err != nil || fw.Name != "web" || len(fw.Rules) != 1 {
 		t.Fatalf("json: %v %q", err, out)
 	}

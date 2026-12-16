@@ -1,5 +1,0 @@
-package: apiclient
-output: internal/cli/apiclient/client.gen.go
-generate:
-  models: true
-  client: true

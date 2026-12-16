@@ -117,10 +117,8 @@ func Run(ctx context.Context, args []string, env Env) int {
 
 // annotate names the context behind a 401 so the user knows which one to recreate.
 func (a *app) annotate(err error) error {
-	var ae *APIError
 	var ne *nebla.Error
-	unauthorized := errors.As(err, &ae) && ae.Status == http.StatusUnauthorized ||
-		errors.As(err, &ne) && ne.StatusCode == http.StatusUnauthorized
+	unauthorized := errors.As(err, &ne) && ne.StatusCode == http.StatusUnauthorized
 	if unauthorized && a.target.Source != "" {
 		return fmt.Errorf("%w (%s, %s)", err, a.target.Source, a.target.Endpoint)
 	}

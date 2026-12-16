@@ -21,8 +21,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/internal/testutil"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 )
 
 func runningServer(t *testing.T) *harness {
@@ -49,13 +49,13 @@ func statusOf(t *testing.T, h *harness) string {
 	return ""
 }
 
-func actionJSON(t *testing.T, h *harness, args ...string) apiclient.Action {
+func actionJSON(t *testing.T, h *harness, args ...string) nebla.Action {
 	t.Helper()
 	out, errOut, code := h.run(append([]string{"-o", "json", "server"}, args...)...)
 	if code != 0 {
 		t.Fatalf("%v: %d %q %q", args, code, out, errOut)
 	}
-	var a apiclient.Action
+	var a nebla.Action
 	if err := json.Unmarshal([]byte(out), &a); err != nil {
 		t.Fatalf("%v: not an action: %v %q", args, err, out)
 	}
@@ -72,7 +72,7 @@ func TestServerPowerCycle(t *testing.T) {
 		{"shutdown", "shutdown_server", "shut down", "off"},
 	}
 	for _, s := range steps {
-		if a := actionJSON(t, h, s.cmd, "web1"); a.Command != s.command || a.Status != apiclient.ActionStatusSuccess {
+		if a := actionJSON(t, h, s.cmd, "web1"); a.Command != s.command || a.Status != nebla.ActionStatusSuccess {
 			t.Fatalf("%s: command %q status %q", s.cmd, a.Command, a.Status)
 		}
 		if got := statusOf(t, h); got != s.status {
@@ -132,11 +132,11 @@ func TestActionCommandNoWait(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("poweroff: %d %q", code, errOut)
 	}
-	var a apiclient.Action
+	var a nebla.Action
 	if err := json.Unmarshal([]byte(out), &a); err != nil {
 		t.Fatalf("not an action: %v %q", err, out)
 	}
-	if a.Status != apiclient.ActionStatusRunning && a.Status != apiclient.ActionStatusSuccess {
+	if a.Status != nebla.ActionStatusRunning && a.Status != nebla.ActionStatusSuccess {
 		t.Fatalf("status %q", a.Status)
 	}
 }
@@ -181,7 +181,10 @@ func TestServerResetPasswordJSON(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("reset: %d %q", code, errOut)
 	}
-	var v apiclient.ResetPasswordResponse
+	var v struct {
+		Action       nebla.Action `json:"action"`
+		RootPassword string       `json:"root_password"`
+	}
 	if err := json.Unmarshal([]byte(out), &v); err != nil || v.RootPassword == "" || v.Action.Command != "reset_password" {
 		t.Fatalf("%v %q", err, out)
 	}

@@ -24,10 +24,10 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
 	"github.com/nebla-cloud/nebla/internal/ent/backup"
 	"github.com/nebla-cloud/nebla/internal/servers"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 )
 
 // newBackupHarness has backup storage at eu-1, a project quota and a running server "web".
@@ -77,13 +77,13 @@ func enableBackups(t *testing.T, h *harness) {
 	}
 }
 
-func serverBackups(t *testing.T, h *harness, name string) apiclient.ServerBackups {
+func serverBackups(t *testing.T, h *harness, name string) nebla.ServerBackups {
 	t.Helper()
 	out, errOut, code := h.run("-o", "json", "server", "describe", name)
 	if code != 0 {
 		t.Fatalf("describe: %d %q", code, errOut)
 	}
-	var s apiclient.Server
+	var s nebla.Server
 	if err := json.Unmarshal([]byte(out), &s); err != nil {
 		t.Fatal(err)
 	}
@@ -135,8 +135,8 @@ func TestBackupList(t *testing.T) {
 		t.Fatalf("list: %q", out)
 	}
 	out, _, code = h.run("-o", "json", "server", "backup", "list", "web")
-	var list []apiclient.Backup
-	if err := json.Unmarshal([]byte(out), &list); code != 0 || err != nil || len(list) != 1 || list[0].Id != bid {
+	var list []nebla.Backup
+	if err := json.Unmarshal([]byte(out), &list); code != 0 || err != nil || len(list) != 1 || list[0].ID != bid {
 		t.Fatalf("json: %d %v %q", code, err, out)
 	}
 	h2, id2 := newBackupHarness(t)
@@ -223,8 +223,8 @@ func TestBackupNowNoWait(t *testing.T) {
 		t.Fatalf("now: %d %q %q", code, out, errOut)
 	}
 	out, _, code = h.run("-o", "json", "server", "backup", "now", "web", "--no-wait")
-	var b apiclient.Backup
-	if err := json.Unmarshal([]byte(out), &b); code != 0 || err != nil || b.Status != apiclient.BackupStatusQueued {
+	var b nebla.Backup
+	if err := json.Unmarshal([]byte(out), &b); code != 0 || err != nil || b.Status != nebla.BackupStatusQueued {
 		t.Fatalf("json: %d %v %q", code, err, out)
 	}
 }
@@ -296,7 +296,7 @@ func TestBackupRestoreYesJSON(t *testing.T) {
 	h, id := newBackupHarness(t)
 	bid := putBackup(t, h, id, backup.StatusAvailable, true)
 	out, errOut, code := h.run("-o", "json", "server", "backup", "restore", "web", id64(bid), "--yes", "--no-wait")
-	var act apiclient.Action
+	var act nebla.Action
 	if err := json.Unmarshal([]byte(out), &act); code != 0 || err != nil || act.Command != "restore_backup" {
 		t.Fatalf("restore: %d %v %q %q", code, err, out, errOut)
 	}
