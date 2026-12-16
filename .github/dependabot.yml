@@ -7,6 +7,10 @@ updates:
     groups:
       go:
         patterns: ["*"]
+    ignore:
+      # v2.9 drops omitempty on optional nullable fields (firewall rule port), which changes the
+      # request and response JSON of the CLI and SDK. Bump it on purpose, with the wire tests.
+      - dependency-name: github.com/oapi-codegen/oapi-codegen/v2
   - package-ecosystem: npm
     directory: /web
     schedule:
