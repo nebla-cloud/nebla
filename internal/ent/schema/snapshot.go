@@ -55,6 +55,15 @@ func (Snapshot) Fields() []ent.Field {
 		field.Text("upid").Optional().Nillable(),
 		field.Bool("was_running").Default(false),
 		field.Bool("force_stop").Default(false),
+		field.Enum("source").Values("server", "import").Default("server").Immutable(),
+		// import_url is a sealed secret: sealed with crypto.Box; cleared when the import job ends.
+		field.Bytes("import_url").Optional().Nillable(),
+		field.Text("import_file").Default(""),
+		field.Text("import_format").Default(""),
+		field.Text("import_checksum").Default(""),
+		field.Text("import_volid").Optional().Nillable(),
+		// import_node is the node the upload went to, needed for cleanup.
+		field.Text("import_node").Optional().Nillable(),
 		field.Enum("status").
 			Values("creating", "available", "deleting", "missing", "error").
 			Default("creating"),

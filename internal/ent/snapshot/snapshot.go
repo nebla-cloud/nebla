@@ -59,6 +59,20 @@ const (
 	FieldWasRunning = "was_running"
 	// FieldForceStop holds the string denoting the force_stop field in the database.
 	FieldForceStop = "force_stop"
+	// FieldSource holds the string denoting the source field in the database.
+	FieldSource = "source"
+	// FieldImportURL holds the string denoting the import_url field in the database.
+	FieldImportURL = "import_url"
+	// FieldImportFile holds the string denoting the import_file field in the database.
+	FieldImportFile = "import_file"
+	// FieldImportFormat holds the string denoting the import_format field in the database.
+	FieldImportFormat = "import_format"
+	// FieldImportChecksum holds the string denoting the import_checksum field in the database.
+	FieldImportChecksum = "import_checksum"
+	// FieldImportVolid holds the string denoting the import_volid field in the database.
+	FieldImportVolid = "import_volid"
+	// FieldImportNode holds the string denoting the import_node field in the database.
+	FieldImportNode = "import_node"
 	// FieldStatus holds the string denoting the status field in the database.
 	FieldStatus = "status"
 	// FieldDeleteProtected holds the string denoting the delete_protected field in the database.
@@ -130,6 +144,13 @@ var Columns = []string{
 	FieldUpid,
 	FieldWasRunning,
 	FieldForceStop,
+	FieldSource,
+	FieldImportURL,
+	FieldImportFile,
+	FieldImportFormat,
+	FieldImportChecksum,
+	FieldImportVolid,
+	FieldImportNode,
 	FieldStatus,
 	FieldDeleteProtected,
 	FieldCreatedAt,
@@ -170,11 +191,43 @@ var (
 	DefaultWasRunning bool
 	// DefaultForceStop holds the default value on creation for the "force_stop" field.
 	DefaultForceStop bool
+	// DefaultImportFile holds the default value on creation for the "import_file" field.
+	DefaultImportFile string
+	// DefaultImportFormat holds the default value on creation for the "import_format" field.
+	DefaultImportFormat string
+	// DefaultImportChecksum holds the default value on creation for the "import_checksum" field.
+	DefaultImportChecksum string
 	// DefaultDeleteProtected holds the default value on creation for the "delete_protected" field.
 	DefaultDeleteProtected bool
 	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
 	DefaultCreatedAt func() time.Time
 )
+
+// Source defines the type for the "source" enum field.
+type Source string
+
+// SourceServer is the default value of the Source enum.
+const DefaultSource = SourceServer
+
+// Source values.
+const (
+	SourceServer Source = "server"
+	SourceImport Source = "import"
+)
+
+func (s Source) String() string {
+	return string(s)
+}
+
+// SourceValidator is a validator for the "source" field enum values. It is called by the builders before save.
+func SourceValidator(s Source) error {
+	switch s {
+	case SourceServer, SourceImport:
+		return nil
+	default:
+		return fmt.Errorf("snapshot: invalid enum value for source field: %q", s)
+	}
+}
 
 // Status defines the type for the "status" enum field.
 type Status string
@@ -316,6 +369,36 @@ func ByWasRunning(opts ...sql.OrderTermOption) OrderOption {
 // ByForceStop orders the results by the force_stop field.
 func ByForceStop(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldForceStop, opts...).ToFunc()
+}
+
+// BySource orders the results by the source field.
+func BySource(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSource, opts...).ToFunc()
+}
+
+// ByImportFile orders the results by the import_file field.
+func ByImportFile(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldImportFile, opts...).ToFunc()
+}
+
+// ByImportFormat orders the results by the import_format field.
+func ByImportFormat(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldImportFormat, opts...).ToFunc()
+}
+
+// ByImportChecksum orders the results by the import_checksum field.
+func ByImportChecksum(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldImportChecksum, opts...).ToFunc()
+}
+
+// ByImportVolid orders the results by the import_volid field.
+func ByImportVolid(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldImportVolid, opts...).ToFunc()
+}
+
+// ByImportNode orders the results by the import_node field.
+func ByImportNode(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldImportNode, opts...).ToFunc()
 }
 
 // ByStatus orders the results by the status field.

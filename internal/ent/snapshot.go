@@ -66,6 +66,20 @@ type Snapshot struct {
 	WasRunning bool `json:"was_running,omitempty"`
 	// ForceStop holds the value of the "force_stop" field.
 	ForceStop bool `json:"force_stop,omitempty"`
+	// Source holds the value of the "source" field.
+	Source snapshot.Source `json:"source,omitempty"`
+	// ImportURL holds the value of the "import_url" field.
+	ImportURL *[]byte `json:"import_url,omitempty"`
+	// ImportFile holds the value of the "import_file" field.
+	ImportFile string `json:"import_file,omitempty"`
+	// ImportFormat holds the value of the "import_format" field.
+	ImportFormat string `json:"import_format,omitempty"`
+	// ImportChecksum holds the value of the "import_checksum" field.
+	ImportChecksum string `json:"import_checksum,omitempty"`
+	// ImportVolid holds the value of the "import_volid" field.
+	ImportVolid *string `json:"import_volid,omitempty"`
+	// ImportNode holds the value of the "import_node" field.
+	ImportNode *string `json:"import_node,omitempty"`
 	// Status holds the value of the "status" field.
 	Status snapshot.Status `json:"status,omitempty"`
 	// DeleteProtected holds the value of the "delete_protected" field.
@@ -142,13 +156,13 @@ func (*Snapshot) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case snapshot.FieldLabels:
+		case snapshot.FieldLabels, snapshot.FieldImportURL:
 			values[i] = new([]byte)
 		case snapshot.FieldWasRunning, snapshot.FieldForceStop, snapshot.FieldDeleteProtected:
 			values[i] = new(sql.NullBool)
 		case snapshot.FieldID, snapshot.FieldProjectID, snapshot.FieldLocationID, snapshot.FieldServerID, snapshot.FieldImageID, snapshot.FieldSizeGB, snapshot.FieldInstanceGeneration, snapshot.FieldVmid, snapshot.FieldStep:
 			values[i] = new(sql.NullInt64)
-		case snapshot.FieldName, snapshot.FieldDescription, snapshot.FieldServerName, snapshot.FieldOsFlavor, snapshot.FieldOsVersion, snapshot.FieldNetworkFingerprint, snapshot.FieldNode, snapshot.FieldStorage, snapshot.FieldBootKey, snapshot.FieldNonce, snapshot.FieldUpid, snapshot.FieldStatus:
+		case snapshot.FieldName, snapshot.FieldDescription, snapshot.FieldServerName, snapshot.FieldOsFlavor, snapshot.FieldOsVersion, snapshot.FieldNetworkFingerprint, snapshot.FieldNode, snapshot.FieldStorage, snapshot.FieldBootKey, snapshot.FieldNonce, snapshot.FieldUpid, snapshot.FieldSource, snapshot.FieldImportFile, snapshot.FieldImportFormat, snapshot.FieldImportChecksum, snapshot.FieldImportVolid, snapshot.FieldImportNode, snapshot.FieldStatus:
 			values[i] = new(sql.NullString)
 		case snapshot.FieldCreatedAt:
 			values[i] = new(sql.NullTime)
@@ -312,6 +326,50 @@ func (_m *Snapshot) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.ForceStop = value.Bool
 			}
+		case snapshot.FieldSource:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field source", values[i])
+			} else if value.Valid {
+				_m.Source = snapshot.Source(value.String)
+			}
+		case snapshot.FieldImportURL:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field import_url", values[i])
+			} else if value != nil {
+				_m.ImportURL = value
+			}
+		case snapshot.FieldImportFile:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field import_file", values[i])
+			} else if value.Valid {
+				_m.ImportFile = value.String
+			}
+		case snapshot.FieldImportFormat:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field import_format", values[i])
+			} else if value.Valid {
+				_m.ImportFormat = value.String
+			}
+		case snapshot.FieldImportChecksum:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field import_checksum", values[i])
+			} else if value.Valid {
+				_m.ImportChecksum = value.String
+			}
+		case snapshot.FieldImportVolid:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field import_volid", values[i])
+			} else if value.Valid {
+				_m.ImportVolid = new(string)
+				*_m.ImportVolid = value.String
+			}
+		case snapshot.FieldImportNode:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field import_node", values[i])
+			} else if value.Valid {
+				_m.ImportNode = new(string)
+				*_m.ImportNode = value.String
+			}
 		case snapshot.FieldStatus:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field status", values[i])
@@ -461,6 +519,33 @@ func (_m *Snapshot) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("force_stop=")
 	builder.WriteString(fmt.Sprintf("%v", _m.ForceStop))
+	builder.WriteString(", ")
+	builder.WriteString("source=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Source))
+	builder.WriteString(", ")
+	if v := _m.ImportURL; v != nil {
+		builder.WriteString("import_url=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("import_file=")
+	builder.WriteString(_m.ImportFile)
+	builder.WriteString(", ")
+	builder.WriteString("import_format=")
+	builder.WriteString(_m.ImportFormat)
+	builder.WriteString(", ")
+	builder.WriteString("import_checksum=")
+	builder.WriteString(_m.ImportChecksum)
+	builder.WriteString(", ")
+	if v := _m.ImportVolid; v != nil {
+		builder.WriteString("import_volid=")
+		builder.WriteString(*v)
+	}
+	builder.WriteString(", ")
+	if v := _m.ImportNode; v != nil {
+		builder.WriteString("import_node=")
+		builder.WriteString(*v)
+	}
 	builder.WriteString(", ")
 	builder.WriteString("status=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Status))

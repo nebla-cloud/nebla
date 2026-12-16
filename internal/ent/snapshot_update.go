@@ -360,6 +360,100 @@ func (_u *SnapshotUpdate) SetNillableForceStop(v *bool) *SnapshotUpdate {
 	return _u
 }
 
+// SetImportURL sets the "import_url" field.
+func (_u *SnapshotUpdate) SetImportURL(v []byte) *SnapshotUpdate {
+	_u.mutation.SetImportURL(v)
+	return _u
+}
+
+// ClearImportURL clears the value of the "import_url" field.
+func (_u *SnapshotUpdate) ClearImportURL() *SnapshotUpdate {
+	_u.mutation.ClearImportURL()
+	return _u
+}
+
+// SetImportFile sets the "import_file" field.
+func (_u *SnapshotUpdate) SetImportFile(v string) *SnapshotUpdate {
+	_u.mutation.SetImportFile(v)
+	return _u
+}
+
+// SetNillableImportFile sets the "import_file" field if the given value is not nil.
+func (_u *SnapshotUpdate) SetNillableImportFile(v *string) *SnapshotUpdate {
+	if v != nil {
+		_u.SetImportFile(*v)
+	}
+	return _u
+}
+
+// SetImportFormat sets the "import_format" field.
+func (_u *SnapshotUpdate) SetImportFormat(v string) *SnapshotUpdate {
+	_u.mutation.SetImportFormat(v)
+	return _u
+}
+
+// SetNillableImportFormat sets the "import_format" field if the given value is not nil.
+func (_u *SnapshotUpdate) SetNillableImportFormat(v *string) *SnapshotUpdate {
+	if v != nil {
+		_u.SetImportFormat(*v)
+	}
+	return _u
+}
+
+// SetImportChecksum sets the "import_checksum" field.
+func (_u *SnapshotUpdate) SetImportChecksum(v string) *SnapshotUpdate {
+	_u.mutation.SetImportChecksum(v)
+	return _u
+}
+
+// SetNillableImportChecksum sets the "import_checksum" field if the given value is not nil.
+func (_u *SnapshotUpdate) SetNillableImportChecksum(v *string) *SnapshotUpdate {
+	if v != nil {
+		_u.SetImportChecksum(*v)
+	}
+	return _u
+}
+
+// SetImportVolid sets the "import_volid" field.
+func (_u *SnapshotUpdate) SetImportVolid(v string) *SnapshotUpdate {
+	_u.mutation.SetImportVolid(v)
+	return _u
+}
+
+// SetNillableImportVolid sets the "import_volid" field if the given value is not nil.
+func (_u *SnapshotUpdate) SetNillableImportVolid(v *string) *SnapshotUpdate {
+	if v != nil {
+		_u.SetImportVolid(*v)
+	}
+	return _u
+}
+
+// ClearImportVolid clears the value of the "import_volid" field.
+func (_u *SnapshotUpdate) ClearImportVolid() *SnapshotUpdate {
+	_u.mutation.ClearImportVolid()
+	return _u
+}
+
+// SetImportNode sets the "import_node" field.
+func (_u *SnapshotUpdate) SetImportNode(v string) *SnapshotUpdate {
+	_u.mutation.SetImportNode(v)
+	return _u
+}
+
+// SetNillableImportNode sets the "import_node" field if the given value is not nil.
+func (_u *SnapshotUpdate) SetNillableImportNode(v *string) *SnapshotUpdate {
+	if v != nil {
+		_u.SetImportNode(*v)
+	}
+	return _u
+}
+
+// ClearImportNode clears the value of the "import_node" field.
+func (_u *SnapshotUpdate) ClearImportNode() *SnapshotUpdate {
+	_u.mutation.ClearImportNode()
+	return _u
+}
+
 // SetStatus sets the "status" field.
 func (_u *SnapshotUpdate) SetStatus(v snapshot.Status) *SnapshotUpdate {
 	_u.mutation.SetStatus(v)
@@ -550,6 +644,33 @@ func (_u *SnapshotUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.ForceStop(); ok {
 		_spec.SetField(snapshot.FieldForceStop, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.ImportURL(); ok {
+		_spec.SetField(snapshot.FieldImportURL, field.TypeBytes, value)
+	}
+	if _u.mutation.ImportURLCleared() {
+		_spec.ClearField(snapshot.FieldImportURL, field.TypeBytes)
+	}
+	if value, ok := _u.mutation.ImportFile(); ok {
+		_spec.SetField(snapshot.FieldImportFile, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ImportFormat(); ok {
+		_spec.SetField(snapshot.FieldImportFormat, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ImportChecksum(); ok {
+		_spec.SetField(snapshot.FieldImportChecksum, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ImportVolid(); ok {
+		_spec.SetField(snapshot.FieldImportVolid, field.TypeString, value)
+	}
+	if _u.mutation.ImportVolidCleared() {
+		_spec.ClearField(snapshot.FieldImportVolid, field.TypeString)
+	}
+	if value, ok := _u.mutation.ImportNode(); ok {
+		_spec.SetField(snapshot.FieldImportNode, field.TypeString, value)
+	}
+	if _u.mutation.ImportNodeCleared() {
+		_spec.ClearField(snapshot.FieldImportNode, field.TypeString)
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(snapshot.FieldStatus, field.TypeEnum, value)
@@ -967,6 +1088,100 @@ func (_u *SnapshotUpdateOne) SetNillableForceStop(v *bool) *SnapshotUpdateOne {
 	return _u
 }
 
+// SetImportURL sets the "import_url" field.
+func (_u *SnapshotUpdateOne) SetImportURL(v []byte) *SnapshotUpdateOne {
+	_u.mutation.SetImportURL(v)
+	return _u
+}
+
+// ClearImportURL clears the value of the "import_url" field.
+func (_u *SnapshotUpdateOne) ClearImportURL() *SnapshotUpdateOne {
+	_u.mutation.ClearImportURL()
+	return _u
+}
+
+// SetImportFile sets the "import_file" field.
+func (_u *SnapshotUpdateOne) SetImportFile(v string) *SnapshotUpdateOne {
+	_u.mutation.SetImportFile(v)
+	return _u
+}
+
+// SetNillableImportFile sets the "import_file" field if the given value is not nil.
+func (_u *SnapshotUpdateOne) SetNillableImportFile(v *string) *SnapshotUpdateOne {
+	if v != nil {
+		_u.SetImportFile(*v)
+	}
+	return _u
+}
+
+// SetImportFormat sets the "import_format" field.
+func (_u *SnapshotUpdateOne) SetImportFormat(v string) *SnapshotUpdateOne {
+	_u.mutation.SetImportFormat(v)
+	return _u
+}
+
+// SetNillableImportFormat sets the "import_format" field if the given value is not nil.
+func (_u *SnapshotUpdateOne) SetNillableImportFormat(v *string) *SnapshotUpdateOne {
+	if v != nil {
+		_u.SetImportFormat(*v)
+	}
+	return _u
+}
+
+// SetImportChecksum sets the "import_checksum" field.
+func (_u *SnapshotUpdateOne) SetImportChecksum(v string) *SnapshotUpdateOne {
+	_u.mutation.SetImportChecksum(v)
+	return _u
+}
+
+// SetNillableImportChecksum sets the "import_checksum" field if the given value is not nil.
+func (_u *SnapshotUpdateOne) SetNillableImportChecksum(v *string) *SnapshotUpdateOne {
+	if v != nil {
+		_u.SetImportChecksum(*v)
+	}
+	return _u
+}
+
+// SetImportVolid sets the "import_volid" field.
+func (_u *SnapshotUpdateOne) SetImportVolid(v string) *SnapshotUpdateOne {
+	_u.mutation.SetImportVolid(v)
+	return _u
+}
+
+// SetNillableImportVolid sets the "import_volid" field if the given value is not nil.
+func (_u *SnapshotUpdateOne) SetNillableImportVolid(v *string) *SnapshotUpdateOne {
+	if v != nil {
+		_u.SetImportVolid(*v)
+	}
+	return _u
+}
+
+// ClearImportVolid clears the value of the "import_volid" field.
+func (_u *SnapshotUpdateOne) ClearImportVolid() *SnapshotUpdateOne {
+	_u.mutation.ClearImportVolid()
+	return _u
+}
+
+// SetImportNode sets the "import_node" field.
+func (_u *SnapshotUpdateOne) SetImportNode(v string) *SnapshotUpdateOne {
+	_u.mutation.SetImportNode(v)
+	return _u
+}
+
+// SetNillableImportNode sets the "import_node" field if the given value is not nil.
+func (_u *SnapshotUpdateOne) SetNillableImportNode(v *string) *SnapshotUpdateOne {
+	if v != nil {
+		_u.SetImportNode(*v)
+	}
+	return _u
+}
+
+// ClearImportNode clears the value of the "import_node" field.
+func (_u *SnapshotUpdateOne) ClearImportNode() *SnapshotUpdateOne {
+	_u.mutation.ClearImportNode()
+	return _u
+}
+
 // SetStatus sets the "status" field.
 func (_u *SnapshotUpdateOne) SetStatus(v snapshot.Status) *SnapshotUpdateOne {
 	_u.mutation.SetStatus(v)
@@ -1187,6 +1402,33 @@ func (_u *SnapshotUpdateOne) sqlSave(ctx context.Context) (_node *Snapshot, err 
 	}
 	if value, ok := _u.mutation.ForceStop(); ok {
 		_spec.SetField(snapshot.FieldForceStop, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.ImportURL(); ok {
+		_spec.SetField(snapshot.FieldImportURL, field.TypeBytes, value)
+	}
+	if _u.mutation.ImportURLCleared() {
+		_spec.ClearField(snapshot.FieldImportURL, field.TypeBytes)
+	}
+	if value, ok := _u.mutation.ImportFile(); ok {
+		_spec.SetField(snapshot.FieldImportFile, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ImportFormat(); ok {
+		_spec.SetField(snapshot.FieldImportFormat, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ImportChecksum(); ok {
+		_spec.SetField(snapshot.FieldImportChecksum, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ImportVolid(); ok {
+		_spec.SetField(snapshot.FieldImportVolid, field.TypeString, value)
+	}
+	if _u.mutation.ImportVolidCleared() {
+		_spec.ClearField(snapshot.FieldImportVolid, field.TypeString)
+	}
+	if value, ok := _u.mutation.ImportNode(); ok {
+		_spec.SetField(snapshot.FieldImportNode, field.TypeString, value)
+	}
+	if _u.mutation.ImportNodeCleared() {
+		_spec.ClearField(snapshot.FieldImportNode, field.TypeString)
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(snapshot.FieldStatus, field.TypeEnum, value)

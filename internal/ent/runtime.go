@@ -554,12 +554,24 @@ func init() {
 	snapshotDescForceStop := snapshotFields[22].Descriptor()
 	// snapshot.DefaultForceStop holds the default value on creation for the force_stop field.
 	snapshot.DefaultForceStop = snapshotDescForceStop.Default.(bool)
+	// snapshotDescImportFile is the schema descriptor for import_file field.
+	snapshotDescImportFile := snapshotFields[25].Descriptor()
+	// snapshot.DefaultImportFile holds the default value on creation for the import_file field.
+	snapshot.DefaultImportFile = snapshotDescImportFile.Default.(string)
+	// snapshotDescImportFormat is the schema descriptor for import_format field.
+	snapshotDescImportFormat := snapshotFields[26].Descriptor()
+	// snapshot.DefaultImportFormat holds the default value on creation for the import_format field.
+	snapshot.DefaultImportFormat = snapshotDescImportFormat.Default.(string)
+	// snapshotDescImportChecksum is the schema descriptor for import_checksum field.
+	snapshotDescImportChecksum := snapshotFields[27].Descriptor()
+	// snapshot.DefaultImportChecksum holds the default value on creation for the import_checksum field.
+	snapshot.DefaultImportChecksum = snapshotDescImportChecksum.Default.(string)
 	// snapshotDescDeleteProtected is the schema descriptor for delete_protected field.
-	snapshotDescDeleteProtected := snapshotFields[24].Descriptor()
+	snapshotDescDeleteProtected := snapshotFields[31].Descriptor()
 	// snapshot.DefaultDeleteProtected holds the default value on creation for the delete_protected field.
 	snapshot.DefaultDeleteProtected = snapshotDescDeleteProtected.Default.(bool)
 	// snapshotDescCreatedAt is the schema descriptor for created_at field.
-	snapshotDescCreatedAt := snapshotFields[25].Descriptor()
+	snapshotDescCreatedAt := snapshotFields[32].Descriptor()
 	// snapshot.DefaultCreatedAt holds the default value on creation for the created_at field.
 	snapshot.DefaultCreatedAt = snapshotDescCreatedAt.Default.(func() time.Time)
 	userFields := schema.User{}.Fields()

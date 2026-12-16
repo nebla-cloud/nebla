@@ -28310,6 +28310,13 @@ type SnapshotMutation struct {
 	upid                   *string
 	was_running            *bool
 	force_stop             *bool
+	source                 *snapshot.Source
+	import_url             *[]byte
+	import_file            *string
+	import_format          *string
+	import_checksum        *string
+	import_volid           *string
+	import_node            *string
 	status                 *snapshot.Status
 	delete_protected       *bool
 	created_at             *time.Time
@@ -29369,6 +29376,297 @@ func (m *SnapshotMutation) ResetForceStop() {
 	m.force_stop = nil
 }
 
+// SetSource sets the "source" field.
+func (m *SnapshotMutation) SetSource(s snapshot.Source) {
+	m.source = &s
+}
+
+// Source returns the value of the "source" field in the mutation.
+func (m *SnapshotMutation) Source() (r snapshot.Source, exists bool) {
+	v := m.source
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSource returns the old "source" field's value of the Snapshot entity.
+// If the Snapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SnapshotMutation) OldSource(ctx context.Context) (v snapshot.Source, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSource is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSource requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSource: %w", err)
+	}
+	return oldValue.Source, nil
+}
+
+// ResetSource resets all changes to the "source" field.
+func (m *SnapshotMutation) ResetSource() {
+	m.source = nil
+}
+
+// SetImportURL sets the "import_url" field.
+func (m *SnapshotMutation) SetImportURL(b []byte) {
+	m.import_url = &b
+}
+
+// ImportURL returns the value of the "import_url" field in the mutation.
+func (m *SnapshotMutation) ImportURL() (r []byte, exists bool) {
+	v := m.import_url
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldImportURL returns the old "import_url" field's value of the Snapshot entity.
+// If the Snapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SnapshotMutation) OldImportURL(ctx context.Context) (v *[]byte, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldImportURL is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldImportURL requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldImportURL: %w", err)
+	}
+	return oldValue.ImportURL, nil
+}
+
+// ClearImportURL clears the value of the "import_url" field.
+func (m *SnapshotMutation) ClearImportURL() {
+	m.import_url = nil
+	m.clearedFields[snapshot.FieldImportURL] = struct{}{}
+}
+
+// ImportURLCleared returns if the "import_url" field was cleared in this mutation.
+func (m *SnapshotMutation) ImportURLCleared() bool {
+	_, ok := m.clearedFields[snapshot.FieldImportURL]
+	return ok
+}
+
+// ResetImportURL resets all changes to the "import_url" field.
+func (m *SnapshotMutation) ResetImportURL() {
+	m.import_url = nil
+	delete(m.clearedFields, snapshot.FieldImportURL)
+}
+
+// SetImportFile sets the "import_file" field.
+func (m *SnapshotMutation) SetImportFile(s string) {
+	m.import_file = &s
+}
+
+// ImportFile returns the value of the "import_file" field in the mutation.
+func (m *SnapshotMutation) ImportFile() (r string, exists bool) {
+	v := m.import_file
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldImportFile returns the old "import_file" field's value of the Snapshot entity.
+// If the Snapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SnapshotMutation) OldImportFile(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldImportFile is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldImportFile requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldImportFile: %w", err)
+	}
+	return oldValue.ImportFile, nil
+}
+
+// ResetImportFile resets all changes to the "import_file" field.
+func (m *SnapshotMutation) ResetImportFile() {
+	m.import_file = nil
+}
+
+// SetImportFormat sets the "import_format" field.
+func (m *SnapshotMutation) SetImportFormat(s string) {
+	m.import_format = &s
+}
+
+// ImportFormat returns the value of the "import_format" field in the mutation.
+func (m *SnapshotMutation) ImportFormat() (r string, exists bool) {
+	v := m.import_format
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldImportFormat returns the old "import_format" field's value of the Snapshot entity.
+// If the Snapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SnapshotMutation) OldImportFormat(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldImportFormat is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldImportFormat requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldImportFormat: %w", err)
+	}
+	return oldValue.ImportFormat, nil
+}
+
+// ResetImportFormat resets all changes to the "import_format" field.
+func (m *SnapshotMutation) ResetImportFormat() {
+	m.import_format = nil
+}
+
+// SetImportChecksum sets the "import_checksum" field.
+func (m *SnapshotMutation) SetImportChecksum(s string) {
+	m.import_checksum = &s
+}
+
+// ImportChecksum returns the value of the "import_checksum" field in the mutation.
+func (m *SnapshotMutation) ImportChecksum() (r string, exists bool) {
+	v := m.import_checksum
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldImportChecksum returns the old "import_checksum" field's value of the Snapshot entity.
+// If the Snapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SnapshotMutation) OldImportChecksum(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldImportChecksum is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldImportChecksum requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldImportChecksum: %w", err)
+	}
+	return oldValue.ImportChecksum, nil
+}
+
+// ResetImportChecksum resets all changes to the "import_checksum" field.
+func (m *SnapshotMutation) ResetImportChecksum() {
+	m.import_checksum = nil
+}
+
+// SetImportVolid sets the "import_volid" field.
+func (m *SnapshotMutation) SetImportVolid(s string) {
+	m.import_volid = &s
+}
+
+// ImportVolid returns the value of the "import_volid" field in the mutation.
+func (m *SnapshotMutation) ImportVolid() (r string, exists bool) {
+	v := m.import_volid
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldImportVolid returns the old "import_volid" field's value of the Snapshot entity.
+// If the Snapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SnapshotMutation) OldImportVolid(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldImportVolid is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldImportVolid requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldImportVolid: %w", err)
+	}
+	return oldValue.ImportVolid, nil
+}
+
+// ClearImportVolid clears the value of the "import_volid" field.
+func (m *SnapshotMutation) ClearImportVolid() {
+	m.import_volid = nil
+	m.clearedFields[snapshot.FieldImportVolid] = struct{}{}
+}
+
+// ImportVolidCleared returns if the "import_volid" field was cleared in this mutation.
+func (m *SnapshotMutation) ImportVolidCleared() bool {
+	_, ok := m.clearedFields[snapshot.FieldImportVolid]
+	return ok
+}
+
+// ResetImportVolid resets all changes to the "import_volid" field.
+func (m *SnapshotMutation) ResetImportVolid() {
+	m.import_volid = nil
+	delete(m.clearedFields, snapshot.FieldImportVolid)
+}
+
+// SetImportNode sets the "import_node" field.
+func (m *SnapshotMutation) SetImportNode(s string) {
+	m.import_node = &s
+}
+
+// ImportNode returns the value of the "import_node" field in the mutation.
+func (m *SnapshotMutation) ImportNode() (r string, exists bool) {
+	v := m.import_node
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldImportNode returns the old "import_node" field's value of the Snapshot entity.
+// If the Snapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SnapshotMutation) OldImportNode(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldImportNode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldImportNode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldImportNode: %w", err)
+	}
+	return oldValue.ImportNode, nil
+}
+
+// ClearImportNode clears the value of the "import_node" field.
+func (m *SnapshotMutation) ClearImportNode() {
+	m.import_node = nil
+	m.clearedFields[snapshot.FieldImportNode] = struct{}{}
+}
+
+// ImportNodeCleared returns if the "import_node" field was cleared in this mutation.
+func (m *SnapshotMutation) ImportNodeCleared() bool {
+	_, ok := m.clearedFields[snapshot.FieldImportNode]
+	return ok
+}
+
+// ResetImportNode resets all changes to the "import_node" field.
+func (m *SnapshotMutation) ResetImportNode() {
+	m.import_node = nil
+	delete(m.clearedFields, snapshot.FieldImportNode)
+}
+
 // SetStatus sets the "status" field.
 func (m *SnapshotMutation) SetStatus(s snapshot.Status) {
 	m.status = &s
@@ -29619,7 +29917,7 @@ func (m *SnapshotMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *SnapshotMutation) Fields() []string {
-	fields := make([]string, 0, 25)
+	fields := make([]string, 0, 32)
 	if m.project != nil {
 		fields = append(fields, snapshot.FieldProjectID)
 	}
@@ -29686,6 +29984,27 @@ func (m *SnapshotMutation) Fields() []string {
 	if m.force_stop != nil {
 		fields = append(fields, snapshot.FieldForceStop)
 	}
+	if m.source != nil {
+		fields = append(fields, snapshot.FieldSource)
+	}
+	if m.import_url != nil {
+		fields = append(fields, snapshot.FieldImportURL)
+	}
+	if m.import_file != nil {
+		fields = append(fields, snapshot.FieldImportFile)
+	}
+	if m.import_format != nil {
+		fields = append(fields, snapshot.FieldImportFormat)
+	}
+	if m.import_checksum != nil {
+		fields = append(fields, snapshot.FieldImportChecksum)
+	}
+	if m.import_volid != nil {
+		fields = append(fields, snapshot.FieldImportVolid)
+	}
+	if m.import_node != nil {
+		fields = append(fields, snapshot.FieldImportNode)
+	}
 	if m.status != nil {
 		fields = append(fields, snapshot.FieldStatus)
 	}
@@ -29747,6 +30066,20 @@ func (m *SnapshotMutation) Field(name string) (ent.Value, bool) {
 		return m.WasRunning()
 	case snapshot.FieldForceStop:
 		return m.ForceStop()
+	case snapshot.FieldSource:
+		return m.Source()
+	case snapshot.FieldImportURL:
+		return m.ImportURL()
+	case snapshot.FieldImportFile:
+		return m.ImportFile()
+	case snapshot.FieldImportFormat:
+		return m.ImportFormat()
+	case snapshot.FieldImportChecksum:
+		return m.ImportChecksum()
+	case snapshot.FieldImportVolid:
+		return m.ImportVolid()
+	case snapshot.FieldImportNode:
+		return m.ImportNode()
 	case snapshot.FieldStatus:
 		return m.Status()
 	case snapshot.FieldDeleteProtected:
@@ -29806,6 +30139,20 @@ func (m *SnapshotMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldWasRunning(ctx)
 	case snapshot.FieldForceStop:
 		return m.OldForceStop(ctx)
+	case snapshot.FieldSource:
+		return m.OldSource(ctx)
+	case snapshot.FieldImportURL:
+		return m.OldImportURL(ctx)
+	case snapshot.FieldImportFile:
+		return m.OldImportFile(ctx)
+	case snapshot.FieldImportFormat:
+		return m.OldImportFormat(ctx)
+	case snapshot.FieldImportChecksum:
+		return m.OldImportChecksum(ctx)
+	case snapshot.FieldImportVolid:
+		return m.OldImportVolid(ctx)
+	case snapshot.FieldImportNode:
+		return m.OldImportNode(ctx)
 	case snapshot.FieldStatus:
 		return m.OldStatus(ctx)
 	case snapshot.FieldDeleteProtected:
@@ -29975,6 +30322,55 @@ func (m *SnapshotMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetForceStop(v)
 		return nil
+	case snapshot.FieldSource:
+		v, ok := value.(snapshot.Source)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSource(v)
+		return nil
+	case snapshot.FieldImportURL:
+		v, ok := value.([]byte)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetImportURL(v)
+		return nil
+	case snapshot.FieldImportFile:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetImportFile(v)
+		return nil
+	case snapshot.FieldImportFormat:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetImportFormat(v)
+		return nil
+	case snapshot.FieldImportChecksum:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetImportChecksum(v)
+		return nil
+	case snapshot.FieldImportVolid:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetImportVolid(v)
+		return nil
+	case snapshot.FieldImportNode:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetImportNode(v)
+		return nil
 	case snapshot.FieldStatus:
 		v, ok := value.(snapshot.Status)
 		if !ok {
@@ -30092,6 +30488,15 @@ func (m *SnapshotMutation) ClearedFields() []string {
 	if m.FieldCleared(snapshot.FieldUpid) {
 		fields = append(fields, snapshot.FieldUpid)
 	}
+	if m.FieldCleared(snapshot.FieldImportURL) {
+		fields = append(fields, snapshot.FieldImportURL)
+	}
+	if m.FieldCleared(snapshot.FieldImportVolid) {
+		fields = append(fields, snapshot.FieldImportVolid)
+	}
+	if m.FieldCleared(snapshot.FieldImportNode) {
+		fields = append(fields, snapshot.FieldImportNode)
+	}
 	return fields
 }
 
@@ -30120,6 +30525,15 @@ func (m *SnapshotMutation) ClearField(name string) error {
 		return nil
 	case snapshot.FieldUpid:
 		m.ClearUpid()
+		return nil
+	case snapshot.FieldImportURL:
+		m.ClearImportURL()
+		return nil
+	case snapshot.FieldImportVolid:
+		m.ClearImportVolid()
+		return nil
+	case snapshot.FieldImportNode:
+		m.ClearImportNode()
 		return nil
 	}
 	return fmt.Errorf("unknown Snapshot nullable field %s", name)
@@ -30194,6 +30608,27 @@ func (m *SnapshotMutation) ResetField(name string) error {
 		return nil
 	case snapshot.FieldForceStop:
 		m.ResetForceStop()
+		return nil
+	case snapshot.FieldSource:
+		m.ResetSource()
+		return nil
+	case snapshot.FieldImportURL:
+		m.ResetImportURL()
+		return nil
+	case snapshot.FieldImportFile:
+		m.ResetImportFile()
+		return nil
+	case snapshot.FieldImportFormat:
+		m.ResetImportFormat()
+		return nil
+	case snapshot.FieldImportChecksum:
+		m.ResetImportChecksum()
+		return nil
+	case snapshot.FieldImportVolid:
+		m.ResetImportVolid()
+		return nil
+	case snapshot.FieldImportNode:
+		m.ResetImportNode()
 		return nil
 	case snapshot.FieldStatus:
 		m.ResetStatus()

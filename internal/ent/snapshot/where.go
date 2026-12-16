@@ -160,6 +160,36 @@ func ForceStop(v bool) predicate.Snapshot {
 	return predicate.Snapshot(sql.FieldEQ(FieldForceStop, v))
 }
 
+// ImportURL applies equality check predicate on the "import_url" field. It's identical to ImportURLEQ.
+func ImportURL(v []byte) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldImportURL, v))
+}
+
+// ImportFile applies equality check predicate on the "import_file" field. It's identical to ImportFileEQ.
+func ImportFile(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldImportFile, v))
+}
+
+// ImportFormat applies equality check predicate on the "import_format" field. It's identical to ImportFormatEQ.
+func ImportFormat(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldImportFormat, v))
+}
+
+// ImportChecksum applies equality check predicate on the "import_checksum" field. It's identical to ImportChecksumEQ.
+func ImportChecksum(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldImportChecksum, v))
+}
+
+// ImportVolid applies equality check predicate on the "import_volid" field. It's identical to ImportVolidEQ.
+func ImportVolid(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldImportVolid, v))
+}
+
+// ImportNode applies equality check predicate on the "import_node" field. It's identical to ImportNodeEQ.
+func ImportNode(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldImportNode, v))
+}
+
 // DeleteProtected applies equality check predicate on the "delete_protected" field. It's identical to DeleteProtectedEQ.
 func DeleteProtected(v bool) predicate.Snapshot {
 	return predicate.Snapshot(sql.FieldEQ(FieldDeleteProtected, v))
@@ -1193,6 +1223,421 @@ func ForceStopEQ(v bool) predicate.Snapshot {
 // ForceStopNEQ applies the NEQ predicate on the "force_stop" field.
 func ForceStopNEQ(v bool) predicate.Snapshot {
 	return predicate.Snapshot(sql.FieldNEQ(FieldForceStop, v))
+}
+
+// SourceEQ applies the EQ predicate on the "source" field.
+func SourceEQ(v Source) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldSource, v))
+}
+
+// SourceNEQ applies the NEQ predicate on the "source" field.
+func SourceNEQ(v Source) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNEQ(FieldSource, v))
+}
+
+// SourceIn applies the In predicate on the "source" field.
+func SourceIn(vs ...Source) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldIn(FieldSource, vs...))
+}
+
+// SourceNotIn applies the NotIn predicate on the "source" field.
+func SourceNotIn(vs ...Source) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNotIn(FieldSource, vs...))
+}
+
+// ImportURLEQ applies the EQ predicate on the "import_url" field.
+func ImportURLEQ(v []byte) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldImportURL, v))
+}
+
+// ImportURLNEQ applies the NEQ predicate on the "import_url" field.
+func ImportURLNEQ(v []byte) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNEQ(FieldImportURL, v))
+}
+
+// ImportURLIn applies the In predicate on the "import_url" field.
+func ImportURLIn(vs ...[]byte) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldIn(FieldImportURL, vs...))
+}
+
+// ImportURLNotIn applies the NotIn predicate on the "import_url" field.
+func ImportURLNotIn(vs ...[]byte) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNotIn(FieldImportURL, vs...))
+}
+
+// ImportURLGT applies the GT predicate on the "import_url" field.
+func ImportURLGT(v []byte) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldGT(FieldImportURL, v))
+}
+
+// ImportURLGTE applies the GTE predicate on the "import_url" field.
+func ImportURLGTE(v []byte) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldGTE(FieldImportURL, v))
+}
+
+// ImportURLLT applies the LT predicate on the "import_url" field.
+func ImportURLLT(v []byte) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldLT(FieldImportURL, v))
+}
+
+// ImportURLLTE applies the LTE predicate on the "import_url" field.
+func ImportURLLTE(v []byte) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldLTE(FieldImportURL, v))
+}
+
+// ImportURLIsNil applies the IsNil predicate on the "import_url" field.
+func ImportURLIsNil() predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldIsNull(FieldImportURL))
+}
+
+// ImportURLNotNil applies the NotNil predicate on the "import_url" field.
+func ImportURLNotNil() predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNotNull(FieldImportURL))
+}
+
+// ImportFileEQ applies the EQ predicate on the "import_file" field.
+func ImportFileEQ(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldImportFile, v))
+}
+
+// ImportFileNEQ applies the NEQ predicate on the "import_file" field.
+func ImportFileNEQ(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNEQ(FieldImportFile, v))
+}
+
+// ImportFileIn applies the In predicate on the "import_file" field.
+func ImportFileIn(vs ...string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldIn(FieldImportFile, vs...))
+}
+
+// ImportFileNotIn applies the NotIn predicate on the "import_file" field.
+func ImportFileNotIn(vs ...string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNotIn(FieldImportFile, vs...))
+}
+
+// ImportFileGT applies the GT predicate on the "import_file" field.
+func ImportFileGT(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldGT(FieldImportFile, v))
+}
+
+// ImportFileGTE applies the GTE predicate on the "import_file" field.
+func ImportFileGTE(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldGTE(FieldImportFile, v))
+}
+
+// ImportFileLT applies the LT predicate on the "import_file" field.
+func ImportFileLT(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldLT(FieldImportFile, v))
+}
+
+// ImportFileLTE applies the LTE predicate on the "import_file" field.
+func ImportFileLTE(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldLTE(FieldImportFile, v))
+}
+
+// ImportFileContains applies the Contains predicate on the "import_file" field.
+func ImportFileContains(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldContains(FieldImportFile, v))
+}
+
+// ImportFileHasPrefix applies the HasPrefix predicate on the "import_file" field.
+func ImportFileHasPrefix(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldHasPrefix(FieldImportFile, v))
+}
+
+// ImportFileHasSuffix applies the HasSuffix predicate on the "import_file" field.
+func ImportFileHasSuffix(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldHasSuffix(FieldImportFile, v))
+}
+
+// ImportFileEqualFold applies the EqualFold predicate on the "import_file" field.
+func ImportFileEqualFold(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEqualFold(FieldImportFile, v))
+}
+
+// ImportFileContainsFold applies the ContainsFold predicate on the "import_file" field.
+func ImportFileContainsFold(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldContainsFold(FieldImportFile, v))
+}
+
+// ImportFormatEQ applies the EQ predicate on the "import_format" field.
+func ImportFormatEQ(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldImportFormat, v))
+}
+
+// ImportFormatNEQ applies the NEQ predicate on the "import_format" field.
+func ImportFormatNEQ(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNEQ(FieldImportFormat, v))
+}
+
+// ImportFormatIn applies the In predicate on the "import_format" field.
+func ImportFormatIn(vs ...string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldIn(FieldImportFormat, vs...))
+}
+
+// ImportFormatNotIn applies the NotIn predicate on the "import_format" field.
+func ImportFormatNotIn(vs ...string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNotIn(FieldImportFormat, vs...))
+}
+
+// ImportFormatGT applies the GT predicate on the "import_format" field.
+func ImportFormatGT(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldGT(FieldImportFormat, v))
+}
+
+// ImportFormatGTE applies the GTE predicate on the "import_format" field.
+func ImportFormatGTE(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldGTE(FieldImportFormat, v))
+}
+
+// ImportFormatLT applies the LT predicate on the "import_format" field.
+func ImportFormatLT(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldLT(FieldImportFormat, v))
+}
+
+// ImportFormatLTE applies the LTE predicate on the "import_format" field.
+func ImportFormatLTE(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldLTE(FieldImportFormat, v))
+}
+
+// ImportFormatContains applies the Contains predicate on the "import_format" field.
+func ImportFormatContains(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldContains(FieldImportFormat, v))
+}
+
+// ImportFormatHasPrefix applies the HasPrefix predicate on the "import_format" field.
+func ImportFormatHasPrefix(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldHasPrefix(FieldImportFormat, v))
+}
+
+// ImportFormatHasSuffix applies the HasSuffix predicate on the "import_format" field.
+func ImportFormatHasSuffix(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldHasSuffix(FieldImportFormat, v))
+}
+
+// ImportFormatEqualFold applies the EqualFold predicate on the "import_format" field.
+func ImportFormatEqualFold(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEqualFold(FieldImportFormat, v))
+}
+
+// ImportFormatContainsFold applies the ContainsFold predicate on the "import_format" field.
+func ImportFormatContainsFold(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldContainsFold(FieldImportFormat, v))
+}
+
+// ImportChecksumEQ applies the EQ predicate on the "import_checksum" field.
+func ImportChecksumEQ(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldImportChecksum, v))
+}
+
+// ImportChecksumNEQ applies the NEQ predicate on the "import_checksum" field.
+func ImportChecksumNEQ(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNEQ(FieldImportChecksum, v))
+}
+
+// ImportChecksumIn applies the In predicate on the "import_checksum" field.
+func ImportChecksumIn(vs ...string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldIn(FieldImportChecksum, vs...))
+}
+
+// ImportChecksumNotIn applies the NotIn predicate on the "import_checksum" field.
+func ImportChecksumNotIn(vs ...string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNotIn(FieldImportChecksum, vs...))
+}
+
+// ImportChecksumGT applies the GT predicate on the "import_checksum" field.
+func ImportChecksumGT(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldGT(FieldImportChecksum, v))
+}
+
+// ImportChecksumGTE applies the GTE predicate on the "import_checksum" field.
+func ImportChecksumGTE(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldGTE(FieldImportChecksum, v))
+}
+
+// ImportChecksumLT applies the LT predicate on the "import_checksum" field.
+func ImportChecksumLT(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldLT(FieldImportChecksum, v))
+}
+
+// ImportChecksumLTE applies the LTE predicate on the "import_checksum" field.
+func ImportChecksumLTE(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldLTE(FieldImportChecksum, v))
+}
+
+// ImportChecksumContains applies the Contains predicate on the "import_checksum" field.
+func ImportChecksumContains(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldContains(FieldImportChecksum, v))
+}
+
+// ImportChecksumHasPrefix applies the HasPrefix predicate on the "import_checksum" field.
+func ImportChecksumHasPrefix(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldHasPrefix(FieldImportChecksum, v))
+}
+
+// ImportChecksumHasSuffix applies the HasSuffix predicate on the "import_checksum" field.
+func ImportChecksumHasSuffix(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldHasSuffix(FieldImportChecksum, v))
+}
+
+// ImportChecksumEqualFold applies the EqualFold predicate on the "import_checksum" field.
+func ImportChecksumEqualFold(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEqualFold(FieldImportChecksum, v))
+}
+
+// ImportChecksumContainsFold applies the ContainsFold predicate on the "import_checksum" field.
+func ImportChecksumContainsFold(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldContainsFold(FieldImportChecksum, v))
+}
+
+// ImportVolidEQ applies the EQ predicate on the "import_volid" field.
+func ImportVolidEQ(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldImportVolid, v))
+}
+
+// ImportVolidNEQ applies the NEQ predicate on the "import_volid" field.
+func ImportVolidNEQ(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNEQ(FieldImportVolid, v))
+}
+
+// ImportVolidIn applies the In predicate on the "import_volid" field.
+func ImportVolidIn(vs ...string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldIn(FieldImportVolid, vs...))
+}
+
+// ImportVolidNotIn applies the NotIn predicate on the "import_volid" field.
+func ImportVolidNotIn(vs ...string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNotIn(FieldImportVolid, vs...))
+}
+
+// ImportVolidGT applies the GT predicate on the "import_volid" field.
+func ImportVolidGT(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldGT(FieldImportVolid, v))
+}
+
+// ImportVolidGTE applies the GTE predicate on the "import_volid" field.
+func ImportVolidGTE(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldGTE(FieldImportVolid, v))
+}
+
+// ImportVolidLT applies the LT predicate on the "import_volid" field.
+func ImportVolidLT(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldLT(FieldImportVolid, v))
+}
+
+// ImportVolidLTE applies the LTE predicate on the "import_volid" field.
+func ImportVolidLTE(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldLTE(FieldImportVolid, v))
+}
+
+// ImportVolidContains applies the Contains predicate on the "import_volid" field.
+func ImportVolidContains(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldContains(FieldImportVolid, v))
+}
+
+// ImportVolidHasPrefix applies the HasPrefix predicate on the "import_volid" field.
+func ImportVolidHasPrefix(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldHasPrefix(FieldImportVolid, v))
+}
+
+// ImportVolidHasSuffix applies the HasSuffix predicate on the "import_volid" field.
+func ImportVolidHasSuffix(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldHasSuffix(FieldImportVolid, v))
+}
+
+// ImportVolidIsNil applies the IsNil predicate on the "import_volid" field.
+func ImportVolidIsNil() predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldIsNull(FieldImportVolid))
+}
+
+// ImportVolidNotNil applies the NotNil predicate on the "import_volid" field.
+func ImportVolidNotNil() predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNotNull(FieldImportVolid))
+}
+
+// ImportVolidEqualFold applies the EqualFold predicate on the "import_volid" field.
+func ImportVolidEqualFold(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEqualFold(FieldImportVolid, v))
+}
+
+// ImportVolidContainsFold applies the ContainsFold predicate on the "import_volid" field.
+func ImportVolidContainsFold(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldContainsFold(FieldImportVolid, v))
+}
+
+// ImportNodeEQ applies the EQ predicate on the "import_node" field.
+func ImportNodeEQ(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldImportNode, v))
+}
+
+// ImportNodeNEQ applies the NEQ predicate on the "import_node" field.
+func ImportNodeNEQ(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNEQ(FieldImportNode, v))
+}
+
+// ImportNodeIn applies the In predicate on the "import_node" field.
+func ImportNodeIn(vs ...string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldIn(FieldImportNode, vs...))
+}
+
+// ImportNodeNotIn applies the NotIn predicate on the "import_node" field.
+func ImportNodeNotIn(vs ...string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNotIn(FieldImportNode, vs...))
+}
+
+// ImportNodeGT applies the GT predicate on the "import_node" field.
+func ImportNodeGT(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldGT(FieldImportNode, v))
+}
+
+// ImportNodeGTE applies the GTE predicate on the "import_node" field.
+func ImportNodeGTE(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldGTE(FieldImportNode, v))
+}
+
+// ImportNodeLT applies the LT predicate on the "import_node" field.
+func ImportNodeLT(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldLT(FieldImportNode, v))
+}
+
+// ImportNodeLTE applies the LTE predicate on the "import_node" field.
+func ImportNodeLTE(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldLTE(FieldImportNode, v))
+}
+
+// ImportNodeContains applies the Contains predicate on the "import_node" field.
+func ImportNodeContains(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldContains(FieldImportNode, v))
+}
+
+// ImportNodeHasPrefix applies the HasPrefix predicate on the "import_node" field.
+func ImportNodeHasPrefix(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldHasPrefix(FieldImportNode, v))
+}
+
+// ImportNodeHasSuffix applies the HasSuffix predicate on the "import_node" field.
+func ImportNodeHasSuffix(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldHasSuffix(FieldImportNode, v))
+}
+
+// ImportNodeIsNil applies the IsNil predicate on the "import_node" field.
+func ImportNodeIsNil() predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldIsNull(FieldImportNode))
+}
+
+// ImportNodeNotNil applies the NotNil predicate on the "import_node" field.
+func ImportNodeNotNil() predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNotNull(FieldImportNode))
+}
+
+// ImportNodeEqualFold applies the EqualFold predicate on the "import_node" field.
+func ImportNodeEqualFold(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEqualFold(FieldImportNode, v))
+}
+
+// ImportNodeContainsFold applies the ContainsFold predicate on the "import_node" field.
+func ImportNodeContainsFold(v string) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldContainsFold(FieldImportNode, v))
 }
 
 // StatusEQ applies the EQ predicate on the "status" field.

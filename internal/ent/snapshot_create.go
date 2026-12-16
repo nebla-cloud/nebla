@@ -294,6 +294,96 @@ func (_c *SnapshotCreate) SetNillableForceStop(v *bool) *SnapshotCreate {
 	return _c
 }
 
+// SetSource sets the "source" field.
+func (_c *SnapshotCreate) SetSource(v snapshot.Source) *SnapshotCreate {
+	_c.mutation.SetSource(v)
+	return _c
+}
+
+// SetNillableSource sets the "source" field if the given value is not nil.
+func (_c *SnapshotCreate) SetNillableSource(v *snapshot.Source) *SnapshotCreate {
+	if v != nil {
+		_c.SetSource(*v)
+	}
+	return _c
+}
+
+// SetImportURL sets the "import_url" field.
+func (_c *SnapshotCreate) SetImportURL(v []byte) *SnapshotCreate {
+	_c.mutation.SetImportURL(v)
+	return _c
+}
+
+// SetImportFile sets the "import_file" field.
+func (_c *SnapshotCreate) SetImportFile(v string) *SnapshotCreate {
+	_c.mutation.SetImportFile(v)
+	return _c
+}
+
+// SetNillableImportFile sets the "import_file" field if the given value is not nil.
+func (_c *SnapshotCreate) SetNillableImportFile(v *string) *SnapshotCreate {
+	if v != nil {
+		_c.SetImportFile(*v)
+	}
+	return _c
+}
+
+// SetImportFormat sets the "import_format" field.
+func (_c *SnapshotCreate) SetImportFormat(v string) *SnapshotCreate {
+	_c.mutation.SetImportFormat(v)
+	return _c
+}
+
+// SetNillableImportFormat sets the "import_format" field if the given value is not nil.
+func (_c *SnapshotCreate) SetNillableImportFormat(v *string) *SnapshotCreate {
+	if v != nil {
+		_c.SetImportFormat(*v)
+	}
+	return _c
+}
+
+// SetImportChecksum sets the "import_checksum" field.
+func (_c *SnapshotCreate) SetImportChecksum(v string) *SnapshotCreate {
+	_c.mutation.SetImportChecksum(v)
+	return _c
+}
+
+// SetNillableImportChecksum sets the "import_checksum" field if the given value is not nil.
+func (_c *SnapshotCreate) SetNillableImportChecksum(v *string) *SnapshotCreate {
+	if v != nil {
+		_c.SetImportChecksum(*v)
+	}
+	return _c
+}
+
+// SetImportVolid sets the "import_volid" field.
+func (_c *SnapshotCreate) SetImportVolid(v string) *SnapshotCreate {
+	_c.mutation.SetImportVolid(v)
+	return _c
+}
+
+// SetNillableImportVolid sets the "import_volid" field if the given value is not nil.
+func (_c *SnapshotCreate) SetNillableImportVolid(v *string) *SnapshotCreate {
+	if v != nil {
+		_c.SetImportVolid(*v)
+	}
+	return _c
+}
+
+// SetImportNode sets the "import_node" field.
+func (_c *SnapshotCreate) SetImportNode(v string) *SnapshotCreate {
+	_c.mutation.SetImportNode(v)
+	return _c
+}
+
+// SetNillableImportNode sets the "import_node" field if the given value is not nil.
+func (_c *SnapshotCreate) SetNillableImportNode(v *string) *SnapshotCreate {
+	if v != nil {
+		_c.SetImportNode(*v)
+	}
+	return _c
+}
+
 // SetStatus sets the "status" field.
 func (_c *SnapshotCreate) SetStatus(v snapshot.Status) *SnapshotCreate {
 	_c.mutation.SetStatus(v)
@@ -445,6 +535,22 @@ func (_c *SnapshotCreate) defaults() {
 		v := snapshot.DefaultForceStop
 		_c.mutation.SetForceStop(v)
 	}
+	if _, ok := _c.mutation.Source(); !ok {
+		v := snapshot.DefaultSource
+		_c.mutation.SetSource(v)
+	}
+	if _, ok := _c.mutation.ImportFile(); !ok {
+		v := snapshot.DefaultImportFile
+		_c.mutation.SetImportFile(v)
+	}
+	if _, ok := _c.mutation.ImportFormat(); !ok {
+		v := snapshot.DefaultImportFormat
+		_c.mutation.SetImportFormat(v)
+	}
+	if _, ok := _c.mutation.ImportChecksum(); !ok {
+		v := snapshot.DefaultImportChecksum
+		_c.mutation.SetImportChecksum(v)
+	}
 	if _, ok := _c.mutation.Status(); !ok {
 		v := snapshot.DefaultStatus
 		_c.mutation.SetStatus(v)
@@ -511,6 +617,23 @@ func (_c *SnapshotCreate) check() error {
 	}
 	if _, ok := _c.mutation.ForceStop(); !ok {
 		return &ValidationError{Name: "force_stop", err: errors.New(`ent: missing required field "Snapshot.force_stop"`)}
+	}
+	if _, ok := _c.mutation.Source(); !ok {
+		return &ValidationError{Name: "source", err: errors.New(`ent: missing required field "Snapshot.source"`)}
+	}
+	if v, ok := _c.mutation.Source(); ok {
+		if err := snapshot.SourceValidator(v); err != nil {
+			return &ValidationError{Name: "source", err: fmt.Errorf(`ent: validator failed for field "Snapshot.source": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.ImportFile(); !ok {
+		return &ValidationError{Name: "import_file", err: errors.New(`ent: missing required field "Snapshot.import_file"`)}
+	}
+	if _, ok := _c.mutation.ImportFormat(); !ok {
+		return &ValidationError{Name: "import_format", err: errors.New(`ent: missing required field "Snapshot.import_format"`)}
+	}
+	if _, ok := _c.mutation.ImportChecksum(); !ok {
+		return &ValidationError{Name: "import_checksum", err: errors.New(`ent: missing required field "Snapshot.import_checksum"`)}
 	}
 	if _, ok := _c.mutation.Status(); !ok {
 		return &ValidationError{Name: "status", err: errors.New(`ent: missing required field "Snapshot.status"`)}
@@ -630,6 +753,34 @@ func (_c *SnapshotCreate) createSpec() (*Snapshot, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ForceStop(); ok {
 		_spec.SetField(snapshot.FieldForceStop, field.TypeBool, value)
 		_node.ForceStop = value
+	}
+	if value, ok := _c.mutation.Source(); ok {
+		_spec.SetField(snapshot.FieldSource, field.TypeEnum, value)
+		_node.Source = value
+	}
+	if value, ok := _c.mutation.ImportURL(); ok {
+		_spec.SetField(snapshot.FieldImportURL, field.TypeBytes, value)
+		_node.ImportURL = &value
+	}
+	if value, ok := _c.mutation.ImportFile(); ok {
+		_spec.SetField(snapshot.FieldImportFile, field.TypeString, value)
+		_node.ImportFile = value
+	}
+	if value, ok := _c.mutation.ImportFormat(); ok {
+		_spec.SetField(snapshot.FieldImportFormat, field.TypeString, value)
+		_node.ImportFormat = value
+	}
+	if value, ok := _c.mutation.ImportChecksum(); ok {
+		_spec.SetField(snapshot.FieldImportChecksum, field.TypeString, value)
+		_node.ImportChecksum = value
+	}
+	if value, ok := _c.mutation.ImportVolid(); ok {
+		_spec.SetField(snapshot.FieldImportVolid, field.TypeString, value)
+		_node.ImportVolid = &value
+	}
+	if value, ok := _c.mutation.ImportNode(); ok {
+		_spec.SetField(snapshot.FieldImportNode, field.TypeString, value)
+		_node.ImportNode = &value
 	}
 	if value, ok := _c.mutation.Status(); ok {
 		_spec.SetField(snapshot.FieldStatus, field.TypeEnum, value)
@@ -1057,6 +1208,96 @@ func (u *SnapshotUpsert) UpdateForceStop() *SnapshotUpsert {
 	return u
 }
 
+// SetImportURL sets the "import_url" field.
+func (u *SnapshotUpsert) SetImportURL(v []byte) *SnapshotUpsert {
+	u.Set(snapshot.FieldImportURL, v)
+	return u
+}
+
+// UpdateImportURL sets the "import_url" field to the value that was provided on create.
+func (u *SnapshotUpsert) UpdateImportURL() *SnapshotUpsert {
+	u.SetExcluded(snapshot.FieldImportURL)
+	return u
+}
+
+// ClearImportURL clears the value of the "import_url" field.
+func (u *SnapshotUpsert) ClearImportURL() *SnapshotUpsert {
+	u.SetNull(snapshot.FieldImportURL)
+	return u
+}
+
+// SetImportFile sets the "import_file" field.
+func (u *SnapshotUpsert) SetImportFile(v string) *SnapshotUpsert {
+	u.Set(snapshot.FieldImportFile, v)
+	return u
+}
+
+// UpdateImportFile sets the "import_file" field to the value that was provided on create.
+func (u *SnapshotUpsert) UpdateImportFile() *SnapshotUpsert {
+	u.SetExcluded(snapshot.FieldImportFile)
+	return u
+}
+
+// SetImportFormat sets the "import_format" field.
+func (u *SnapshotUpsert) SetImportFormat(v string) *SnapshotUpsert {
+	u.Set(snapshot.FieldImportFormat, v)
+	return u
+}
+
+// UpdateImportFormat sets the "import_format" field to the value that was provided on create.
+func (u *SnapshotUpsert) UpdateImportFormat() *SnapshotUpsert {
+	u.SetExcluded(snapshot.FieldImportFormat)
+	return u
+}
+
+// SetImportChecksum sets the "import_checksum" field.
+func (u *SnapshotUpsert) SetImportChecksum(v string) *SnapshotUpsert {
+	u.Set(snapshot.FieldImportChecksum, v)
+	return u
+}
+
+// UpdateImportChecksum sets the "import_checksum" field to the value that was provided on create.
+func (u *SnapshotUpsert) UpdateImportChecksum() *SnapshotUpsert {
+	u.SetExcluded(snapshot.FieldImportChecksum)
+	return u
+}
+
+// SetImportVolid sets the "import_volid" field.
+func (u *SnapshotUpsert) SetImportVolid(v string) *SnapshotUpsert {
+	u.Set(snapshot.FieldImportVolid, v)
+	return u
+}
+
+// UpdateImportVolid sets the "import_volid" field to the value that was provided on create.
+func (u *SnapshotUpsert) UpdateImportVolid() *SnapshotUpsert {
+	u.SetExcluded(snapshot.FieldImportVolid)
+	return u
+}
+
+// ClearImportVolid clears the value of the "import_volid" field.
+func (u *SnapshotUpsert) ClearImportVolid() *SnapshotUpsert {
+	u.SetNull(snapshot.FieldImportVolid)
+	return u
+}
+
+// SetImportNode sets the "import_node" field.
+func (u *SnapshotUpsert) SetImportNode(v string) *SnapshotUpsert {
+	u.Set(snapshot.FieldImportNode, v)
+	return u
+}
+
+// UpdateImportNode sets the "import_node" field to the value that was provided on create.
+func (u *SnapshotUpsert) UpdateImportNode() *SnapshotUpsert {
+	u.SetExcluded(snapshot.FieldImportNode)
+	return u
+}
+
+// ClearImportNode clears the value of the "import_node" field.
+func (u *SnapshotUpsert) ClearImportNode() *SnapshotUpsert {
+	u.SetNull(snapshot.FieldImportNode)
+	return u
+}
+
 // SetStatus sets the "status" field.
 func (u *SnapshotUpsert) SetStatus(v snapshot.Status) *SnapshotUpsert {
 	u.Set(snapshot.FieldStatus, v)
@@ -1103,6 +1344,9 @@ func (u *SnapshotUpsertOne) UpdateNewValues() *SnapshotUpsertOne {
 		}
 		if _, exists := u.create.mutation.LocationID(); exists {
 			s.SetIgnore(snapshot.FieldLocationID)
+		}
+		if _, exists := u.create.mutation.Source(); exists {
+			s.SetIgnore(snapshot.FieldSource)
 		}
 		if _, exists := u.create.mutation.CreatedAt(); exists {
 			s.SetIgnore(snapshot.FieldCreatedAt)
@@ -1481,6 +1725,111 @@ func (u *SnapshotUpsertOne) UpdateForceStop() *SnapshotUpsertOne {
 	})
 }
 
+// SetImportURL sets the "import_url" field.
+func (u *SnapshotUpsertOne) SetImportURL(v []byte) *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetImportURL(v)
+	})
+}
+
+// UpdateImportURL sets the "import_url" field to the value that was provided on create.
+func (u *SnapshotUpsertOne) UpdateImportURL() *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdateImportURL()
+	})
+}
+
+// ClearImportURL clears the value of the "import_url" field.
+func (u *SnapshotUpsertOne) ClearImportURL() *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.ClearImportURL()
+	})
+}
+
+// SetImportFile sets the "import_file" field.
+func (u *SnapshotUpsertOne) SetImportFile(v string) *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetImportFile(v)
+	})
+}
+
+// UpdateImportFile sets the "import_file" field to the value that was provided on create.
+func (u *SnapshotUpsertOne) UpdateImportFile() *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdateImportFile()
+	})
+}
+
+// SetImportFormat sets the "import_format" field.
+func (u *SnapshotUpsertOne) SetImportFormat(v string) *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetImportFormat(v)
+	})
+}
+
+// UpdateImportFormat sets the "import_format" field to the value that was provided on create.
+func (u *SnapshotUpsertOne) UpdateImportFormat() *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdateImportFormat()
+	})
+}
+
+// SetImportChecksum sets the "import_checksum" field.
+func (u *SnapshotUpsertOne) SetImportChecksum(v string) *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetImportChecksum(v)
+	})
+}
+
+// UpdateImportChecksum sets the "import_checksum" field to the value that was provided on create.
+func (u *SnapshotUpsertOne) UpdateImportChecksum() *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdateImportChecksum()
+	})
+}
+
+// SetImportVolid sets the "import_volid" field.
+func (u *SnapshotUpsertOne) SetImportVolid(v string) *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetImportVolid(v)
+	})
+}
+
+// UpdateImportVolid sets the "import_volid" field to the value that was provided on create.
+func (u *SnapshotUpsertOne) UpdateImportVolid() *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdateImportVolid()
+	})
+}
+
+// ClearImportVolid clears the value of the "import_volid" field.
+func (u *SnapshotUpsertOne) ClearImportVolid() *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.ClearImportVolid()
+	})
+}
+
+// SetImportNode sets the "import_node" field.
+func (u *SnapshotUpsertOne) SetImportNode(v string) *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetImportNode(v)
+	})
+}
+
+// UpdateImportNode sets the "import_node" field to the value that was provided on create.
+func (u *SnapshotUpsertOne) UpdateImportNode() *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdateImportNode()
+	})
+}
+
+// ClearImportNode clears the value of the "import_node" field.
+func (u *SnapshotUpsertOne) ClearImportNode() *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.ClearImportNode()
+	})
+}
+
 // SetStatus sets the "status" field.
 func (u *SnapshotUpsertOne) SetStatus(v snapshot.Status) *SnapshotUpsertOne {
 	return u.Update(func(s *SnapshotUpsert) {
@@ -1696,6 +2045,9 @@ func (u *SnapshotUpsertBulk) UpdateNewValues() *SnapshotUpsertBulk {
 			}
 			if _, exists := b.mutation.LocationID(); exists {
 				s.SetIgnore(snapshot.FieldLocationID)
+			}
+			if _, exists := b.mutation.Source(); exists {
+				s.SetIgnore(snapshot.FieldSource)
 			}
 			if _, exists := b.mutation.CreatedAt(); exists {
 				s.SetIgnore(snapshot.FieldCreatedAt)
@@ -2072,6 +2424,111 @@ func (u *SnapshotUpsertBulk) SetForceStop(v bool) *SnapshotUpsertBulk {
 func (u *SnapshotUpsertBulk) UpdateForceStop() *SnapshotUpsertBulk {
 	return u.Update(func(s *SnapshotUpsert) {
 		s.UpdateForceStop()
+	})
+}
+
+// SetImportURL sets the "import_url" field.
+func (u *SnapshotUpsertBulk) SetImportURL(v []byte) *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetImportURL(v)
+	})
+}
+
+// UpdateImportURL sets the "import_url" field to the value that was provided on create.
+func (u *SnapshotUpsertBulk) UpdateImportURL() *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdateImportURL()
+	})
+}
+
+// ClearImportURL clears the value of the "import_url" field.
+func (u *SnapshotUpsertBulk) ClearImportURL() *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.ClearImportURL()
+	})
+}
+
+// SetImportFile sets the "import_file" field.
+func (u *SnapshotUpsertBulk) SetImportFile(v string) *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetImportFile(v)
+	})
+}
+
+// UpdateImportFile sets the "import_file" field to the value that was provided on create.
+func (u *SnapshotUpsertBulk) UpdateImportFile() *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdateImportFile()
+	})
+}
+
+// SetImportFormat sets the "import_format" field.
+func (u *SnapshotUpsertBulk) SetImportFormat(v string) *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetImportFormat(v)
+	})
+}
+
+// UpdateImportFormat sets the "import_format" field to the value that was provided on create.
+func (u *SnapshotUpsertBulk) UpdateImportFormat() *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdateImportFormat()
+	})
+}
+
+// SetImportChecksum sets the "import_checksum" field.
+func (u *SnapshotUpsertBulk) SetImportChecksum(v string) *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetImportChecksum(v)
+	})
+}
+
+// UpdateImportChecksum sets the "import_checksum" field to the value that was provided on create.
+func (u *SnapshotUpsertBulk) UpdateImportChecksum() *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdateImportChecksum()
+	})
+}
+
+// SetImportVolid sets the "import_volid" field.
+func (u *SnapshotUpsertBulk) SetImportVolid(v string) *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetImportVolid(v)
+	})
+}
+
+// UpdateImportVolid sets the "import_volid" field to the value that was provided on create.
+func (u *SnapshotUpsertBulk) UpdateImportVolid() *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdateImportVolid()
+	})
+}
+
+// ClearImportVolid clears the value of the "import_volid" field.
+func (u *SnapshotUpsertBulk) ClearImportVolid() *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.ClearImportVolid()
+	})
+}
+
+// SetImportNode sets the "import_node" field.
+func (u *SnapshotUpsertBulk) SetImportNode(v string) *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetImportNode(v)
+	})
+}
+
+// UpdateImportNode sets the "import_node" field to the value that was provided on create.
+func (u *SnapshotUpsertBulk) UpdateImportNode() *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdateImportNode()
+	})
+}
+
+// ClearImportNode clears the value of the "import_node" field.
+func (u *SnapshotUpsertBulk) ClearImportNode() *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.ClearImportNode()
 	})
 }
 
