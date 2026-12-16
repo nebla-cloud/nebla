@@ -25,7 +25,11 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
+	"github.com/nebla-cloud/nebla/sdk/nebla"
 )
+
+// Throwaway import so go mod tidy keeps the sdk require; replaced by real use.
+var _ = nebla.Version
 
 var (
 	retryBaseDelay = 500 * time.Millisecond
