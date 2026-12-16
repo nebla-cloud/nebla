@@ -120,6 +120,16 @@ describe('ImportImageModal', () => {
     expect(posts).toEqual([{ url, location: '4', os_flavor: 'alpine' }])
   })
 
+  it('lower-cases and trims a custom OS flavor', async () => {
+    const { posts } = await mountModal()
+    await fill('input[name=url]', url)
+    await fill('select[name=os_flavor]', 'other')
+    await fill('input[name=os_flavor_other]', '  Alpine-Linux ')
+    button('Import image').click()
+    await settle()
+    expect(posts).toEqual([{ url, location: '4', os_flavor: 'alpine-linux' }])
+  })
+
   it('rejects an unsupported checksum before submitting', async () => {
     const { posts } = await mountModal()
     await fill('input[name=url]', url)

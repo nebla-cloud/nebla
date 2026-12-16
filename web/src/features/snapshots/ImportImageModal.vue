@@ -121,7 +121,7 @@ async function submit() {
     formElement.value?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus()
     return
   }
-  const flavor = f.flavor === 'other' ? f.other.trim() : f.flavor
+  const flavor = f.flavor === 'other' ? f.other.trim().toLowerCase() : f.flavor
   pending.value = true
   try {
     const res = await takeSnapshot({
