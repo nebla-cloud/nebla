@@ -242,6 +242,9 @@ func importHash(checksum string) (string, hash.Hash) {
 
 // transfer streams the image from its URL into the node's import storage, checking its size and checksum on the way.
 func (j *importJob) transfer(ctx context.Context) error {
+	if j.row.ImportUploadSize != nil {
+		return j.uploadWait(ctx)
+	}
 	if j.row.ImportURL == nil || j.o.Box == nil {
 		return servers.Permanent("the import URL is not available")
 	}
@@ -307,6 +310,51 @@ func (j *importJob) transfer(ctx context.Context) error {
 	}
 	j.log.Info("image imported to storage", "url", safe, "bytes", resp.ContentLength)
 	return j.save(ctx, func(u *ent.SnapshotUpdateOne) { u.SetImportChecksum(sum).SetStep(importStepTransfer).ClearUpid() })
+}
+
+// uploadPoll is how long the job sleeps between looks at an upload; River's snooze doesn't use up an attempt.
+const uploadPoll = 5 * time.Second
+
+// uploadWait waits for a member's upload to reach Proxmox. The upload manager streams the file and saves the transfer
+// step itself, so the job only reads its outcome: success returns with the row re-read, a failure goes through the
+// job's compensate like any other, and a quiet upload nobody is feeding any more is interrupted.
+func (j *importJob) uploadWait(ctx context.Context) error {
+	row, err := j.o.Ent.Snapshot.Get(ctx, j.row.ID)
+	if err != nil {
+		return err
+	}
+	j.row = row
+	if row.Step >= importStepTransfer {
+		return nil
+	}
+	var alive bool
+	if up := j.o.Uploads; up != nil {
+		done, fail, live := up.outcome(row.ID)
+		switch {
+		case done:
+			// The manager saved the checksum and the step before it reported done.
+			if row, err = j.o.Ent.Snapshot.Get(ctx, row.ID); err != nil {
+				return err
+			}
+			j.row = row
+			return nil
+		case fail != nil:
+			return servers.PermanentCode(fail.Code, "%s", fail.Detail)
+		}
+		alive = live
+	}
+	idle := UploadIdle
+	if j.o.Uploads != nil {
+		idle = j.o.Uploads.idle
+	}
+	seen := row.CreatedAt
+	if row.ImportUploadSeenAt != nil && row.ImportUploadSeenAt.After(seen) {
+		seen = *row.ImportUploadSeenAt
+	}
+	if alive || time.Since(seen) < idle {
+		return river.JobSnooze(uploadPoll)
+	}
+	return servers.PermanentCode(actions.CodeUploadInterrupted, "The upload stopped. Start it again.")
 }
 
 // sourceErr is a failure of the reader an import streams from, as opposed to one of Proxmox or of the file itself;

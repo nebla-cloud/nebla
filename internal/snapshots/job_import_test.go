@@ -22,6 +22,7 @@ import (
 	"crypto/sha512"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -620,4 +621,122 @@ func TestImportJobSynchronousCreateErrorIsNotInvalidImage(t *testing.T) {
 	require.Equal(t, actions.CodeFailed, a.Error.Code, "a generic failure, not image_invalid: %+v", a.Error)
 	require.Contains(t, a.Error.Detail, "Permission check failed")
 	e.requireClean(t, snap.ID)
+}
+
+// uploadJobEnv queues an upload of size bytes and returns a manager with the idle timeout; the job's options carry it.
+func uploadJobEnv(t *testing.T, size int64, idle time.Duration) (*env, *snapshots.Uploads, snapshots.Snapshot, actions.Action, snapshots.WorkerOptions) {
+	t.Helper()
+	e := importJobEnv(t)
+	snap, act, err := e.svc.Upload(context.Background(), e.Project, snapshots.UploadInput{FileName: "disk.qcow2", Size: size, Location: "eu-1", Name: "uploaded"})
+	require.NoError(t, err)
+	u := snapshots.NewUploads(e.opts(nil), idle)
+	t.Cleanup(u.Close)
+	o := e.importOpts(t, snap.ID, 10*gib+(1<<20), nil)
+	o.Uploads = u
+	return e, u, snap, act, o
+}
+
+func isSnooze(err error) bool {
+	var s *rivertype.JobSnoozeError
+	return errors.As(err, &s)
+}
+
+// workUntilDone works the job like River does: a snooze runs it again, as the same attempt, until the action finishes.
+func (e *env) workUntilDone(t *testing.T, o snapshots.WorkerOptions, actionID int64) actions.Action {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		err := e.work(context.Background(), t, o, actionID, 1)
+		if a := e.action(t, actionID); a.Finished != nil {
+			return a
+		}
+		require.True(t, isSnooze(err), "a running job snoozes, got %v", err)
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("action %d never finished", actionID)
+	return actions.Action{}
+}
+
+func TestImportJobUploadSnoozesThenFinishes(t *testing.T) {
+	ctx := context.Background()
+	data := uploadImage(3000)
+	e, u, snap, act, o := uploadJobEnv(t, int64(len(data)), time.Minute)
+
+	// The pick step runs, then the transfer waits: the upload hasn't started.
+	require.True(t, isSnooze(e.work(ctx, t, o, act.ID, 1)))
+	row := e.App.Ent.Snapshot.GetX(ctx, snap.ID)
+	require.Equal(t, 1, row.Step)
+	require.NotNil(t, row.ImportNode)
+
+	_, err := u.Put(ctx, e.Project, snap.ID, 0, bytes.NewReader(data[:1000]))
+	require.NoError(t, err)
+	// The manager saves the transfer step itself, so the job never runs its own step 2 hook: size the volume here.
+	e.App.PVE.SetImportVirtualSize(*e.App.Ent.Snapshot.GetX(ctx, snap.ID).ImportVolid, 10*gib+(1<<20))
+	require.True(t, isSnooze(e.work(ctx, t, o, act.ID, 1)), "mid-way the job still waits")
+	require.Equal(t, 1, e.App.Ent.Snapshot.GetX(ctx, snap.ID).Step)
+
+	_, err = u.Put(ctx, e.Project, snap.ID, 1000, bytes.NewReader(data[1000:]))
+	require.NoError(t, err)
+	a := e.workUntilDone(t, o, act.ID)
+	require.Equal(t, actions.StatusSuccess, a.Status, "%+v", a.Error)
+	row = e.App.Ent.Snapshot.GetX(ctx, snap.ID)
+	require.Equal(t, snapshot.StatusAvailable, row.Status)
+	require.Equal(t, 11, row.SizeGB)
+	require.Equal(t, sha256Of(data), row.ImportChecksum)
+	e.requireForgotten(t, snap.ID)
+	require.Len(t, e.templates(t, snap.ID), 1)
+}
+
+func TestImportJobUploadFailureCompensates(t *testing.T) {
+	ctx := context.Background()
+	iso := make([]byte, 40000)
+	copy(iso[32769:], "CD001")
+	e, u, snap, act, o := uploadJobEnv(t, 1<<20, time.Minute)
+	require.True(t, isSnooze(e.work(ctx, t, o, act.ID, 1)))
+	_, err := u.Put(ctx, e.Project, snap.ID, 0, bytes.NewReader(iso))
+	require.Error(t, err)
+	a := e.workUntilDone(t, o, act.ID)
+	e.requireImportFailed(t, a, snap.ID, actions.CodeImageInvalid)
+}
+
+func TestImportJobUploadLostSession(t *testing.T) {
+	ctx := context.Background()
+	e, _, snap, act, o := uploadJobEnv(t, 3000, snapshots.UploadIdle)
+	require.True(t, isSnooze(e.work(ctx, t, o, act.ID, 1)))
+	// A panel restart: the volume was named and uploaded to, the session is gone and nothing arrived for 6 minutes.
+	old := time.Now().Add(-6 * time.Minute)
+	row := e.App.Ent.Snapshot.GetX(ctx, snap.ID)
+	nonce := "LOST"
+	volid := "local:import/" + snapshots.ImportVolumeFile(snap.ID, nonce, "qcow2")
+	e.App.Ent.Snapshot.UpdateOneID(snap.ID).SetNonce(nonce).SetImportVolid(volid).SetImportUploadSeenAt(old).ExecX(ctx)
+	_, err := e.App.SQL.ExecContext(ctx, `UPDATE snapshots SET created_at = $1 WHERE id = $2`, old, snap.ID)
+	require.NoError(t, err)
+	pc, err := e.App.Catalog.ProxmoxFor(ctx, e.Location)
+	require.NoError(t, err)
+	require.NoError(t, pc.UploadImport(ctx, *row.ImportNode, "local", snapshots.ImportVolumeFile(snap.ID, nonce, "qcow2"), bytes.NewReader(uploadImage(1000)), 1000))
+	require.Len(t, e.importVolumes(t), 1)
+
+	a := e.workUntilDone(t, o, act.ID)
+	e.requireImportFailed(t, a, snap.ID, actions.CodeUploadInterrupted)
+}
+
+func TestImportJobUploadNeverStarted(t *testing.T) {
+	ctx := context.Background()
+	e, _, snap, act, o := uploadJobEnv(t, 3000, 50*time.Millisecond)
+	require.True(t, isSnooze(e.work(ctx, t, o, act.ID, 1)), "within the idle time the job waits")
+	time.Sleep(120 * time.Millisecond)
+	a := e.workUntilDone(t, o, act.ID)
+	e.requireImportFailed(t, a, snap.ID, actions.CodeUploadInterrupted)
+}
+
+func TestImportJobUploadShortSize(t *testing.T) {
+	ctx := context.Background()
+	data := uploadImage(3000)
+	e, u, snap, act, o := uploadJobEnv(t, int64(len(data)), 100*time.Millisecond)
+	require.True(t, isSnooze(e.work(ctx, t, o, act.ID, 1)))
+	// The client sends fewer bytes than it announced and stops.
+	_, err := u.Put(ctx, e.Project, snap.ID, 0, bytes.NewReader(data[:1000]))
+	require.NoError(t, err)
+	a := e.workUntilDone(t, o, act.ID)
+	e.requireImportFailed(t, a, snap.ID, actions.CodeUploadInterrupted)
 }
