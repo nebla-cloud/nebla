@@ -80,6 +80,8 @@ func runWriteStub(t *testing.T, args ...string) (method string, body map[string]
 			fmt.Fprint(w, `{"id":1,"name":"vol"}`)
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/snapshots/2":
 			fmt.Fprint(w, `{"id":2,"name":"snap"}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/actions/9":
+			fmt.Fprint(w, `{"id":9,"command":"import_snapshot","status":"success","progress":100,"resources":[],"started":"2026-01-01T00:00:00Z"}`)
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/networks/3":
 			fmt.Fprint(w, `{"id":3,"name":"net"}`)
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/floating_ips/4":
@@ -155,6 +157,13 @@ func runWriteStub(t *testing.T, args ...string) (method string, body map[string]
 		t.Logf("stderr: %s", errOut.String())
 	}
 	return method, body, out.String(), code
+}
+
+func TestSnapshotImportWaits(t *testing.T) {
+	_, _, out, code := runWriteStub(t, "snapshot", "import", "https://images.example.org/debian-13.qcow2", "--location", "fsn1")
+	if code != 0 || out != "Snapshot snap imported\n" {
+		t.Fatalf("code=%d out=%q", code, out)
+	}
 }
 
 func TestWriteRequestBodies(t *testing.T) {

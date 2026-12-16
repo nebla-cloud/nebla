@@ -49,6 +49,36 @@ func snapshotServer(s nebla.Snapshot) string {
 	return s.ServerName
 }
 
+// finishSnapshotAction prints the result of a snapshot create or import: right away with --no-wait, otherwise
+// after the action finishes. pending and done complete "Snapshot <name> is ..." in the table output.
+func (a *app) finishSnapshotAction(cmd *cobra.Command, api *API, created nebla.SnapshotCreateResult, wo *waitOpts, pending, done string) error {
+	out := a.env.Stdout
+	if wo.NoWait {
+		if a.flags.output != "table" {
+			return a.printer().Object(created)
+		}
+		fmt.Fprintf(out, "Snapshot %s is %s (action %s)\n", created.Snapshot.Name, pending, id64(created.Action.ID))
+		return nil
+	}
+	after := func(err error) error {
+		return fmt.Errorf("snapshot %s was started, but: %w", id64(created.Snapshot.ID), err)
+	}
+	api.Timeout = wo.Timeout
+	actions, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), created.Action.ID)
+	if err != nil {
+		return after(err)
+	}
+	snap, err := api.Snapshot(cmd.Context(), id64(created.Snapshot.ID))
+	if err != nil {
+		return after(err)
+	}
+	if a.flags.output != "table" {
+		return a.printer().Object(map[string]any{"snapshot": snap, "action": actions[0]})
+	}
+	fmt.Fprintf(out, "Snapshot %s %s\n", snap.Name, done)
+	return nil
+}
+
 func snapshotCreateCmd(a *app) *cobra.Command {
 	var (
 		name, description string
@@ -87,31 +117,7 @@ func snapshotCreateCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		out := a.env.Stdout
-		if wo.NoWait {
-			if a.flags.output != "table" {
-				return a.printer().Object(created)
-			}
-			fmt.Fprintf(out, "Snapshot %s is being created (action %s)\n", created.Snapshot.Name, id64(created.Action.ID))
-			return nil
-		}
-		after := func(err error) error {
-			return fmt.Errorf("snapshot %s was started, but: %w", id64(created.Snapshot.ID), err)
-		}
-		api.Timeout = wo.Timeout
-		done, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), created.Action.ID)
-		if err != nil {
-			return after(err)
-		}
-		snap, err := api.Snapshot(cmd.Context(), id64(created.Snapshot.ID))
-		if err != nil {
-			return after(err)
-		}
-		if a.flags.output != "table" {
-			return a.printer().Object(map[string]any{"snapshot": snap, "action": done[0]})
-		}
-		fmt.Fprintf(out, "Snapshot %s created\n", snap.Name)
-		return nil
+		return a.finishSnapshotAction(cmd, api, created, wo, "being created", "created")
 	}
 	f := cmd.Flags()
 	f.StringVar(&name, "name", "", "snapshot name (default <server>-<YYYYMMDD-HHMM> in UTC)")
@@ -148,31 +154,7 @@ func snapshotImportCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		out := a.env.Stdout
-		if wo.NoWait {
-			if a.flags.output != "table" {
-				return a.printer().Object(created)
-			}
-			fmt.Fprintf(out, "Snapshot %s is being imported (action %s)\n", created.Snapshot.Name, id64(created.Action.ID))
-			return nil
-		}
-		after := func(err error) error {
-			return fmt.Errorf("snapshot %s was started, but: %w", id64(created.Snapshot.ID), err)
-		}
-		api.Timeout = wo.Timeout
-		done, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), created.Action.ID)
-		if err != nil {
-			return after(err)
-		}
-		snap, err := api.Snapshot(cmd.Context(), id64(created.Snapshot.ID))
-		if err != nil {
-			return after(err)
-		}
-		if a.flags.output != "table" {
-			return a.printer().Object(map[string]any{"snapshot": snap, "action": done[0]})
-		}
-		fmt.Fprintf(out, "Snapshot %s imported\n", snap.Name)
-		return nil
+		return a.finishSnapshotAction(cmd, api, created, wo, "being imported", "imported")
 	}
 	f := cmd.Flags()
 	f.StringVar(&location, "location", "", "location id or name")
