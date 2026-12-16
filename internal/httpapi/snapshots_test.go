@@ -652,3 +652,33 @@ func TestSnapshotUploadNeedsAuth(t *testing.T) {
 	res = putChunk(e, ro, snap.ID, "0", []byte("x"))
 	require.Equal(t, http.StatusForbidden, res.StatusCode, e.App.Body(res))
 }
+
+// A failure on the panel's side while the upload opens is a 500, not a client fault.
+func TestSnapshotUploadServerFailureIs500(t *testing.T) {
+	e := uploadEnvHTTP(t)
+	snap := postUpload(t, e, 1024, true).Snapshot
+	// Without its action the manager can't open the session; that is a database miss, not an apierr.
+	e.App.Ent.Action.Delete().ExecX(context.Background())
+	res := putChunk(e, e.C, snap.ID, "0", []byte("x"))
+	require.Equal(t, http.StatusInternalServerError, res.StatusCode)
+	require.Equal(t, "internal_error", errCode(t, e.App, res))
+}
+
+// The exemption is for PUT /snapshots/{id}/upload only.
+func TestSnapshotUploadExemptionScope(t *testing.T) {
+	e := uploadEnvHTTP(t)
+	snap := postUpload(t, e, 1024, true).Snapshot
+	big := []byte(`{"description":"` + strings.Repeat("a", 1<<20+10) + `"}`)
+	for name, path := range map[string]string{
+		"json update":    "/v1/snapshots/" + itoa(snap.ID),
+		"trailing slash": "/v1/snapshots/" + itoa(snap.ID) + "/upload/",
+	} {
+		res := e.C.SendRaw(http.MethodPut, path, bytes.NewReader(big), map[string]string{"Content-Type": "application/json", "Upload-Offset": "0"})
+		require.NotEqual(t, http.StatusOK, res.StatusCode, name)
+		require.NotEqual(t, http.StatusUnprocessableEntity, res.StatusCode, name)
+		if name == "json update" {
+			require.Equal(t, http.StatusRequestEntityTooLarge, res.StatusCode, name)
+		}
+		require.NotEmpty(t, res.Header.Get("RateLimit-Limit"), name+" takes rate-limit tokens")
+	}
+}

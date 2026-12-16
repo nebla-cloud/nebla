@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
@@ -252,7 +253,7 @@ func (s *server) GetSnapshotUpload(ctx context.Context, req apigen.GetSnapshotUp
 	}
 	st, err := up.Status(ctx, sc.ProjectID, req.Id)
 	if err != nil {
-		return nil, err
+		return nil, clientGoneIf(ctx, err)
 	}
 	return apigen.GetSnapshotUpload200JSONResponse(apiUploadStatus(st)), nil
 }
@@ -272,16 +273,15 @@ func (s *server) PutSnapshotUpload(ctx context.Context, req apigen.PutSnapshotUp
 	if err != nil {
 		return nil, err
 	}
-	st, err := up.Put(ctx, sc.ProjectID, req.Id, req.Params.UploadOffset, req.Body)
+	body := &errReader{r: req.Body}
+	st, err := up.Put(ctx, sc.ProjectID, req.Id, req.Params.UploadOffset, body)
 	if err != nil {
-		var e apierr.E
-		var pe *apierr.E
-		if !errors.As(err, &e) && !errors.As(err, &pe) {
-			// The body couldn't be read to the end: the client went away or the connection broke. The offset
-			// still moved by what got through, and the client asks for it.
-			return nil, apierr.New(http.StatusBadRequest, "invalid_input", "the chunk could not be read")
+		// The body couldn't be read to the end: the client went away or the connection broke. The offset still
+		// moved by what got through, and the client asks for it. Anything else is the panel's fault.
+		if body.err != nil && !isAPIError(err) {
+			return nil, clientGone(err)
 		}
-		return nil, err
+		return nil, clientGoneIf(ctx, err)
 	}
 	return apigen.PutSnapshotUpload200JSONResponse(apiUploadStatus(st)), nil
 }
@@ -296,7 +296,40 @@ func (s *server) DeleteSnapshotUpload(ctx context.Context, req apigen.DeleteSnap
 		return nil, err
 	}
 	if err := up.Cancel(ctx, sc.ProjectID, req.Id); err != nil {
-		return nil, err
+		return nil, clientGoneIf(ctx, err)
 	}
 	return apigen.DeleteSnapshotUpload204Response{}, nil
+}
+
+// errReader remembers the error that ended a read of the request body.
+type errReader struct {
+	r   io.Reader
+	err error
+}
+
+func (e *errReader) Read(p []byte) (int, error) {
+	n, err := e.r.Read(p)
+	if err != nil && err != io.EOF {
+		e.err = err
+	}
+	return n, err
+}
+
+func isAPIError(err error) bool {
+	var e apierr.E
+	var pe *apierr.E
+	return errors.As(err, &e) || errors.As(err, &pe)
+}
+
+// clientGone is the answer to a request whose client stopped reading or sending; nobody reads it, and it isn't a server fault.
+func clientGone(error) error {
+	return apierr.New(http.StatusBadRequest, "invalid_input", "the request was interrupted")
+}
+
+// clientGoneIf maps a failure caused by the request's own cancelled context to clientGone and passes the rest on.
+func clientGoneIf(ctx context.Context, err error) error {
+	if !isAPIError(err) && ctx.Err() != nil {
+		return clientGone(err)
+	}
+	return err
 }
