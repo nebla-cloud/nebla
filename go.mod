@@ -13,7 +13,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/kdomanski/iso9660 v0.4.0
-	github.com/nebla-cloud/nebla/sdk v0.0.0-20261216093648-f7a949c700d3
+	github.com/nebla-cloud/nebla/sdk v0.0.0-20261216124126-6f4d84606b1a
 	github.com/oapi-codegen/runtime v1.10.0
 	github.com/pquerna/otp v1.5.0
 	github.com/pressly/goose/v3 v3.30.2
