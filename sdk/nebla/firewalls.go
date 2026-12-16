@@ -44,6 +44,8 @@ const (
 )
 
 // FirewallRule allows traffic through a firewall.
+//
+// A rule decoded from the API and a hand-built rule with the same exported fields are not equal under reflect.DeepEqual or testify's Equal, so compare the exported fields instead. go-cmp's cmp.Equal and cmp.Diff panic on this type, and on types that contain it such as Firewall, unless the caller passes an option that ignores unexported fields, for example cmpopts.IgnoreUnexported(nebla.FirewallRule{}, nebla.FirewallResource{}). Clearing an optional field on a rule fetched from the API, such as setting Description to "", sends that key with an empty value; to leave the key out, build a new rule.
 type FirewallRule struct {
 	Description string `json:"description,omitempty"`
 	// DestinationIPs are the CIDRs allowed out, for outbound rules.
@@ -141,6 +143,8 @@ type FirewallAppliedResource struct {
 }
 
 // FirewallResource is what a firewall applies to: a server or a label selector.
+//
+// A resource decoded from the API and a hand-built resource with the same exported fields are not equal under reflect.DeepEqual or testify's Equal, so compare the exported fields instead. go-cmp's cmp.Equal and cmp.Diff panic on this type, and on types that contain it such as Firewall, unless the caller passes an option that ignores unexported fields, for example cmpopts.IgnoreUnexported(nebla.FirewallRule{}, nebla.FirewallResource{}).
 type FirewallResource struct {
 	// AppliedToResources lists the servers a label selector matches; read-only,
 	// and never sent to the API.
