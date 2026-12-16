@@ -75,6 +75,7 @@ async function mountTab(busy = false, over: Partial<Server> = {}) {
   await router.push('/p/1')
   const onStarted = vi.fn()
   server.use(
+    http.get('*/v1/projects/1', () => json(200, { id: 1, name: 'Home', role: 'owner' })),
     http.get('*/v1/locations', () =>
       json(200, {
         locations: [
@@ -213,6 +214,18 @@ describe('RebuildTab', () => {
     ).map((r) => r.closest('label')!.textContent)
     expect(names).toHaveLength(1)
     expect(names[0]).toContain('fits')
+  })
+
+  it('marks imported snapshots and shows their file', async () => {
+    snapshots = [snap(1, 'base', {
+      source: 'import',
+      server: null,
+      server_name: '',
+      import: { file: 'cloud.img', format: 'raw', checksum: '' },
+    })]
+    const { wrapper } = await mountTab()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Imported'))
+    expect(wrapper.text()).toContain('cloud.img')
   })
 
   it('restoring the own snapshot shows the restore copy and identity warning', async () => {

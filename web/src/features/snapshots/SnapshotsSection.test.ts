@@ -68,6 +68,19 @@ describe('SnapshotsSection', () => {
     expect(seen.some((u) => u.searchParams.get('server') === '1')).toBe(true)
   })
 
+  it('marks an import and hides Restore', async () => {
+    await mountSection([
+      makeSnapshot({
+        source: 'import',
+        server: null,
+        server_name: '',
+        import: { file: 'disk.img', format: 'raw', checksum: '' },
+      }),
+    ])
+    expect(document.body.textContent).toContain('Imported')
+    expect(document.querySelector('button[aria-label^="Restore "]')).toBeNull()
+  })
+
   it('opens the take dialog', async () => {
     await mountSection([])
     expect(document.body.textContent).toContain('No snapshots of this server')

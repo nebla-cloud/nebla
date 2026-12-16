@@ -14,11 +14,13 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { afterEach, describe, expect, it } from 'vitest'
+import { http } from 'msw'
+import { json, server } from '@/test/server'
 import { makeServer } from '@/features/servers/fixtures'
 import { mountApp, testRouter } from '@/test/mount'
 import SnapshotListPage from './SnapshotListPage.vue'
 import { makeLocation, makeSnapshot } from './fixtures'
-import { serveLists, settle } from './testkit'
+import { button, fill, runningAction, serveLists, settle } from './testkit'
 
 let unmount: () => void
 afterEach(() => {
@@ -41,6 +43,62 @@ async function mountPage() {
 }
 
 describe('SnapshotListPage', () => {
+  it('filters by source and shows the imported file in place of a deleted server', async () => {
+    serveLists({ locations: [makeLocation()] })
+    const sources: (string | null)[] = []
+    server.use(
+      http.get('*/v1/snapshots', ({ request }) => {
+        const source = new URL(request.url).searchParams.get('source')
+        sources.push(source)
+        const snapshots =
+          source === 'import'
+            ? [
+                makeSnapshot({
+                  source: 'import',
+                  server: null,
+                  server_name: '',
+                  image: null,
+                  import: { file: 'disk.img', format: 'raw', checksum: '' },
+                }),
+              ]
+            : []
+        return json(200, { snapshots, meta: { pagination: { total_entries: snapshots.length } } })
+      }),
+    )
+    const { wrapper } = await mountPage()
+    button('Imported').click()
+    await settle()
+    expect(sources).toContain('import')
+    expect(wrapper.get('li').text()).toContain('Imported')
+    expect(wrapper.get('li').text()).toContain('disk.img')
+    expect(wrapper.get('li').text()).not.toContain('(deleted)')
+    button('Server').click()
+    await settle()
+    expect(sources.at(-1)).toBe('server')
+    button('All').click()
+    await settle()
+    expect(sources.at(-1)).toBeNull()
+  })
+
+  it('opens the dialog and tracks the import download', async () => {
+    serveLists({ locations: [makeLocation({ image_import: { available: true, reason: '' } })] })
+    const action = runningAction('import_snapshot')
+    server.use(
+      http.post('*/v1/snapshots', () =>
+        json(201, { snapshot: makeSnapshot({ status: 'creating', source: 'import' }), action }),
+      ),
+      http.get('*/v1/actions/50', () => json(200, { ...action, progress: 34 })),
+    )
+    await mountPage()
+    button('Import image').click()
+    await settle()
+    await fill('input[name=url]', 'https://example.org/cloud.img')
+    document.querySelector<HTMLButtonElement>('[role=dialog] button[type=submit]')!.click()
+    await settle()
+    expect(document.body.textContent).toContain('Downloading 34%')
+    expect(document.querySelector('[role=progressbar]')).toBeTruthy()
+  })
+
   it('shows an empty state', async () => {
     serveLists({ locations: [makeLocation()], snapshots: [] })
     await mountPage()

@@ -25,4 +25,9 @@ export const identityWarning = (serverName: string) =>
 export const takeWarning = (serverName: string) =>
   `${serverName} is running. Nebla will shut it down, save its disk and start it again. Expect a few minutes offline.`
 
+export function snapshotSummary(s: Snapshot): string {
+  const source = s.import?.file || s.server_name
+  return source ? `${s.size} GB, from ${source}` : `${s.size} GB`
+}
+
 export const deletedSource = (name: string) => `${name} (deleted)`

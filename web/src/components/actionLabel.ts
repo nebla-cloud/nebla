@@ -31,6 +31,7 @@ const labels: Record<string, string> = {
   resize_volume: 'Resizing volume',
   delete_volume: 'Deleting volume',
   create_snapshot: 'Taking snapshot',
+  import_snapshot: 'Importing image',
   delete_snapshot: 'Deleting snapshot',
   assign_floating_ip: 'Assigning floating IP',
   unassign_floating_ip: 'Unassigning floating IP',
@@ -72,6 +73,7 @@ const titles: Record<string, string> = {
   change_server_type: 'Resize',
   apply_firewalls: 'Apply firewalls',
   create_snapshot: 'Take snapshot',
+  import_snapshot: 'Import image',
   delete_snapshot: 'Delete snapshot',
   assign_floating_ip: 'Assign floating IP',
   unassign_floating_ip: 'Unassign floating IP',
@@ -102,8 +104,16 @@ export function actionTitle(command: string): string {
   return titles[command] ?? sentence(command)
 }
 
-export function actionStatus(a: { status: string; progress: number }): string {
-  if (a.status === 'running') return `Running ${Math.round(a.progress)}%`
+type Progress = { command?: string; status: string; progress: number }
+
+export function downloadLabel(a: Progress): string | null {
+  return a.command === 'import_snapshot' && a.status === 'running' && a.progress < 80
+    ? `Downloading ${Math.round(a.progress)}%`
+    : null
+}
+
+export function actionStatus(a: Progress): string {
+  if (a.status === 'running') return downloadLabel(a) ?? `Running ${Math.round(a.progress)}%`
   return a.status === 'success' ? 'Done' : 'Failed'
 }
 

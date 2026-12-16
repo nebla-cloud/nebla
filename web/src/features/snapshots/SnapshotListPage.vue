@@ -19,9 +19,13 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import UAlert from '@nuxt/ui/components/Alert.vue'
+import UBadge from '@nuxt/ui/components/Badge.vue'
+import UButton from '@nuxt/ui/components/Button.vue'
 import { useToast } from '@nuxt/ui/composables/useToast'
 import { errorMessage } from '@/api/errors'
 import type { Action, Snapshot } from '@/api/types'
+import ActionProgress from '@/components/ActionProgress.vue'
+import Panel from '@/components/Panel.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ListGroup from '@/components/ListGroup.vue'
 import ListRow from '@/components/ListRow.vue'
@@ -37,18 +41,26 @@ import { useActionPoll } from '@/lib/useActionPoll'
 import { anySnapshots } from './available'
 import { deletedSource } from './copy'
 import { useRefreshSnapshots, useSnapshots } from './queries'
+import ImportImageModal from './ImportImageModal.vue'
 import SnapshotActions from './SnapshotActions.vue'
 
 const toast = useToast()
 const { projectId } = useCurrentProject()
-const { data: snapshots, isPending, error } = useSnapshots()
+const importing = ref(false)
+const filters = [
+  { label: 'All', value: undefined },
+  { label: 'Server', value: 'server' },
+  { label: 'Imported', value: 'import' },
+] as const
+const source = ref<Snapshot['source']>()
+const { data: snapshots, isPending, error } = useSnapshots({ source })
 const locations = useLocations()
 const available = computed(() => anySnapshots(locations.data.value))
 const anySource = computed(() => !!snapshots.value?.some((s) => s.server !== null))
 const { data: names } = useServerNames(anySource)
 const refresh = useRefreshSnapshots()
 const actionId = ref<number | null>(null)
-const { action } = useActionPoll(actionId)
+const { action, error: actionError } = useActionPoll(actionId)
 watch(
   () => (action.value && action.value.status !== 'running' ? action.value.id : null),
   (id) => {
@@ -59,8 +71,15 @@ watch(
 const serverName = (s: Snapshot) =>
   s.server === null ? s.server_name : (names.value?.names.get(s.server) ?? s.server_name)
 
+function openImport() {
+  importing.value = true
+  void locations.refetch()
+}
+
 function started(s: Snapshot, a: Action) {
-  toast.add({ title: `Deleting ${s.name}`, color: 'success' })
+  const importingImage = a.command === 'import_snapshot'
+  if (importingImage && source.value === 'server') source.value = 'import'
+  toast.add({ title: `${importingImage ? 'Importing' : 'Deleting'} ${s.name}`, color: 'success' })
   actionId.value = a.id
   void refresh()
 }
@@ -70,8 +89,43 @@ function started(s: Snapshot, a: Action) {
   <div class="flex flex-col gap-5">
     <PageHeader
       title="Snapshots"
-      description="Saved copies of a server's boot disk. Restore the server to one, or start a new server from it."
+      description="Save a server's boot disk or import an image to build new servers."
+      class="max-sm:flex-col"
+    >
+      <template #actions>
+        <UButton icon="i-lucide-plus" :disabled="!locations.data.value" @click="openImport"
+          >Import image</UButton
+        >
+      </template>
+    </PageHeader>
+    <ImportImageModal
+      v-model:open="importing"
+      :locations="locations.data.value ?? []"
+      @started="started"
     />
+
+    <Panel v-if="action?.command === 'import_snapshot' && action.status !== 'success'" as="div">
+      <ActionProgress :action="action" />
+    </Panel>
+    <UAlert v-else-if="actionError" color="error" variant="subtle" :description="actionError" />
+    <UAlert
+      v-if="locations.error.value"
+      color="error"
+      variant="subtle"
+      :description="errorMessage(locations.error.value)"
+    />
+    <div class="flex flex-wrap gap-2" role="group" aria-label="Filter by source">
+      <UButton
+        v-for="f in filters"
+        :key="f.label"
+        :label="f.label"
+        size="sm"
+        class="rounded-full"
+        :variant="source === f.value ? 'solid' : 'outline'"
+        :aria-pressed="source === f.value"
+        @click="source = f.value"
+      />
+    </div>
 
     <UAlert v-if="error" color="error" variant="subtle" :description="errorMessage(error)" />
     <p
@@ -92,13 +146,19 @@ function started(s: Snapshot, a: Action) {
             >
               {{ s.name }}
             </RouterLink>
+            <UBadge v-if="s.source === 'import'" color="neutral" variant="subtle" size="sm"
+              >Imported</UBadge
+            >
           </span>
           <span
             class="flex min-w-0 flex-wrap gap-x-4 text-sm font-normal whitespace-normal text-muted md:grid md:grid-cols-[5rem_1fr_1fr_1fr]"
           >
             <span class="tabular-nums">{{ formatSize(s.size) }}</span>
+            <span v-if="s.source === 'import'" class="wrap-anywhere">{{
+              s.import?.file || '—'
+            }}</span>
             <RouterLink
-              v-if="s.server !== null"
+              v-else-if="s.server !== null"
               :to="{ name: 'server', params: { projectId, serverId: s.server } }"
               class="wrap-anywhere hover:underline"
             >
@@ -119,6 +179,11 @@ function started(s: Snapshot, a: Action) {
       </ListRow>
     </ListGroup>
     <EmptyState
+      v-else-if="source"
+      title="No matching snapshots"
+      body="Choose All to see snapshots from both sources."
+    />
+    <EmptyState
       v-else-if="available === false"
       title="Snapshots aren't available here yet"
       body="None of this project's locations offer snapshots yet. Your panel admin can set them up."
@@ -126,7 +191,7 @@ function started(s: Snapshot, a: Action) {
     <EmptyState
       v-else
       title="No snapshots yet"
-      body="A snapshot saves a server's boot disk. Open a server and use its Snapshots tab to take one."
+      body="Import an image here or open a server's Snapshots tab to save its boot disk."
     />
   </div>
 </template>

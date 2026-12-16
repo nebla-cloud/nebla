@@ -37,8 +37,9 @@ export function useSaveSettings() {
   return useMutation({
     mutationFn: async (body: AdminSettingsInput): Promise<AdminSettings> =>
       unwrap(await api.PUT('/admin/settings', { body })),
-    onSuccess: async (data) => {
+    onSuccess: (data, input) => {
       qc.setQueryData(key, data)
+      if (input.image_imports) void qc.invalidateQueries({ queryKey: ['locations'] })
       // The login page reads signup_enabled from the manifest; the save already worked.
       void session.refresh().catch(() => {})
     },

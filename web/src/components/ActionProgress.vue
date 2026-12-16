@@ -19,7 +19,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { computed } from 'vue'
 import UProgress from '@nuxt/ui/components/Progress.vue'
 import type { Action } from '@/api/types'
-import { actionLabel } from './actionLabel'
+import { actionLabel, downloadLabel } from './actionLabel'
 
 const props = defineProps<{ action: Action }>()
 
@@ -35,7 +35,7 @@ const failed = computed(() => props.action.status === 'error')
 <template>
   <div class="flex flex-col gap-2.5" role="status" aria-live="polite">
     <div class="flex items-baseline justify-between gap-3 text-sm">
-      <span class="font-semibold text-highlighted">{{ label }}</span>
+      <span class="font-semibold text-highlighted">{{ downloadLabel(action) ?? label }}</span>
       <span class="text-muted">Started at {{ started }}</span>
     </div>
     <UProgress

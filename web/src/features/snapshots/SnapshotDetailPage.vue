@@ -20,10 +20,12 @@ import { computed, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
 import UAlert from '@nuxt/ui/components/Alert.vue'
+import UBadge from '@nuxt/ui/components/Badge.vue'
 import { useToast } from '@nuxt/ui/composables/useToast'
 import { ApiError, errorMessage } from '@/api/errors'
 import type { Action } from '@/api/types'
 import ActionProgress from '@/components/ActionProgress.vue'
+import CopyField from '@/components/CopyField.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import Panel from '@/components/Panel.vue'
 import StatusDot from '@/components/StatusDot.vue'
@@ -51,6 +53,11 @@ const lastName = ref('')
 const { action, running, error: actionError } = useActionPoll(actionId, { onDone: finished })
 const { data: snapshot, error: loadError } = useSnapshot(snapshotId, running)
 const { data: actions } = useSnapshotActions(snapshotId, running)
+const progress = computed(
+  () =>
+    action.value ??
+    actions.value?.find((a) => a.command === 'import_snapshot' && a.status === 'running'),
+)
 const hasSource = computed(() => snapshot.value?.server != null)
 const { data: names } = useServerNames(hasSource)
 const serverName = computed(() => {
@@ -105,6 +112,9 @@ async function finished(a: Action) {
     <template v-else>
       <PageHeader :title="snapshot.name" class="max-sm:flex-col max-sm:items-stretch">
         <template #meta>
+          <UBadge v-if="snapshot.source === 'import'" color="neutral" variant="subtle" size="sm"
+            >Imported</UBadge
+          >
           <span class="inline-flex items-center gap-1.5 font-medium">
             <StatusDot kind="snapshot" :status="snapshot.status" />{{ status?.label }}
           </span>
@@ -120,8 +130,8 @@ async function finished(a: Action) {
         </template>
       </PageHeader>
 
-      <Panel v-if="action" as="div">
-        <ActionProgress :action="action" />
+      <Panel v-if="progress" as="div">
+        <ActionProgress :action="progress" />
       </Panel>
       <UAlert v-if="actionError" color="error" variant="subtle" :description="actionError" />
 
@@ -135,17 +145,25 @@ async function finished(a: Action) {
           <dd class="tabular-nums">{{ formatSize(snapshot.size) }}</dd>
           <dt class="text-muted">Location</dt>
           <dd class="wrap-anywhere">{{ snapshot.location.name }}</dd>
-          <dt class="text-muted">Source server</dt>
-          <dd class="wrap-anywhere">
-            <RouterLink
-              v-if="snapshot.server !== null"
-              :to="{ name: 'server', params: { projectId, serverId: snapshot.server } }"
-              class="text-highlighted underline underline-offset-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              {{ serverName }}
-            </RouterLink>
-            <span v-else class="text-muted">{{ deletedSource(snapshot.server_name) }}</span>
-          </dd>
+          <template v-if="snapshot.source === 'import'">
+            <dt class="text-muted">Source file</dt>
+            <dd class="wrap-anywhere">{{ snapshot.import?.file || '—' }}</dd>
+            <dt class="text-muted">Format</dt>
+            <dd>{{ snapshot.import?.format }}</dd>
+          </template>
+          <template v-else>
+            <dt class="text-muted">Source server</dt>
+            <dd class="wrap-anywhere">
+              <RouterLink
+                v-if="snapshot.server !== null"
+                :to="{ name: 'server', params: { projectId, serverId: snapshot.server } }"
+                class="text-highlighted underline underline-offset-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                {{ serverName }}
+              </RouterLink>
+              <span v-else class="text-muted">{{ deletedSource(snapshot.server_name) }}</span>
+            </dd>
+          </template>
           <template v-if="snapshot.image">
             <dt class="text-muted">Image</dt>
             <dd class="wrap-anywhere">{{ snapshot.image.name }}</dd>
@@ -153,6 +171,13 @@ async function finished(a: Action) {
           <dt class="text-muted">Created</dt>
           <dd>{{ formatDate(snapshot.created) }}</dd>
         </dl>
+        <CopyField
+          v-if="snapshot.import?.checksum"
+          class="mt-3"
+          label="Checksum"
+          :value="snapshot.import.checksum"
+          mono
+        />
       </Panel>
 
       <Panel title="Activity">

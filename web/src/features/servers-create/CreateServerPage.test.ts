@@ -81,7 +81,13 @@ const type = (id: number, name: string, cores: number) => ({
   deprecated: false,
 })
 const types = [type(1, 'tiny-1', 1), type(2, 'small-2', 2)]
-const snap = (id: number, name: string, size: number, location = 1) => ({
+const snap = (
+  id: number,
+  name: string,
+  size: number,
+  location = 1,
+  over: Record<string, unknown> = {},
+) => ({
   id,
   name,
   description: '',
@@ -96,6 +102,7 @@ const snap = (id: number, name: string, size: number, location = 1) => ({
   status: 'available',
   restore_keeps_identity: true,
   created: '2026-11-18T10:00:00Z',
+  ...over,
 })
 let snapshots: ReturnType<typeof snap>[] = []
 let firewalls: {
@@ -557,6 +564,20 @@ describe('CreateServerPage', () => {
       expect(summary().textContent).toContain('no free ipv4 address in this location'),
     )
     expect(router.currentRoute.value.name).toBe('server-new')
+  })
+
+  it('marks imported snapshots and shows their file', async () => {
+    snapshots = [snap(9, 'base', 20, 1, {
+      source: 'import',
+      server: null,
+      server_name: '',
+      import: { file: 'cloud.img', format: 'raw', checksum: '' },
+    })]
+    serveCatalog()
+    await mountCreate()
+    const card = $('input[name="snapshot"][value="9"]').closest('label')!
+    expect(card.textContent).toContain('Imported')
+    expect(card.textContent).toContain('cloud.img')
   })
 
   it('a picked snapshot locks the location and greys out small types', async () => {

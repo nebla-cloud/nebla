@@ -20,6 +20,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
 import UAlert from '@nuxt/ui/components/Alert.vue'
+import UBadge from '@nuxt/ui/components/Badge.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue'
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue'
@@ -44,6 +45,7 @@ import { DEFAULT_KEEP } from '@/features/backups/queries'
 import AddSshKeyModal from '@/features/sshkeys/AddSshKeyModal.vue'
 import { usePrimaryIPs } from '@/features/primary-ips/queries'
 import { useSshKeys, type SshKey } from '@/features/sshkeys/queries'
+import { snapshotSummary } from '@/features/snapshots/copy'
 import { useSnapshots } from '@/features/snapshots/queries'
 import FirewallPicker from '@/features/firewalls/FirewallPicker.vue'
 import NetworkPicker from '@/features/networks/NetworkPicker.vue'
@@ -80,7 +82,7 @@ const locationsQ = useLocations()
 const imagesQ = useImages()
 const typesQ = useServerTypes()
 const snapshotsOffered = computed(() => !!locationsQ.data.value?.some((l) => l.snapshots_available))
-const snapshotsQ = useSnapshots(undefined, undefined, snapshotsOffered)
+const snapshotsQ = useSnapshots({ enabled: snapshotsOffered })
 const { data: sshKeys } = useSshKeys()
 const { data: servers } = useServers()
 const { data: primaryIps } = usePrimaryIPs()
@@ -450,11 +452,16 @@ const cards = 'flex flex-wrap gap-2.5'
                   class="min-w-40"
                 >
                   <span class="flex items-center gap-2.5">
-                    <OsBadge :name="s.os_flavor" size="lg" />
+                    <OsBadge v-if="s.os_flavor" :name="s.os_flavor" size="lg" />
                     <span class="flex min-w-0 flex-col">
-                      <span>{{ s.name }}</span>{{ ' ' }}
-                      <span class="text-[12.5px] font-normal text-muted">
-                        {{ s.size }} GB, from {{ s.server_name }}
+                      <span class="flex flex-wrap items-center gap-1.5 wrap-anywhere">
+                        {{ s.name }}
+                        <UBadge v-if="s.source === 'import'" color="neutral" variant="subtle" size="sm">
+                          Imported
+                        </UBadge>
+                      </span>
+                      <span class="text-[12.5px] font-normal wrap-anywhere text-muted">
+                        {{ snapshotSummary(s) }}
                       </span>
                     </span>
                   </span>

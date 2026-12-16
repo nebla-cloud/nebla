@@ -20,6 +20,7 @@ import { computed, inject, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
 import UAlert from '@nuxt/ui/components/Alert.vue'
+import UBadge from '@nuxt/ui/components/Badge.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import { useToast } from '@nuxt/ui/composables/useToast'
 import { errorMessage } from '@/api/errors'
@@ -56,7 +57,7 @@ const serverId = computed(() => props.server.id)
 const actionId = ref<number | null>(null)
 const lastName = ref('')
 const { action, running, error: actionError } = useActionPoll(actionId, { onDone: finished })
-const { data: snapshots, isPending, error: loadError } = useSnapshots(serverId, running)
+const { data: snapshots, isPending, error: loadError } = useSnapshots({ serverId, paused: running })
 const locations = useLocations()
 
 const here = computed(
@@ -139,6 +140,9 @@ function taken(s: Snapshot, a: Action) {
             >
               {{ s.name }}
             </RouterLink>
+            <UBadge v-if="s.source === 'import'" color="neutral" variant="subtle" size="sm"
+              >Imported</UBadge
+            >
             <span class="inline-flex items-center gap-1.5 text-sm text-muted">
               <StatusDot kind="snapshot" :status="s.status" />{{ snapshotStatus(s.status).label }}
             </span>

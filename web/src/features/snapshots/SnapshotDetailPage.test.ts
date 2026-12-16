@@ -13,30 +13,31 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { http } from 'msw'
 import { json, server } from '@/test/server'
 import { mountApp, testRouter } from '@/test/mount'
 import SnapshotDetailPage from './SnapshotDetailPage.vue'
 import { makeLocation, makeSnapshot } from './fixtures'
 import type { Snapshot } from '@/api/types'
-import { serveLists, settle } from './testkit'
+import { button, runningAction, serveLists, settle } from './testkit'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
 
 let unmount: () => void
 afterEach(() => {
+  vi.unstubAllGlobals()
   unmount()
   document.body.innerHTML = ''
 })
 
-async function mountPage(snap: Snapshot) {
+async function mountPage(snap: Snapshot, actions: unknown[] = []) {
   serveLists({ locations: [makeLocation()], snapshots: [snap] })
   server.use(
     http.get('*/v1/snapshots/:id', () => json(200, snap)),
     http.get('*/v1/snapshots/:id/actions', () =>
       json(200, {
-        actions: [],
-        meta: { pagination: { page: 1, per_page: 25, total_entries: 0 } },
+        actions,
+        meta: { pagination: { page: 1, per_page: 25, total_entries: actions.length } },
       }),
     ),
   )
@@ -66,6 +67,45 @@ const deleteButton = () =>
   ) as HTMLButtonElement
 
 describe('SnapshotDetailPage', () => {
+  it('shows the imported file, format and copyable checksum without Restore', async () => {
+    const checksum = 'sha256:' + 'a'.repeat(64)
+    await mountPage(
+      makeSnapshot({
+        source: 'import',
+        server: null,
+        server_name: '',
+        image: null,
+        import: { file: 'cloud.img', format: 'qcow2', checksum },
+      }),
+    )
+    expect(document.body.textContent).toContain('Imported')
+    expect(document.body.textContent).toContain('cloud.img')
+    expect(document.body.textContent).toContain('qcow2')
+    expect(document.body.textContent).not.toContain('(deleted)')
+    expect(buttonTexts()).not.toContain('Restore')
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    button('Copy').click()
+    expect(writeText).toHaveBeenCalledWith(checksum)
+  })
+
+  it.each([34, 80])('tracks a running import on page load (progress %i)', async (progress) => {
+    await mountPage(
+      makeSnapshot({
+        source: 'import',
+        server: null,
+        status: 'creating',
+        import: { file: 'cloud.img', format: 'raw', checksum: '' },
+      }),
+      [{ ...runningAction('import_snapshot'), progress }],
+    )
+    expect(document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')).toBe(
+      String(progress),
+    )
+    if (progress < 80) expect(document.body.textContent).toContain('Downloading 34%')
+    else expect(document.body.textContent).not.toContain('Downloading')
+  })
+
   it('shows the details and the actions', async () => {
     await mountPage(makeSnapshot({ name: 'before-upgrade', description: 'pre 2.0' }))
     const text = document.body.textContent ?? ''

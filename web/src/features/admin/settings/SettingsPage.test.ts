@@ -34,11 +34,14 @@ function mountApp(c: typeof SettingsPage) {
 
 function serve(selfSignup: boolean, putStatus = 200, manifestStatus = 200) {
   server.use(
-    http.get('*/v1/admin/settings', () => json(200, { self_signup: selfSignup })),
+    http.get('*/v1/admin/settings', () =>
+      json(200, { self_signup: selfSignup, image_imports: 'public' }),
+    ),
     http.put('*/v1/admin/settings', async ({ request }) => {
-      puts.push(await request.json())
+      const body = await request.json()
+      puts.push(body)
       return putStatus === 200
-        ? json(200, { self_signup: true })
+        ? json(200, { image_imports: 'public', ...(body as object) })
         : json(500, { error: { code: 'internal', message: 'Could not save the setting.' } })
     }),
     http.get('*/v1/ui/manifest', () => {
@@ -79,6 +82,38 @@ beforeEach(() => {
 })
 
 describe('SettingsPage', () => {
+  it('saves the image import policy without changing sign-ups', async () => {
+    serve(false)
+    const { wrapper } = mountApp(SettingsPage)
+    await ready(wrapper)
+    expect(wrapper.text()).toContain('Members can import from public addresses only.')
+    const select = wrapper.get('select[name=image_imports]')
+    await select.setValue('any')
+    await vi.waitFor(() => expect(puts).toEqual([{ self_signup: false, image_imports: 'any' }]))
+    expect(wrapper.text()).toContain(
+      'Members can import from any address the panel can reach, including your private network.',
+    )
+    await select.setValue('off')
+    await vi.waitFor(() =>
+      expect(puts.at(-1)).toEqual({ self_signup: false, image_imports: 'off' }),
+    )
+    expect(wrapper.text()).toContain("Members can't import images.")
+  })
+
+  it('restores the saved import mode after a failed change', async () => {
+    serve(true, 500)
+    const { wrapper } = mountApp(SettingsPage)
+    await ready(wrapper)
+    const select = wrapper.get<HTMLSelectElement>('select[name=image_imports]')
+    await select.setValue('off')
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('Could not save the setting.'),
+    )
+    expect(puts).toEqual([{ self_signup: true, image_imports: 'off' }])
+    expect(select.element.value).toBe('public')
+    expect(toggle(wrapper).attributes('aria-checked')).toBe('true')
+  })
+
   it('the switch reflects self_signup', async () => {
     serve(true)
     const { wrapper } = mountApp(SettingsPage)

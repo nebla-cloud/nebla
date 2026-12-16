@@ -43,12 +43,11 @@ export async function fetchSnapshots(
   project: number,
   server?: number,
   signal?: AbortSignal,
+  source?: Snapshot['source'],
 ): Promise<Snapshot[]> {
   const out: Snapshot[] = []
   for (let page = 1; ; page++) {
-    const query = server
-      ? { page, per_page: PER_PAGE, server: String(server) }
-      : { page, per_page: PER_PAGE }
+    const query = { page, per_page: PER_PAGE, server: server ? String(server) : undefined, source }
     const body = unwrap(
       await api.GET('/snapshots', {
         headers: { 'Project-ID': String(project) },
@@ -63,19 +62,27 @@ export async function fetchSnapshots(
 }
 
 // The project's snapshots, or only those of one server.
-export function useSnapshots(
-  serverId?: Ref<number>,
-  paused?: Ref<boolean>,
-  enabled?: Ref<boolean>,
-) {
+export function useSnapshots({
+  serverId,
+  paused,
+  enabled,
+  source,
+}: {
+  serverId?: Ref<number>
+  paused?: Ref<boolean>
+  enabled?: Ref<boolean>
+  source?: Ref<Snapshot['source'] | undefined>
+} = {}) {
   const { projectId } = useCurrentProject()
   return useQuery(
     computed(() => {
       const project = projectId.value
       const server = serverId?.value ?? 0
+      const filter = source?.value
       return {
-        queryKey: ['snapshots', project, server],
-        queryFn: ({ signal }: { signal: AbortSignal }) => fetchSnapshots(project, server, signal),
+        queryKey: ['snapshots', project, server, filter],
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          fetchSnapshots(project, server, signal, filter),
         enabled: project > 0 && (!serverId || server > 0) && (enabled?.value ?? true),
         refetchInterval: poll(paused),
       }

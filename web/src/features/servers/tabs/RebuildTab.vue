@@ -18,6 +18,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 <script setup lang="ts">
 import { computed, inject, ref, watch } from 'vue'
 import UAlert from '@nuxt/ui/components/Alert.vue'
+import UBadge from '@nuxt/ui/components/Badge.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import { api } from '@/api/client'
 import { errorMessage, unwrap } from '@/api/errors'
@@ -27,7 +28,7 @@ import ConfirmByName from '@/components/ConfirmByName.vue'
 import ProtectedTip from '@/components/ProtectedTip.vue'
 import { availableImages, availableSnapshots } from '@/features/servers-create/createServer'
 import { useImages, useLocations } from '@/features/servers-create/queries'
-import { identityWarning, restoreText } from '@/features/snapshots/copy'
+import { identityWarning, restoreText, snapshotSummary } from '@/features/snapshots/copy'
 import { useSnapshots } from '@/features/snapshots/queries'
 import OsBadge from '../OsBadge.vue'
 import { serverBusyKey } from '../shell'
@@ -47,7 +48,7 @@ const locations = useLocations()
 const offered = computed(
   () => !!locations.data.value?.find((l) => l.id === props.server.location.id)?.snapshots_available,
 )
-const snapshotsQ = useSnapshots(undefined, undefined, offered)
+const snapshotsQ = useSnapshots({ enabled: offered })
 // Snapshots of this location that fit the disk; the API checks the host.
 const snapshots = computed(() =>
   availableSnapshots(snapshotsQ.data.value ?? [], props.server.location.id).filter(
@@ -168,11 +169,12 @@ async function submit() {
           name="snapshot"
           :value="String(s.id)"
         >
-          <span class="flex items-center gap-2">
-            <OsBadge :name="s.os_flavor" />
+          <span class="flex flex-wrap items-center gap-2 wrap-anywhere">
+            <OsBadge v-if="s.os_flavor" :name="s.os_flavor" />
             {{ s.name }}
+            <UBadge v-if="s.source === 'import'" color="neutral" variant="subtle" size="sm">Imported</UBadge>
           </span>
-          <template #meta>{{ s.size }} GB, from {{ s.server_name }}</template>
+          <template #meta><span class="wrap-anywhere">{{ snapshotSummary(s) }}</span></template>
         </ChoiceCard>
       </div>
     </fieldset>

@@ -66,7 +66,9 @@ const protectionFlags = [
 
 const ready = computed(() => props.snapshot.status === 'available')
 const locked = computed(() => props.disabled || isSnapshotTransitional(props.snapshot.status))
-const canRestore = computed(() => props.snapshot.server !== null && ready.value)
+const canRestore = computed(
+  () => props.snapshot.source === 'server' && props.snapshot.server !== null && ready.value,
+)
 const rebuildLocked = computed(() => props.server?.protection.rebuild === true)
 
 const restoring = ref(false)

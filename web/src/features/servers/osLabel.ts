@@ -15,7 +15,7 @@
 
 type OsImage = { name: string; os_flavor: string; os_version: string }
 
-const FLAVORS: Record<string, string> = {
+export const FLAVORS: Record<string, string> = {
   debian: 'Debian',
   ubuntu: 'Ubuntu',
   rocky: 'Rocky Linux',

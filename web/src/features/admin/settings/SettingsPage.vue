@@ -23,7 +23,8 @@ import { useToast } from '@nuxt/ui/composables/useToast'
 import PageHeader from '@/components/PageHeader.vue'
 import Panel from '@/components/Panel.vue'
 import { errorMessage } from '@/api/errors'
-import { useAdminSettings, useSaveSettings } from './queries'
+import { selectClass } from '@/lib/ui'
+import { type AdminSettings, useAdminSettings, useSaveSettings } from './queries'
 
 const toast = useToast()
 const { data: settings, isPending, error: loadError } = useAdminSettings()
@@ -33,6 +34,36 @@ const save = useSaveSettings()
 const signup = computed(() =>
   save.isPending.value ? save.variables.value!.self_signup : (settings.value?.self_signup ?? false),
 )
+
+type ImportMode = AdminSettings['image_imports']
+const modes = {
+  off: { label: 'Off', description: "Members can't import images." },
+  public: {
+    label: 'Public addresses only',
+    description: 'Members can import from public addresses only.',
+  },
+  any: {
+    label: 'Any address',
+    description:
+      'Members can import from any address the panel can reach, including your private network.',
+  },
+}
+const imports = computed<ImportMode>({
+  get: () =>
+    (save.isPending.value && save.variables.value?.image_imports) ||
+    settings.value?.image_imports ||
+    'public',
+  set: (mode) => void changeImports(mode),
+})
+
+async function changeImports(mode: ImportMode) {
+  try {
+    await save.mutateAsync({ self_signup: signup.value, image_imports: mode })
+    toast.add({ title: 'Image import settings saved', color: 'success' })
+  } catch (e) {
+    toast.add({ title: errorMessage(e), color: 'error' })
+  }
+}
 
 async function toggle(on: boolean) {
   try {
@@ -55,14 +86,34 @@ async function toggle(on: boolean) {
       :description="errorMessage(loadError)"
     />
     <p v-else-if="isPending" class="text-muted">Loading settings…</p>
-    <Panel v-else title="Sign-ups">
-      <USwitch
-        :model-value="signup"
-        :disabled="save.isPending.value"
-        label="Let anyone create an account"
-        description="When off, people join only through an invite from a project owner or an account you create."
-        @update:model-value="toggle"
-      />
-    </Panel>
+    <template v-else>
+      <Panel title="Sign-ups">
+        <USwitch
+          :model-value="signup"
+          :disabled="save.isPending.value"
+          label="Let anyone create an account"
+          description="When off, people join only through an invite from a project owner or an account you create."
+          @update:model-value="toggle"
+        />
+      </Panel>
+      <Panel title="Image imports">
+        <label for="image_imports" class="sr-only">Image imports</label>
+        <select
+          v-model="imports"
+          id="image_imports"
+          name="image_imports"
+          :class="selectClass"
+          :disabled="save.isPending.value"
+          aria-describedby="image-import-policy"
+        >
+          <option v-for="(mode, value) in modes" :key="value" :value="value">
+            {{ mode.label }}
+          </option>
+        </select>
+        <p id="image-import-policy" class="mt-2 text-sm text-muted" aria-live="polite">
+          {{ modes[imports].description }}
+        </p>
+      </Panel>
+    </template>
   </div>
 </template>
