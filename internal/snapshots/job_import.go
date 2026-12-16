@@ -300,7 +300,10 @@ func (j *importJob) transfer(ctx context.Context) error {
 	}
 
 	alg, h := importHash(j.row.ImportChecksum)
-	src := &importSource{r: io.TeeReader(resp.Body, h), size: resp.ContentLength, last: time.Now(), progress: func(pct int) {
+	// The header check sits between the body and the upload, so a file that reaches other files on the node is
+	// refused from its first bytes and the upload is cut off.
+	check := newHeaderCheck(io.TeeReader(resp.Body, h), j.row.ImportFormat)
+	src := &importSource{r: check, size: resp.ContentLength, last: time.Now(), progress: func(pct int) {
 		if err := actions.Progress(ctx, j.o.Ent, j.actionID, pct); err != nil {
 			j.log.Debug("import progress not saved", "err", err)
 		}
@@ -310,9 +313,15 @@ func (j *importJob) transfer(ctx context.Context) error {
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()
+	case check.err != nil:
+		return check.err
 	case src.err != nil:
 		return retryDownload("the download from %s stopped after %d of %d bytes", safe, src.n, resp.ContentLength)
 	case err != nil:
+		return err
+	}
+	// A file shorter than its header never reached a verdict while streaming.
+	if err := check.finish(); err != nil {
 		return err
 	}
 	sum := alg + ":" + hex.EncodeToString(h.Sum(nil))

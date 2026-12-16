@@ -20,6 +20,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/sha512"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"log/slog"
@@ -45,6 +46,16 @@ import (
 )
 
 const gib = int64(1) << 30
+
+// qcowHeader builds an 80-byte qcow2 header followed by pad bytes.
+func qcowHeader(version uint32, backingOff uint64, incompat uint64, pad int) []byte {
+	b := make([]byte, 80+pad)
+	copy(b, "QFI\xfb")
+	binary.BigEndian.PutUint32(b[4:], version)
+	binary.BigEndian.PutUint64(b[8:], backingOff)
+	binary.BigEndian.PutUint64(b[72:], incompat)
+	return b
+}
 
 // qcow2 is a body the fake accepts as a qcow2 image.
 func qcow2(n int) []byte {
@@ -322,6 +333,32 @@ func TestImportJobNotAnImage(t *testing.T) {
 	e.requireImportFailed(t, a, snap.ID, "image_invalid")
 	require.Equal(t, "The file isn't a valid disk image in the chosen format.", a.Error.Message)
 	require.Equal(t, 1, e.App.Ent.Snapshot.Query().CountX(context.Background()), "the row stays for the member to read")
+}
+
+func TestImportJobRefusesFilesThatReferenceOtherFiles(t *testing.T) {
+	cases := map[string]struct {
+		format, file string
+		body         []byte
+		detail       string
+	}{
+		"qcow2 backing file":  {"qcow2", "d.qcow2", qcowHeader(3, 512, 0, 4096), "backing file"},
+		"qcow2 external data": {"qcow2", "d.qcow2", qcowHeader(3, 0, 1<<2, 4096), "external data file"},
+		"vmdk flat extent":    {"vmdk", "d.vmdk", vmdkImage(1, 20, descriptor("monolithicFlat", `RW 2048 FLAT "/etc/shadow" 0`), 4096), "single sparse file"},
+		"vmdk text":           {"vmdk", "d.vmdk", []byte(descriptor("monolithicFlat", `RW 2048 FLAT "/etc/shadow" 0`)), "The file isn't a vmdk image."},
+		"qcow2 as vmdk":       {"vmdk", "d.vmdk", qcowHeader(3, 0, 0, 4096), "The file isn't a vmdk image."},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := importJobEnv(t)
+			var hits atomic.Int32
+			srv := serveBytes(t, c.body, &hits)
+			snap, act := e.start(t, srv.URL+"/"+c.file, func(in *snapshots.ImportInput) { in.Format = c.format })
+			a := e.runImport(t, e.importOpts(t, snap.ID, gib, nil), act.ID)
+			e.requireImportFailed(t, a, snap.ID, "image_invalid")
+			require.Contains(t, a.Error.Detail, c.detail)
+			require.EqualValues(t, 1, hits.Load(), "a refused image isn't downloaded again")
+		})
+	}
 }
 
 func TestImportJobQuotaExceeded(t *testing.T) {

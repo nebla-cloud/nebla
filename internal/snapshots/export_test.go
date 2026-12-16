@@ -17,6 +17,7 @@ package snapshots
 
 import (
 	"context"
+	"io"
 	"net/http"
 
 	"github.com/nebla-cloud/nebla/internal/fetch"
@@ -52,3 +53,9 @@ var (
 	InferFormat   = inferFormat
 	ParseChecksum = parseChecksum
 )
+
+// HeaderCheck wraps r in the image header check for format.
+func HeaderCheck(r io.Reader, format string) io.Reader { return newHeaderCheck(r, format) }
+
+// FinishHeaderCheck settles a header check that never saw the end of its input.
+func FinishHeaderCheck(r io.Reader) error { return r.(*headerCheck).finish() }
