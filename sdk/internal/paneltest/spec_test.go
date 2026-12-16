@@ -380,10 +380,43 @@ func TestSpecConformance(t *testing.T) {
 	entries, err := os.ReadDir(fixturesDir)
 	require.NoError(t, err)
 	for _, e := range entries {
-		id := strings.TrimSuffix(e.Name(), ".json")
-		if slices.Contains(nonOperationFixtures, id) {
+		name := strings.TrimSuffix(e.Name(), ".json")
+		if slices.Contains(nonOperationFixtures, name) {
 			continue
 		}
+		// <operationId>_<variant> is a hand-written variant of that operation's fixture.
+		id, variant, isVariant := strings.Cut(name, "_")
 		assert.Contains(t, calls, id, "fixture %s has no call", e.Name())
+		// _null variants deliberately send null where the spec forbids it, to test the client's tolerance.
+		if isVariant && variant != "null" {
+			t.Run(name, func(t *testing.T) { validateVariant(t, doc, id, name) })
+		}
 	}
+}
+
+// validateVariant checks a variant fixture against its operation's success response schema.
+func validateVariant(t *testing.T, doc *openapi3.T, id, name string) {
+	t.Helper()
+	for path, item := range doc.Paths.Map() {
+		for method, op := range item.Operations() {
+			if op.OperationID != id {
+				continue
+			}
+			status := firstSuccess(op)
+			if status == http.StatusNoContent {
+				t.Fatalf("variant %s: operation %s has no response body", name, id)
+			}
+			body, err := os.ReadFile(filepath.Join(fixturesDir, name+".json"))
+			require.NoError(t, err)
+			req := httptest.NewRequest(method, path, nil)
+			in := &openapi3filter.RequestValidationInput{Request: req,
+				Route: &routers.Route{Spec: doc, Path: path, PathItem: item, Method: method, Operation: op}}
+			rv := &openapi3filter.ResponseValidationInput{RequestValidationInput: in, Status: status,
+				Header: http.Header{"Content-Type": []string{"application/json"}}, Options: &openapi3filter.Options{IncludeResponseStatus: true}}
+			rv.SetBodyBytes(body)
+			require.NoError(t, openapi3filter.ValidateResponse(t.Context(), rv), "variant fixture %s", name)
+			return
+		}
+	}
+	t.Fatalf("variant %s: operation %s not in spec", name, id)
 }
