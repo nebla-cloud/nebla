@@ -291,37 +291,64 @@ func (j *importJob) transfer(ctx context.Context) error {
 		return servers.PermanentCode(actions.CodeImageTooLarge, "The file is %d bytes; at most %d GB can be imported.", resp.ContentLength, limit/gib)
 	}
 
-	alg, h := importHash(j.row.ImportChecksum)
-	// The header check sits between the body and the upload, so a file that reaches other files on the node is
-	// refused from its first bytes and the upload is cut off.
-	check := newHeaderCheck(io.TeeReader(resp.Body, h), j.row.ImportFormat)
-	src := &importSource{r: check, size: resp.ContentLength, last: time.Now(), progress: func(pct int) {
+	sum, err := streamImport(ctx, j.pc, *j.row.ImportNode, *j.row.ImportVolid, j.row.ImportFormat, j.row.ImportChecksum, resp.Body, resp.ContentLength, func(pct int) {
 		if err := actions.Progress(ctx, j.o.Ent, j.actionID, pct); err != nil {
 			j.log.Debug("import progress not saved", "err", err)
 		}
-	}}
-	storage, filename := volidParts(*j.row.ImportVolid)
-	err = j.pc.UploadImport(ctx, *j.row.ImportNode, storage, filename, src, resp.ContentLength)
+	})
+	var se *sourceErr
 	switch {
 	case ctx.Err() != nil:
 		return transferCtxErr(ctx)
-	case check.err != nil:
-		return check.err
-	case src.err != nil:
-		return retryDownload("the download from %s stopped after %d of %d bytes", safe, src.n, resp.ContentLength)
+	case errors.As(err, &se):
+		return retryDownload("the download from %s stopped after %d of %d bytes", safe, se.n, resp.ContentLength)
 	case err != nil:
 		return err
 	}
-	// A file shorter than its header never reached a verdict while streaming.
-	if err := check.finish(); err != nil {
-		return err
-	}
-	sum := alg + ":" + hex.EncodeToString(h.Sum(nil))
-	if want := j.row.ImportChecksum; want != "" && want != sum {
-		return servers.PermanentCode(actions.CodeChecksumMismatch, "the file's checksum is %s; expected %s", sum, want)
-	}
 	j.log.Info("image imported to storage", "url", safe, "bytes", resp.ContentLength)
 	return j.save(ctx, func(u *ent.SnapshotUpdateOne) { u.SetImportChecksum(sum).SetStep(importStepTransfer).ClearUpid() })
+}
+
+// sourceErr is a failure of the reader an import streams from, as opposed to one of Proxmox or of the file itself;
+// n is how many bytes the reader gave before it failed.
+type sourceErr struct {
+	err error
+	n   int64
+}
+
+func (e *sourceErr) Error() string { return "import source: " + e.err.Error() }
+func (e *sourceErr) Unwrap() error { return e.err }
+
+// streamImport uploads size bytes from r to the node's import storage, refusing a file whose header reaches other files
+// on the node and checking its checksum when one is given. It returns the file's alg:hex sum. A failure of r is a
+// *sourceErr. It doesn't touch the job row.
+func streamImport(ctx context.Context, pc pve.Client, node, volid, format, checksum string, r io.Reader, size int64, progress func(pct int)) (string, error) {
+	storage, filename := volidParts(volid)
+	alg, h := importHash(checksum)
+	// The header check sits between the body and the upload, so a file that reaches other files on the node is
+	// refused from its first bytes and the upload is cut off.
+	check := newHeaderCheck(io.TeeReader(r, h), format)
+	src := &importSource{r: check, size: size, last: time.Now(), progress: progress}
+	err := pc.UploadImport(ctx, node, storage, filename, src, size)
+	switch {
+	case ctx.Err() != nil:
+		return "", ctx.Err()
+	case check.err != nil:
+		return "", check.err
+	case src.err != nil:
+		return "", &sourceErr{err: src.err, n: src.n}
+	case err != nil:
+		return "", err
+	}
+	// A file shorter than its header never reached a verdict while streaming.
+	if err := check.finish(); err != nil {
+		return "", err
+	}
+	sum := alg + ":" + hex.EncodeToString(h.Sum(nil))
+	if checksum != "" && checksum != sum {
+		return "", servers.PermanentCode(actions.CodeChecksumMismatch, "the file's checksum is %s; expected %s", sum, checksum)
+	}
+	return sum, nil
 }
 
 // transferCtxErr is the error of a transfer that its context ended: the job's deadline is a permanent failure, since a
