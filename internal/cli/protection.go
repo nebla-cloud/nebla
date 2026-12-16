@@ -18,7 +18,6 @@ package cli
 import (
 	"strings"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/pflag"
 )
@@ -43,12 +42,11 @@ func addProtectDeleteFlag(f *pflag.FlagSet, v *bool) {
 }
 
 // protectionInput is the request's protection, set only when --protect-delete was passed.
-// It still returns the old client's type for the files not yet on the SDK; removed with them.
-func protectionInput(f *pflag.FlagSet, del bool) *apiclient.ProtectionInput {
+func protectionInput(f *pflag.FlagSet, del bool) *nebla.ProtectionOpts {
 	if !f.Changed("protect-delete") {
 		return nil
 	}
-	return &apiclient.ProtectionInput{Delete: &del}
+	return &nebla.ProtectionOpts{Delete: &del}
 }
 
 func addServerProtectFlags(f *pflag.FlagSet, del, rebuild *bool) {

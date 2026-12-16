@@ -34,7 +34,7 @@ const (
 	stubActionJSON = `{"id":9,"command":"x","status":"running","progress":0,"resources":[],"started":"2026-01-01T00:00:00Z"}`
 	// Firewall 8 carries rules the way the panel prints them: an empty description and an empty destination list.
 	stubFirewallJSON = `{"id":8,"name":"fw","rules":[{"direction":"in","protocol":"tcp","port":"22","source_ips":["0.0.0.0/0"],"description":""},{"direction":"out","protocol":"udp","port":"53","destination_ips":[],"description":"dns"}],"applied_to":[]}`
-	stubBackupJSON = `{"id":3,"server":5,"kind":"manual","status":"available","size":1,"created":"2026-01-01T00:00:00Z"}`
+	stubBackupJSON   = `{"id":3,"server":5,"kind":"manual","status":"available","size":1,"created":"2026-01-01T00:00:00Z"}`
 )
 
 // runWriteStub runs the CLI against a stub panel that answers the reads and writes the write-path tests use.
@@ -230,6 +230,9 @@ func TestWriteRequestBodiesResources(t *testing.T) {
 	// The file's empty values reach the panel as written.
 	rulesFile := write("rules.json", `[{"direction":"in","protocol":"tcp","port":"22","source_ips":["10.0.0.0/8"],"description":""},{"direction":"out","protocol":"icmp","destination_ips":[]}]`)
 	type m = map[string]any
+	// The SDK leaves out an empty snapshot description and an empty firewall rules list where the
+	// old client sent them; the panel reads both as absent (deref in snapshots.go PostSnapshots and
+	// firewalls.go PostFirewalls).
 	cases := []struct {
 		name   string
 		args   []string
@@ -250,7 +253,7 @@ func TestWriteRequestBodiesResources(t *testing.T) {
 
 		{"snapshot create", []string{"snapshot", "create", "5", "--name", "s", "--description", "d", "--label", "a=b", "--force-stop", "--protect-delete", "--no-wait"},
 			"POST /v1/snapshots", m{"server": "5", "name": "s", "description": "d", "labels": m{"a": "b"}, "force_stop": true, "protection": m{"delete": true}}},
-		{"snapshot create empty description", []string{"snapshot", "create", "5", "--description", "", "--no-wait"}, "POST /v1/snapshots", m{"server": "5", "description": ""}},
+		{"snapshot create empty description", []string{"snapshot", "create", "5", "--description", "", "--no-wait"}, "POST /v1/snapshots", m{"server": "5"}},
 		{"snapshot create bare", []string{"snapshot", "create", "5", "--no-wait"}, "POST /v1/snapshots", m{"server": "5"}},
 		{"snapshot update", []string{"snapshot", "update", "2", "--name", "x", "--description", "", "--label", "a=b", "--protect-delete=false"},
 			"PUT /v1/snapshots/2", m{"name": "x", "description": "", "labels": m{"a": "b"}, "protection": m{"delete": false}}},
@@ -274,7 +277,7 @@ func TestWriteRequestBodiesResources(t *testing.T) {
 			"POST /v1/firewalls", m{"name": "f", "labels": m{"a": "b"}, "rules": []any{
 				m{"direction": "in", "protocol": "tcp", "port": "22", "source_ips": []any{"10.0.0.0/8"}, "description": ""},
 				m{"direction": "out", "protocol": "icmp", "destination_ips": []any{}}}}},
-		{"firewall create empty rules file", []string{"firewall", "create", "--name", "f", "--rules-file", emptyRules, "--no-wait"}, "POST /v1/firewalls", m{"name": "f", "rules": []any{}}},
+		{"firewall create empty rules file", []string{"firewall", "create", "--name", "f", "--rules-file", emptyRules, "--no-wait"}, "POST /v1/firewalls", m{"name": "f"}},
 		{"firewall create bare", []string{"firewall", "create", "--name", "f", "--no-wait"}, "POST /v1/firewalls", m{"name": "f"}},
 		{"firewall update name", []string{"firewall", "update", "8", "--name", "x"}, "PUT /v1/firewalls/8", m{"name": "x"}},
 		{"firewall update labels", []string{"firewall", "update", "8", "--label", "a=b"}, "PUT /v1/firewalls/8", m{"labels": m{"a": "b"}}},

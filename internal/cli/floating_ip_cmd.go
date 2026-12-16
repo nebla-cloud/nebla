@@ -23,7 +23,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
@@ -161,14 +160,13 @@ func fipDescribeCmd(a *app) *cobra.Command {
 }
 
 // fipFinish waits for act unless --no-wait, then prints the result and, for table output, the guest config.
-func fipFinish(a *app, cmd *cobra.Command, api *API, wo *waitOpts, f nebla.FloatingIP, act apiclient.Action, started, done string) error {
+func fipFinish(a *app, cmd *cobra.Command, api *API, wo *waitOpts, f nebla.FloatingIP, act nebla.Action, started, done string) error {
 	if !wo.NoWait {
-		api.Timeout = wo.Timeout
-		fin, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), act.Id)
+		var err error
+		act, err = a.waitAction(cmd, api, wo, act)
 		if err != nil {
 			return err
 		}
-		act = oldAction(fin[0])
 		cur, err := api.C.FloatingIPs.Get(cmd.Context(), f.ID)
 		if err != nil {
 			return err
@@ -183,7 +181,7 @@ func fipFinish(a *app, cmd *cobra.Command, api *API, wo *waitOpts, f nebla.Float
 	}
 	out := a.env.Stdout
 	if wo.NoWait {
-		fmt.Fprintf(out, "Floating IP %s %s (action %s)\n", f.Name, started, id64(act.Id))
+		fmt.Fprintf(out, "Floating IP %s %s (action %s)\n", f.Name, started, id64(act.ID))
 		return nil
 	}
 	fmt.Fprintf(out, "Floating IP %s %s\n", f.Name, done)
@@ -209,31 +207,14 @@ func fipCreateCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		body := apiclient.PostFloatingIpsJSONRequestBody{Type: apiclient.FloatingIpInputType(typ), Protection: protectionInput(cmd.Flags(), protectDelete)}
-		if name != "" {
-			body.Name = &name
-		}
-		if description != "" {
-			body.Description = &description
-		}
-		if lbl != nil {
-			body.Labels = &lbl
-		}
-		if location != "" {
-			body.Location = &location
-		}
-		if server != "" {
-			body.Server = &server
-		}
-		res, err := api.old.PostFloatingIpsWithResponse(cmd.Context(), body)
+		created, err := api.C.FloatingIPs.Create(cmd.Context(), nebla.FloatingIPCreateOpts{
+			Name: name, Description: description, Labels: lbl, Type: nebla.IPType(typ),
+			Location: location, Server: server, Protection: protectionInput(cmd.Flags(), protectDelete),
+		})
 		if err != nil {
 			return err
 		}
-		created, err := result(res.StatusCode(), res.Body, res.JSON201)
-		if err != nil {
-			return err
-		}
-		f := sdkValue[nebla.FloatingIP](created.FloatingIp)
+		f := created.FloatingIP
 		if created.Action == nil {
 			if a.flags.output != "table" {
 				return a.printer().Object(f)
@@ -281,21 +262,17 @@ func fipUpdateCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		body := apiclient.PutFloatingIpJSONRequestBody{Protection: protectionInput(fl, protectDelete)}
+		opts := nebla.FloatingIPUpdateOpts{Protection: protectionInput(fl, protectDelete)}
 		if fl.Changed("name") {
-			body.Name = &name
+			opts.Name = &name
 		}
 		if fl.Changed("description") {
-			body.Description = &description
+			opts.Description = &description
 		}
 		if lbl != nil {
-			body.Labels = &lbl
+			opts.Labels = &lbl
 		}
-		res, err := api.old.PutFloatingIpWithResponse(cmd.Context(), f.ID, body)
-		if err != nil {
-			return err
-		}
-		upd, err := result(res.StatusCode(), res.Body, res.JSON200)
+		upd, err := api.C.FloatingIPs.Update(cmd.Context(), f.ID, opts)
 		if err != nil {
 			return err
 		}
@@ -320,15 +297,11 @@ func fipAssignCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		res, err := api.old.AssignFloatingIpWithResponse(cmd.Context(), f.ID, apiclient.FloatingIpAssignInput{Server: args[1]})
+		act, err := api.C.FloatingIPs.Assign(cmd.Context(), f.ID, nebla.FloatingIPAssignOpts{Server: args[1]})
 		if err != nil {
 			return err
 		}
-		created, err := result(res.StatusCode(), res.Body, res.JSON201)
-		if err != nil {
-			return err
-		}
-		return fipFinish(a, cmd, api, wo, f, created.Action, "is being assigned", "assigned to "+args[1])
+		return fipFinish(a, cmd, api, wo, f, *act, "is being assigned", "assigned to "+args[1])
 	}
 	return cmd
 }
@@ -345,15 +318,11 @@ func fipUnassignCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		res, err := api.old.UnassignFloatingIpWithResponse(cmd.Context(), f.ID)
+		act, err := api.C.FloatingIPs.Unassign(cmd.Context(), f.ID)
 		if err != nil {
 			return err
 		}
-		created, err := result(res.StatusCode(), res.Body, res.JSON201)
-		if err != nil {
-			return err
-		}
-		return fipFinish(a, cmd, api, wo, f, created.Action, "is being unassigned", "unassigned")
+		return fipFinish(a, cmd, api, wo, f, *act, "is being unassigned", "unassigned")
 	}
 	return cmd
 }
@@ -370,15 +339,11 @@ func fipDeleteCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		res, err := api.old.DeleteFloatingIpWithResponse(cmd.Context(), f.ID)
+		del, err := api.C.FloatingIPs.Delete(cmd.Context(), f.ID)
 		if err != nil {
 			return err
 		}
-		out, err := result(res.StatusCode(), res.Body, res.JSON200)
-		if err != nil {
-			return err
-		}
-		act, err := a.waitActionOld(cmd, api, wo, out.Action)
+		act, err := a.waitAction(cmd, api, wo, *del)
 		if err != nil {
 			return err
 		}
@@ -386,7 +351,7 @@ func fipDeleteCmd(a *app) *cobra.Command {
 			return a.printer().Object(act)
 		}
 		if wo.NoWait {
-			fmt.Fprintf(a.env.Stdout, "Floating IP %s is being deleted (action %s)\n", f.Name, id64(act.Id))
+			fmt.Fprintf(a.env.Stdout, "Floating IP %s is being deleted (action %s)\n", f.Name, id64(act.ID))
 			return nil
 		}
 		fmt.Fprintf(a.env.Stdout, "Floating IP %s deleted\n", f.Name)

@@ -25,7 +25,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
@@ -67,12 +66,6 @@ func ipsString(ips []string) string {
 		return "-"
 	}
 	return strings.Join(ips, ", ")
-}
-
-// oldRules converts SDK rules to the old client's shape for write paths not
-// yet ported. Removed with waitActionOld.
-func oldRules(rules []nebla.FirewallRule) []apiclient.FirewallRule {
-	return sdkValue[[]apiclient.FirewallRule](rules)
 }
 
 // ruleRows lists one direction's rules; # is the rule's position among all rules.
@@ -154,7 +147,7 @@ func firewallDescribeCmd(a *app) *cobra.Command {
 	}
 }
 
-func readRulesFile(a *app, path string) ([]apiclient.FirewallRule, error) {
+func readRulesFile(a *app, path string) ([]nebla.FirewallRule, error) {
 	var b []byte
 	var err error
 	if path == "-" {
@@ -165,7 +158,7 @@ func readRulesFile(a *app, path string) ([]apiclient.FirewallRule, error) {
 	if err != nil {
 		return nil, err
 	}
-	var rules []apiclient.FirewallRule
+	var rules []nebla.FirewallRule
 	if err := json.Unmarshal(b, &rules); err != nil {
 		return nil, fmt.Errorf("invalid rules file: %w", err)
 	}
@@ -173,32 +166,29 @@ func readRulesFile(a *app, path string) ([]apiclient.FirewallRule, error) {
 }
 
 // finishActions waits on the actions unless --no-wait, then prints done or the actions.
-func finishActions(a *app, cmd *cobra.Command, api *API, wo *waitOpts, acts []apiclient.Action, started, done string) error {
+func finishActions(a *app, cmd *cobra.Command, api *API, wo *waitOpts, acts []nebla.Action, started, done string) error {
 	if !wo.NoWait && len(acts) > 0 {
 		ids := make([]int64, len(acts))
 		for i, x := range acts {
-			ids[i] = x.Id
+			ids[i] = x.ID
 		}
 		api.Timeout = wo.Timeout
 		fin, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), ids...)
 		if err != nil {
 			return err
 		}
-		acts = make([]apiclient.Action, len(fin))
-		for i := range fin {
-			acts[i] = oldAction(fin[i])
-		}
+		acts = fin
 	}
 	if a.flags.output != "table" {
 		if acts == nil {
-			acts = []apiclient.Action{}
+			acts = []nebla.Action{}
 		}
 		return a.printer().Object(acts)
 	}
 	if wo.NoWait && len(acts) > 0 {
 		ids := make([]string, len(acts))
 		for i, x := range acts {
-			ids[i] = id64(x.Id)
+			ids[i] = id64(x.ID)
 		}
 		fmt.Fprintf(a.env.Stdout, "%s (actions %s)\n", started, strings.Join(ids, ", "))
 		return nil
@@ -217,43 +207,37 @@ func firewallCreateCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		body := apiclient.PostFirewallsJSONRequestBody{Name: name}
-		if lbl != nil {
-			body.Labels = &lbl
-		}
+		// An empty rules file is not sent; the panel reads empty rules as absent (deref in PostFirewalls).
+		opts := nebla.FirewallCreateOpts{Name: name, Labels: lbl}
 		if rulesFile != "" {
 			rules, err := readRulesFile(a, rulesFile)
 			if err != nil {
 				return err
 			}
-			body.Rules = &rules
+			opts.Rules = rules
 		}
 		api, err := a.api()
 		if err != nil {
 			return err
 		}
-		res, err := api.old.PostFirewallsWithResponse(cmd.Context(), body)
-		if err != nil {
-			return err
-		}
-		v, err := result(res.StatusCode(), res.Body, res.JSON201)
+		v, err := api.C.Firewalls.Create(cmd.Context(), opts)
 		if err != nil {
 			return err
 		}
 		if !wo.NoWait && len(v.Actions) > 0 {
 			ids := make([]int64, len(v.Actions))
 			for i, x := range v.Actions {
-				ids[i] = x.Id
+				ids[i] = x.ID
 			}
 			api.Timeout = wo.Timeout
 			if _, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), ids...); err != nil {
-				return fmt.Errorf("firewall %s was created, but: %w", id64(v.Firewall.Id), err)
+				return fmt.Errorf("firewall %s was created, but: %w", id64(v.Firewall.ID), err)
 			}
 		}
 		if a.flags.output != "table" {
 			return a.printer().Object(v.Firewall)
 		}
-		fmt.Fprintf(a.env.Stdout, "Firewall %s created\n", id64(v.Firewall.Id))
+		fmt.Fprintf(a.env.Stdout, "Firewall %s created\n", id64(v.Firewall.ID))
 		return nil
 	}
 	cmd.Flags().StringVar(&name, "name", "", "firewall name")
@@ -286,18 +270,14 @@ func firewallUpdateCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			var body apiclient.PutFirewallJSONRequestBody
+			var opts nebla.FirewallUpdateOpts
 			if name != "" {
-				body.Name = &name
+				opts.Name = &name
 			}
 			if lbl != nil {
-				body.Labels = &lbl
+				opts.Labels = &lbl
 			}
-			res, err := api.old.PutFirewallWithResponse(cmd.Context(), f.ID, body)
-			if err != nil {
-				return err
-			}
-			v, err := result(res.StatusCode(), res.Body, res.JSON200)
+			v, err := api.C.Firewalls.Update(cmd.Context(), f.ID, opts)
 			if err != nil {
 				return err
 			}
@@ -325,32 +305,21 @@ func firewallDeleteCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		res, err := api.old.DeleteFirewallWithResponse(cmd.Context(), f.ID)
+		acts, err := api.C.Firewalls.Delete(cmd.Context(), f.ID)
 		if err != nil {
 			return err
 		}
-		v, err := result(res.StatusCode(), res.Body, res.JSON200)
-		if err != nil {
-			return err
-		}
-		return finishActions(a, cmd, api, wo, v.Actions, "Firewall "+f.Name+" is being deleted", "Firewall "+f.Name+" deleted")
+		return finishActions(a, cmd, api, wo, acts, "Firewall "+f.Name+" is being deleted", "Firewall "+f.Name+" deleted")
 	}
 	return cmd
 }
 
-func setRules(a *app, cmd *cobra.Command, api *API, wo *waitOpts, f nebla.Firewall, rules []apiclient.FirewallRule, done string) error {
-	if rules == nil {
-		rules = []apiclient.FirewallRule{}
-	}
-	res, err := api.old.SetFirewallRulesWithResponse(cmd.Context(), f.ID, apiclient.SetFirewallRulesJSONRequestBody{Rules: rules})
+func setRules(a *app, cmd *cobra.Command, api *API, wo *waitOpts, f nebla.Firewall, rules []nebla.FirewallRule, done string) error {
+	acts, err := api.C.Firewalls.SetRules(cmd.Context(), f.ID, rules)
 	if err != nil {
 		return err
 	}
-	v, err := result(res.StatusCode(), res.Body, res.JSON201)
-	if err != nil {
-		return err
-	}
-	return finishActions(a, cmd, api, wo, v.Actions, "Firewall "+f.Name+" rules are being updated", done)
+	return finishActions(a, cmd, api, wo, acts, "Firewall "+f.Name+" rules are being updated", done)
 }
 
 func firewallAddRuleCmd(a *app) *cobra.Command {
@@ -362,18 +331,9 @@ func firewallAddRuleCmd(a *app) *cobra.Command {
 		if dir != "in" && dir != "out" {
 			return errors.New("--direction must be in or out")
 		}
-		rule := apiclient.FirewallRule{Direction: apiclient.FirewallRuleDirection(dir), Protocol: apiclient.FirewallRuleProtocol(proto)}
-		if port != "" {
-			rule.Port = &port
-		}
-		if desc != "" {
-			rule.Description = &desc
-		}
-		if len(src) > 0 {
-			rule.SourceIps = &src
-		}
-		if len(dst) > 0 {
-			rule.DestinationIps = &dst
+		rule := nebla.FirewallRule{
+			Direction: nebla.FirewallDirection(dir), Protocol: nebla.FirewallProtocol(proto),
+			Port: port, Description: desc, SourceIPs: src, DestinationIPs: dst,
 		}
 		api, err := a.api()
 		if err != nil {
@@ -383,7 +343,7 @@ func firewallAddRuleCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return setRules(a, cmd, api, wo, f, append(oldRules(f.Rules), rule), "Rule added to firewall "+f.Name)
+		return setRules(a, cmd, api, wo, f, append(append([]nebla.FirewallRule{}, f.Rules...), rule), "Rule added to firewall "+f.Name)
 	}
 	fl := cmd.Flags()
 	fl.StringVar(&dir, "direction", "", "in or out")
@@ -427,8 +387,7 @@ func firewallDeleteRuleCmd(a *app) *cobra.Command {
 		if port != "" && victim.Port != port {
 			return fmt.Errorf("rule %d is %s, not port %s; nothing changed", index, desc, port)
 		}
-		old := oldRules(f.Rules)
-		rules := append(append([]apiclient.FirewallRule{}, old[:index-1]...), old[index:]...)
+		rules := append(append([]nebla.FirewallRule{}, f.Rules[:index-1]...), f.Rules[index:]...)
 		return setRules(a, cmd, api, wo, f, rules, fmt.Sprintf("Rule %d deleted (%s) from firewall %s", index, desc, f.Name))
 	}
 	cmd.Flags().StringVar(&proto, "protocol", "", "only delete if the rule has this protocol")
@@ -476,7 +435,7 @@ func firewallResourceCmd(a *app, apply bool) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		var res apiclient.FirewallResource
+		var res nebla.FirewallResource
 		switch typ {
 		case "server":
 			if server == "" {
@@ -486,18 +445,12 @@ func firewallResourceCmd(a *app, apply bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res.Type = apiclient.FirewallResourceTypeServer
-			res.Server = &struct {
-				Id int64 `json:"id"`
-			}{Id: s.ID}
+			res = nebla.FirewallServer(s.ID)
 		case "label_selector":
 			if selector == "" {
 				return errors.New("--label-selector is required with --type label_selector")
 			}
-			res.Type = apiclient.FirewallResourceTypeLabelSelector
-			res.LabelSelector = &struct {
-				Selector string `json:"selector"`
-			}{Selector: selector}
+			res = nebla.FirewallLabels(selector)
 		default:
 			return errors.New("--type must be server or label_selector")
 		}
@@ -505,27 +458,14 @@ func firewallResourceCmd(a *app, apply bool) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		var acts []apiclient.Action
+		var acts []nebla.Action
 		if apply {
-			r, err := api.old.ApplyFirewallToResourcesWithResponse(cmd.Context(), f.ID, apiclient.ApplyFirewallToResourcesJSONRequestBody{ApplyTo: []apiclient.FirewallResource{res}})
-			if err != nil {
-				return err
-			}
-			v, err := result(r.StatusCode(), r.Body, r.JSON201)
-			if err != nil {
-				return err
-			}
-			acts = v.Actions
+			acts, err = api.C.Firewalls.ApplyToResources(cmd.Context(), f.ID, []nebla.FirewallResource{res})
 		} else {
-			r, err := api.old.RemoveFirewallFromResourcesWithResponse(cmd.Context(), f.ID, apiclient.RemoveFirewallFromResourcesJSONRequestBody{RemoveFrom: []apiclient.FirewallResource{res}})
-			if err != nil {
-				return err
-			}
-			v, err := result(r.StatusCode(), r.Body, r.JSON201)
-			if err != nil {
-				return err
-			}
-			acts = v.Actions
+			acts, err = api.C.Firewalls.RemoveFromResources(cmd.Context(), f.ID, []nebla.FirewallResource{res})
+		}
+		if err != nil {
+			return err
 		}
 		return finishActions(a, cmd, api, wo, acts, "Firewall "+f.Name+" "+started, "Firewall "+f.Name+" "+done)
 	}

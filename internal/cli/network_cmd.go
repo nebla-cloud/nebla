@@ -22,7 +22,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
@@ -119,25 +118,14 @@ func netCreateCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		body := apiclient.PostNetworksJSONRequestBody{Name: name, Location: location}
-		if ipRange != "" {
-			body.IpRange = &ipRange
-		}
-		if lbl != nil {
-			body.Labels = &lbl
-		}
-		res, err := api.old.PostNetworksWithResponse(cmd.Context(), body)
-		if err != nil {
-			return err
-		}
-		created, err := result(res.StatusCode(), res.Body, res.JSON201)
+		created, err := api.C.Networks.Create(cmd.Context(), nebla.NetworkCreateOpts{Name: name, Location: location, IPRange: ipRange, Labels: lbl})
 		if err != nil {
 			return err
 		}
 		if a.flags.output != "table" {
-			return a.printer().Object(created.Network)
+			return a.printer().Object(created)
 		}
-		fmt.Fprintf(a.env.Stdout, "Network %s created (%s)\n", created.Network.Name, created.Network.IpRange)
+		fmt.Fprintf(a.env.Stdout, "Network %s created (%s)\n", created.Name, created.IPRange)
 		return nil
 	}
 	return cmd
@@ -165,18 +153,14 @@ func netUpdateCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		var body apiclient.PutNetworkJSONRequestBody
+		var opts nebla.NetworkUpdateOpts
 		if cmd.Flags().Changed("name") {
-			body.Name = &name
+			opts.Name = &name
 		}
 		if lbl != nil {
-			body.Labels = &lbl
+			opts.Labels = &lbl
 		}
-		res, err := api.old.PutNetworkWithResponse(cmd.Context(), n.ID, body)
-		if err != nil {
-			return err
-		}
-		upd, err := result(res.StatusCode(), res.Body, res.JSON200)
+		upd, err := api.C.Networks.Update(cmd.Context(), n.ID, opts)
 		if err != nil {
 			return err
 		}
@@ -203,12 +187,8 @@ func netDeleteCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := api.old.DeleteNetworkWithResponse(cmd.Context(), n.ID)
-			if err != nil {
+			if err := api.C.Networks.Delete(cmd.Context(), n.ID); err != nil {
 				return err
-			}
-			if res.StatusCode() < 200 || res.StatusCode() > 299 {
-				return apiErr(res.StatusCode(), res.Body)
 			}
 			if a.flags.output != "table" {
 				return nil
@@ -261,48 +241,33 @@ func serverNetworkCmd(a *app, use, short, past string, attach bool) *cobra.Comma
 		if err != nil {
 			return err
 		}
-		var created *apiclient.NetworkActionCreated
+		var started *nebla.Action
+		var guest *nebla.NetworkGuestConfig
 		if attach {
-			body := apiclient.NetworkAttachInput{Network: network}
-			if ip != "" {
-				body.Ip = &ip
-			}
-			res, err := api.old.AttachServerToNetworkWithResponse(cmd.Context(), s.ID, body)
-			if err != nil {
-				return err
-			}
-			created, err = result(res.StatusCode(), res.Body, res.JSON201)
-			if err != nil {
-				return err
-			}
+			started, guest, err = api.C.Servers.AttachToNetwork(cmd.Context(), s.ID, nebla.ServerAttachNetworkOpts{Network: network, IP: ip})
 		} else {
-			res, err := api.old.DetachServerFromNetworkWithResponse(cmd.Context(), s.ID, apiclient.NetworkDetachInput{Network: network})
-			if err != nil {
-				return err
-			}
-			created, err = result(res.StatusCode(), res.Body, res.JSON201)
-			if err != nil {
-				return err
-			}
+			started, guest, err = api.C.Servers.DetachFromNetwork(cmd.Context(), s.ID, nebla.ServerDetachNetworkOpts{Network: network})
 		}
-		out := *created
-		if !wo.NoWait {
-			api.Timeout = wo.Timeout
-			fin, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), out.Action.Id)
-			if err != nil {
-				return err
-			}
-			out.Action = oldAction(fin[0])
+		if err != nil {
+			return err
 		}
+		act, err := a.waitAction(cmd, api, wo, *started)
+		if err != nil {
+			return err
+		}
+		out := struct {
+			Action      nebla.Action              `json:"action"`
+			GuestConfig *nebla.NetworkGuestConfig `json:"guest_config"`
+		}{act, guest}
 		if a.flags.output != "table" {
 			return a.printer().Object(out)
 		}
 		if wo.NoWait {
-			fmt.Fprintf(a.env.Stdout, "Server %s: action %s started\n", s.Name, id64(out.Action.Id))
+			fmt.Fprintf(a.env.Stdout, "Server %s: action %s started\n", s.Name, id64(out.Action.ID))
 		} else {
 			fmt.Fprintf(a.env.Stdout, "Server %s %s network %s\n", s.Name, past, network)
 		}
-		printNetworkGuestConfig(a, sdkValue[*nebla.NetworkGuestConfig](out.GuestConfig), s.Name)
+		printNetworkGuestConfig(a, out.GuestConfig, s.Name)
 		return nil
 	}
 	return cmd

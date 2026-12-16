@@ -17,13 +17,11 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"time"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
@@ -149,44 +147,4 @@ func (a *app) waitAction(cmd *cobra.Command, api *API, wo *waitOpts, act nebla.A
 		return act, err
 	}
 	return done[0], nil
-}
-
-// waitActionOld is waitAction for write paths still on the old client. It
-// converts through JSON because both action shapes are identical.
-// Removed once every write path is ported.
-func (a *app) waitActionOld(cmd *cobra.Command, api *API, wo *waitOpts, act apiclient.Action) (apiclient.Action, error) {
-	var in nebla.Action
-	if err := convertJSON(act, &in); err != nil {
-		return act, err
-	}
-	out, err := a.waitAction(cmd, api, wo, in)
-	var res apiclient.Action
-	if cerr := convertJSON(out, &res); cerr != nil {
-		return act, cerr
-	}
-	return res, err
-}
-
-func convertJSON(from, to any) error {
-	b, err := json.Marshal(from)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, to)
-}
-
-// oldAction converts an SDK action to the old client's shape for write paths
-// not yet ported. Removed with waitActionOld.
-func oldAction(act nebla.Action) apiclient.Action {
-	var out apiclient.Action
-	_ = convertJSON(act, &out)
-	return out
-}
-
-// sdkValue converts a value from the old client to its SDK type. The shapes are
-// identical, so it cannot fail for the types used. Removed with waitActionOld.
-func sdkValue[T any](old any) T {
-	var out T
-	_ = convertJSON(old, &out)
-	return out
 }

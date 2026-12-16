@@ -21,7 +21,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
@@ -123,32 +122,22 @@ func pipCreateCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		body := apiclient.PostPrimaryIpsJSONRequestBody{Type: apiclient.PrimaryIpInputType(typ), Location: location, Protection: protectionInput(cmd.Flags(), protectDelete)}
-		if name != "" {
-			body.Name = &name
-		}
-		if description != "" {
-			body.Description = &description
-		}
-		if lbl != nil {
-			body.Labels = &lbl
+		opts := nebla.PrimaryIPCreateOpts{
+			Name: name, Description: description, Labels: lbl, Type: nebla.IPType(typ),
+			Location: location, Protection: protectionInput(cmd.Flags(), protectDelete),
 		}
 		if keep {
 			off := false
-			body.AutoDelete = &off
+			opts.AutoDelete = &off
 		}
-		res, err := api.old.PostPrimaryIpsWithResponse(cmd.Context(), body)
-		if err != nil {
-			return err
-		}
-		created, err := result(res.StatusCode(), res.Body, res.JSON201)
+		created, err := api.C.PrimaryIPs.Create(cmd.Context(), opts)
 		if err != nil {
 			return err
 		}
 		if a.flags.output != "table" {
-			return a.printer().Object(created.PrimaryIp)
+			return a.printer().Object(created)
 		}
-		fmt.Fprintf(a.env.Stdout, "Primary IP %s created (%s)\n", created.PrimaryIp.Name, created.PrimaryIp.Ip)
+		fmt.Fprintf(a.env.Stdout, "Primary IP %s created (%s)\n", created.Name, created.IP)
 		return nil
 	}
 	fl := cmd.Flags()
@@ -191,7 +180,7 @@ func pipUpdateCmd(a *app) *cobra.Command {
 			return err
 		}
 		if fl.Changed("label") && lbl == nil {
-			lbl = apiclient.Labels{}
+			lbl = map[string]string{}
 		}
 		api, err := a.api()
 		if err != nil {
@@ -201,20 +190,20 @@ func pipUpdateCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		body := apiclient.PutPrimaryIpJSONRequestBody{Protection: protectionInput(fl, protectDelete)}
+		opts := nebla.PrimaryIPUpdateOpts{Protection: protectionInput(fl, protectDelete)}
 		if fl.Changed("name") {
-			body.Name = &name
+			opts.Name = &name
 		}
 		if fl.Changed("description") {
-			body.Description = &description
+			opts.Description = &description
 		}
 		if fl.Changed("auto-delete") {
-			body.AutoDelete = &autoDelete
+			opts.AutoDelete = &autoDelete
 		}
 		if lbl != nil {
-			body.Labels = &lbl
+			opts.Labels = &lbl
 		}
-		upd, err := putPrimaryIP(cmd.Context(), api, p.ID, body)
+		upd, err := api.C.PrimaryIPs.Update(cmd.Context(), p.ID, opts)
 		if err != nil {
 			return err
 		}
@@ -227,22 +216,9 @@ func pipUpdateCmd(a *app) *cobra.Command {
 	return cmd
 }
 
-func putPrimaryIP(ctx context.Context, api *API, id int64, body apiclient.PutPrimaryIpJSONRequestBody) (*nebla.PrimaryIP, error) {
-	res, err := api.old.PutPrimaryIpWithResponse(ctx, id, body)
-	if err != nil {
-		return nil, err
-	}
-	v, err := result(res.StatusCode(), res.Body, res.JSON200)
-	if err != nil {
-		return nil, err
-	}
-	out := sdkValue[nebla.PrimaryIP](v)
-	return &out, nil
-}
-
 // pipFinish waits for the assign or unassign action, then prints the result; warnings go to stderr in table output.
-func pipFinish(a *app, cmd *cobra.Command, api *API, wo *waitOpts, p nebla.PrimaryIP, created *apiclient.PrimaryIpActionCreated, started, done string) error {
-	act, err := a.waitActionOld(cmd, api, wo, created.Action)
+func pipFinish(a *app, cmd *cobra.Command, api *API, wo *waitOpts, p nebla.PrimaryIP, startedAct nebla.Action, warnings []string, started, done string) error {
+	act, err := a.waitAction(cmd, api, wo, startedAct)
 	if err != nil {
 		return err
 	}
@@ -254,13 +230,13 @@ func pipFinish(a *app, cmd *cobra.Command, api *API, wo *waitOpts, p nebla.Prima
 		p = *cur
 	}
 	if a.flags.output != "table" {
-		return a.printer().Object(map[string]any{"primary_ip": p, "action": act, "warnings": created.Warnings})
+		return a.printer().Object(map[string]any{"primary_ip": p, "action": act, "warnings": warnings})
 	}
-	for _, w := range created.Warnings {
+	for _, w := range warnings {
 		fmt.Fprintf(a.env.Stderr, "Warning: %s\n", w)
 	}
 	if wo.NoWait {
-		fmt.Fprintf(a.env.Stdout, "Primary IP %s %s (action %s)\n", p.Name, started, id64(act.Id))
+		fmt.Fprintf(a.env.Stdout, "Primary IP %s %s (action %s)\n", p.Name, started, id64(act.ID))
 		return nil
 	}
 	fmt.Fprintf(a.env.Stdout, "Primary IP %s %s\n%s\n", p.Name, done, ipTakesEffect)
@@ -279,15 +255,11 @@ func pipAssignCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		res, err := api.old.AssignPrimaryIpWithResponse(cmd.Context(), p.ID, apiclient.PrimaryIpAssignInput{Server: args[1]})
+		act, warnings, err := api.C.PrimaryIPs.Assign(cmd.Context(), p.ID, nebla.PrimaryIPAssignOpts{Server: args[1]})
 		if err != nil {
 			return err
 		}
-		created, err := result(res.StatusCode(), res.Body, res.JSON201)
-		if err != nil {
-			return err
-		}
-		return pipFinish(a, cmd, api, wo, p, created, "is being assigned", "assigned to "+args[1])
+		return pipFinish(a, cmd, api, wo, p, *act, warnings, "is being assigned", "assigned to "+args[1])
 	}
 	return cmd
 }
@@ -304,15 +276,11 @@ func pipUnassignCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		res, err := api.old.UnassignPrimaryIpWithResponse(cmd.Context(), p.ID)
+		act, warnings, err := api.C.PrimaryIPs.Unassign(cmd.Context(), p.ID)
 		if err != nil {
 			return err
 		}
-		created, err := result(res.StatusCode(), res.Body, res.JSON201)
-		if err != nil {
-			return err
-		}
-		return pipFinish(a, cmd, api, wo, p, created, "is being unassigned", "unassigned")
+		return pipFinish(a, cmd, api, wo, p, *act, warnings, "is being unassigned", "unassigned")
 	}
 	return cmd
 }
@@ -328,12 +296,8 @@ func pipDeleteCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		res, err := api.old.DeletePrimaryIpWithResponse(cmd.Context(), p.ID)
-		if err != nil {
+		if err := api.C.PrimaryIPs.Delete(cmd.Context(), p.ID); err != nil {
 			return err
-		}
-		if res.StatusCode() != 204 {
-			return apiErr(res.StatusCode(), res.Body)
 		}
 		if a.flags.output != "table" {
 			return a.printer().Object(p)

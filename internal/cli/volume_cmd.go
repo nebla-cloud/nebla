@@ -21,7 +21,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
@@ -80,26 +79,15 @@ func volumeCreateCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		body := apiclient.PostVolumesJSONRequestBody{Name: name, Size: size, Protection: protectionInput(cmd.Flags(), protectDelete)}
-		if lbl != nil {
-			body.Labels = &lbl
-		}
-		if location != "" {
-			body.Location = &location
-		}
+		opts := nebla.VolumeCreateOpts{Name: name, Size: size, Location: location, Labels: lbl, Protection: protectionInput(cmd.Flags(), protectDelete)}
 		if server != "" {
 			s, err := api.Server(cmd.Context(), server)
 			if err != nil {
 				return err
 			}
-			ref := id64(s.ID)
-			body.Server = &ref
+			opts.Server = id64(s.ID)
 		}
-		res, err := api.old.PostVolumesWithResponse(cmd.Context(), body)
-		if err != nil {
-			return err
-		}
-		created, err := result(res.StatusCode(), res.Body, res.JSON201)
+		created, err := api.C.Volumes.Create(cmd.Context(), opts)
 		if err != nil {
 			return err
 		}
@@ -108,29 +96,25 @@ func volumeCreateCmd(a *app) *cobra.Command {
 			if a.flags.output != "table" {
 				return a.printer().Object(created)
 			}
-			fmt.Fprintf(out, "Volume %s is being created (action %s)\n", id64(created.Volume.Id), id64(created.Action.Id))
+			fmt.Fprintf(out, "Volume %s is being created (action %s)\n", id64(created.Volume.ID), id64(created.Action.ID))
 			return nil
 		}
 		after := func(err error) error {
-			return fmt.Errorf("volume %s was created, but: %w", id64(created.Volume.Id), err)
+			return fmt.Errorf("volume %s was created, but: %w", id64(created.Volume.ID), err)
 		}
 		api.Timeout = wo.Timeout
-		done, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), created.Action.Id)
+		done, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), created.Action.ID)
 		if err != nil {
 			return after(err)
 		}
-		vres, err := api.old.GetVolumeWithResponse(cmd.Context(), created.Volume.Id)
-		if err != nil {
-			return after(err)
-		}
-		vol, err := result(vres.StatusCode(), vres.Body, vres.JSON200)
+		vol, err := api.C.Volumes.Get(cmd.Context(), created.Volume.ID)
 		if err != nil {
 			return after(err)
 		}
 		if a.flags.output != "table" {
 			return a.printer().Object(map[string]any{"volume": vol, "action": done[0]})
 		}
-		fmt.Fprintf(out, "Volume %s created\n", id64(vol.Id))
+		fmt.Fprintf(out, "Volume %s created\n", id64(vol.ID))
 		return nil
 	}
 	f := cmd.Flags()
@@ -241,18 +225,14 @@ func volumeUpdateCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		body := apiclient.PutVolumeJSONRequestBody{Protection: prot}
+		opts := nebla.VolumeUpdateOpts{Protection: prot}
 		if name != "" {
-			body.Name = &name
+			opts.Name = &name
 		}
 		if lbl != nil {
-			body.Labels = &lbl
+			opts.Labels = &lbl
 		}
-		res, err := api.old.PutVolumeWithResponse(cmd.Context(), v.ID, body)
-		if err != nil {
-			return err
-		}
-		upd, err := result(res.StatusCode(), res.Body, res.JSON200)
+		upd, err := api.C.Volumes.Update(cmd.Context(), v.ID, opts)
 		if err != nil {
 			return err
 		}
@@ -265,8 +245,8 @@ func volumeUpdateCmd(a *app) *cobra.Command {
 	return cmd
 }
 
-// actionCall starts a volume action on the old client; removed when volumes move to the SDK.
-type actionCall func(api *API, cmd *cobra.Command, id int64) (*apiclient.ActionCreated, error)
+// actionCall starts a volume action.
+type actionCall func(api *API, cmd *cobra.Command, id int64) (*nebla.Action, error)
 
 // runVolumeAction resolves the volume, starts the action and waits unless --no-wait.
 func runVolumeAction(a *app, cmd *cobra.Command, wo *waitOpts, ref string, call actionCall, done string) error {
@@ -278,24 +258,19 @@ func runVolumeAction(a *app, cmd *cobra.Command, wo *waitOpts, ref string, call 
 	if err != nil {
 		return err
 	}
-	created, err := call(api, cmd, v.ID)
+	started, err := call(api, cmd, v.ID)
 	if err != nil {
 		return err
 	}
-	act := created.Action
-	if !wo.NoWait {
-		api.Timeout = wo.Timeout
-		fin, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), act.Id)
-		if err != nil {
-			return err
-		}
-		act = oldAction(fin[0])
+	act, err := a.waitAction(cmd, api, wo, *started)
+	if err != nil {
+		return err
 	}
 	if a.flags.output != "table" {
 		return a.printer().Object(act)
 	}
 	if wo.NoWait {
-		fmt.Fprintf(a.env.Stdout, "Volume %s: action %s started\n", v.Name, id64(act.Id))
+		fmt.Fprintf(a.env.Stdout, "Volume %s: action %s started\n", v.Name, id64(act.ID))
 		return nil
 	}
 	fmt.Fprintf(a.env.Stdout, "Volume %s %s\n", v.Name, done)
@@ -309,16 +284,12 @@ func volumeAttachCmd(a *app) *cobra.Command {
 	cmd.Flags().StringVar(&server, "server", "", "server id or name")
 	_ = cmd.MarkFlagRequired("server")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		call := func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
+		call := func(api *API, c *cobra.Command, id int64) (*nebla.Action, error) {
 			s, err := api.Server(c.Context(), server)
 			if err != nil {
 				return nil, err
 			}
-			r, err := api.old.AttachVolumeWithResponse(c.Context(), id, apiclient.VolumeAttachInput{Server: id64(s.ID)})
-			if err != nil {
-				return nil, err
-			}
-			return result(r.StatusCode(), r.Body, r.JSON201)
+			return api.C.Volumes.Attach(c.Context(), id, nebla.VolumeAttachOpts{Server: id64(s.ID)})
 		}
 		return runVolumeAction(a, cmd, wo, args[0], call, "attached to "+server)
 	}
@@ -329,12 +300,8 @@ func volumeDetachCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{Use: "detach <ref>", Short: "Detach a volume from its server", Args: cobra.ExactArgs(1)}
 	wo := addWaitFlags(cmd)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		call := func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.old.DetachVolumeWithResponse(c.Context(), id)
-			if err != nil {
-				return nil, err
-			}
-			return result(r.StatusCode(), r.Body, r.JSON201)
+		call := func(api *API, c *cobra.Command, id int64) (*nebla.Action, error) {
+			return api.C.Volumes.Detach(c.Context(), id)
 		}
 		return runVolumeAction(a, cmd, wo, args[0], call, "detached")
 	}
@@ -348,12 +315,8 @@ func volumeResizeCmd(a *app) *cobra.Command {
 	cmd.Flags().IntVar(&size, "size", 0, "new size in GB")
 	_ = cmd.MarkFlagRequired("size")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		call := func(api *API, c *cobra.Command, id int64) (*apiclient.ActionCreated, error) {
-			r, err := api.old.ResizeVolumeWithResponse(c.Context(), id, apiclient.VolumeResizeInput{Size: size})
-			if err != nil {
-				return nil, err
-			}
-			return result(r.StatusCode(), r.Body, r.JSON201)
+		call := func(api *API, c *cobra.Command, id int64) (*nebla.Action, error) {
+			return api.C.Volumes.Resize(c.Context(), id, nebla.VolumeResizeOpts{Size: size})
 		}
 		return runVolumeAction(a, cmd, wo, args[0], call, "resized to "+sizeString(size))
 	}
@@ -372,28 +335,19 @@ func volumeDeleteCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		res, err := api.old.DeleteVolumeWithResponse(cmd.Context(), v.ID)
+		del, err := api.C.Volumes.Delete(cmd.Context(), v.ID)
 		if err != nil {
 			return err
 		}
-		out, err := result(res.StatusCode(), res.Body, res.JSON200)
+		act, err := a.waitAction(cmd, api, wo, *del)
 		if err != nil {
 			return err
-		}
-		act := out.Action
-		if !wo.NoWait {
-			api.Timeout = wo.Timeout
-			done, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), act.Id)
-			if err != nil {
-				return err
-			}
-			act = oldAction(done[0])
 		}
 		if a.flags.output != "table" {
 			return a.printer().Object(act)
 		}
 		if wo.NoWait {
-			fmt.Fprintf(a.env.Stdout, "Volume %s is being deleted (action %s)\n", v.Name, id64(act.Id))
+			fmt.Fprintf(a.env.Stdout, "Volume %s is being deleted (action %s)\n", v.Name, id64(act.ID))
 			return nil
 		}
 		fmt.Fprintf(a.env.Stdout, "Volume %s deleted\n", v.Name)

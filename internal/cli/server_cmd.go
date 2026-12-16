@@ -25,7 +25,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
@@ -91,11 +90,11 @@ func serverPrivateNets(s nebla.Server) string {
 	return strings.Join(parts, ", ")
 }
 
-func parseLabels(in []string) (apiclient.Labels, error) {
+func parseLabels(in []string) (map[string]string, error) {
 	if len(in) == 0 {
 		return nil, nil
 	}
-	out := apiclient.Labels{}
+	out := map[string]string{}
 	for _, s := range in {
 		k, v, ok := strings.Cut(s, "=")
 		if !ok {
@@ -541,8 +540,7 @@ func serverUpdateCmd(a *app) *cobra.Command {
 			opts.Name = &name
 		}
 		if lbl != nil {
-			l := map[string]string(lbl)
-			opts.Labels = &l
+			opts.Labels = &lbl
 		}
 		upd, err := api.C.Servers.Update(cmd.Context(), s.ID, opts)
 		if err != nil {

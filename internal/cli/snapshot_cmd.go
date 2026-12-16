@@ -22,7 +22,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nebla-cloud/nebla/internal/cli/apiclient"
 	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
 )
@@ -77,25 +76,11 @@ func snapshotCreateCmd(a *app) *cobra.Command {
 				}
 			}
 		}
-		body := apiclient.PostSnapshotsJSONRequestBody{Server: id64(srv.ID)}
-		if name != "" {
-			body.Name = &name
-		}
-		if cmd.Flags().Changed("description") {
-			body.Description = &description
-		}
-		if lbl != nil {
-			body.Labels = &lbl
-		}
-		body.Protection = protectionInput(cmd.Flags(), protectDelete)
-		if forceStop {
-			body.ForceStop = &forceStop
-		}
-		res, err := api.old.PostSnapshotsWithResponse(cmd.Context(), body)
-		if err != nil {
-			return err
-		}
-		created, err := result(res.StatusCode(), res.Body, res.JSON201)
+		// An explicit empty --description is not sent; the panel reads it as absent.
+		created, err := api.C.Snapshots.Create(cmd.Context(), nebla.SnapshotCreateOpts{
+			Server: id64(srv.ID), Name: name, Description: description, Labels: lbl,
+			ForceStop: forceStop, Protection: protectionInput(cmd.Flags(), protectDelete),
+		})
 		if err != nil {
 			return err
 		}
@@ -104,18 +89,18 @@ func snapshotCreateCmd(a *app) *cobra.Command {
 			if a.flags.output != "table" {
 				return a.printer().Object(created)
 			}
-			fmt.Fprintf(out, "Snapshot %s is being created (action %s)\n", created.Snapshot.Name, id64(created.Action.Id))
+			fmt.Fprintf(out, "Snapshot %s is being created (action %s)\n", created.Snapshot.Name, id64(created.Action.ID))
 			return nil
 		}
 		after := func(err error) error {
-			return fmt.Errorf("snapshot %s was started, but: %w", id64(created.Snapshot.Id), err)
+			return fmt.Errorf("snapshot %s was started, but: %w", id64(created.Snapshot.ID), err)
 		}
 		api.Timeout = wo.Timeout
-		done, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), created.Action.Id)
+		done, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), created.Action.ID)
 		if err != nil {
 			return after(err)
 		}
-		snap, err := api.Snapshot(cmd.Context(), id64(created.Snapshot.Id))
+		snap, err := api.Snapshot(cmd.Context(), id64(created.Snapshot.ID))
 		if err != nil {
 			return after(err)
 		}
@@ -225,21 +210,17 @@ func snapshotUpdateCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		body := apiclient.PutSnapshotJSONRequestBody{Protection: protectionInput(f, protectDelete)}
+		opts := nebla.SnapshotUpdateOpts{Protection: protectionInput(f, protectDelete)}
 		if name != "" {
-			body.Name = &name
+			opts.Name = &name
 		}
 		if setDesc {
-			body.Description = &description
+			opts.Description = &description
 		}
 		if lbl != nil {
-			body.Labels = &lbl
+			opts.Labels = &lbl
 		}
-		res, err := api.old.PutSnapshotWithResponse(cmd.Context(), s.ID, body)
-		if err != nil {
-			return err
-		}
-		upd, err := result(res.StatusCode(), res.Body, res.JSON200)
+		upd, err := api.C.Snapshots.Update(cmd.Context(), s.ID, opts)
 		if err != nil {
 			return err
 		}
@@ -301,28 +282,19 @@ func snapshotDeleteCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		res, err := api.old.DeleteSnapshotWithResponse(cmd.Context(), s.ID)
+		del, err := api.C.Snapshots.Delete(cmd.Context(), s.ID)
 		if err != nil {
 			return err
 		}
-		out, err := result(res.StatusCode(), res.Body, res.JSON200)
+		act, err := a.waitAction(cmd, api, wo, *del)
 		if err != nil {
 			return err
-		}
-		act := out.Action
-		if !wo.NoWait {
-			api.Timeout = wo.Timeout
-			done, err := api.Wait(cmd.Context(), a.env.Stderr, a.stderrTTY(), act.Id)
-			if err != nil {
-				return err
-			}
-			act = oldAction(done[0])
 		}
 		if a.flags.output != "table" {
 			return a.printer().Object(act)
 		}
 		if wo.NoWait {
-			fmt.Fprintf(a.env.Stdout, "Snapshot %s is being deleted (action %s)\n", s.Name, id64(act.Id))
+			fmt.Fprintf(a.env.Stdout, "Snapshot %s is being deleted (action %s)\n", s.Name, id64(act.ID))
 			return nil
 		}
 		fmt.Fprintf(a.env.Stdout, "Snapshot %s deleted\n", s.Name)
