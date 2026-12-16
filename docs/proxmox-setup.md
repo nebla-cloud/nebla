@@ -520,3 +520,11 @@ as for [built-in OS images](#8-built-in-os-images). At least one online host nee
 and the destination disk storage. The panel downloads the image and streams it to Proxmox as a `content=import`
 upload. On versions that check `Datastore.AllocateTemplate` for these uploads, the roles in step 1 already grant it.
 `NeblaISO` also grants `Datastore.Allocate` so Nebla can remove the temporary upload.
+
+**Free space on the node.** `pveproxy` spools each upload to `/var/tmp` on the node before it moves the file into the
+import storage. The node needs free space in `/var/tmp` at least the size of the largest image members will import,
+up to 200 GB, on top of the space in the import storage itself.
+
+**Interrupted jobs.** An import can run for 60 minutes. If the panel stops while a job is running, it waits up to 70
+minutes before it rescues that job. This applies to every kind of background job, not only imports: after a panel
+crash, a job that was running can take up to 70 minutes to resume or fail.
