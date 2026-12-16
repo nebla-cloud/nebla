@@ -27,7 +27,9 @@ import (
 	"hash"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -335,8 +337,26 @@ func (j *importJob) nameVolume(ctx context.Context) error {
 		return servers.PermanentCode(actions.CodeImportUnavailable, "%s", msgNoImportStorage)
 	}
 	nonce := rand.Text()
-	volid := fmt.Sprintf("%s:import/nebla-snap-%d-%s.%s", loc.ImportStorage, j.row.ID, nonce, j.row.ImportFormat)
+	volid := loc.ImportStorage + ":import/" + ImportVolumeFile(j.row.ID, nonce, j.row.ImportFormat)
 	return j.save(ctx, func(u *ent.SnapshotUpdateOne) { u.SetNonce(nonce).SetImportVolid(volid) })
+}
+
+// importVolRE matches the volumes an import job uploads; rand.Text gives upper-case base32 nonces.
+var importVolRE = regexp.MustCompile(`^[^:]+:import/nebla-snap-(\d+)-[A-Za-z0-9]+\.(qcow2|raw|vmdk)$`)
+
+// ImportVolumeFile is the file name under import/ that an import job uploads its image to.
+func ImportVolumeFile(snapshotID int64, nonce, format string) string {
+	return fmt.Sprintf("nebla-snap-%d-%s.%s", snapshotID, nonce, format)
+}
+
+// ParseImportVolume returns the snapshot id in the volume id of an uploaded import file, and false for any other volume.
+func ParseImportVolume(volid string) (int64, bool) {
+	m := importVolRE.FindStringSubmatch(volid)
+	if m == nil {
+		return 0, false
+	}
+	id, err := strconv.ParseInt(m[1], 10, 64)
+	return id, err == nil
 }
 
 // volidParts splits <storage>:import/<file> into the storage and the file name.

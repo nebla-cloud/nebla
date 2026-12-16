@@ -22,7 +22,6 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -92,9 +91,6 @@ func (r *Reconciler) syncSnapshots(ctx context.Context, log *slog.Logger, locati
 	return errors.Join(errs...)
 }
 
-// importVolRE matches the volumes an import job uploads; the nonce in the name is not the row's later nonce, so only the id counts.
-var importVolRE = regexp.MustCompile(`^[^:]+:import/nebla-snap-(\d+)-[a-z0-9]+\.(qcow2|raw|vmdk)$`)
-
 // orphanImportAge is how old an unreferenced import volume must be before the sweep deletes it.
 const orphanImportAge = 2 * time.Hour
 
@@ -129,12 +125,11 @@ func (r *Reconciler) sweepImportVolumes(ctx context.Context, log *slog.Logger, l
 			continue
 		}
 		for _, it := range items {
-			m := importVolRE.FindStringSubmatch(it.Volid)
-			if m == nil || referenced[it.Volid] {
+			id, ok := snapshots.ParseImportVolume(it.Volid)
+			if !ok || referenced[it.Volid] {
 				continue
 			}
-			id, err := strconv.ParseInt(m[1], 10, 64)
-			if err != nil || creating[id] || it.Ctime.IsZero() || time.Since(it.Ctime) < orphanImportAge {
+			if creating[id] || it.Ctime.IsZero() || time.Since(it.Ctime) < orphanImportAge {
 				continue
 			}
 			dctx, cancel := context.WithTimeout(ctx, pveTimeout)

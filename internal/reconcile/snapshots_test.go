@@ -17,6 +17,7 @@ package reconcile_test
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"strings"
 	"testing"
@@ -220,6 +221,11 @@ func importVolumes(t *testing.T, e *testutil.ServerEnv) []string {
 	return out
 }
 
+// impFile names an import volume the way the import job does, with a real rand.Text nonce.
+func impFile(id int64, format string) string {
+	return snapshots.ImportVolumeFile(id, rand.Text(), format)
+}
+
 func TestReconcileImportVolumeSweep(t *testing.T) {
 	ctx := context.Background()
 	e := workerEnv(t)
@@ -228,14 +234,15 @@ func TestReconcileImportVolumeSweep(t *testing.T) {
 	upload := importSetup(t, e)
 	old := 3 * time.Hour
 
-	gone := upload("nebla-snap-901-abc123.qcow2", old)
-	young := upload("nebla-snap-902-abc123.raw", time.Hour)
+	gone := upload(impFile(901, "qcow2"), old)
+	young := upload(impFile(902, "raw"), time.Hour)
 	catalog := upload("nebla-ubuntu24-abc123.qcow2", old)
 	creatingID := snapRow(t, e, "importing", 9200, snapshot.StatusCreating, false)
-	owned := upload(fmt.Sprintf("nebla-snap-%d-abc123.qcow2", creatingID), old)
+	owned := upload(impFile(creatingID, "qcow2"), old)
 	errID := snapRow(t, e, "failed", 9201, snapshot.StatusError, false)
-	kept := fmt.Sprintf("imp:import/nebla-snap-%d-abc123.vmdk", errID)
-	upload(fmt.Sprintf("nebla-snap-%d-abc123.vmdk", errID), old)
+	keptFile := impFile(errID, "vmdk")
+	kept := "imp:import/" + keptFile
+	upload(keptFile, old)
 	require.NoError(t, e.App.Ent.Snapshot.UpdateOneID(errID).SetImportVolid(kept).SetImportNode("pve1").Exec(ctx))
 
 	require.NoError(t, r.Run(ctx, e.Location))
@@ -255,7 +262,7 @@ func TestReconcileImportVolumeOfDeletedErrorRow(t *testing.T) {
 	upload := importSetup(t, e)
 
 	id := snapRow(t, e, "failed", 9202, snapshot.StatusError, false)
-	volid := upload(fmt.Sprintf("nebla-snap-%d-abc123.qcow2", id), time.Minute)
+	volid := upload(impFile(id, "qcow2"), time.Minute)
 	require.NoError(t, e.App.Ent.Snapshot.UpdateOneID(id).SetImportVolid(volid).SetImportNode("pve1").Exec(ctx))
 	require.NoError(t, e.App.Ent.Snapshot.DeleteOneID(id).Exec(ctx))
 
