@@ -184,10 +184,10 @@ and the [snapshots guide](docs/snapshots.md) for users.
 
 ### Reverse proxy
 
-Chunked image uploads (`PUT /v1/snapshots/{id}/upload`) send at most 64 MiB per request, so a proxy body limit of
-100 MB is enough (`client_max_body_size 100m` in nginx). The proxy's
-read timeout must allow one chunk at your slowest expected uplink: 64 MiB at 1 Mbit/s takes about 9 minutes. The panel
-itself allows 10 minutes per chunk. The CLI and SDK send 32 MiB by default, and the browser panel does too.
+Image uploads (`PUT /v1/snapshots/{id}/upload`) send at most 64 MiB per request, so a proxy body limit of 100 MB is
+enough (`client_max_body_size 100m` in nginx). Set the proxy's read timeout so one chunk can finish at your slowest
+expected uplink: 64 MiB at 1 Mbit/s takes about 9 minutes. The panel itself allows 10 minutes per chunk. The CLI, SDK
+and web panel send 32 MiB chunks by default.
 
 Authenticated chunk `PUT`s don't count against the API rate limit, so a large upload doesn't use up the hourly budget.
 

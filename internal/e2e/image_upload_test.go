@@ -21,7 +21,9 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -60,7 +62,7 @@ const (
 func TestImageUpload(t *testing.T) {
 	tg := loadTarget(t)
 	if strings.Contains(tg.cidr, ":") {
-		t.Skip("the image import e2e needs an IPv4 pool")
+		t.Skip("the image upload e2e needs an IPv4 pool")
 	}
 	sh := newPVEShell(t, tg)
 	image := cachedImportImage(t)
@@ -164,7 +166,8 @@ func TestImageUpload(t *testing.T) {
 	stamp := time.Now().Unix()
 	snapName := fmt.Sprintf("e2e-upload-%d", stamp)
 	e := fipEnv{tg: tg, app: app, admin: admin, c: c, pc: pc, loc: "e2e-upload", locID: loc}
-	var snapID int64
+	var snapID, uploadAction int64
+	var api *nebla.Client
 	snapGone := false
 	// Registered first so it runs last, after the server and snapshot are gone.
 	t.Cleanup(func() {
@@ -177,19 +180,20 @@ func TestImageUpload(t *testing.T) {
 	})
 	t.Cleanup(func() {
 		if snapID != 0 && !snapGone {
+			abandonUpload(t, e, api, snapID, uploadAction)
 			cleanupSnapshot(t, e, snapID)
 		}
 	})
 
 	// Upload through the SDK, aimed at the in-process server with a project token.
 	token := admin.CreateToken(proj, "read_write")
-	api := nebla.NewClient(nebla.WithEndpoint(app.URL), nebla.WithToken(token))
+	api = nebla.NewClient(nebla.WithEndpoint(app.URL), nebla.WithToken(token))
 	f, err := os.Open(image)
 	require.NoError(t, err)
 	defer f.Close()
 	require.Greater(t, imageSize, int64(3*uploadChunk), "the image must span at least 3 chunks")
 
-	// Pause once, near the middle, to check pveproxy keeps a slow multipart upload open across a gap.
+	// Pause once, near the middle, to check pveproxy keeps a slow chunked upload open across a gap.
 	var pause sync.Once
 	var chunks int
 	start := time.Now()
@@ -206,8 +210,9 @@ func TestImageUpload(t *testing.T) {
 			}
 		},
 	}, f)
+	// Upload returns the created snapshot with an error too, so the cleanup can still find it.
+	snapID, uploadAction = up.Snapshot.ID, up.Action.ID
 	require.NoError(t, err)
-	snapID = up.Snapshot.ID
 	require.GreaterOrEqual(t, chunks, 3)
 	waitAction(t, app, c, up.Action.ID)
 	t.Logf("uploaded %d bytes in %d chunks in %s", imageSize, chunks, time.Since(start).Round(time.Second))
@@ -272,4 +277,29 @@ func TestImageUpload(t *testing.T) {
 	call(t, app, c, http.MethodGet, fmt.Sprintf("/v1/snapshots/%d", snapID), nil, http.StatusNotFound, nil)
 	out := sh.must("pvesm list " + tg.importStorage + " --content import")
 	require.NotContains(t, out, "nebla-snap-")
+}
+
+// abandonUpload cancels a snapshot's upload and waits for its import action to end, since a snapshot that is still
+// creating can't be deleted. A 410 means the upload already closed; the action then ends by itself.
+func abandonUpload(t *testing.T, e fipEnv, api *nebla.Client, snapID, actionID int64) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	err := api.Snapshots.CancelUpload(ctx, snapID)
+	cancel()
+	var ae *nebla.Error
+	if err != nil && !(errors.As(err, &ae) && ae.StatusCode == http.StatusGone) {
+		t.Logf("cleanup cancel upload %d: %v", snapID, err)
+	}
+	if actionID == 0 {
+		return
+	}
+	for deadline := time.Now().Add(actionTimeout); time.Now().Before(deadline); time.Sleep(5 * time.Second) {
+		res := e.c.Send(http.MethodGet, fmt.Sprintf("/v1/actions/%d", actionID), nil)
+		b := e.app.Body(res)
+		var a action
+		if res.StatusCode == http.StatusOK && json.Unmarshal([]byte(b), &a) == nil && a.Status != "running" {
+			return
+		}
+	}
+	t.Logf("cleanup: action %d was still running after %s", actionID, actionTimeout)
 }

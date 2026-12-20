@@ -163,9 +163,10 @@ the question. `--force-stop` powers the server off if it doesn't shut down in ti
 source server from the snapshot. If the server's network changed since the snapshot, it warns that the server comes
 back with new SSH host keys and runs its user data again. A snapshot whose server is deleted can't be restored, but
 `server create --snapshot` builds a new server from it. `--snapshot` and `--image` can't be combined.
-`snapshot import <url> --location <loc>` downloads a disk image (qcow2, raw or vmdk) as a snapshot with source `import`; it
-waits like `snapshot create`. Give it a file path instead of a URL and it uploads the file in chunks, with a progress
-bar on stderr; see [Upload an image](snapshots.md#upload-an-image). `snapshot list` has a SOURCE column, and `describe` shows an import's file, format and
+`snapshot import <url> --location <loc>` downloads a disk image (qcow2, raw or vmdk) as a snapshot with source
+`import`; it waits like `snapshot create`. Give it a file path instead of a URL and it uploads the file in chunks, with
+a progress bar on stderr when that is a terminal; see [Upload an image](snapshots.md#upload-an-image). `snapshot list`
+has a SOURCE column, and `describe` shows an import's file, format and
 checksum. See [Snapshots](snapshots.md).
 
 A floating IP is one address that you can move between servers in its location. `assign` and `create --server` wait,

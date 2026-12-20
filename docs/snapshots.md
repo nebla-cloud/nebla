@@ -1,7 +1,7 @@
 # Snapshots
 
-A snapshot holds a copy of a server's boot disk or a disk image you import from a URL or upload from your computer. You can use either kind to
-build or rebuild servers. A snapshot taken from a server can also restore that server. Snapshots count against your
+A snapshot holds a copy of a server's boot disk or a disk image you import from a URL or upload from your computer.
+You can use either kind to build or rebuild servers. A snapshot taken from a server can also restore that server. Snapshots count against your
 project's quota and stay in the project even if you delete the original server.
 
 You can manage snapshots on the Snapshots page, on a server's Snapshots tab, with the API, or with the
@@ -99,13 +99,13 @@ From the command line, give `nebla snapshot import` a file path instead of a URL
 nebla snapshot import ./debian-13.qcow2 --location eu-1 --name debian-13 --wait
 ```
 
-Anything that doesn't start with `http://` or `https://` is a local file. The CLI shows a progress bar on stderr
-(`--quiet` hides it), sends 32 MiB at a time (`--chunk-size` changes that, up to 64 MiB), and retries like the panel.
-Ctrl-C cancels the upload, deletes the snapshot and exits with an error. Without `--wait` it returns once every byte is
-in and Nebla is checking the image and building the template.
+Anything that doesn't start with `http://` or `https://` is a local file. On a terminal the CLI shows a progress
+bar on stderr; `--quiet` hides it, and so does redirecting stderr. It sends 32 MiB at a time and retries like the
+panel. Ctrl-C cancels the upload, deletes the snapshot and exits with an error. Without `--wait` it returns once every
+byte is in and Nebla is checking the image and building the template.
 
 An upload counts against your quota like a URL import. It takes one snapshot slot as soon as you start, and the file can
-be at most **200 GB** or your project's remaining snapshot GB allowance, whichever is smaller. A file that's too big is
+be at most **200 GiB** or your project's remaining snapshot GB allowance, whichever is smaller. A file that's too big is
 refused before any bytes are sent. Nebla checks the disk's virtual size against the quota once Proxmox has read it.
 Uploads follow the same location rules and the same failure handling as imports. An admin can turn them off with the
 `off` setting for [image imports](proxmox-setup.md#image-import-settings); `public` and `any` both allow uploads, since
@@ -129,7 +129,8 @@ object: `{"offset": 0, "size": ..., "chunk_max": 67108864}`. The upload lives at
 - `GET /v1/snapshots/{id}/upload` returns `{"offset": ..., "size": ..., "state": ...}`. `state` is `waiting`,
   `receiving`, `processing` (every byte is in and the job is running) or `closed`.
 - `DELETE /v1/snapshots/{id}/upload` cancels the upload and returns 204. The action then fails with `upload_cancelled`.
-  Delete the snapshot afterwards to free its slot.
+  Delete the snapshot afterwards to free its slot. Once every byte is in there is nothing left to cancel: the call
+  returns 410 `upload_closed` and the import carries on.
 
 The routes take the same tokens as the rest of the API. The SDK's `Snapshots.Upload` does the `POST` and all the chunks,
 and resumes from the reported offset after a network error, a 5xx, `upload_not_ready` or `upload_offset_mismatch`.
