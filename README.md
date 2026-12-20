@@ -182,6 +182,15 @@ location page, or `snapshot_storage` in the admin API) that names the Proxmox st
 named `nebla-snap-<id>`; leave them alone. See [Proxmox setup: Snapshots](docs/proxmox-setup.md#12-snapshots) for admins
 and the [snapshots guide](docs/snapshots.md) for users.
 
+### Reverse proxy
+
+Chunked image uploads (`PUT /v1/snapshots/{id}/upload`) send at most 64 MiB per request, so a proxy body limit of
+100 MB is enough (`client_max_body_size 100m` in nginx). The proxy's
+read timeout must allow one chunk at your slowest expected uplink: 64 MiB at 1 Mbit/s takes about 9 minutes. The panel
+itself allows 10 minutes per chunk. The CLI and SDK send 32 MiB by default, and the browser panel does too.
+
+Authenticated chunk `PUT`s don't count against the API rate limit, so a large upload doesn't use up the hourly budget.
+
 ### Healthcheck
 
 `nebla-server healthcheck` exits 0 when `/v1/healthz` on the local listen port answers 200. The image and compose use it

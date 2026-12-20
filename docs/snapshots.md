@@ -1,6 +1,6 @@
 # Snapshots
 
-A snapshot holds a copy of a server's boot disk or a disk image you import from a URL. You can use either kind to
+A snapshot holds a copy of a server's boot disk or a disk image you import from a URL or upload from your computer. You can use either kind to
 build or rebuild servers. A snapshot taken from a server can also restore that server. Snapshots count against your
 project's quota and stay in the project even if you delete the original server.
 
@@ -73,6 +73,85 @@ null `import`.
 The request can fail with `import_disabled` (403), `import_unavailable` (409), or `import_url_forbidden`,
 `invalid_input` or `quota_exceeded` (422). Check the action for later failures such as `download_failed`,
 `import_url_forbidden`, `checksum_mismatch`, `image_too_large`, `image_invalid` or `quota_exceeded`.
+
+## Upload an image
+
+To use a disk image that's on your computer, open **Import image** on **Snapshots** and switch to **Upload a file**.
+Choose a `.qcow2`, `.img`, `.raw` or `.vmdk` file, then a location. The name, format, checksum, OS and label fields work
+as for [Import an image](#import-an-image), except that the name and Auto format come from the file name. The image
+needs cloud-init, as for a URL import.
+
+Choose **Import image** and the upload starts. The dialog closes and the upload carries on in the background, so you
+can browse the panel while it runs. The snapshot shows "Uploading" with a percentage, and a tray at the bottom right
+lists the file with its speed, time left and a Cancel button. Cancel stops the upload and deletes the snapshot.
+
+**Keep the tab open.** Your browser sends the file, so closing the tab, reloading or leaving the panel stops the upload
+(the browser warns you first). If a request fails, the panel asks Nebla how much it already has and sends the rest, up
+to 5 tries in a row, then stops and shows the error.
+
+**Idle rule.** If Nebla gets no bytes for **5 minutes**, it fails the upload with `upload_interrupted`. It does the
+same if the panel restarts while an upload is running. The snapshot stays in **Error** and uses one slot until you
+delete it. Start a new upload; Nebla can't resume a failed one.
+
+From the command line, give `nebla snapshot import` a file path instead of a URL:
+
+```sh
+nebla snapshot import ./debian-13.qcow2 --location eu-1 --name debian-13 --wait
+```
+
+Anything that doesn't start with `http://` or `https://` is a local file. The CLI shows a progress bar on stderr
+(`--quiet` hides it), sends 32 MiB at a time (`--chunk-size` changes that, up to 64 MiB), and retries like the panel.
+Ctrl-C cancels the upload, deletes the snapshot and exits with an error. Without `--wait` it returns once every byte is
+in and Nebla is checking the image and building the template.
+
+An upload counts against your quota like a URL import. It takes one snapshot slot as soon as you start, and the file can
+be at most **200 GB** or your project's remaining snapshot GB allowance, whichever is smaller. A file that's too big is
+refused before any bytes are sent. Nebla checks the disk's virtual size against the quota once Proxmox has read it.
+Uploads follow the same location rules and the same failure handling as imports. An admin can turn them off with the
+`off` setting for [image imports](proxmox-setup.md#image-import-settings); `public` and `any` both allow uploads, since
+they only limit which addresses a URL may point at.
+
+### Image upload API
+
+Send `POST /v1/snapshots` with `upload` instead of `url`: `{"file_name": "debian-13.qcow2", "size": 412345678}`. Send
+exactly one of `server`, `url` and `upload`. `file_name` is 1 to 255 characters and gives the default name and format;
+`size` is in bytes and must be above 0. The other fields are the ones the URL import takes, and `location` is required.
+`force_stop` is refused.
+
+The response is HTTP 201 with the snapshot (`creating`, `source: import`), the `import_snapshot` action and an `upload`
+object: `{"offset": 0, "size": ..., "chunk_max": 67108864}`. The upload lives at `/v1/snapshots/{id}/upload`.
+
+- `PUT /v1/snapshots/{id}/upload` sends one chunk. The body is `application/octet-stream`, at most 64 MiB, with the
+  header `Upload-Offset: <n>` set to the byte where the chunk starts. `n` must equal Nebla's current offset. Send chunks
+  one at a time, in order. A `200` returns `{"offset": ..., "size": ...}`. The chunk that reaches `size` returns after
+  Proxmox has taken the whole file and the checksum has been compared, so it can carry `checksum_mismatch` or
+  `image_invalid`. A dropped connection is fine: the offset advances by what arrived, so read it and resend from there.
+- `GET /v1/snapshots/{id}/upload` returns `{"offset": ..., "size": ..., "state": ...}`. `state` is `waiting`,
+  `receiving`, `processing` (every byte is in and the job is running) or `closed`.
+- `DELETE /v1/snapshots/{id}/upload` cancels the upload and returns 204. The action then fails with `upload_cancelled`.
+  Delete the snapshot afterwards to free its slot.
+
+The routes take the same tokens as the rest of the API. The SDK's `Snapshots.Upload` does the `POST` and all the chunks,
+and resumes from the reported offset after a network error, a 5xx, `upload_not_ready` or `upload_offset_mismatch`.
+
+Errors from the upload routes:
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `upload_offset_mismatch` | 409 | `Upload-Offset` isn't Nebla's offset. The message gives the current one. Read it with `GET` and resend from there. |
+| `upload_not_ready` | 409 | Nebla hasn't opened the stream to Proxmox yet. Retry after the `Retry-After` header. |
+| `upload_closed` | 410 | The snapshot isn't an upload in progress any more: it finished, failed or was deleted. |
+| `invalid_input` | 422 | The chunk is over 64 MiB or runs past `size`. |
+
+The action fails with one of these codes if the upload can't finish:
+
+- `upload_interrupted`: no bytes for 5 minutes, or the panel restarted during the upload.
+- `upload_cancelled`: you cancelled it.
+- `upload_failed`: Proxmox refused the stream for another reason.
+
+It can also fail with the import codes `checksum_mismatch`, `image_invalid`, `image_too_large` and `quota_exceeded`.
+The create request itself can fail with `import_disabled` (403), `import_unavailable` (409), or `image_too_large`,
+`invalid_input` and `quota_exceeded` (422).
 
 ## Build a server from a snapshot
 

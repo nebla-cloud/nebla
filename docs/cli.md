@@ -97,6 +97,7 @@ nebla server delete web2 --keep-ips   # keep its primary IPs; or --keep-ip web2-
 # Snapshots
 nebla snapshot create web2 --name before-upgrade --description "pre 24.04 upgrade" --label env=prod
 nebla snapshot import https://images.example.org/debian-13.qcow2 --location eu-1 --name debian-13 --checksum sha256:<hex>
+nebla snapshot import ./debian-13.qcow2 --location eu-1 --wait   # a local file is uploaded
 nebla snapshot list --server web2   # also: --source import
 nebla snapshot describe before-upgrade
 nebla snapshot update before-upgrade --name keep --description "known good"
@@ -163,7 +164,8 @@ source server from the snapshot. If the server's network changed since the snaps
 back with new SSH host keys and runs its user data again. A snapshot whose server is deleted can't be restored, but
 `server create --snapshot` builds a new server from it. `--snapshot` and `--image` can't be combined.
 `snapshot import <url> --location <loc>` downloads a disk image (qcow2, raw or vmdk) as a snapshot with source `import`; it
-waits like `snapshot create`. `snapshot list` has a SOURCE column, and `describe` shows an import's file, format and
+waits like `snapshot create`. Give it a file path instead of a URL and it uploads the file in chunks, with a progress
+bar on stderr; see [Upload an image](snapshots.md#upload-an-image). `snapshot list` has a SOURCE column, and `describe` shows an import's file, format and
 checksum. See [Snapshots](snapshots.md).
 
 A floating IP is one address that you can move between servers in its location. `assign` and `create --server` wait,
