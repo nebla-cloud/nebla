@@ -79,7 +79,7 @@ const detail = (e: UploadEntry) =>
           >Cancel</UButton
         >
         <UButton
-          v-else
+          v-else-if="e.state !== 'cancelling'"
           color="neutral"
           variant="ghost"
           size="xs"
@@ -98,6 +98,7 @@ const detail = (e: UploadEntry) =>
         <p class="text-xs text-muted tabular-nums">{{ detail(e) }}</p>
         <p class="text-xs text-muted">Leaving stops the upload.</p>
       </template>
+      <p v-else-if="e.state === 'cancelling'" class="text-xs text-muted">Cancelling…</p>
       <p v-else-if="e.state === 'processing'" class="text-xs text-muted">
         Processing. Nebla has the whole file and is importing it.
       </p>

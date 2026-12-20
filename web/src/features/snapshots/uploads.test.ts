@@ -15,6 +15,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { http } from 'msw'
+import { setProjectSource } from '@/api/client'
 import { ApiError } from '@/api/errors'
 import { json, server } from '@/test/server'
 import { cancelUpload, resetUploads, startUpload, tuning, useUploads } from './uploads'
@@ -193,5 +194,75 @@ describe('uploads', () => {
     server.use(http.post('*/v1/snapshots', () => err(422, 'invalid_input')))
     await expect(startUpload(bytes(10), body)).rejects.toBeInstanceOf(ApiError)
     expect(useUploads().value).toEqual([])
+  })
+
+  it('gives five fresh tries when a failed chunk was stored anyway', async () => {
+    serve({ put: (n) => (n >= 2 ? err(503, 'upstream_down') : undefined) })
+    // The failed PUT at 4 stored its bytes, so the offset moves to 8.
+    server.use(
+      http.get('*/v1/snapshots/9/upload', () =>
+        json(200, { offset: 8, size: 10, state: 'receiving' }),
+      ),
+    )
+    await startUpload(bytes(10), body)
+    await done()
+    expect(puts.filter((p) => p.offset === 8)).toHaveLength(5)
+    expect(sleeps).toEqual([1000, 1000, 2000, 4000, 8000])
+    expect(entry()?.state).toBe('failed')
+  })
+
+  it('does not retry upload_failed', async () => {
+    serve({ put: (n) => (n === 2 ? err(502, 'upload_failed') : undefined) })
+    await startUpload(bytes(10), body)
+    await done()
+    expect(puts).toHaveLength(2)
+    expect(sleeps).toEqual([])
+    expect(entry()).toMatchObject({ state: 'failed', error: 'upload_failed happened' })
+  })
+
+  it('runs a cancel once and drops the unload guard while cancelling', async () => {
+    const calls: string[] = []
+    const remove = vi.spyOn(window, 'removeEventListener')
+    serve({ put: () => new Promise(() => {}) as never })
+    server.use(
+      http.delete(
+        '*/v1/snapshots/9/upload',
+        () => (calls.push('upload'), new Response(null, { status: 204 })),
+      ),
+      http.get('*/v1/actions/50', () => json(200, { ...action, status: 'error' })),
+      http.delete(
+        '*/v1/snapshots/9',
+        () => (calls.push('snapshot'), json(200, { action: { ...action, id: 51 } })),
+      ),
+    )
+    await startUpload(bytes(10), body)
+    const first = cancelUpload(9)
+    expect(entry()?.state).toBe('cancelling')
+    expect(remove.mock.calls.filter((c) => c[0] === 'beforeunload')).toHaveLength(1)
+    await cancelUpload(9)
+    await first
+    expect(calls).toEqual(['upload', 'snapshot'])
+    expect(entry()?.state).toBe('cancelled')
+    remove.mockRestore()
+  })
+
+  it('cancels in the project the upload started in', async () => {
+    const ids: (string | null)[] = []
+    serve({ put: () => new Promise(() => {}) as never })
+    let project = 7
+    setProjectSource(() => project)
+    server.use(
+      http.delete('*/v1/snapshots/9/upload', () => new Response(null, { status: 204 })),
+      http.get('*/v1/actions/50', () => json(200, { ...action, status: 'error' })),
+      http.delete(
+        '*/v1/snapshots/9',
+        ({ request }) => (ids.push(request.headers.get('Project-ID')), json(200, { action })),
+      ),
+    )
+    await startUpload(bytes(10), body)
+    project = 8
+    await cancelUpload(9)
+    setProjectSource(null)
+    expect(ids).toEqual(['7'])
   })
 })

@@ -29,7 +29,7 @@ export type UploadEntry = {
   sent: number
   size: number
   bytesPerSec: number
-  state: 'uploading' | 'processing' | 'failed' | 'cancelled'
+  state: 'uploading' | 'cancelling' | 'processing' | 'failed' | 'cancelled'
   error?: string
 }
 
@@ -65,7 +65,9 @@ export function onUploadSettled(fn: (() => void) | null): void {
 }
 
 export function dismissUpload(id: number): void {
-  entries.value = entries.value.filter((e) => e.id !== id || e.state === 'uploading')
+  entries.value = entries.value.filter(
+    (e) => e.id !== id || e.state === 'uploading' || e.state === 'cancelling',
+  )
   runs.delete(id)
 }
 
@@ -92,7 +94,7 @@ function patch(id: number, p: Partial<UploadEntry>): void {
 
 const warn = (e: BeforeUnloadEvent) => {
   e.preventDefault()
-  e.returnValue = ''
+  e.returnValue = 'Leaving stops the upload'
 }
 let listening = false
 function syncUnload(): void {
@@ -134,13 +136,13 @@ export async function startUpload(file: File, body: SnapshotUploadInput): Promis
 
 const live = (id: number, run: Run) => find(id)?.state === 'uploading' && !run.abort.signal.aborted
 
-const fatal = (e: unknown) =>
-  e instanceof ApiError &&
-  e.status >= 400 &&
-  e.status < 500 &&
-  e.status !== 408 &&
-  e.status !== 429 &&
-  !(e.status === 409 && (e.code === 'upload_offset_mismatch' || e.code === 'upload_not_ready'))
+// Errors a retry can't fix. upload_failed arrives as a 502 but is already final.
+const fatal = (e: unknown) => {
+  if (!(e instanceof ApiError)) return false
+  if (e.code === 'upload_failed') return true
+  if (e.status === 409) return e.code !== 'upload_offset_mismatch' && e.code !== 'upload_not_ready'
+  return e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429
+}
 
 async function getOffset(id: number, run: Run): Promise<number> {
   return unwrap(
@@ -202,7 +204,10 @@ async function transfer(id: number, run: Run, chunk: number): Promise<void> {
         await tuning.sleep(BACKOFF_MS[tries - 1]!)
         if (!live(id, run)) return
         try {
-          offset = await getOffset(id, run)
+          const next = await getOffset(id, run)
+          // Bytes the server kept from the failed request count as progress.
+          if (next > offset) tries = 0
+          offset = next
           patch(id, { sent: offset })
         } catch (g) {
           if (fatal(g)) throw g
@@ -235,6 +240,7 @@ export async function cancelUpload(id: number): Promise<void> {
   const run = runs.get(id)
   const e = find(id)
   if (!run || e?.state !== 'uploading') return
+  patch(id, { state: 'cancelling' })
   run.abort.abort()
   try {
     unwrap(
@@ -255,7 +261,7 @@ export async function cancelUpload(id: number): Promise<void> {
   }
   try {
     await waitForFailure(run)
-    await deleteSnapshot(id)
+    await deleteSnapshot(id, headers(run))
     patch(id, { state: 'cancelled' })
   } catch (err) {
     patch(id, { state: 'failed', error: errorMessage(err) })

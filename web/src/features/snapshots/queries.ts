@@ -131,8 +131,11 @@ export async function updateSnapshot(id: number, body: SnapshotUpdate): Promise<
   return unwrap(await api.PUT('/snapshots/{id}', { ...path(id), body }))
 }
 
-export async function deleteSnapshot(id: number): Promise<Action> {
-  return unwrap(await api.DELETE('/snapshots/{id}', path(id))).action
+export async function deleteSnapshot(
+  id: number,
+  headers?: Record<string, string>,
+): Promise<Action> {
+  return unwrap(await api.DELETE('/snapshots/{id}', { ...path(id), headers })).action
 }
 
 // Restoring rebuilds the source server from the snapshot.
