@@ -20,10 +20,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
@@ -243,5 +248,193 @@ func TestSnapshotListSourceAndDescribeImport(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "Source:") || !strings.Contains(out, "debian-13.qcow2") ||
 		!strings.Contains(out, "qcow2") || !strings.Contains(out, "sha256:abc") || strings.Contains(out, "Server:") {
 		t.Fatalf("describe: %d %q", code, out)
+	}
+}
+
+// uploadFake is a panel that accepts a snapshot upload: it records the POST body and each chunk.
+type uploadFake struct {
+	mu     sync.Mutex
+	posts  []map[string]any
+	chunks [][]byte
+	reqs   []string
+}
+
+func newUploadFake(t *testing.T) (*uploadFake, map[string]string) {
+	t.Helper()
+	f := &uploadFake{}
+	var offset, size int64
+	const actionDone = `{"id":9,"command":"import_snapshot","status":"success","progress":100,"resources":[],"started":"2026-01-01T00:00:00Z"}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		raw, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.reqs = append(f.reqs, r.Method+" "+r.URL.Path)
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/snapshots":
+			var body map[string]any
+			if err := json.Unmarshal(raw, &body); err != nil {
+				t.Errorf("post body %q: %v", raw, err)
+			}
+			f.posts = append(f.posts, body)
+			if up, ok := body["upload"].(map[string]any); ok {
+				size = int64(up["size"].(float64))
+			}
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprintf(w, `{"snapshot":{"id":2,"name":"snap"},"action":{"id":9,"command":"import_snapshot","status":"running","progress":0,"resources":[],"started":"2026-01-01T00:00:00Z"},"upload":{"offset":0,"size":%d,"chunk_max":1048576}}`, size)
+		case r.Method == http.MethodPut && r.URL.Path == "/v1/snapshots/2/upload":
+			f.chunks = append(f.chunks, raw)
+			offset += int64(len(raw))
+			fmt.Fprintf(w, `{"offset":%d,"size":%d,"state":"receiving"}`, offset, size)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/snapshots/2":
+			fmt.Fprint(w, `{"id":2,"name":"snap"}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/actions/9":
+			fmt.Fprint(w, actionDone)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"error":{"code":"not_found","message":"no stub"}}`)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return f, map[string]string{"NEBLA_ENDPOINT": srv.URL, "NEBLA_TOKEN": "tok"}
+}
+
+func runUpload(t *testing.T, env map[string]string, args ...string) (string, string, int) {
+	t.Helper()
+	var out, errOut strings.Builder
+	code := Run(context.Background(), args, Env{
+		Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errOut,
+		Getenv: func(k string) string { return env[k] }, HTTPClient: http.DefaultClient,
+		IsTerminal: func(int) bool { return false },
+	})
+	return out.String(), errOut.String(), code
+}
+
+func TestSnapshotImportLocalFile(t *testing.T) {
+	f, env := newUploadFake(t)
+	path := filepath.Join(t.TempDir(), "disk.qcow2")
+	data := []byte("0123456789abcdefghij")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, errOut, code := runUpload(t, env, "snapshot", "import", path, "--location", "fsn1", "--chunk-size", "8")
+	if code != 0 || out != "Snapshot snap imported\n" {
+		t.Fatalf("import: %d %q %q", code, out, errOut)
+	}
+	if len(f.posts) != 1 {
+		t.Fatalf("posts: %v", f.posts)
+	}
+	up, _ := f.posts[0]["upload"].(map[string]any)
+	if up["file_name"] != "disk.qcow2" || up["size"] != float64(len(data)) {
+		t.Fatalf("upload body: %v", f.posts[0])
+	}
+	if _, ok := f.posts[0]["url"]; ok {
+		t.Fatalf("url sent: %v", f.posts[0])
+	}
+	var got []byte
+	for _, c := range f.chunks {
+		if len(c) > 8 {
+			t.Fatalf("chunk of %d bytes", len(c))
+		}
+		got = append(got, c...)
+	}
+	if len(f.chunks) != 3 || !bytes.Equal(got, data) {
+		t.Fatalf("chunks %d: %q", len(f.chunks), got)
+	}
+}
+
+func TestSnapshotImportMissingFile(t *testing.T) {
+	f, env := newUploadFake(t)
+	dir := t.TempDir()
+	empty := filepath.Join(dir, "empty.raw")
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, path := range map[string]string{"missing": filepath.Join(dir, "nope.qcow2"), "directory": dir, "empty": empty} {
+		_, errOut, code := runUpload(t, env, "snapshot", "import", path, "--location", "fsn1")
+		if code != 1 || !strings.Contains(errOut, path) {
+			t.Fatalf("%s: %d %q", name, code, errOut)
+		}
+	}
+	if len(f.reqs) != 0 {
+		t.Fatalf("requests made: %v", f.reqs)
+	}
+}
+
+func TestSnapshotImportURLUnchanged(t *testing.T) {
+	f, env := newUploadFake(t)
+	_, errOut, code := runUpload(t, env, "snapshot", "import", "https://images.example.org/debian-13.qcow2", "--location", "fsn1", "--no-wait")
+	if code != 0 {
+		t.Fatalf("import: %d %q", code, errOut)
+	}
+	if len(f.posts) != 1 || f.posts[0]["url"] != "https://images.example.org/debian-13.qcow2" || f.posts[0]["upload"] != nil {
+		t.Fatalf("posts: %v", f.posts)
+	}
+	if len(f.chunks) != 0 {
+		t.Fatalf("chunks sent: %d", len(f.chunks))
+	}
+}
+
+func TestProgressLine(t *testing.T) {
+	got := progressLine("disk.qcow2", 1<<30, 3<<30, 20*time.Second)
+	want := "disk.qcow2  33%  1.0 GiB / 3.0 GiB  51.2 MiB/s  0:40 left"
+	if got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+}
+
+func TestSnapshotImportInterruptDeletesSnapshot(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var mu sync.Mutex
+	var reqs []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.Copy(io.Discard, r.Body)
+		mu.Lock()
+		reqs = append(reqs, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+		const act = `{"id":9,"command":"import_snapshot","status":"error","progress":0,"resources":[],"started":"2026-01-01T00:00:00Z","error":{"code":"upload_cancelled","message":"cancelled"}}`
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/snapshots":
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, `{"snapshot":{"id":2,"name":"snap"},"action":{"id":9,"command":"import_snapshot","status":"running","progress":0,"resources":[],"started":"2026-01-01T00:00:00Z"},"upload":{"offset":0,"size":10,"chunk_max":1048576}}`)
+		case r.Method == http.MethodPut:
+			cancel() // the user hits Ctrl-C while a chunk is in flight
+			<-r.Context().Done()
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1/snapshots/2/upload":
+			fmt.Fprint(w, `{}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/actions/9":
+			fmt.Fprint(w, act)
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1/snapshots/2":
+			fmt.Fprint(w, `{"action":{"id":10,"command":"delete_snapshot","status":"success","progress":100,"resources":[],"started":"2026-01-01T00:00:00Z"}}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/actions/10":
+			fmt.Fprint(w, `{"id":10,"command":"delete_snapshot","status":"success","progress":100,"resources":[],"started":"2026-01-01T00:00:00Z"}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"error":{"code":"not_found","message":"no stub"}}`)
+		}
+	}))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "disk.raw")
+	if err := os.WriteFile(path, []byte("0123456789"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"NEBLA_ENDPOINT": srv.URL, "NEBLA_TOKEN": "tok"}
+	var out, errOut strings.Builder
+	code := Run(ctx, []string{"snapshot", "import", path, "--location", "fsn1"}, Env{
+		Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errOut,
+		Getenv: func(k string) string { return env[k] }, HTTPClient: http.DefaultClient,
+	})
+	if code == 0 || !strings.Contains(errOut.String(), "upload cancelled; snapshot deleted") {
+		t.Fatalf("code=%d err=%q", code, errOut.String())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	joined := strings.Join(reqs, "\n")
+	for _, want := range []string{"DELETE /v1/snapshots/2/upload", "GET /v1/actions/9", "DELETE /v1/snapshots/2"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %q in %v", want, reqs)
+		}
 	}
 }

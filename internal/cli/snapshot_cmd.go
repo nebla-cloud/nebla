@@ -16,10 +16,15 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/signal"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/nebla-cloud/nebla/sdk/nebla"
@@ -133,9 +138,10 @@ func snapshotImportCmd(a *app) *cobra.Command {
 	var (
 		location, name, format, checksum, osFlavor, osVersion, description string
 		labels                                                             []string
-		protectDelete                                                      bool
+		protectDelete, quiet                                               bool
+		chunkSize                                                          int64
 	)
-	cmd := &cobra.Command{Use: "import <url>", Short: "Import a disk image from a URL as a snapshot", Args: cobra.ExactArgs(1)}
+	cmd := &cobra.Command{Use: "import <url|file>", Short: "Import a disk image from a URL or a local file as a snapshot", Args: cobra.ExactArgs(1)}
 	wo := addWaitFlags(cmd)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		lbl, err := parseLabels(labels)
@@ -145,6 +151,14 @@ func snapshotImportCmd(a *app) *cobra.Command {
 		api, err := a.api()
 		if err != nil {
 			return err
+		}
+		if !isImportURL(args[0]) {
+			opts := nebla.SnapshotUploadOpts{
+				Location: location, Name: name, Format: format, Checksum: checksum,
+				OSFlavor: osFlavor, OSVersion: osVersion, Description: description, Labels: lbl,
+				Protection: protectionInput(cmd.Flags(), protectDelete), ChunkSize: chunkSize,
+			}
+			return a.importLocalFile(cmd, api, args[0], opts, wo, !quiet && a.stderrTTY())
 		}
 		created, err := api.C.Snapshots.Import(cmd.Context(), nebla.SnapshotImportOpts{
 			URL: args[0], Location: location, Name: name, Format: format, Checksum: checksum,
@@ -167,7 +181,136 @@ func snapshotImportCmd(a *app) *cobra.Command {
 	f.StringVar(&description, "description", "", "description")
 	f.StringArrayVar(&labels, "label", nil, "label as key=value (repeatable)")
 	addProtectDeleteFlag(f, &protectDelete)
+	f.BoolVarP(&quiet, "quiet", "q", false, "do not show upload progress")
+	f.Int64Var(&chunkSize, "chunk-size", 0, "bytes per upload request (default 32 MiB)")
+	_ = f.MarkHidden("chunk-size")
 	return cmd
+}
+
+// isImportURL reports whether an import argument is a URL the panel fetches itself.
+func isImportURL(arg string) bool {
+	l := strings.ToLower(arg)
+	return strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://")
+}
+
+// importLocalFile uploads path as a new snapshot. An interrupt cancels the upload and deletes the snapshot.
+func (a *app) importLocalFile(cmd *cobra.Command, api *API, path string, opts nebla.SnapshotUploadOpts, wo *waitOpts, progress bool) error {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("cannot import %s: %w", path, err)
+	}
+	if fi.IsDir() {
+		return fmt.Errorf("cannot import %s: it is a directory", path)
+	}
+	if fi.Size() == 0 {
+		return fmt.Errorf("cannot import %s: the file is empty", path)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("cannot import %s: %w", path, err)
+	}
+	defer f.Close()
+	opts.FileName = filepath.Base(path)
+	opts.Size = fi.Size()
+	if progress {
+		p := &uploadProgress{w: a.env.Stderr, name: opts.FileName, start: time.Now()}
+		opts.Progress = p.update
+		defer p.done()
+	}
+	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	created, err := api.C.Snapshots.Upload(ctx, opts, f)
+	if err != nil {
+		if ctx.Err() != nil {
+			return a.abandonUpload(api, created)
+		}
+		if created.Snapshot.ID != 0 {
+			return fmt.Errorf("upload of snapshot %s failed: %w", id64(created.Snapshot.ID), err)
+		}
+		return err
+	}
+	return a.finishSnapshotAction(cmd, api, created, wo, "being imported", "imported")
+}
+
+// abandonUpload cancels an interrupted upload, waits for its action to fail and deletes the snapshot.
+// It runs on a fresh context because the command's is already cancelled.
+func (a *app) abandonUpload(api *API, created nebla.SnapshotCreateResult) error {
+	if created.Snapshot.ID == 0 {
+		return errors.New("upload cancelled")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	id := created.Snapshot.ID
+	stuck := func(err error) error {
+		return fmt.Errorf("upload cancelled, but snapshot %s was not cleaned up: %w; delete it with `nebla snapshot delete %s`", id64(id), err, id64(id))
+	}
+	if err := api.C.Snapshots.CancelUpload(ctx, id); err != nil {
+		return stuck(err)
+	}
+	api.Timeout = 0
+	// The cancelled import action ends in error; only a wait that could not finish matters.
+	if _, err := api.Wait(ctx, io.Discard, false, created.Action.ID); err != nil && ctx.Err() != nil {
+		return stuck(err)
+	}
+	del, err := api.C.Snapshots.Delete(ctx, id)
+	if err != nil {
+		return stuck(err)
+	}
+	if del != nil {
+		if _, err := api.Wait(ctx, io.Discard, false, del.ID); err != nil {
+			return stuck(err)
+		}
+	}
+	return errors.New("upload cancelled; snapshot deleted")
+}
+
+// uploadProgress redraws one status line on a terminal.
+type uploadProgress struct {
+	w     io.Writer
+	name  string
+	start time.Time
+	drawn bool
+}
+
+func (p *uploadProgress) update(sent, total int64) {
+	p.drawn = true
+	fmt.Fprintf(p.w, "\r\033[K%s", progressLine(p.name, sent, total, time.Since(p.start)))
+}
+
+// done ends the line so later output starts fresh.
+func (p *uploadProgress) done() {
+	if p.drawn {
+		fmt.Fprintln(p.w)
+	}
+}
+
+// progressLine formats "<file>  34%  1.2 GiB / 3.5 GiB  48 MiB/s  0:49 left".
+func progressLine(name string, sent, total int64, elapsed time.Duration) string {
+	pct := 0
+	if total > 0 {
+		pct = int(sent * 100 / total)
+	}
+	line := fmt.Sprintf("%s  %d%%  %s / %s", name, pct, byteSize(sent), byteSize(total))
+	if secs := elapsed.Seconds(); secs > 0 && sent > 0 {
+		rate := float64(sent) / secs
+		left := time.Duration(float64(total-sent)/rate) * time.Second
+		line += fmt.Sprintf("  %s/s  %d:%02d left", byteSize(int64(rate)), int(left.Minutes()), int(left.Seconds())%60)
+	}
+	return line
+}
+
+// byteSize formats n with binary units, e.g. 1.2 GiB.
+func byteSize(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for m := n / unit; m >= unit && exp < 4; m /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTP"[exp])
 }
 
 func snapshotListCmd(a *app) *cobra.Command {
