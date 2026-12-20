@@ -28,6 +28,11 @@ export function setProjectSource(fn: (() => number | null) | null): void {
   projectSource = fn
 }
 
+// The project the panel is showing now, for work that outlives the page.
+export function currentProject(): number | null {
+  return projectSource?.() ?? null
+}
+
 export function onUnauthorized(fn: () => void): void {
   unauthorized = fn
 }

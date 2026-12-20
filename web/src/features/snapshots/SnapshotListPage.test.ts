@@ -20,11 +20,13 @@ import { makeServer } from '@/features/servers/fixtures'
 import { mountApp, testRouter } from '@/test/mount'
 import SnapshotListPage from './SnapshotListPage.vue'
 import { makeLocation, makeSnapshot } from './fixtures'
+import { resetUploads, seedUpload } from './uploads'
 import { button, fill, runningAction, serveLists, settle } from './testkit'
 
 let unmount: () => void
 afterEach(() => {
   unmount()
+  resetUploads()
   document.body.innerHTML = ''
 })
 
@@ -189,5 +191,22 @@ describe('SnapshotListPage', () => {
     ) as HTMLElement
     expect(item.getAttribute('aria-disabled') ?? item.getAttribute('data-disabled')).not.toBeNull()
     expect(item.textContent).toContain('Turn off delete protection first.')
+  })
+
+  it('labels a row Uploading N% while this tab sends its file', async () => {
+    serveLists({
+      locations: [makeLocation()],
+      snapshots: [makeSnapshot({ id: 9, status: 'creating', source: 'import', server: null })],
+    })
+    seedUpload({
+      id: 9,
+      fileName: 'a.raw',
+      sent: 34,
+      size: 100,
+      bytesPerSec: 1,
+      state: 'uploading',
+    })
+    await mountPage()
+    expect(document.body.textContent).toContain('Uploading 34%')
   })
 })

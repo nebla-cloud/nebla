@@ -20,6 +20,7 @@ import { computed, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import USlideover from '@nuxt/ui/components/Slideover.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
+import UploadsTray from '@/features/snapshots/UploadsTray.vue'
 import { isActive, type NavItem } from '@/router/nav'
 import TopBar from './TopBar.vue'
 
@@ -86,7 +87,9 @@ const sidebar = computed(() =>
               <slot name="sidebar" />
             </template>
           </USlideover>
-          <div class="flex min-w-0 max-w-[45%] shrink items-center gap-2 text-highlighted lg:hidden">
+          <div
+            class="flex min-w-0 max-w-[45%] shrink items-center gap-2 text-highlighted lg:hidden"
+          >
             <slot name="topbar" />
           </div>
           <span v-if="title" class="text-muted lg:hidden" aria-hidden="true">/</span>
@@ -101,5 +104,6 @@ const sidebar = computed(() =>
         <RouterView />
       </main>
     </div>
+    <UploadsTray />
   </div>
 </template>

@@ -29,8 +29,10 @@ import type { Action, Location, Snapshot } from '@/api/types'
 import { validateLabels, type LabelRow } from '@/features/servers/labels'
 import { FLAVORS } from '@/features/servers/osLabel'
 import { useSession } from '@/lib/session'
+import { formatBytes } from '@/lib/format'
 import { selectFullClass } from '@/lib/ui'
 import { takeSnapshot, type SnapshotInput } from './queries'
+import { startUpload } from './uploads'
 
 const props = defineProps<{ locations: Location[] }>()
 const emit = defineEmits<{ started: [snapshot: Snapshot, action: Action] }>()
@@ -44,11 +46,42 @@ const off = computed(
   () => disabledByAdmin.value || props.locations.some((l) => l.image_import.reason === OFF),
 )
 const available = computed(() => props.locations.filter((l) => l.image_import.available))
+const modes = [
+  { value: 'url', label: 'From a URL' },
+  { value: 'file', label: 'Upload a file' },
+] as const
 const formElement = useTemplateRef<HTMLFormElement>('formElement')
 const pending = ref(false)
 const error = ref('')
 const checksumError = ref('')
 const labelErrors = ref<Record<number, string>>({})
+const mode = ref<'url' | 'file'>('url')
+const file = ref<File | null>(null)
+const formatError = ref('')
+const dragging = ref(false)
+const FORMATS: Record<string, 'qcow2' | 'raw' | 'vmdk'> = {
+  '.qcow2': 'qcow2',
+  '.img': 'raw',
+  '.raw': 'raw',
+  '.vmdk': 'vmdk',
+}
+const detectedFormat = computed(() => {
+  const name = file.value?.name.toLowerCase() ?? ''
+  const dot = name.lastIndexOf('.')
+  return dot < 0 ? undefined : FORMATS[name.slice(dot)]
+})
+
+function pick(f: File | null | undefined) {
+  file.value = f ?? null
+  formatError.value = ''
+}
+function onFileChange(e: Event) {
+  pick((e.target as HTMLInputElement).files?.[0])
+}
+function onDrop(e: DragEvent) {
+  dragging.value = false
+  pick(e.dataTransfer?.files?.[0])
+}
 
 function initialForm() {
   return {
@@ -68,8 +101,10 @@ const form = ref(initialForm())
 watch(open, () => {
   form.value = initialForm()
   disabledByAdmin.value = false
-  error.value = checksumError.value = ''
+  error.value = checksumError.value = formatError.value = ''
   labelErrors.value = {}
+  mode.value = 'url'
+  file.value = null
 })
 watch(
   [open, available],
@@ -83,14 +118,19 @@ watch(
 
 // Preview the API's UTC default without copying URL credentials or the query string.
 const defaultName = computed(() => {
-  let file: string
-  try {
-    const path = decodeURIComponent(new URL(form.value.url).pathname)
-    file = path.split('/').filter(Boolean).at(-1) ?? ''
-  } catch {
-    return 'From the image file name'
+  let name: string
+  if (mode.value === 'file') {
+    if (!file.value) return 'From the image file name'
+    name = file.value.name
+  } else {
+    try {
+      const path = decodeURIComponent(new URL(form.value.url).pathname)
+      name = path.split('/').filter(Boolean).at(-1) ?? ''
+    } catch {
+      return 'From the image file name'
+    }
   }
-  const base = file
+  const base = name
     .toLowerCase()
     .replace(/\.(qcow2|img|raw|vmdk)$/, '')
     .replace(/[^a-z0-9]+/g, '-')
@@ -109,7 +149,18 @@ function removeLabel(index: number) {
 async function submit() {
   const f = form.value
   if (pending.value || !f.location || off.value) return
-  error.value = checksumError.value = ''
+  error.value = checksumError.value = formatError.value = ''
+  const upload = mode.value === 'file' ? file.value : null
+  if (mode.value === 'file') {
+    if (!upload) {
+      error.value = 'Choose an image file.'
+      return
+    }
+    if (!f.format && !detectedFormat.value) {
+      formatError.value = `Choose a format. Nebla can't tell it from ${upload.name}.`
+      return
+    }
+  }
   const checksum = f.checksum.trim()
   if (checksum && !/^(sha256:[a-f0-9]{64}|sha512:[a-f0-9]{128})$/i.test(checksum)) {
     checksumError.value = 'Use sha256:<hex> or sha512:<hex>.'
@@ -124,8 +175,7 @@ async function submit() {
   const flavor = f.flavor === 'other' ? f.other.trim().toLowerCase() : f.flavor
   pending.value = true
   try {
-    const res = await takeSnapshot({
-      url: f.url.trim(),
+    const fields = {
       location: f.location,
       ...(f.name.trim() && { name: f.name.trim() }),
       ...(f.format && { format: f.format }),
@@ -134,8 +184,16 @@ async function submit() {
       ...(f.version.trim() && { os_version: f.version.trim() }),
       ...(Object.keys(labels.labels).length && { labels: labels.labels }),
       ...(f.protect && { protection: { delete: true } }),
-    })
-    emit('started', res.snapshot, res.action)
+    }
+    if (upload) {
+      await startUpload(upload, {
+        ...fields,
+        upload: { file_name: upload.name, size: upload.size },
+      })
+    } else {
+      const res = await takeSnapshot({ url: f.url.trim(), ...fields })
+      emit('started', res.snapshot, res.action)
+    }
     open.value = false
   } catch (e) {
     if (e instanceof ApiError && e.code === 'import_disabled') disabledByAdmin.value = true
@@ -161,7 +219,21 @@ async function submit() {
         class="flex flex-col gap-4"
         @submit.prevent="submit"
       >
+        <div class="flex gap-2" role="group" aria-label="Image source">
+          <UButton
+            v-for="m in modes"
+            :key="m.value"
+            :label="m.label"
+            size="sm"
+            class="rounded-full"
+            :variant="mode === m.value ? 'solid' : 'outline'"
+            :aria-pressed="mode === m.value"
+            :disabled="pending"
+            @click="mode = m.value"
+          />
+        </div>
         <UFormField
+          v-if="mode === 'url'"
           label="URL"
           name="url"
           required
@@ -177,6 +249,29 @@ async function submit() {
             placeholder="https://example.org/image.qcow2"
             class="w-full"
           />
+        </UFormField>
+        <UFormField
+          v-else
+          label="Image file"
+          name="file"
+          required
+          help="The image needs cloud-init for SSH keys, networking and user data. Keep this tab open while it uploads."
+        >
+          <label
+            class="flex cursor-pointer flex-col items-center gap-1 rounded-[8px] border border-dashed border-accented px-4 py-6 text-center text-sm focus-within:outline-2 focus-within:outline-primary"
+            :class="dragging ? 'bg-elevated' : ''"
+            @dragover.prevent="dragging = true"
+            @dragleave="dragging = false"
+            @drop.prevent="onDrop"
+          >
+            <span class="font-medium text-highlighted">{{
+              file ? file.name : 'Choose a file or drop it here'
+            }}</span>
+            <span class="text-muted">{{
+              file ? formatBytes(file.size) : '.qcow2, .img, .raw or .vmdk'
+            }}</span>
+            <input type="file" name="file" class="sr-only" @change="onFileChange" />
+          </label>
         </UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
           <label class="flex min-w-0 flex-col gap-1 text-sm font-medium text-highlighted">
@@ -196,11 +291,14 @@ async function submit() {
           <label class="flex flex-col gap-1 text-sm font-medium text-highlighted">
             Format
             <select v-model="form.format" name="format" :class="selectFullClass">
-              <option value="">Auto</option>
+              <option value="">{{ detectedFormat ? `Auto (${detectedFormat})` : 'Auto' }}</option>
               <option v-for="format in ['qcow2', 'raw', 'vmdk']" :key="format" :value="format">
                 {{ format }}
               </option>
             </select>
+            <span v-if="formatError" class="text-xs font-normal text-error" role="alert">{{
+              formatError
+            }}</span>
           </label>
         </div>
         <p v-if="!available.length" class="text-sm text-muted" role="status">

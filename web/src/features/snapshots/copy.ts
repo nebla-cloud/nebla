@@ -31,3 +31,6 @@ export function snapshotSummary(s: Snapshot): string {
 }
 
 export const deletedSource = (name: string) => `${name} (deleted)`
+
+export const uploadingLabel = (sent: number, size: number) =>
+  `Uploading ${size > 0 ? Math.floor((sent / size) * 100) : 0}%`

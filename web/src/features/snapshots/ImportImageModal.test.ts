@@ -21,6 +21,7 @@ import { json, server } from '@/test/server'
 import ImportImageModal from './ImportImageModal.vue'
 import { makeLocation, makeSnapshot } from './fixtures'
 import { button, fill, runningAction, settle } from './testkit'
+import { resetUploads } from './uploads'
 
 const available = makeLocation({ id: 4, image_import: { available: true, reason: '' } })
 const url = 'https://images.example.org/a/Base%20OS_13.qcow2?token=abc'
@@ -28,6 +29,7 @@ const disabled = 'Your admin has turned off image imports.'
 let unmount: () => void
 afterEach(() => {
   unmount?.()
+  resetUploads()
   resetSession()
   document.body.innerHTML = ''
 })
@@ -176,5 +178,93 @@ describe('ImportImageModal', () => {
     const link = document.querySelector('a[href="/admin/settings"]')
     if (is_admin) expect(link?.textContent).toContain('Change in Settings')
     else expect(link).toBeNull()
+  })
+
+  describe('upload a file', () => {
+    async function pick(name: string, size = 6) {
+      const input = document.querySelector<HTMLInputElement>('input[type=file]')!
+      const file = new File([new Uint8Array(size)], name)
+      Object.defineProperty(input, 'files', { value: [file], configurable: true })
+      input.dispatchEvent(new Event('change'))
+      await settle()
+      return file
+    }
+    function serveUpload(posts: unknown[]) {
+      server.use(
+        http.post('*/v1/snapshots', async ({ request }) => {
+          posts.push(await request.json())
+          return json(201, {
+            snapshot: makeSnapshot({ id: 9, status: 'creating', source: 'import', server: null }),
+            action: runningAction('import_snapshot'),
+            upload: { offset: 0, size: 6, chunk_max: 64 },
+          })
+        }),
+        http.put('*/v1/snapshots/9/upload', () =>
+          json(200, { offset: 6, size: 6, state: 'processing' }),
+        ),
+      )
+    }
+
+    it('swaps the URL field for a file picker', async () => {
+      await mountModal()
+      expect(document.querySelector('input[name=url]')).not.toBeNull()
+      expect(document.querySelector('input[type=file]')).toBeNull()
+      button('Upload a file').click()
+      await settle()
+      expect(document.querySelector('input[name=url]')).toBeNull()
+      expect(document.querySelector('input[type=file]')).not.toBeNull()
+      expect(document.body.textContent).toContain(
+        'The image needs cloud-init for SSH keys, networking and user data.',
+      )
+      button('From a URL').click()
+      await settle()
+      expect(document.querySelector('input[name=url]')).not.toBeNull()
+    })
+
+    it('takes the name placeholder and format from the file name', async () => {
+      await mountModal()
+      button('Upload a file').click()
+      await settle()
+      await pick('ubuntu-24.04.qcow2')
+      expect(document.querySelector<HTMLInputElement>('input[name=name]')!.placeholder).toMatch(
+        /^ubuntu-24-04-\d{8}-\d{4}$/,
+      )
+      expect(document.querySelector('select[name=format] option[value=""]')!.textContent).toBe(
+        'Auto (qcow2)',
+      )
+    })
+
+    it('needs a format when the file name does not give one', async () => {
+      const { posts } = await mountModal()
+      serveUpload(posts)
+      button('Upload a file').click()
+      await settle()
+      await pick('disk.bin')
+      button('Import image').click()
+      await settle()
+      expect(document.body.textContent).toContain('Choose a format')
+      expect(posts).toEqual([])
+      await fill('select[name=format]', 'raw')
+      button('Import image').click()
+      await settle()
+      expect(posts).toEqual([
+        { upload: { file_name: 'disk.bin', size: 6 }, location: '4', format: 'raw' },
+      ])
+    })
+
+    it('posts the file name and size, then closes', async () => {
+      const { posts, onStarted } = await mountModal()
+      serveUpload(posts)
+      button('Upload a file').click()
+      await settle()
+      await pick('ubuntu-24.04.qcow2')
+      button('Import image').click()
+      await settle()
+      expect(posts).toEqual([
+        { upload: { file_name: 'ubuntu-24.04.qcow2', size: 6 }, location: '4' },
+      ])
+      expect(onStarted).not.toHaveBeenCalled()
+      expect(document.querySelector('input[type=file]')).toBeNull()
+    })
   })
 })

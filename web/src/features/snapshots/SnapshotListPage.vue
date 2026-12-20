@@ -39,10 +39,11 @@ import { useCurrentProject } from '@/lib/project'
 import { snapshotStatus } from '@/lib/status'
 import { useActionPoll } from '@/lib/useActionPoll'
 import { anySnapshots } from './available'
-import { deletedSource } from './copy'
+import { deletedSource, uploadingLabel } from './copy'
 import { useRefreshSnapshots, useSnapshots } from './queries'
 import ImportImageModal from './ImportImageModal.vue'
 import SnapshotActions from './SnapshotActions.vue'
+import { useUploads } from './uploads'
 
 const toast = useToast()
 const { projectId } = useCurrentProject()
@@ -59,6 +60,12 @@ const available = computed(() => anySnapshots(locations.data.value))
 const anySource = computed(() => !!snapshots.value?.some((s) => s.server !== null))
 const { data: names } = useServerNames(anySource)
 const refresh = useRefreshSnapshots()
+const uploads = useUploads()
+// The row says Uploading while this tab is still sending the file.
+const statusLabel = (s: Snapshot) => {
+  const u = uploads.value.find((e) => e.id === s.id && e.state === 'uploading')
+  return u ? uploadingLabel(u.sent, u.size) : snapshotStatus(s.status).label
+}
 const actionId = ref<number | null>(null)
 const { action, error: actionError } = useActionPoll(actionId)
 watch(
@@ -166,7 +173,7 @@ function started(s: Snapshot, a: Action) {
             </RouterLink>
             <span v-else class="wrap-anywhere">{{ deletedSource(s.server_name) }}</span>
             <span class="hidden sm:inline">{{ s.location.name }}</span>
-            <span class="font-medium text-default">{{ snapshotStatus(s.status).label }}</span>
+            <span class="font-medium text-default">{{ statusLabel(s) }}</span>
           </span>
         </span>
         <template #trailing>
