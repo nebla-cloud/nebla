@@ -320,6 +320,9 @@ const (
 	maxUploadRetryAfter = time.Minute
 	uploadBackoffBase   = time.Second
 	uploadBackoffMax    = 8 * time.Second
+	// maxUploadNotReady bounds the wait for upload_not_ready, under the import job's 5-minute window for the
+	// first byte.
+	maxUploadNotReady = 4 * time.Minute
 )
 
 // shortReadError reports that the source held fewer bytes than the declared size; retrying cannot help.
@@ -367,9 +370,11 @@ func (s *SnapshotsService) CancelUpload(ctx context.Context, id int64) error {
 }
 
 // Upload creates a snapshot from a local image and sends r in sequential chunks, resuming from the
-// server's offset after a network error, a 5xx, upload_not_ready or upload_offset_mismatch. It gives up
-// after 5 consecutive failures at one offset. Other API errors are returned as *Error. The returned
-// action runs in the background once every byte is in.
+// server's offset after a network error, a 5xx or upload_offset_mismatch. It gives up after 5
+// consecutive failures at one offset. It waits out upload_not_ready for up to 4 minutes while the
+// import job readies the upload. Other API errors, upload_failed included, are returned as *Error,
+// and an upload the server closed after a lost reply is returned as upload_closed. The returned action
+// runs in the background once every byte is in.
 func (s *SnapshotsService) Upload(ctx context.Context, opts SnapshotUploadOpts, r io.ReaderAt) (SnapshotCreateResult, error) {
 	var w struct {
 		Snapshot wire.Snapshot `json:"snapshot"`
@@ -404,6 +409,7 @@ func (s *SnapshotsService) Upload(ctx context.Context, opts SnapshotUploadOpts, 
 	}
 	offset := w.Upload.Offset
 	failures := 0
+	var notReadySince time.Time
 	for offset < size {
 		if err := ctx.Err(); err != nil {
 			return res, err
@@ -417,6 +423,7 @@ func (s *SnapshotsService) Upload(ctx context.Context, opts SnapshotUploadOpts, 
 				return res, fmt.Errorf("nebla: upload: server reported offset %d at %d of %d", st.Offset, offset, size)
 			}
 			failures = 0
+			notReadySince = time.Time{}
 			offset = st.Offset
 			if opts.Progress != nil {
 				opts.Progress(offset, size)
@@ -428,6 +435,24 @@ func (s *SnapshotsService) Upload(ctx context.Context, opts SnapshotUploadOpts, 
 		}
 		if !uploadRetryable(err) {
 			return res, err
+		}
+		if errors.Is(err, ErrUploadNotReady) {
+			// The import job readies the upload once River runs it, which a busy queue delays: bound the wait by
+			// time, not by tries.
+			now := uploadNow()
+			if notReadySince.IsZero() {
+				notReadySince = now
+			}
+			if now.Sub(notReadySince) >= maxUploadNotReady {
+				return res, err
+			}
+			if wait <= 0 {
+				wait = uploadBackoffBase
+			}
+			if err := retrySleep(ctx, min(wait, maxUploadRetryAfter)); err != nil {
+				return res, err
+			}
+			continue
 		}
 		failures++
 		if failures >= maxUploadFailures {
@@ -450,6 +475,23 @@ func (s *SnapshotsService) Upload(ctx context.Context, opts SnapshotUploadOpts, 
 			}
 			continue
 		}
+		switch {
+		case status.State == string(wire.SnapshotUploadStatusStateClosed):
+			// The PUT's reply was lost, often the completing PUT that waited for Proxmox, and the upload is over:
+			// either the import finished meanwhile or the upload failed, and the snapshot's action says why.
+			if snap, gerr := s.Get(ctx, id); gerr == nil && snap.Status == SnapshotStatusAvailable {
+				if opts.Progress != nil {
+					opts.Progress(size, size)
+				}
+				return res, nil
+			}
+			return res, errUploadFailedClosed
+		case status.State == string(wire.SnapshotUploadStatusStateProcessing) && status.Offset >= size:
+			if opts.Progress != nil {
+				opts.Progress(size, size)
+			}
+			return res, nil
+		}
 		if status.Offset != offset {
 			failures = 0
 			offset = status.Offset
@@ -461,6 +503,13 @@ func (s *SnapshotsService) Upload(ctx context.Context, opts SnapshotUploadOpts, 
 	return res, nil
 }
 
+// errUploadFailedClosed is what Upload returns when the server closed the upload after a reply was lost.
+var errUploadFailedClosed = &Error{StatusCode: http.StatusGone, Code: CodeUploadClosed,
+	Message: "the upload failed; see the snapshot's action for why"}
+
+// uploadNow is the clock Upload bounds upload_not_ready by; tests replace it.
+var uploadNow = time.Now
+
 // uploadRetryable reports whether a failed chunk is worth resuming from the server's offset.
 func uploadRetryable(err error) bool {
 	var sr *shortReadError
@@ -471,6 +520,10 @@ func uploadRetryable(err error) bool {
 	if !errors.As(err, &ae) {
 		var de *DecodeError
 		return !errors.As(err, &de)
+	}
+	if ae.Code == CodeUploadFailed {
+		// Proxmox failed to store the file: the upload is over, though the status is a 502.
+		return false
 	}
 	return ae.StatusCode >= 500 || ae.Code == CodeUploadNotReady || ae.Code == CodeUploadOffsetMismatch
 }

@@ -148,6 +148,8 @@ type uploadFake struct {
 	size    int64
 	puts    []int64
 	gets    int
+	// getState overrides the state GET reports.
+	getState string
 	putFunc func(w http.ResponseWriter, r *http.Request, off int64, body []byte, u *uploadFake) bool
 }
 
@@ -169,6 +171,9 @@ func (u *uploadFake) install(f *fake, chunkMax int64) {
 		state := "receiving"
 		if off == u.size {
 			state = "processing"
+		}
+		if u.getState != "" {
+			state = u.getState
 		}
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprintf(w, `{"offset":%d,"size":%d,"state":%q}`, off, u.size, state)
@@ -358,4 +363,123 @@ func TestSnapshotUploadShortSource(t *testing.T) {
 	assert.Contains(t, err.Error(), "offset 1048576")
 	assert.Empty(t, *waits)
 	assert.Empty(t, u.puts)
+}
+
+// lostLastReply takes the completing chunk and then answers 504, as a proxy that timed out while Proxmox settled.
+func lostLastReply(w http.ResponseWriter, r *http.Request, off int64, body []byte, u *uploadFake) bool {
+	if off+int64(len(body)) == u.size && int64(len(u.data)) == off {
+		u.data = append(u.data, body...)
+		w.WriteHeader(http.StatusGatewayTimeout)
+		return true
+	}
+	return false
+}
+
+func TestSnapshotUploadLostLastReply(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		getState string
+		snapshot string
+		wantErr  bool
+	}{
+		{"processing", "", "", false},
+		{"closed and failed", "closed", "error", true},
+		{"closed and finished", "closed", "available", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			noSleep(t)
+			c, f := newFake(t)
+			in := uploadInput(3 << 20)
+			u := &uploadFake{size: int64(len(in)), getState: tc.getState, putFunc: lostLastReply}
+			u.install(f, 32<<20)
+			if tc.snapshot != "" {
+				f.handleFunc("GET", "/v1/snapshots/9", func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					fmt.Fprintf(w, `{"id":9,"name":"a","status":%q,"location":{"id":1,"name":"lon1"},"created":"2026-01-01T00:00:00Z"}`, tc.snapshot)
+				})
+			}
+			var last int64
+			_, err := c.Snapshots.Upload(context.Background(), SnapshotUploadOpts{FileName: "a.raw", Size: int64(len(in)), Location: "lon1", ChunkSize: 2 << 20,
+				Progress: func(s, _ int64) { last = s }}, bytes.NewReader(in))
+			assert.Equal(t, in, u.data)
+			if tc.wantErr {
+				require.ErrorIs(t, err, ErrUploadClosed)
+				assert.Contains(t, err.Error(), "see the snapshot's action")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, int64(len(in)), last)
+		})
+	}
+}
+
+func TestSnapshotUploadFailedIsFinal(t *testing.T) {
+	waits := noSleep(t)
+	c, f := newFake(t)
+	in := uploadInput(1 << 20)
+	u := &uploadFake{size: int64(len(in))}
+	n := 0
+	u.putFunc = func(w http.ResponseWriter, r *http.Request, off int64, body []byte, u *uploadFake) bool {
+		n++
+		apiErr(w, 502, "upload_failed")
+		return true
+	}
+	u.install(f, 32<<20)
+	_, err := c.Snapshots.Upload(context.Background(), SnapshotUploadOpts{FileName: "a.raw", Size: int64(len(in)), Location: "lon1"}, bytes.NewReader(in))
+	require.ErrorIs(t, err, ErrUploadFailed)
+	assert.Equal(t, 1, n)
+	assert.Empty(t, *waits)
+}
+
+// fakeClock makes retrySleep advance uploadNow instead of waiting.
+func fakeClock(t *testing.T) {
+	t.Helper()
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	oldSleep, oldNow := retrySleep, uploadNow
+	retrySleep = func(ctx context.Context, d time.Duration) error { now = now.Add(d); return ctx.Err() }
+	uploadNow = func() time.Time { return now }
+	t.Cleanup(func() { retrySleep, uploadNow = oldSleep, oldNow })
+}
+
+func TestSnapshotUploadNotReadyWaitsMinutes(t *testing.T) {
+	fakeClock(t)
+	c, f := newFake(t)
+	in := uploadInput(1 << 20)
+	u := &uploadFake{size: int64(len(in))}
+	n := 0
+	u.putFunc = func(w http.ResponseWriter, r *http.Request, off int64, body []byte, u *uploadFake) bool {
+		n++
+		// Ready after 3 minutes of 2-second Retry-Afters: far past the 5-failure budget.
+		if n <= 90 {
+			w.Header().Set("Retry-After", "2")
+			apiErr(w, 409, "upload_not_ready")
+			return true
+		}
+		return false
+	}
+	u.install(f, 32<<20)
+	_, err := c.Snapshots.Upload(context.Background(), SnapshotUploadOpts{FileName: "a.raw", Size: int64(len(in)), Location: "lon1"}, bytes.NewReader(in))
+	require.NoError(t, err)
+	assert.Equal(t, in, u.data)
+	assert.Equal(t, 91, n)
+}
+
+func TestSnapshotUploadNotReadyGivesUpAfterFourMinutes(t *testing.T) {
+	fakeClock(t)
+	c, f := newFake(t)
+	in := uploadInput(1 << 20)
+	u := &uploadFake{size: int64(len(in))}
+	n := 0
+	u.putFunc = func(w http.ResponseWriter, r *http.Request, off int64, body []byte, u *uploadFake) bool {
+		n++
+		w.Header().Set("Retry-After", "2")
+		apiErr(w, 409, "upload_not_ready")
+		return true
+	}
+	u.install(f, 32<<20)
+	start := uploadNow()
+	_, err := c.Snapshots.Upload(context.Background(), SnapshotUploadOpts{FileName: "a.raw", Size: int64(len(in)), Location: "lon1"}, bytes.NewReader(in))
+	require.ErrorIs(t, err, ErrUploadNotReady)
+	assert.Equal(t, 4*time.Minute, uploadNow().Sub(start))
+	assert.Equal(t, 121, n)
 }

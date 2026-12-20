@@ -133,7 +133,9 @@ object: `{"offset": 0, "size": ..., "chunk_max": 67108864}`. The upload lives at
   returns 410 `upload_closed` and the import carries on.
 
 The routes take the same tokens as the rest of the API. The SDK's `Snapshots.Upload` does the `POST` and all the chunks,
-and resumes from the reported offset after a network error, a 5xx, `upload_not_ready` or `upload_offset_mismatch`.
+and resumes from the reported offset after a network error, a 5xx or `upload_offset_mismatch`. It waits out
+`upload_not_ready` for up to 4 minutes. When a chunk's reply is lost and `GET` then shows `closed`, it returns
+`upload_closed` unless the snapshot is already `available`; the action says why the upload failed.
 
 Errors from the upload routes:
 
