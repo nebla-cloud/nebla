@@ -4,6 +4,7 @@
 package nebla
 
 import (
+	"bytes"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -75,6 +76,7 @@ func (f *fake) count() int {
 
 func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
+	r.Body = io.NopCloser(bytes.NewReader(body))
 	f.mu.Lock()
 	f.reqs = append(f.reqs, fakeReq{r, body})
 	rt, ok := f.routes[r.Method+" "+r.URL.Path]

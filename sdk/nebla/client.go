@@ -12,7 +12,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/nebla-cloud/nebla/sdk/nebla/internal/wire"
 )
@@ -28,6 +30,8 @@ type Client struct {
 	hc        *http.Client
 	retry     RetryPolicy
 	httpc     *http.Client
+	// rawc is httpc without the retrying transport, for bodies that cannot be replayed.
+	rawc *http.Client
 
 	// Actions lists and waits for actions.
 	Actions *ActionsService
@@ -90,6 +94,9 @@ func NewClient(opts ...Option) *Client {
 	if rt == nil {
 		rt = http.DefaultTransport
 	}
+	raw := hc
+	raw.Transport = rt
+	c.rawc = &raw
 	hc.Transport = retryTransport{base: rt, policy: c.retry}
 	c.httpc = &hc
 	c.Actions = &ActionsService{c: c}
@@ -175,6 +182,49 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		return &DecodeError{StatusCode: res.StatusCode, Err: err}
 	}
 	return nil
+}
+
+// doRaw sends an application/octet-stream body of length n with no transport retries and decodes a 2xx
+// JSON reply into out. On an API error it also returns the reply's Retry-After, or zero.
+func (c *Client) doRaw(ctx context.Context, method, path string, header http.Header, body io.Reader, n int64, out any) (time.Duration, error) {
+	if c.endpoint == "" {
+		return 0, errors.New("nebla: endpoint is not set (use WithEndpoint)")
+	}
+	if c.token == "" {
+		return 0, errors.New("nebla: token is not set (use WithToken)")
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.url(path, nil), body)
+	if err != nil {
+		return 0, fmt.Errorf("nebla: build request: %w", err)
+	}
+	req.ContentLength = n
+	for k, v := range header {
+		req.Header[k] = v
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("User-Agent", c.agent())
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/octet-stream")
+	res, err := c.rawc.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		var wait time.Duration
+		if s, err := strconv.Atoi(res.Header.Get("Retry-After")); err == nil && s > 0 {
+			wait = time.Duration(s) * time.Second
+		}
+		return wait, decodeError(res)
+	}
+	data, err := io.ReadAll(res.Body)
+	if err != nil {
+		return 0, fmt.Errorf("nebla: read response: %w", err)
+	}
+	if err := json.Unmarshal(data, out); err != nil {
+		return 0, &DecodeError{StatusCode: res.StatusCode, Err: err}
+	}
+	return 0, nil
 }
 
 func decodeError(res *http.Response) *Error {

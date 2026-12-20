@@ -158,9 +158,19 @@ type snapshotCreatedWire struct {
 }
 
 func TestJSONMatchesWire_SnapshotCreateResult(t *testing.T) {
-	assertWireJSON(t, "postSnapshots", nil, func(w snapshotCreatedWire) SnapshotCreateResult {
-		return SnapshotCreateResult{Snapshot: snapshotFromWire(w.Snapshot), Action: actionFromWire(w.Action)}
-	})
+	for _, f := range []string{"postSnapshots", "postSnapshots_upload"} {
+		t.Run(f, func(t *testing.T) {
+			assertWireJSON(t, f, nil, func(w snapshotCreatedWire) SnapshotCreateResult {
+				return SnapshotCreateResult{Snapshot: snapshotFromWire(w.Snapshot), Action: actionFromWire(w.Action)}
+			})
+		})
+	}
+}
+
+func TestJSONMatchesWire_UploadStatus(t *testing.T) {
+	for _, f := range []string{"getSnapshotUpload", "putSnapshotUpload"} {
+		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, nil, uploadStatusFromWire) })
+	}
 }
 
 func TestJSONMatchesWire_Network(t *testing.T) {

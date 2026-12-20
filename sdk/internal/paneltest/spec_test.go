@@ -190,6 +190,14 @@ var calls = map[string]call{
 		return one(c.Snapshots.Update(ctx, 1, nebla.SnapshotUpdateOpts{Name: nebla.Ptr("snap2")}))
 	},
 	"deleteSnapshot": func(ctx context.Context, c *nebla.Client) error { return one(c.Snapshots.Delete(ctx, 1)) },
+	"getSnapshotUpload": func(ctx context.Context, c *nebla.Client) error {
+		return one(c.Snapshots.UploadStatus(ctx, 1))
+	},
+	"putSnapshotUpload": func(ctx context.Context, c *nebla.Client) error {
+		// Upload creates the snapshot first, so the spec server also accepts postSnapshots for this call.
+		return one(c.Snapshots.Upload(ctx, nebla.SnapshotUploadOpts{FileName: "a.qcow2", Size: 3, Location: "lon1"}, strings.NewReader("abc")))
+	},
+	"deleteSnapshotUpload": func(ctx context.Context, c *nebla.Client) error { return c.Snapshots.CancelUpload(ctx, 1) },
 	"getSnapshotActions": func(ctx context.Context, c *nebla.Client) error {
 		return two(c.Snapshots.Actions(ctx, 1, nebla.ActionListOpts{}))
 	},
@@ -317,8 +325,12 @@ func (s *specServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, "find route: %v", err)
 		return
 	}
-	if route.Operation.OperationID != s.current {
-		s.fail(w, "request hit operation %s", route.Operation.OperationID)
+	opID := route.Operation.OperationID
+	fixture := opID
+	if s.current == "putSnapshotUpload" && opID == "postSnapshots" {
+		fixture = "postSnapshots_upload"
+	} else if opID != s.current {
+		s.fail(w, "request hit operation %s", opID)
 		return
 	}
 	in := &openapi3filter.RequestValidationInput{Request: r, PathParams: params, Route: route,
@@ -335,7 +347,7 @@ func (s *specServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	status := firstSuccess(route.Operation)
 	var body []byte
 	if status != http.StatusNoContent {
-		if body, err = os.ReadFile(filepath.Join(fixturesDir, s.current+".json")); err != nil {
+		if body, err = os.ReadFile(filepath.Join(fixturesDir, fixture+".json")); err != nil {
 			s.fail(w, "fixture: %v", err)
 			return
 		}

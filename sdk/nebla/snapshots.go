@@ -5,6 +5,10 @@ package nebla
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"strconv"
 	"time"
@@ -260,4 +264,182 @@ func (s *SnapshotsService) Actions(ctx context.Context, id int64, opts ActionLis
 // AllActions returns every action of a snapshot matching opts.
 func (s *SnapshotsService) AllActions(ctx context.Context, id int64, opts ActionListOpts) ([]Action, error) {
 	return listAll(ctx, s.c, snapshotPath(id, "/actions"), opts.values(), "actions", actionFromWire)
+}
+
+// SnapshotUploadOpts uploads a local disk image as a snapshot.
+type SnapshotUploadOpts struct {
+	// FileName names the image; it gives the default name and, when Format is empty, the format.
+	FileName string
+	// Size is the file's size in bytes.
+	Size int64
+	// Location is a location id or name.
+	Location    string
+	Name        string
+	Format      string
+	Checksum    string
+	OSFlavor    string
+	OSVersion   string
+	Description string
+	Labels      map[string]string
+	Protection  *ProtectionOpts
+	// ChunkSize is the bytes per request; 0 means 32 MiB. It is capped at the server's limit.
+	ChunkSize int64
+	// Progress is called after each accepted chunk; it may be nil.
+	Progress func(sent, total int64)
+}
+
+// UploadStatus is how much of an upload Nebla has taken.
+type UploadStatus struct {
+	Offset int64 `json:"offset"`
+	Size   int64 `json:"size"`
+	// State is waiting, receiving, processing or closed.
+	State string `json:"state"`
+}
+
+type snapshotUploadBody struct {
+	Upload      snapshotUploadFile `json:"upload"`
+	Location    string             `json:"location"`
+	Name        string             `json:"name,omitempty"`
+	Format      string             `json:"format,omitempty"`
+	Checksum    string             `json:"checksum,omitempty"`
+	OSFlavor    string             `json:"os_flavor,omitempty"`
+	OSVersion   string             `json:"os_version,omitempty"`
+	Description string             `json:"description,omitempty"`
+	Labels      map[string]string  `json:"labels,omitempty"`
+	Protection  *ProtectionOpts    `json:"protection,omitempty"`
+}
+
+type snapshotUploadFile struct {
+	FileName string `json:"file_name"`
+	Size     int64  `json:"size"`
+}
+
+const (
+	defaultUploadChunk  = 32 << 20
+	maxUploadFailures   = 5
+	maxUploadRetryAfter = time.Minute
+)
+
+func uploadStatusFromWire(w wire.SnapshotUploadStatus) UploadStatus {
+	return UploadStatus{Offset: w.Offset, Size: w.Size, State: string(w.State)}
+}
+
+// UploadStatus returns how much of a snapshot's upload Nebla has taken.
+func (s *SnapshotsService) UploadStatus(ctx context.Context, id int64) (UploadStatus, error) {
+	var w wire.SnapshotUploadStatus
+	if err := s.c.do(ctx, "GET", snapshotPath(id, "/upload"), nil, nil, &w); err != nil {
+		return UploadStatus{}, err
+	}
+	return uploadStatusFromWire(w), nil
+}
+
+// CancelUpload abandons a snapshot's upload.
+func (s *SnapshotsService) CancelUpload(ctx context.Context, id int64) error {
+	return s.c.do(ctx, "DELETE", snapshotPath(id, "/upload"), nil, nil, nil)
+}
+
+// Upload creates a snapshot from a local image and sends r in sequential chunks, resuming from the
+// server's offset after a network error, a 5xx, upload_not_ready or upload_offset_mismatch. It gives up
+// after 5 consecutive failures at one offset. Other API errors are returned as *Error. The returned
+// action runs in the background once every byte is in.
+func (s *SnapshotsService) Upload(ctx context.Context, opts SnapshotUploadOpts, r io.ReaderAt) (SnapshotCreateResult, error) {
+	var w struct {
+		Snapshot wire.Snapshot `json:"snapshot"`
+		Action   wire.Action   `json:"action"`
+		Upload   struct {
+			Offset   int64 `json:"offset"`
+			Size     int64 `json:"size"`
+			ChunkMax int64 `json:"chunk_max"`
+		} `json:"upload"`
+	}
+	body := snapshotUploadBody{
+		Upload:   snapshotUploadFile{FileName: opts.FileName, Size: opts.Size},
+		Location: opts.Location, Name: opts.Name, Format: opts.Format, Checksum: opts.Checksum,
+		OSFlavor: opts.OSFlavor, OSVersion: opts.OSVersion, Description: opts.Description,
+		Labels: opts.Labels, Protection: opts.Protection,
+	}
+	if err := s.c.do(ctx, "POST", "/snapshots", nil, body, &w); err != nil {
+		return SnapshotCreateResult{}, err
+	}
+	res := SnapshotCreateResult{Snapshot: snapshotFromWire(w.Snapshot), Action: actionFromWire(w.Action)}
+	id := w.Snapshot.ID
+	size := w.Upload.Size
+	if size == 0 {
+		size = opts.Size
+	}
+	chunk := opts.ChunkSize
+	if chunk <= 0 {
+		chunk = defaultUploadChunk
+	}
+	if w.Upload.ChunkMax > 0 && chunk > w.Upload.ChunkMax {
+		chunk = w.Upload.ChunkMax
+	}
+	offset := w.Upload.Offset
+	failures := 0
+	for offset < size {
+		if err := ctx.Err(); err != nil {
+			return res, err
+		}
+		n := min(chunk, size-offset)
+		var st wire.SnapshotUploadStatus
+		hdr := http.Header{"Upload-Offset": {strconv.FormatInt(offset, 10)}}
+		wait, err := s.c.doRaw(ctx, "PUT", snapshotPath(id, "/upload"), hdr, io.NewSectionReader(r, offset, n), n, &st)
+		if err == nil {
+			if st.Offset <= offset || st.Offset > size {
+				return res, fmt.Errorf("nebla: upload: server reported offset %d at %d of %d", st.Offset, offset, size)
+			}
+			failures = 0
+			offset = st.Offset
+			if opts.Progress != nil {
+				opts.Progress(offset, size)
+			}
+			continue
+		}
+		if cerr := ctx.Err(); cerr != nil {
+			return res, cerr
+		}
+		if !uploadRetryable(err) {
+			return res, err
+		}
+		failures++
+		if failures >= maxUploadFailures {
+			return res, err
+		}
+		if wait > 0 {
+			select {
+			case <-time.After(min(wait, maxUploadRetryAfter)):
+			case <-ctx.Done():
+				return res, ctx.Err()
+			}
+		}
+		status, serr := s.UploadStatus(ctx, id)
+		if serr != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				return res, cerr
+			}
+			var ae *Error
+			if errors.As(serr, &ae) && ae.StatusCode < 500 {
+				return res, serr
+			}
+			continue
+		}
+		if status.Offset != offset {
+			failures = 0
+			offset = status.Offset
+			if opts.Progress != nil && offset > 0 {
+				opts.Progress(offset, size)
+			}
+		}
+	}
+	return res, nil
+}
+
+// uploadRetryable reports whether a failed chunk is worth resuming from the server's offset.
+func uploadRetryable(err error) bool {
+	var ae *Error
+	if !errors.As(err, &ae) {
+		var de *DecodeError
+		return !errors.As(err, &de)
+	}
+	return ae.StatusCode >= 500 || ae.Code == CodeUploadNotReady || ae.Code == CodeUploadOffsetMismatch
 }

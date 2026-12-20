@@ -4,7 +4,17 @@
 package nebla
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/rand"
+	"net/http"
+	"os"
+	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -128,4 +138,178 @@ func TestSnapshotActions(t *testing.T) {
 	all, err := c.Snapshots.AllActions(ctx, 9, ActionListOpts{})
 	require.NoError(t, err)
 	assert.Len(t, all, 1)
+}
+
+// uploadFake serves POST /v1/snapshots and the upload endpoints for size bytes.
+type uploadFake struct {
+	mu      sync.Mutex
+	data    []byte
+	size    int64
+	puts    []int64
+	gets    int
+	putFunc func(w http.ResponseWriter, r *http.Request, off int64, body []byte, u *uploadFake) bool
+}
+
+func (u *uploadFake) install(f *fake, chunkMax int64) {
+	f.handleFunc("POST", "/v1/snapshots", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(201)
+		fix, _ := os.ReadFile("testdata/postSnapshots.json")
+		var m map[string]json.RawMessage
+		_ = json.Unmarshal(fix, &m)
+		m["upload"] = json.RawMessage(fmt.Sprintf(`{"offset":0,"size":%d,"chunk_max":%d}`, u.size, chunkMax))
+		_ = json.NewEncoder(w).Encode(m)
+	})
+	f.handleFunc("GET", "/v1/snapshots/9/upload", func(w http.ResponseWriter, r *http.Request) {
+		u.mu.Lock()
+		u.gets++
+		off := int64(len(u.data))
+		u.mu.Unlock()
+		state := "receiving"
+		if off == u.size {
+			state = "processing"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"offset":%d,"size":%d,"state":%q}`, off, u.size, state)
+	})
+	f.handleFunc("PUT", "/v1/snapshots/9/upload", func(w http.ResponseWriter, r *http.Request) {
+		off, _ := strconv.ParseInt(r.Header.Get("Upload-Offset"), 10, 64)
+		body, _ := io.ReadAll(r.Body)
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		if u.putFunc != nil && u.putFunc(w, r, off, body, u) {
+			return
+		}
+		u.puts = append(u.puts, off)
+		if off != int64(len(u.data)) {
+			apiErr(w, 409, "upload_offset_mismatch")
+			return
+		}
+		u.data = append(u.data, body...)
+		state := "receiving"
+		if int64(len(u.data)) == u.size {
+			state = "processing"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"offset":%d,"size":%d,"state":%q}`, len(u.data), u.size, state)
+	})
+}
+
+func apiErr(w http.ResponseWriter, status int, code string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	fmt.Fprintf(w, `{"error":{"code":%q,"message":"m"}}`, code)
+}
+
+func uploadInput(n int) []byte {
+	b := make([]byte, n)
+	_, _ = rand.New(rand.NewSource(1)).Read(b)
+	return b
+}
+
+func TestSnapshotUploadChunks(t *testing.T) {
+	c, f := newFake(t)
+	in := uploadInput(5 << 20)
+	u := &uploadFake{size: int64(len(in))}
+	u.install(f, 32<<20)
+	var last [2]int64
+	res, err := c.Snapshots.Upload(context.Background(), SnapshotUploadOpts{
+		FileName: "a.qcow2", Size: int64(len(in)), Location: "lon1", ChunkSize: 2 << 20,
+		Progress: func(s, t int64) { last = [2]int64{s, t} },
+	}, bytes.NewReader(in))
+	require.NoError(t, err)
+	assert.Equal(t, int64(9), res.Snapshot.ID)
+	assert.Equal(t, []int64{0, 2097152, 4194304}, u.puts)
+	assert.Equal(t, in, u.data)
+	assert.Equal(t, [2]int64{5242880, 5242880}, last)
+	_, body := f.last()
+	_ = body
+}
+
+func TestSnapshotUploadResumes(t *testing.T) {
+	c, f := newFake(t)
+	in := uploadInput(5 << 20)
+	u := &uploadFake{size: int64(len(in))}
+	dropped := false
+	u.putFunc = func(w http.ResponseWriter, r *http.Request, off int64, body []byte, u *uploadFake) bool {
+		if off == 2<<20 && !dropped {
+			dropped = true
+			u.data = append(u.data, body[:len(body)/2]...)
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			_ = conn.Close()
+			return true
+		}
+		return false
+	}
+	u.install(f, 32<<20)
+	_, err := c.Snapshots.Upload(context.Background(), SnapshotUploadOpts{FileName: "a.qcow2", Size: int64(len(in)), Location: "lon1", ChunkSize: 2 << 20}, bytes.NewReader(in))
+	require.NoError(t, err)
+	assert.Equal(t, in, u.data)
+	assert.GreaterOrEqual(t, u.gets, 1)
+}
+
+func TestSnapshotUploadNotReady(t *testing.T) {
+	c, f := newFake(t)
+	in := uploadInput(1 << 20)
+	u := &uploadFake{size: int64(len(in))}
+	first := true
+	u.putFunc = func(w http.ResponseWriter, r *http.Request, off int64, body []byte, u *uploadFake) bool {
+		if first {
+			first = false
+			w.Header().Set("Retry-After", "0")
+			apiErr(w, 409, "upload_not_ready")
+			return true
+		}
+		return false
+	}
+	u.install(f, 32<<20)
+	_, err := c.Snapshots.Upload(context.Background(), SnapshotUploadOpts{FileName: "a.raw", Size: int64(len(in)), Location: "lon1"}, bytes.NewReader(in))
+	require.NoError(t, err)
+	assert.Equal(t, in, u.data)
+}
+
+func TestSnapshotUploadGivesUp(t *testing.T) {
+	c, f := newFake(t)
+	in := uploadInput(1 << 20)
+	u := &uploadFake{size: int64(len(in))}
+	n := 0
+	u.putFunc = func(w http.ResponseWriter, r *http.Request, off int64, body []byte, u *uploadFake) bool {
+		n++
+		apiErr(w, 500, "internal_error")
+		return true
+	}
+	u.install(f, 32<<20)
+	_, err := c.Snapshots.Upload(context.Background(), SnapshotUploadOpts{FileName: "a.raw", Size: int64(len(in)), Location: "lon1"}, bytes.NewReader(in))
+	require.Error(t, err)
+	assert.Equal(t, 5, n)
+}
+
+func TestSnapshotUploadAPIError(t *testing.T) {
+	c, f := newFake(t)
+	in := uploadInput(1 << 20)
+	u := &uploadFake{size: int64(len(in))}
+	n := 0
+	u.putFunc = func(w http.ResponseWriter, r *http.Request, off int64, body []byte, u *uploadFake) bool {
+		n++
+		apiErr(w, 422, "image_invalid")
+		return true
+	}
+	u.install(f, 32<<20)
+	_, err := c.Snapshots.Upload(context.Background(), SnapshotUploadOpts{FileName: "a.raw", Size: int64(len(in)), Location: "lon1"}, bytes.NewReader(in))
+	var ae *Error
+	require.True(t, errors.As(err, &ae))
+	assert.Equal(t, CodeImageInvalid, ae.Code)
+	assert.Equal(t, 1, n)
+}
+
+func TestSnapshotUploadStatusCancel(t *testing.T) {
+	c, f := newFake(t)
+	f.handleFunc("GET", "/v1/snapshots/9/upload", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"offset":4,"size":10,"state":"receiving"}`)
+	})
+	f.handle("DELETE", "/v1/snapshots/9/upload", 204, "")
+	st, err := c.Snapshots.UploadStatus(context.Background(), 9)
+	require.NoError(t, err)
+	assert.Equal(t, UploadStatus{Offset: 4, Size: 10, State: "receiving"}, st)
+	require.NoError(t, c.Snapshots.CancelUpload(context.Background(), 9))
 }

@@ -99,6 +99,12 @@ const (
 	CodeVolumeServerMismatch       ErrorCode = "volume_server_mismatch"
 	CodeVolumeShrinkNotAllowed     ErrorCode = "volume_shrink_not_allowed"
 	CodeVolumesUnavailable         ErrorCode = "volumes_unavailable"
+	CodeUploadCancelled            ErrorCode = "upload_cancelled"
+	CodeUploadClosed               ErrorCode = "upload_closed"
+	CodeUploadFailed               ErrorCode = "upload_failed"
+	CodeUploadInterrupted          ErrorCode = "upload_interrupted"
+	CodeUploadNotReady             ErrorCode = "upload_not_ready"
+	CodeUploadOffsetMismatch       ErrorCode = "upload_offset_mismatch"
 	CodeUnreachable                ErrorCode = "unreachable"
 	CodeTimedOut                   ErrorCode = "timed_out"
 	CodeShutdownTimeout            ErrorCode = "shutdown_timeout"
@@ -201,6 +207,12 @@ var (
 	ErrVolumeServerMismatch       = &Error{Code: CodeVolumeServerMismatch}
 	ErrVolumeShrinkNotAllowed     = &Error{Code: CodeVolumeShrinkNotAllowed}
 	ErrVolumesUnavailable         = &Error{Code: CodeVolumesUnavailable}
+	ErrUploadCancelled            = &Error{Code: CodeUploadCancelled}
+	ErrUploadClosed               = &Error{Code: CodeUploadClosed}
+	ErrUploadFailed               = &Error{Code: CodeUploadFailed}
+	ErrUploadInterrupted          = &Error{Code: CodeUploadInterrupted}
+	ErrUploadNotReady             = &Error{Code: CodeUploadNotReady}
+	ErrUploadOffsetMismatch       = &Error{Code: CodeUploadOffsetMismatch}
 	ErrUnreachable                = &Error{Code: CodeUnreachable}
 	ErrTimedOut                   = &Error{Code: CodeTimedOut}
 	ErrShutdownTimeout            = &Error{Code: CodeShutdownTimeout}
@@ -307,6 +319,12 @@ func KnownCodes() []ErrorCode {
 		CodeVolumeServerMismatch,
 		CodeVolumeShrinkNotAllowed,
 		CodeVolumesUnavailable,
+		CodeUploadCancelled,
+		CodeUploadClosed,
+		CodeUploadFailed,
+		CodeUploadInterrupted,
+		CodeUploadNotReady,
+		CodeUploadOffsetMismatch,
 		CodeUnreachable,
 		CodeTimedOut,
 		CodeShutdownTimeout,
