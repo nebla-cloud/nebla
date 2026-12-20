@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -222,11 +223,10 @@ func TestSnapshotUploadChunks(t *testing.T) {
 	assert.Equal(t, []int64{0, 2097152, 4194304}, u.puts)
 	assert.Equal(t, in, u.data)
 	assert.Equal(t, [2]int64{5242880, 5242880}, last)
-	_, body := f.last()
-	_ = body
 }
 
 func TestSnapshotUploadResumes(t *testing.T) {
+	noSleep(t)
 	c, f := newFake(t)
 	in := uploadInput(5 << 20)
 	u := &uploadFake{size: int64(len(in))}
@@ -249,6 +249,7 @@ func TestSnapshotUploadResumes(t *testing.T) {
 }
 
 func TestSnapshotUploadNotReady(t *testing.T) {
+	noSleep(t)
 	c, f := newFake(t)
 	in := uploadInput(1 << 20)
 	u := &uploadFake{size: int64(len(in))}
@@ -269,6 +270,7 @@ func TestSnapshotUploadNotReady(t *testing.T) {
 }
 
 func TestSnapshotUploadGivesUp(t *testing.T) {
+	noSleep(t)
 	c, f := newFake(t)
 	in := uploadInput(1 << 20)
 	u := &uploadFake{size: int64(len(in))}
@@ -312,4 +314,48 @@ func TestSnapshotUploadStatusCancel(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, UploadStatus{Offset: 4, Size: 10, State: "receiving"}, st)
 	require.NoError(t, c.Snapshots.CancelUpload(context.Background(), 9))
+}
+
+// noSleep replaces retrySleep for the test and records the waits.
+func noSleep(t *testing.T) *[]time.Duration {
+	t.Helper()
+	var waits []time.Duration
+	old := retrySleep
+	retrySleep = func(ctx context.Context, d time.Duration) error { waits = append(waits, d); return ctx.Err() }
+	t.Cleanup(func() { retrySleep = old })
+	return &waits
+}
+
+func TestSnapshotUploadBacksOff(t *testing.T) {
+	waits := noSleep(t)
+	c, f := newFake(t)
+	in := uploadInput(1 << 20)
+	u := &uploadFake{size: int64(len(in))}
+	n := 0
+	u.putFunc = func(w http.ResponseWriter, r *http.Request, off int64, body []byte, u *uploadFake) bool {
+		n++
+		if n <= 4 {
+			apiErr(w, 500, "internal_error")
+			return true
+		}
+		return false
+	}
+	u.install(f, 32<<20)
+	_, err := c.Snapshots.Upload(context.Background(), SnapshotUploadOpts{FileName: "a.raw", Size: int64(len(in)), Location: "lon1"}, bytes.NewReader(in))
+	require.NoError(t, err)
+	assert.Equal(t, []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second}, *waits)
+}
+
+func TestSnapshotUploadShortSource(t *testing.T) {
+	waits := noSleep(t)
+	c, f := newFake(t)
+	in := uploadInput(1 << 20)
+	u := &uploadFake{size: int64(len(in)) + 100}
+	u.install(f, 32<<20)
+	_, err := c.Snapshots.Upload(context.Background(), SnapshotUploadOpts{FileName: "a.raw", Size: u.size, Location: "lon1"}, bytes.NewReader(in))
+	require.Error(t, err)
+	assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	assert.Contains(t, err.Error(), "offset 1048576")
+	assert.Empty(t, *waits)
+	assert.Empty(t, u.puts)
 }

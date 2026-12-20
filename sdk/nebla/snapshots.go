@@ -318,7 +318,35 @@ const (
 	defaultUploadChunk  = 32 << 20
 	maxUploadFailures   = 5
 	maxUploadRetryAfter = time.Minute
+	uploadBackoffBase   = time.Second
+	uploadBackoffMax    = 8 * time.Second
 )
+
+// shortReadError reports that the source held fewer bytes than the declared size; retrying cannot help.
+type shortReadError struct{ offset int64 }
+
+func (e *shortReadError) Error() string {
+	return fmt.Sprintf("nebla: upload source ended early at offset %d: %v", e.offset, io.ErrUnexpectedEOF)
+}
+
+func (e *shortReadError) Unwrap() error { return io.ErrUnexpectedEOF }
+
+// chunkReader turns a premature EOF from the source into a shortReadError.
+type chunkReader struct {
+	r      io.Reader
+	offset int64
+	left   int64
+}
+
+func (c *chunkReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.left -= int64(n)
+	c.offset += int64(n)
+	if err == io.EOF && c.left > 0 {
+		err = &shortReadError{offset: c.offset}
+	}
+	return n, err
+}
 
 func uploadStatusFromWire(w wire.SnapshotUploadStatus) UploadStatus {
 	return UploadStatus{Offset: w.Offset, Size: w.Size, State: string(w.State)}
@@ -383,7 +411,7 @@ func (s *SnapshotsService) Upload(ctx context.Context, opts SnapshotUploadOpts, 
 		n := min(chunk, size-offset)
 		var st wire.SnapshotUploadStatus
 		hdr := http.Header{"Upload-Offset": {strconv.FormatInt(offset, 10)}}
-		wait, err := s.c.doRaw(ctx, "PUT", snapshotPath(id, "/upload"), hdr, io.NewSectionReader(r, offset, n), n, &st)
+		wait, err := s.c.doRaw(ctx, "PUT", snapshotPath(id, "/upload"), hdr, &chunkReader{r: io.NewSectionReader(r, offset, n), offset: offset, left: n}, n, &st)
 		if err == nil {
 			if st.Offset <= offset || st.Offset > size {
 				return res, fmt.Errorf("nebla: upload: server reported offset %d at %d of %d", st.Offset, offset, size)
@@ -405,12 +433,11 @@ func (s *SnapshotsService) Upload(ctx context.Context, opts SnapshotUploadOpts, 
 		if failures >= maxUploadFailures {
 			return res, err
 		}
-		if wait > 0 {
-			select {
-			case <-time.After(min(wait, maxUploadRetryAfter)):
-			case <-ctx.Done():
-				return res, ctx.Err()
-			}
+		if wait <= 0 {
+			wait = min(uploadBackoffBase<<(failures-1), uploadBackoffMax)
+		}
+		if err := retrySleep(ctx, min(wait, maxUploadRetryAfter)); err != nil {
+			return res, err
 		}
 		status, serr := s.UploadStatus(ctx, id)
 		if serr != nil {
@@ -436,6 +463,10 @@ func (s *SnapshotsService) Upload(ctx context.Context, opts SnapshotUploadOpts, 
 
 // uploadRetryable reports whether a failed chunk is worth resuming from the server's offset.
 func uploadRetryable(err error) bool {
+	var sr *shortReadError
+	if errors.As(err, &sr) {
+		return false
+	}
 	var ae *Error
 	if !errors.As(err, &ae) {
 		var de *DecodeError
