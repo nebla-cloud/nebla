@@ -1,8 +1,8 @@
 # Snapshots
 
 A snapshot holds a copy of a server's boot disk or a disk image you import from a URL or upload from your computer.
-You can use either kind to build or rebuild servers. A snapshot taken from a server can also restore that server. Snapshots count against your
-project's quota and stay in the project even if you delete the original server.
+You can use either kind to build or rebuild servers. A snapshot taken from a server can also restore that server.
+Snapshots count against your project's quota and stay in the project even if you delete the original server.
 
 You can manage snapshots on the Snapshots page, on a server's Snapshots tab, with the API, or with the
 [CLI](cli.md) (`nebla snapshot ...`).
