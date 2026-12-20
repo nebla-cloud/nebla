@@ -22,6 +22,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/nebla-cloud/nebla/sdk/nebla"
@@ -65,12 +66,23 @@ func newAPI(env Env, t Target) (*API, error) {
 	return &API{C: c, endpoint: ep}, nil
 }
 
-// retryTransport retries GETs on 429, 502, 503, 504 and network errors.
+// retryTransport retries GETs on 429, 502, 503, 504 and network errors, and bounds each request by
+// requestTimeout except an upload chunk.
 type retryTransport struct{ base http.RoundTripper }
+
+// uploadChunk reports whether req is an image upload chunk: it carries up to a chunk of bytes at the link's speed, and
+// the one that completes the file waits for Proxmox to store it, so no fixed bound fits. The command's context still
+// ends it.
+func uploadChunk(req *http.Request) bool {
+	return req.Method == http.MethodPut && strings.HasSuffix(req.URL.Path, "/upload")
+}
 
 func (t retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	for attempt := 0; ; attempt++ {
-		ctx, cancel := context.WithTimeout(req.Context(), requestTimeout)
+		ctx, cancel := req.Context(), context.CancelFunc(func() {})
+		if !uploadChunk(req) {
+			ctx, cancel = context.WithTimeout(ctx, requestTimeout)
+		}
 		res, err := t.base.RoundTrip(req.WithContext(ctx))
 		if err != nil {
 			cancel()

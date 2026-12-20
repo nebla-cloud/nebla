@@ -347,3 +347,32 @@ func TestEmpty200NoFollowUp(t *testing.T) {
 		t.Fatalf("requests=%d", n)
 	}
 }
+
+func TestUploadChunkHasNoRequestTimeout(t *testing.T) {
+	old := requestTimeout
+	requestTimeout = 50 * time.Millisecond
+	defer func() { requestTimeout = old }()
+	a, _ := stubAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPost:
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, `{"snapshot":{"id":9},"action":{"id":1},"upload":{"offset":0,"size":4,"chunk_max":4}}`)
+		case r.Method == http.MethodPut:
+			// Slower than requestTimeout, as a big chunk on a slow link or the completing PUT is.
+			time.Sleep(200 * time.Millisecond)
+			fmt.Fprint(w, `{"offset":4,"size":4,"state":"processing"}`)
+		default:
+			time.Sleep(200 * time.Millisecond)
+			fmt.Fprint(w, `{"offset":4,"size":4,"state":"processing"}`)
+		}
+	})
+	_, err := a.C.Snapshots.Upload(context.Background(), nebla.SnapshotUploadOpts{FileName: "a.raw", Size: 4, Location: "lon1"}, strings.NewReader("abcd"))
+	if err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	// Other requests keep the bound.
+	if _, err := a.C.Snapshots.UploadStatus(context.Background(), 9); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("status err=%v", err)
+	}
+}
