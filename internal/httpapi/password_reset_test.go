@@ -20,7 +20,6 @@ import (
 	"io"
 	"mime"
 	"mime/multipart"
-	"mime/quotedprintable"
 	"net/http"
 	"net/mail"
 	"net/url"
@@ -35,6 +34,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/auth"
 	"github.com/nebla-cloud/nebla/internal/ext"
 	"github.com/nebla-cloud/nebla/internal/httpapi"
+	nebmail "github.com/nebla-cloud/nebla/internal/mail"
 	"github.com/nebla-cloud/nebla/internal/mail/mailtest"
 	"github.com/nebla-cloud/nebla/internal/pve/fake"
 	"github.com/nebla-cloud/nebla/internal/testutil"
@@ -83,10 +83,19 @@ func plainBody(t *testing.T, raw string) string {
 		if !strings.HasPrefix(p.Header.Get("Content-Type"), "text/plain") {
 			continue
 		}
-		b, err := io.ReadAll(quotedprintable.NewReader(p))
+		b, err := io.ReadAll(p) // NextPart already undoes quoted-printable
 		require.NoError(t, err)
 		return string(b)
 	}
+}
+
+// A token may start with two hex digits, which a second quoted-printable decode would eat.
+func TestPlainBodyDecodesOnce(t *testing.T) {
+	const link = "https://panel.example.test/reset-password#token=AB12_xyz"
+	srv := mailtest.Start(t, mailtest.Options{})
+	c := nebmail.Config{Host: srv.Host(), Port: srv.Port(), Security: nebmail.EncryptionNone, From: "nebla@example.test"}
+	require.NoError(t, nebmail.NewSMTP(c, "").Send(t.Context(), "a@example.test", nebmail.ResetLink(link)))
+	require.Equal(t, link, mailedLink(t, srv, "a@example.test"))
 }
 
 var resetLinkRE = regexp.MustCompile(`https?://\S+`)
