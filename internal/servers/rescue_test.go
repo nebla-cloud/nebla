@@ -17,10 +17,15 @@ package servers_test
 
 import (
 	"context"
-	"github.com/nebla-cloud/nebla/internal/servers"
-	"github.com/stretchr/testify/require"
+	"io"
 	"net/http"
 	"testing"
+
+	"github.com/nebla-cloud/nebla/internal/catalog"
+	"github.com/nebla-cloud/nebla/internal/pve"
+	"github.com/nebla-cloud/nebla/internal/servers"
+	"github.com/nebla-cloud/nebla/internal/testutil"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRescueLifecycle(t *testing.T) {
@@ -59,4 +64,99 @@ func TestRescueLifecycle(t *testing.T) {
 	require.Empty(t, vm2.Config["sata0"])
 	require.Empty(t, vm2.Config["sata1"])
 	require.Equal(t, servers.StatusOff, status(t, e, id))
+}
+
+// Interrupt the real worker after each successful PUT, before it sees the
+// reply. Every attempt reloads the journal from PostgreSQL.
+type interruptedClient struct {
+	pve.Client
+	cancel context.CancelFunc
+	writes int
+	lost   bool
+}
+
+func (c *interruptedClient) SetConfigDigest(ctx context.Context, node string, id int, patch map[string]string, digest string) error {
+	if err := c.Client.SetConfigDigest(ctx, node, id, patch, digest); err != nil {
+		return err
+	}
+	c.writes++
+	if c.lost {
+		return io.ErrUnexpectedEOF
+	}
+	c.cancel()
+	return context.Canceled
+}
+func TestRescueWorkerReplay(t *testing.T) {
+	for _, lost := range []bool{true, false} {
+		t.Run(map[bool]string{true: "lost_reply", false: "worker_killed"}[lost], func(t *testing.T) {
+			ctx := context.Background()
+			e, w := directEnv(t)
+			id := builtServer(t, e, w, "recover").ServerID
+			vmid := vmidOf(t, e, id)
+			vm, _ := e.App.PVE.VM(vmid)
+			e.App.PVE.SetNodeVersion(vm.Node, "9.2.32")
+			e.App.PVE.SetVMConfig(vmid, "onboot", "1")
+			e.App.PVE.SetVMConfig(vmid, "boot", "order=scsi0;net0")
+			pc, err := e.App.Catalog.ProxmoxFor(ctx, e.Location)
+			require.NoError(t, err)
+			hook := &interruptedClient{Client: pc, lost: lost}
+			o := opts(e)
+			o.Catalog = catalog.New(o.SQL, o.Ent, catalog.Options{SecretKey: []byte(testutil.SecretKey), NewClient: func(pve.Conn) pve.Client { return hook }})
+			for _, op := range []string{"enter_rescue", "exit_rescue"} {
+				action := startAction(t, e, id, op, map[string]any{})
+				args := queuedArgs[servers.RescueArgs](t, e, action)
+				for i := 0; i < 5; i++ {
+					run, cancel := context.WithCancel(ctx)
+					hook.cancel = cancel
+					err := servers.NewRescueWorker(o).Work(run, jobOf(args, 1))
+					cancel()
+					actual, _ := e.App.PVE.VM(vmid)
+					require.Equal(t, vm.Config["scsi0"], actual.Config["scsi0"])
+					require.Equal(t, vm.Config["ide2"], actual.Config["ide2"])
+					if err == nil {
+						break
+					}
+					require.ErrorIs(t, err, context.Canceled)
+					require.Equal(t, "stopped", actual.Status)
+				}
+				waitOK(t, e, action)
+			}
+			require.Equal(t, 6, hook.writes)
+			actual, _ := e.App.PVE.VM(vmid)
+			require.Equal(t, "1", actual.Config["onboot"])
+			require.Equal(t, "order=scsi0;net0", actual.Config["boot"])
+			require.Equal(t, "running", actual.Status)
+		})
+	}
+}
+func TestRescueRefusesChangedBoot(t *testing.T) {
+	for _, key := range []string{"sata0", "boot"} {
+		t.Run(key, func(t *testing.T) {
+			e := workerEnv(t, nil)
+			s := e.CreateServer("repair", nil)
+			waitOK(t, e, s.ActionID)
+			id := s.ServerID
+			vmid := vmidOf(t, e, id)
+			vm, _ := e.App.PVE.VM(vmid)
+			e.App.PVE.SetNodeVersion(vm.Node, "9.2.32")
+			waitOK(t, e, startAction(t, e, id, "enter_rescue", map[string]any{}))
+			waitOK(t, e, startAction(t, e, id, "poweroff", nil))
+			pc, err := e.App.Catalog.ProxmoxFor(context.Background(), e.Location)
+			require.NoError(t, err)
+			if key == "sata0" {
+				require.NoError(t, pc.SetConfigDigest(context.Background(), vm.Node, vmid, map[string]string{"delete": "sata0"}, ""))
+			} else {
+				e.App.PVE.SetVMConfig(vmid, "boot", "order=scsi0")
+			}
+			a := testutil.WaitAction(t, e.App.Ent, startAction(t, e, id, "poweron", nil))
+			require.NotNil(t, a.Error)
+			require.Equal(t, "rescue_config_conflict", a.Error.Code)
+			a = testutil.WaitAction(t, e.App.Ent, startAction(t, e, id, "exit_rescue", map[string]any{}))
+			require.NotNil(t, a.Error)
+			require.Equal(t, "rescue_config_conflict", a.Error.Code)
+			actual, _ := e.App.PVE.VM(vmid)
+			require.Equal(t, "stopped", actual.Status)
+			require.Equal(t, vm.Config["scsi0"], actual.Config["scsi0"])
+		})
+	}
 }

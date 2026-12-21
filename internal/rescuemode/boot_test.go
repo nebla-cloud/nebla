@@ -49,6 +49,10 @@ func TestBootReplay(t *testing.T) {
 						if len(patch) == 0 {
 							break
 						}
+						s.Before, s.Patch, s.Intent = Snapshot(cfg), patch, "config"
+						if !s.Recognized(cfg) {
+							t.Fatal("lost request", cfg)
+						}
 						// Simulate a crash before sending, then a lost reply after PVE applies it.
 						again, e := s.Next(cfg, enter)
 						if e != nil || !maps.Equal(again, patch) {
@@ -82,6 +86,9 @@ func TestBootReplay(t *testing.T) {
 						}
 						if strings.Contains(patch["delete"], "sata0") {
 							cfg["boot"] = " "
+						}
+						if !s.Recognized(cfg) {
+							t.Fatal("lost response", cfg, patch)
 						}
 						if !enter && s.RescueReady(cfg) {
 							t.Fatal("still in rescue")

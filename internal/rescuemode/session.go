@@ -36,7 +36,7 @@ type Session struct {
 	Force, Start, WasRunning bool
 	EnteredAt                *time.Time
 	ErrorCode                string
-	Original                 map[string]string
+	Original, Before, Patch  map[string]string
 	Live, Seed               string
 	LiveSize, SeedSize       int64
 	SeedInput                *Seed

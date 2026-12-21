@@ -18,13 +18,13 @@ package servers
 import (
 	"context"
 	"database/sql"
-	entsql "entgo.io/ent/dialect/sql"
 	"errors"
 	"fmt"
 	"maps"
 	"strings"
 	"time"
 
+	entsql "entgo.io/ent/dialect/sql"
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/db"
@@ -239,7 +239,8 @@ func (r *rescueRun) run(ctx context.Context) error {
 	j := r.j
 	if j.Original == nil {
 		if !r.enter {
-			return rm.ErrConflict
+			// An orphan before the first durable snapshot cannot have changed PVE.
+			return nil
 		}
 		cfg, err := r.read(ctx)
 		if err != nil {
@@ -259,6 +260,7 @@ func (r *rescueRun) run(ctx context.Context) error {
 			return rm.ErrConflict
 		}
 		j.Original = rm.Snapshot(cfg)
+		j.Before = j.Original
 		j.WasRunning = r.power == "running"
 		if err = r.save(ctx); err != nil {
 			return err
@@ -282,6 +284,13 @@ func (r *rescueRun) run(ctx context.Context) error {
 		cfg, err := r.read(ctx)
 		if err != nil {
 			return err
+		}
+		if !j.Recognized(cfg) {
+			return rm.ErrConflict
+		}
+		// An interrupted preflight never powered the guest down.
+		if !r.enter && (j.Step == "" || j.Step == "prepared") && j.NormalReady(cfg) {
+			return nil
 		}
 		target := r.enter && j.RescueReady(cfg) || !r.enter && j.NormalReady(cfg)
 		if target {
@@ -307,6 +316,7 @@ func (r *rescueRun) run(ctx context.Context) error {
 					return err
 				}
 			}
+			j.Before, j.Patch = rm.Snapshot(cfg), nil
 			j.Intent = ""
 			if err = r.save(ctx); err != nil {
 				return err
@@ -329,6 +339,7 @@ func (r *rescueRun) run(ctx context.Context) error {
 		if err != nil || len(patch) == 0 {
 			return rm.ErrConflict
 		}
+		j.Before, j.Patch = rm.Snapshot(cfg), patch
 		j.Step = "configuring"
 		j.Intent = "config"
 		if err = r.save(ctx); err != nil {
@@ -385,6 +396,7 @@ func (r *rescueRun) issue(ctx context.Context, op string) error {
 	} else if r.power != "running" || r.enter && !j.NormalReady(cfg) || !r.enter && !j.RescueReady(cfg) {
 		return rm.ErrConflict
 	}
+	j.Before, j.Patch = rm.Snapshot(cfg), nil
 	j.Intent = op
 	j.UPID = ""
 	if err = r.save(ctx); err != nil {
@@ -417,12 +429,7 @@ func (r *rescueRun) settle(ctx context.Context) error {
 		want = "running"
 	}
 	if j.UPID == "" {
-		if _, err := r.read(ctx); err != nil {
-			return err
-		}
-		if r.power != want {
-			return errUnsettled
-		}
+		return errUnsettled
 	} else if err := r.pc.WaitTask(ctx, j.Node, pve.UPID(j.UPID)); err != nil {
 		var task *pve.TaskError
 		if !errors.As(err, &task) {

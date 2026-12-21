@@ -145,3 +145,50 @@ func (s Session) Next(cfg map[string]string, enter bool) (map[string]string, err
 	}
 	return map[string]string{"delete": "onboot"}, nil
 }
+
+// Recognized accepts only the two sides of the last synchronous PUT. A
+// configuration belonging to another checkpoint is drift, even if it could
+// otherwise be a valid intermediate state.
+func (s Session) Recognized(cfg map[string]string) bool {
+	if !s.sameHardware(cfg) {
+		return false
+	}
+	actual := Snapshot(cfg)
+	if maps.Equal(s.Before, actual) {
+		return true
+	}
+	if s.Intent != "config" || s.Before == nil {
+		return false
+	}
+	want := maps.Clone(s.Before)
+	for k, v := range s.Patch {
+		if k == "delete" {
+			for _, key := range strings.Split(v, ",") {
+				delete(want, key)
+			}
+		} else {
+			want[k] = v
+		}
+	}
+	switch {
+	case s.Patch["sata0"] != "":
+		if !cd(actual["sata0"], s.Live) || !cd(actual["sata1"], s.Seed) {
+			return false
+		}
+		for _, k := range []string{"sata0", "sata1"} {
+			want[k] = actual[k]
+		}
+		if strings.HasPrefix(want["boot"], "order=") && (actual["boot"] == want["boot"]+";sata0;sata1" || actual["boot"] == want["boot"]+";sata1;sata0") {
+			want["boot"] = actual["boot"]
+		}
+	case s.Patch["boot"] == "order=sata0":
+		delete(want, "bootdisk")
+	case s.Patch["delete"] == "sata0,sata1":
+		if s.Before["boot"] == "order=sata0" {
+			want["boot"] = " "
+		} else if strings.HasPrefix(s.Before["boot"], "order=") {
+			want["boot"] = s.Original["boot"]
+		}
+	}
+	return maps.Equal(actual, want)
+}
