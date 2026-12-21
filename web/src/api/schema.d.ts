@@ -352,6 +352,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/settings/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the outgoing email settings */
+        get: operations["getAdminSettingsEmail"];
+        /** Save the outgoing email settings in the panel */
+        put: operations["putAdminSettingsEmail"];
+        post?: never;
+        /** Remove the panel's email settings; PANEL_SMTP_URL applies again, if set */
+        delete: operations["deleteAdminSettingsEmail"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/settings/email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a test email to the signed-in admin using the given settings, without saving them */
+        post: operations["postAdminSettingsEmailTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/users": {
         parameters: {
             query?: never;
@@ -2475,6 +2511,35 @@ export interface components {
             /** @enum {string} */
             image_imports?: "off" | "public" | "any";
         };
+        EmailSettings: {
+            /**
+             * @description Where the settings in use come from. A saved panel configuration wins over PANEL_SMTP_URL.
+             * @enum {string}
+             */
+            source: "panel" | "env" | "none";
+            host: string;
+            port: number;
+            /** @enum {string} */
+            security: "starttls" | "tls" | "none";
+            username: string;
+            from: string;
+            /** @description A password is stored; it is never returned. */
+            password_set: boolean;
+            /** @description PANEL_SMTP_URL is set, so removing the panel configuration falls back to it. */
+            env_available: boolean;
+            /** @description The saved settings cannot be used until the password is entered again. */
+            needs_password: boolean;
+        };
+        EmailSettingsInput: {
+            host: string;
+            port: number;
+            /** @enum {string} */
+            security: "starttls" | "tls" | "none";
+            username: string;
+            from: string;
+            /** @description Omit to keep the current password; send an empty string to remove it. */
+            password?: string;
+        };
         Passkey: {
             /** Format: int64 */
             id: number;
@@ -2512,6 +2577,8 @@ export interface components {
             signup_enabled: boolean;
             /** @description New accounts require proof of email ownership. */
             email_verification?: boolean;
+            /** @description Outgoing email is configured and readable, so people can reset a forgotten password by email. */
+            password_reset_enabled: boolean;
             branding: {
                 product_name: string;
                 logo_url: string;
@@ -4241,6 +4308,104 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminSettingsEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putAdminSettingsEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteAdminSettingsEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    postAdminSettingsEmailTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Sent */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

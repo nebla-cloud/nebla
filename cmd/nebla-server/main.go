@@ -37,6 +37,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/httpapi"
 	"github.com/nebla-cloud/nebla/internal/jobs"
 	"github.com/nebla-cloud/nebla/internal/mail"
+	"github.com/nebla-cloud/nebla/internal/mailsettings"
 	"github.com/nebla-cloud/nebla/internal/networks"
 	"github.com/nebla-cloud/nebla/internal/osimages"
 	"github.com/nebla-cloud/nebla/internal/primaryips"
@@ -75,7 +76,7 @@ func run() error {
 	if err := db.Migrate(ctx, pool); err != nil {
 		return err
 	}
-	sender, err := mail.New(cfg.SMTPURL, cfg.BaseURL)
+	envMail, haveEnvMail, err := mail.ParseURL(cfg.SMTPURL)
 	if err != nil {
 		return err
 	}
@@ -99,6 +100,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	var envMailCfg *mail.Config
+	if haveEnvMail {
+		envMailCfg = &envMail
+	}
+	mailSettings := mailsettings.New(mailsettings.Options{Settings: settings.New(client), Box: box, Env: envMailCfg,
+		BaseURL: cfg.BaseURL, Logger: log})
 	snapOpts := snapshots.WorkerOptions{SQL: sqlDB, Ent: client, Catalog: cat, Bus: bus, Logger: log,
 		Box: box, Settings: settings.New(client)}
 	uploads := snapshots.NewUploads(snapOpts, snapshots.UploadIdle)
@@ -225,7 +232,7 @@ func run() error {
 	}
 	srv := &http.Server{
 		Addr: cfg.Listen,
-		Handler: httpapi.New(httpapi.Deps{Pool: pool, SQL: sqlDB, Ent: client, Config: cfg, Logger: log, Mail: sender, Jobs: runner,
+		Handler: httpapi.New(httpapi.Deps{Pool: pool, SQL: sqlDB, Ent: client, Config: cfg, Logger: log, MailSettings: mailSettings, Jobs: runner,
 			Ext: exts, Bus: bus, Catalog: cat, OSImages: osi, Enroll: enr, Passkeys: passkeys, CatalogHooks: catalogHooks, ProjectHooks: projectHooks,
 			Uploads: uploads}),
 		ReadHeaderTimeout: 10 * time.Second,

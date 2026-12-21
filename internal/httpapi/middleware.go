@@ -60,8 +60,14 @@ var publicOps = map[string]bool{
 
 // adminOps need a panel admin; TestAdminOpsMatchSpec keeps it equal to the spec's /admin/ paths.
 var adminOps = map[string]bool{
-	"GetAdminSettings":     true,
-	"PutAdminSettings":     true,
+	"GetAdminSettings": true,
+	"PutAdminSettings": true,
+
+	"GetAdminSettingsEmail":      true,
+	"PutAdminSettingsEmail":      true,
+	"DeleteAdminSettingsEmail":   true,
+	"PostAdminSettingsEmailTest": true,
+
 	"GetAdminUsers":        true,
 	"PostAdminUsers":       true,
 	"PutAdminProjectQuota": true,

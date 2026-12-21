@@ -154,6 +154,69 @@ func (e BackupStatus) Valid() bool {
 	}
 }
 
+// Defines values for EmailSettingsSecurity.
+const (
+	EmailSettingsSecurityNone     EmailSettingsSecurity = "none"
+	EmailSettingsSecurityStarttls EmailSettingsSecurity = "starttls"
+	EmailSettingsSecurityTls      EmailSettingsSecurity = "tls"
+)
+
+// Valid indicates whether the value is a known member of the EmailSettingsSecurity enum.
+func (e EmailSettingsSecurity) Valid() bool {
+	switch e {
+	case EmailSettingsSecurityNone:
+		return true
+	case EmailSettingsSecurityStarttls:
+		return true
+	case EmailSettingsSecurityTls:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmailSettingsSource.
+const (
+	EmailSettingsSourceEnv   EmailSettingsSource = "env"
+	EmailSettingsSourceNone  EmailSettingsSource = "none"
+	EmailSettingsSourcePanel EmailSettingsSource = "panel"
+)
+
+// Valid indicates whether the value is a known member of the EmailSettingsSource enum.
+func (e EmailSettingsSource) Valid() bool {
+	switch e {
+	case EmailSettingsSourceEnv:
+		return true
+	case EmailSettingsSourceNone:
+		return true
+	case EmailSettingsSourcePanel:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmailSettingsInputSecurity.
+const (
+	EmailSettingsInputSecurityNone     EmailSettingsInputSecurity = "none"
+	EmailSettingsInputSecurityStarttls EmailSettingsInputSecurity = "starttls"
+	EmailSettingsInputSecurityTls      EmailSettingsInputSecurity = "tls"
+)
+
+// Valid indicates whether the value is a known member of the EmailSettingsInputSecurity enum.
+func (e EmailSettingsInputSecurity) Valid() bool {
+	switch e {
+	case EmailSettingsInputSecurityNone:
+		return true
+	case EmailSettingsInputSecurityStarttls:
+		return true
+	case EmailSettingsInputSecurityTls:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FirewallResourceAppliedToResourcesType.
 const (
 	FirewallResourceAppliedToResourcesTypeServer FirewallResourceAppliedToResourcesType = "server"
@@ -992,6 +1055,47 @@ type Credentials struct {
 	// VerificationToken Email proof for self-signup only.
 	VerificationToken *string `json:"verification_token,omitempty"`
 }
+
+// EmailSettings defines model for EmailSettings.
+type EmailSettings struct {
+	// EnvAvailable PANEL_SMTP_URL is set, so removing the panel configuration falls back to it.
+	EnvAvailable bool   `json:"env_available"`
+	From         string `json:"from"`
+	Host         string `json:"host"`
+
+	// NeedsPassword The saved settings cannot be used until the password is entered again.
+	NeedsPassword bool `json:"needs_password"`
+
+	// PasswordSet A password is stored; it is never returned.
+	PasswordSet bool                  `json:"password_set"`
+	Port        int                   `json:"port"`
+	Security    EmailSettingsSecurity `json:"security"`
+
+	// Source Where the settings in use come from. A saved panel configuration wins over PANEL_SMTP_URL.
+	Source   EmailSettingsSource `json:"source"`
+	Username string              `json:"username"`
+}
+
+// EmailSettingsSecurity defines model for EmailSettings.Security.
+type EmailSettingsSecurity string
+
+// EmailSettingsSource Where the settings in use come from. A saved panel configuration wins over PANEL_SMTP_URL.
+type EmailSettingsSource string
+
+// EmailSettingsInput defines model for EmailSettingsInput.
+type EmailSettingsInput struct {
+	From string `json:"from"`
+	Host string `json:"host"`
+
+	// Password Omit to keep the current password; send an empty string to remove it.
+	Password *string                    `json:"password,omitempty"`
+	Port     int                        `json:"port"`
+	Security EmailSettingsInputSecurity `json:"security"`
+	Username string                     `json:"username"`
+}
+
+// EmailSettingsInputSecurity defines model for EmailSettingsInput.Security.
+type EmailSettingsInputSecurity string
 
 // EnrollCheck defines model for EnrollCheck.
 type EnrollCheck struct {
@@ -2205,8 +2309,11 @@ type UiManifest struct {
 	// EmailVerification New accounts require proof of email ownership.
 	EmailVerification *bool   `json:"email_verification,omitempty"`
 	PasskeyOrigin     *string `json:"passkey_origin"`
-	SetupRequired     bool    `json:"setup_required"`
-	SignupEnabled     bool    `json:"signup_enabled"`
+
+	// PasswordResetEnabled Outgoing email is configured and readable, so people can reset a forgotten password by email.
+	PasswordResetEnabled bool `json:"password_reset_enabled"`
+	SetupRequired        bool `json:"setup_required"`
+	SignupEnabled        bool `json:"signup_enabled"`
 }
 
 // User defines model for User.
@@ -2808,6 +2915,12 @@ type PutAdminServerTypeJSONRequestBody = ServerTypeInput
 // PutAdminSettingsJSONRequestBody defines body for PutAdminSettings for application/json ContentType.
 type PutAdminSettingsJSONRequestBody = AdminSettingsInput
 
+// PutAdminSettingsEmailJSONRequestBody defines body for PutAdminSettingsEmail for application/json ContentType.
+type PutAdminSettingsEmailJSONRequestBody = EmailSettingsInput
+
+// PostAdminSettingsEmailTestJSONRequestBody defines body for PostAdminSettingsEmailTest for application/json ContentType.
+type PostAdminSettingsEmailTestJSONRequestBody = EmailSettingsInput
+
 // PostAdminUsersJSONRequestBody defines body for PostAdminUsers for application/json ContentType.
 type PostAdminUsersJSONRequestBody PostAdminUsersJSONBody
 
@@ -3219,6 +3332,18 @@ type ServerInterface interface {
 	// PutAdminSettings Update admin settings
 	// (PUT /admin/settings)
 	PutAdminSettings(w http.ResponseWriter, r *http.Request)
+	// DeleteAdminSettingsEmail Remove the panel's email settings; PANEL_SMTP_URL applies again, if set
+	// (DELETE /admin/settings/email)
+	DeleteAdminSettingsEmail(w http.ResponseWriter, r *http.Request)
+	// GetAdminSettingsEmail Read the outgoing email settings
+	// (GET /admin/settings/email)
+	GetAdminSettingsEmail(w http.ResponseWriter, r *http.Request)
+	// PutAdminSettingsEmail Save the outgoing email settings in the panel
+	// (PUT /admin/settings/email)
+	PutAdminSettingsEmail(w http.ResponseWriter, r *http.Request)
+	// PostAdminSettingsEmailTest Send a test email to the signed-in admin using the given settings, without saving them
+	// (POST /admin/settings/email/test)
+	PostAdminSettingsEmailTest(w http.ResponseWriter, r *http.Request)
 	// GetAdminUsers List all users
 	// (GET /admin/users)
 	GetAdminUsers(w http.ResponseWriter, r *http.Request, params GetAdminUsersParams)
@@ -3873,6 +3998,30 @@ func (_ Unimplemented) GetAdminSettings(w http.ResponseWriter, r *http.Request) 
 // PutAdminSettings Update admin settings
 // (PUT /admin/settings)
 func (_ Unimplemented) PutAdminSettings(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteAdminSettingsEmail Remove the panel's email settings; PANEL_SMTP_URL applies again, if set
+// (DELETE /admin/settings/email)
+func (_ Unimplemented) DeleteAdminSettingsEmail(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAdminSettingsEmail Read the outgoing email settings
+// (GET /admin/settings/email)
+func (_ Unimplemented) GetAdminSettingsEmail(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutAdminSettingsEmail Save the outgoing email settings in the panel
+// (PUT /admin/settings/email)
+func (_ Unimplemented) PutAdminSettingsEmail(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostAdminSettingsEmailTest Send a test email to the signed-in admin using the given settings, without saving them
+// (POST /admin/settings/email/test)
+func (_ Unimplemented) PostAdminSettingsEmailTest(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -5926,6 +6075,62 @@ func (siw *ServerInterfaceWrapper) PutAdminSettings(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutAdminSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminSettingsEmail operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminSettingsEmail(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminSettingsEmail(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminSettingsEmail operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminSettingsEmail(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminSettingsEmail(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAdminSettingsEmail operation middleware
+func (siw *ServerInterfaceWrapper) PutAdminSettingsEmail(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAdminSettingsEmail(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminSettingsEmailTest operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminSettingsEmailTest(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminSettingsEmailTest(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10295,6 +10500,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/admin/settings", wrapper.PutAdminSettings)
 	})
 	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/admin/settings/email", wrapper.DeleteAdminSettingsEmail)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/settings/email", wrapper.GetAdminSettingsEmail)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/admin/settings/email", wrapper.PutAdminSettingsEmail)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/settings/email/test", wrapper.PostAdminSettingsEmailTest)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/admin/users", wrapper.GetAdminUsers)
 	})
 	r.Group(func(r chi.Router) {
@@ -14632,6 +14849,288 @@ type PutAdminSettingsdefaultJSONResponse struct {
 }
 
 func (response PutAdminSettingsdefaultJSONResponse) VisitPutAdminSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminSettingsEmailRequestObject struct {
+}
+
+type DeleteAdminSettingsEmailResponseObject interface {
+	VisitDeleteAdminSettingsEmailResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminSettingsEmail204Response struct {
+}
+
+func (response DeleteAdminSettingsEmail204Response) VisitDeleteAdminSettingsEmailResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminSettingsEmail401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteAdminSettingsEmail401JSONResponse) VisitDeleteAdminSettingsEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminSettingsEmail403JSONResponse Error
+
+func (response DeleteAdminSettingsEmail403JSONResponse) VisitDeleteAdminSettingsEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminSettingsEmaildefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteAdminSettingsEmaildefaultJSONResponse) VisitDeleteAdminSettingsEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminSettingsEmailRequestObject struct {
+}
+
+type GetAdminSettingsEmailResponseObject interface {
+	VisitGetAdminSettingsEmailResponse(w http.ResponseWriter) error
+}
+
+type GetAdminSettingsEmail200JSONResponse EmailSettings
+
+func (response GetAdminSettingsEmail200JSONResponse) VisitGetAdminSettingsEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminSettingsEmail401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdminSettingsEmail401JSONResponse) VisitGetAdminSettingsEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminSettingsEmail403JSONResponse Error
+
+func (response GetAdminSettingsEmail403JSONResponse) VisitGetAdminSettingsEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminSettingsEmaildefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAdminSettingsEmaildefaultJSONResponse) VisitGetAdminSettingsEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminSettingsEmailRequestObject struct {
+	Body *PutAdminSettingsEmailJSONRequestBody
+}
+
+type PutAdminSettingsEmailResponseObject interface {
+	VisitPutAdminSettingsEmailResponse(w http.ResponseWriter) error
+}
+
+type PutAdminSettingsEmail200JSONResponse EmailSettings
+
+func (response PutAdminSettingsEmail200JSONResponse) VisitPutAdminSettingsEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminSettingsEmail401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PutAdminSettingsEmail401JSONResponse) VisitPutAdminSettingsEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminSettingsEmail403JSONResponse Error
+
+func (response PutAdminSettingsEmail403JSONResponse) VisitPutAdminSettingsEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminSettingsEmail422JSONResponse Error
+
+func (response PutAdminSettingsEmail422JSONResponse) VisitPutAdminSettingsEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminSettingsEmaildefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PutAdminSettingsEmaildefaultJSONResponse) VisitPutAdminSettingsEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSettingsEmailTestRequestObject struct {
+	Body *PostAdminSettingsEmailTestJSONRequestBody
+}
+
+type PostAdminSettingsEmailTestResponseObject interface {
+	VisitPostAdminSettingsEmailTestResponse(w http.ResponseWriter) error
+}
+
+type PostAdminSettingsEmailTest204Response struct {
+}
+
+func (response PostAdminSettingsEmailTest204Response) VisitPostAdminSettingsEmailTestResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostAdminSettingsEmailTest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PostAdminSettingsEmailTest401JSONResponse) VisitPostAdminSettingsEmailTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSettingsEmailTest403JSONResponse Error
+
+func (response PostAdminSettingsEmailTest403JSONResponse) VisitPostAdminSettingsEmailTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSettingsEmailTest422JSONResponse Error
+
+func (response PostAdminSettingsEmailTest422JSONResponse) VisitPostAdminSettingsEmailTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminSettingsEmailTestdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PostAdminSettingsEmailTestdefaultJSONResponse) VisitPostAdminSettingsEmailTestResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -26759,6 +27258,18 @@ type StrictServerInterface interface {
 	// PutAdminSettings Update admin settings
 	// (PUT /admin/settings)
 	PutAdminSettings(ctx context.Context, request PutAdminSettingsRequestObject) (PutAdminSettingsResponseObject, error)
+	// DeleteAdminSettingsEmail Remove the panel's email settings; PANEL_SMTP_URL applies again, if set
+	// (DELETE /admin/settings/email)
+	DeleteAdminSettingsEmail(ctx context.Context, request DeleteAdminSettingsEmailRequestObject) (DeleteAdminSettingsEmailResponseObject, error)
+	// GetAdminSettingsEmail Read the outgoing email settings
+	// (GET /admin/settings/email)
+	GetAdminSettingsEmail(ctx context.Context, request GetAdminSettingsEmailRequestObject) (GetAdminSettingsEmailResponseObject, error)
+	// PutAdminSettingsEmail Save the outgoing email settings in the panel
+	// (PUT /admin/settings/email)
+	PutAdminSettingsEmail(ctx context.Context, request PutAdminSettingsEmailRequestObject) (PutAdminSettingsEmailResponseObject, error)
+	// PostAdminSettingsEmailTest Send a test email to the signed-in admin using the given settings, without saving them
+	// (POST /admin/settings/email/test)
+	PostAdminSettingsEmailTest(ctx context.Context, request PostAdminSettingsEmailTestRequestObject) (PostAdminSettingsEmailTestResponseObject, error)
 	// GetAdminUsers List all users
 	// (GET /admin/users)
 	GetAdminUsers(ctx context.Context, request GetAdminUsersRequestObject) (GetAdminUsersResponseObject, error)
@@ -28388,6 +28899,116 @@ func (sh *strictHandler) PutAdminSettings(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutAdminSettingsResponseObject); ok {
 		if err := validResponse.VisitPutAdminSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminSettingsEmail operation middleware
+func (sh *strictHandler) DeleteAdminSettingsEmail(w http.ResponseWriter, r *http.Request) {
+	var request DeleteAdminSettingsEmailRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminSettingsEmail(ctx, request.(DeleteAdminSettingsEmailRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminSettingsEmail")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminSettingsEmailResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminSettingsEmailResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminSettingsEmail operation middleware
+func (sh *strictHandler) GetAdminSettingsEmail(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminSettingsEmailRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminSettingsEmail(ctx, request.(GetAdminSettingsEmailRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminSettingsEmail")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminSettingsEmailResponseObject); ok {
+		if err := validResponse.VisitGetAdminSettingsEmailResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAdminSettingsEmail operation middleware
+func (sh *strictHandler) PutAdminSettingsEmail(w http.ResponseWriter, r *http.Request) {
+	var request PutAdminSettingsEmailRequestObject
+
+	var body PutAdminSettingsEmailJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAdminSettingsEmail(ctx, request.(PutAdminSettingsEmailRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAdminSettingsEmail")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAdminSettingsEmailResponseObject); ok {
+		if err := validResponse.VisitPutAdminSettingsEmailResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminSettingsEmailTest operation middleware
+func (sh *strictHandler) PostAdminSettingsEmailTest(w http.ResponseWriter, r *http.Request) {
+	var request PostAdminSettingsEmailTestRequestObject
+
+	var body PostAdminSettingsEmailTestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminSettingsEmailTest(ctx, request.(PostAdminSettingsEmailTestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminSettingsEmailTest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminSettingsEmailTestResponseObject); ok {
+		if err := validResponse.VisitPostAdminSettingsEmailTestResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

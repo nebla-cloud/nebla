@@ -416,6 +416,60 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /admin/settings/email:
+    get:
+      operationId: getAdminSettingsEmail
+      summary: Read the outgoing email settings
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailSettings" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: putAdminSettingsEmail
+      summary: Save the outgoing email settings in the panel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailSettingsInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailSettings" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteAdminSettingsEmail
+      summary: Remove the panel's email settings; PANEL_SMTP_URL applies again, if set
+      responses:
+        "204": { description: No content }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/settings/email/test:
+    post:
+      operationId: postAdminSettingsEmailTest
+      summary: Send a test email to the signed-in admin using the given settings, without saving them
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailSettingsInput" }
+      responses:
+        "204": { description: Sent }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /admin/users:
     get:
       operationId: getAdminUsers
@@ -4044,6 +4098,34 @@ components:
       properties:
         self_signup: { type: boolean }
         image_imports: { type: string, enum: [off, public, any] }
+    EmailSettings:
+      type: object
+      required: [source, host, port, security, username, from, password_set, env_available, needs_password]
+      properties:
+        source:
+          type: string
+          enum: [panel, env, none]
+          description: Where the settings in use come from. A saved panel configuration wins over PANEL_SMTP_URL.
+        host: { type: string }
+        port: { type: integer }
+        security: { type: string, enum: [starttls, tls, none] }
+        username: { type: string }
+        from: { type: string }
+        password_set: { type: boolean, description: A password is stored; it is never returned. }
+        env_available: { type: boolean, description: "PANEL_SMTP_URL is set, so removing the panel configuration falls back to it." }
+        needs_password: { type: boolean, description: The saved settings cannot be used until the password is entered again. }
+    EmailSettingsInput:
+      type: object
+      required: [host, port, security, username, from]
+      properties:
+        host: { type: string }
+        port: { type: integer }
+        security: { type: string, enum: [starttls, tls, none] }
+        username: { type: string }
+        from: { type: string }
+        password:
+          type: string
+          description: Omit to keep the current password; send an empty string to remove it.
     Passkey:
       type: object
       required: [id, name, created_at, last_used_at]
@@ -4084,12 +4166,13 @@ components:
         credential: { type: object, additionalProperties: true }
     UiManifest:
       type: object
-      required: [branding, admin_sections, setup_required, signup_enabled, passkey_origin]
+      required: [branding, admin_sections, setup_required, signup_enabled, passkey_origin, password_reset_enabled]
       properties:
         passkey_origin: { type: string, nullable: true }
         setup_required: { type: boolean }
         signup_enabled: { type: boolean }
         email_verification: { type: boolean, description: New accounts require proof of email ownership. }
+        password_reset_enabled: { type: boolean, description: "Outgoing email is configured and readable, so people can reset a forgotten password by email." }
         branding:
           type: object
           required: [product_name, logo_url, primary_color]

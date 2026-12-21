@@ -35,13 +35,16 @@ import (
 	"github.com/nebla-cloud/nebla/internal/auth"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/config"
+	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/enroll"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ext"
 	"github.com/nebla-cloud/nebla/internal/httpapi"
 	"github.com/nebla-cloud/nebla/internal/jobs"
+	"github.com/nebla-cloud/nebla/internal/mailsettings"
 	"github.com/nebla-cloud/nebla/internal/osimages"
 	"github.com/nebla-cloud/nebla/internal/pve/fake"
+	"github.com/nebla-cloud/nebla/internal/settings"
 	"github.com/riverqueue/river"
 )
 
@@ -114,6 +117,10 @@ func NewAppWithWorkers(t *testing.T, setup WorkerSetup, opts ...func(*httpapi.De
 	if deps.Bus == nil {
 		deps.Bus = ext.NewBus(deps.Ext.WithDefaults(nil).BillingSink)
 		t.Cleanup(deps.Bus.Close)
+	}
+	if deps.MailSettings == nil {
+		box, _ := crypto.NewBox(deps.Config.SecretKey)
+		deps.MailSettings = mailsettings.New(mailsettings.Options{Settings: settings.New(client), Box: box, BaseURL: deps.Config.BaseURL})
 	}
 	if deps.Jobs == nil {
 		workers := river.NewWorkers()

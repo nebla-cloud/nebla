@@ -45,6 +45,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ipam"
 	"github.com/nebla-cloud/nebla/internal/jobs"
 	"github.com/nebla-cloud/nebla/internal/mail"
+	"github.com/nebla-cloud/nebla/internal/mailsettings"
 	"github.com/nebla-cloud/nebla/internal/networks"
 	"github.com/nebla-cloud/nebla/internal/osimages"
 	"github.com/nebla-cloud/nebla/internal/primaryips"
@@ -69,8 +70,10 @@ type Deps struct {
 	Ext    ext.Extensions
 	// Bus carries domain events to Ext.BillingSink; workers publish on it.
 	Bus *ext.Bus
-	// Mail defaults to a no-op sender.
-	Mail         mail.Sender
+	// Mail sends the panel's email; it defaults to MailSettings.
+	Mail mail.Sender
+	// MailSettings holds the outgoing email configuration; it defaults to a service over Config.SMTPURL and the database.
+	MailSettings *mailsettings.Service
 	ProjectHooks projects.Hooks
 	// Catalog defaults to a service keyed by Config.SecretKey with CatalogHooks.
 	Catalog      *catalog.Service
@@ -169,13 +172,24 @@ func New(deps Deps) http.Handler {
 	}
 	st := settings.New(deps.Ent)
 	deps.Ext = deps.Ext.WithDefaults(st)
-	if deps.Mail == nil {
-		deps.Mail = mail.Noop{}
-	}
 	// A short secret leaves box nil, which makes image imports fail instead of the whole server.
 	box, err := crypto.NewBox(deps.Config.SecretKey)
 	if err != nil {
 		log.Warn("httpapi: image imports disabled", "err", err)
+	}
+	if deps.MailSettings == nil {
+		// main refuses to start on an invalid PANEL_SMTP_URL, so an error here means no env configuration.
+		env, ok, err := mail.ParseURL(deps.Config.SMTPURL)
+		var envCfg *mail.Config
+		if err != nil {
+			log.Error("httpapi: PANEL_SMTP_URL ignored", "err", err)
+		} else if ok {
+			envCfg = &env
+		}
+		deps.MailSettings = mailsettings.New(mailsettings.Options{Settings: st, Box: box, Env: envCfg, BaseURL: deps.Config.BaseURL, Logger: log})
+	}
+	if deps.Mail == nil {
+		deps.Mail = deps.MailSettings
 	}
 	au := auth.New(deps.Ent, deps.Ext.Registration)
 	if deps.Config.SMTPURL != "" {

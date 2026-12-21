@@ -147,6 +147,69 @@ func (e BackupStatus) Valid() bool {
 	}
 }
 
+// Defines values for EmailSettingsSecurity.
+const (
+	EmailSettingsSecurityNone     EmailSettingsSecurity = "none"
+	EmailSettingsSecurityStarttls EmailSettingsSecurity = "starttls"
+	EmailSettingsSecurityTLS      EmailSettingsSecurity = "tls"
+)
+
+// Valid indicates whether the value is a known member of the EmailSettingsSecurity enum.
+func (e EmailSettingsSecurity) Valid() bool {
+	switch e {
+	case EmailSettingsSecurityNone:
+		return true
+	case EmailSettingsSecurityStarttls:
+		return true
+	case EmailSettingsSecurityTLS:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmailSettingsSource.
+const (
+	EmailSettingsSourceEnv   EmailSettingsSource = "env"
+	EmailSettingsSourceNone  EmailSettingsSource = "none"
+	EmailSettingsSourcePanel EmailSettingsSource = "panel"
+)
+
+// Valid indicates whether the value is a known member of the EmailSettingsSource enum.
+func (e EmailSettingsSource) Valid() bool {
+	switch e {
+	case EmailSettingsSourceEnv:
+		return true
+	case EmailSettingsSourceNone:
+		return true
+	case EmailSettingsSourcePanel:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmailSettingsInputSecurity.
+const (
+	EmailSettingsInputSecurityNone     EmailSettingsInputSecurity = "none"
+	EmailSettingsInputSecurityStarttls EmailSettingsInputSecurity = "starttls"
+	EmailSettingsInputSecurityTLS      EmailSettingsInputSecurity = "tls"
+)
+
+// Valid indicates whether the value is a known member of the EmailSettingsInputSecurity enum.
+func (e EmailSettingsInputSecurity) Valid() bool {
+	switch e {
+	case EmailSettingsInputSecurityNone:
+		return true
+	case EmailSettingsInputSecurityStarttls:
+		return true
+	case EmailSettingsInputSecurityTLS:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FirewallResourceAppliedToResourcesType.
 const (
 	FirewallResourceAppliedToResourcesTypeServer FirewallResourceAppliedToResourcesType = "server"
@@ -985,6 +1048,47 @@ type Credentials struct {
 	// VerificationToken Email proof for self-signup only.
 	VerificationToken *string `json:"verification_token,omitempty"`
 }
+
+// EmailSettings defines model for EmailSettings.
+type EmailSettings struct {
+	// EnvAvailable PANEL_SMTP_URL is set, so removing the panel configuration falls back to it.
+	EnvAvailable bool   `json:"env_available"`
+	From         string `json:"from"`
+	Host         string `json:"host"`
+
+	// NeedsPassword The saved settings cannot be used until the password is entered again.
+	NeedsPassword bool `json:"needs_password"`
+
+	// PasswordSet A password is stored; it is never returned.
+	PasswordSet bool                  `json:"password_set"`
+	Port        int                   `json:"port"`
+	Security    EmailSettingsSecurity `json:"security"`
+
+	// Source Where the settings in use come from. A saved panel configuration wins over PANEL_SMTP_URL.
+	Source   EmailSettingsSource `json:"source"`
+	Username string              `json:"username"`
+}
+
+// EmailSettingsSecurity defines model for EmailSettings.Security.
+type EmailSettingsSecurity string
+
+// EmailSettingsSource Where the settings in use come from. A saved panel configuration wins over PANEL_SMTP_URL.
+type EmailSettingsSource string
+
+// EmailSettingsInput defines model for EmailSettingsInput.
+type EmailSettingsInput struct {
+	From string `json:"from"`
+	Host string `json:"host"`
+
+	// Password Omit to keep the current password; send an empty string to remove it.
+	Password *string                    `json:"password,omitempty"`
+	Port     int                        `json:"port"`
+	Security EmailSettingsInputSecurity `json:"security"`
+	Username string                     `json:"username"`
+}
+
+// EmailSettingsInputSecurity defines model for EmailSettingsInput.Security.
+type EmailSettingsInputSecurity string
 
 // EnrollCheck defines model for EnrollCheck.
 type EnrollCheck struct {
@@ -2198,8 +2302,11 @@ type UIManifest struct {
 	// EmailVerification New accounts require proof of email ownership.
 	EmailVerification *bool   `json:"email_verification,omitempty"`
 	PasskeyOrigin     *string `json:"passkey_origin"`
-	SetupRequired     bool    `json:"setup_required"`
-	SignupEnabled     bool    `json:"signup_enabled"`
+
+	// PasswordResetEnabled Outgoing email is configured and readable, so people can reset a forgotten password by email.
+	PasswordResetEnabled bool `json:"password_reset_enabled"`
+	SetupRequired        bool `json:"setup_required"`
+	SignupEnabled        bool `json:"signup_enabled"`
 }
 
 // User defines model for User.
@@ -2800,6 +2907,12 @@ type PutAdminServerTypeJSONRequestBody = ServerTypeInput
 
 // PutAdminSettingsJSONRequestBody defines body for PutAdminSettings for application/json ContentType.
 type PutAdminSettingsJSONRequestBody = AdminSettingsInput
+
+// PutAdminSettingsEmailJSONRequestBody defines body for PutAdminSettingsEmail for application/json ContentType.
+type PutAdminSettingsEmailJSONRequestBody = EmailSettingsInput
+
+// PostAdminSettingsEmailTestJSONRequestBody defines body for PostAdminSettingsEmailTest for application/json ContentType.
+type PostAdminSettingsEmailTestJSONRequestBody = EmailSettingsInput
 
 // PostAdminUsersJSONRequestBody defines body for PostAdminUsers for application/json ContentType.
 type PostAdminUsersJSONRequestBody PostAdminUsersJSONBody
