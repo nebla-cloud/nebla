@@ -45,6 +45,7 @@ type Conn struct {
 	InsecureTLS              bool
 	CAFingerprint            string        // SHA-256 of the leaf cert, colon-hex
 	PollInterval             time.Duration // task poll period; 500ms when zero
+	UploadKeepAlive          time.Duration // how often a paused upload sends a few bytes; 2s when zero
 }
 
 type UPID string

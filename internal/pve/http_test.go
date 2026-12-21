@@ -1201,3 +1201,88 @@ func TestUploadImportRoundTrip(t *testing.T) {
 		t.Fatal("volume remains")
 	}
 }
+
+// pausingReader yields data, sleeping for pause once at offset at.
+type pausingReader struct {
+	data  []byte
+	at    int
+	pause time.Duration
+	off   int
+}
+
+func (p *pausingReader) Read(b []byte) (int, error) {
+	if p.off == p.at && p.pause > 0 {
+		time.Sleep(p.pause)
+		p.pause = 0
+	}
+	end := len(p.data)
+	if p.off < p.at {
+		end = p.at
+	}
+	n := copy(b, p.data[p.off:end])
+	p.off += n
+	if n == 0 {
+		return 0, io.EOF
+	}
+	return n, nil
+}
+
+// pveproxy drops a connection that is silent for 5 seconds; the stub does the same after 400 ms.
+func TestUploadImportSurvivesPauses(t *testing.T) {
+	data := make([]byte, 300<<10)
+	for i := range data {
+		data[i] = byte(i % 251)
+	}
+	upload := func(t *testing.T, at int, keepAlive time.Duration) ([]byte, error) {
+		var got []byte
+		stub := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			rc := http.NewResponseController(w)
+			var body bytes.Buffer
+			buf := make([]byte, 32<<10)
+			for {
+				_ = rc.SetReadDeadline(time.Now().Add(400 * time.Millisecond))
+				n, err := r.Body.Read(buf)
+				body.Write(buf[:n])
+				if err == io.EOF {
+					break
+				}
+				if err != nil {
+					panic(http.ErrAbortHandler)
+				}
+			}
+			mr := multipart.NewReader(&body, params["boundary"])
+			for {
+				part, err := mr.NextPart()
+				if err != nil {
+					break
+				}
+				if part.FormName() == "filename" {
+					got, _ = io.ReadAll(part)
+				}
+			}
+			fmt.Fprint(w, `{"data":null}`)
+		}))
+		stub.Config.ReadHeaderTimeout = 400 * time.Millisecond
+		stub.Start()
+		defer stub.Close()
+		c := pve.New(pve.Conn{BaseURL: stub.URL, TokenID: "root@pam!nebla", Secret: "s", UploadKeepAlive: keepAlive})
+		err := c.UploadImport(ctx(t), "n1", "local", "a.qcow2", &pausingReader{data: data, at: at, pause: 1200 * time.Millisecond}, int64(len(data)))
+		return got, err
+	}
+	for _, at := range []int{1, 100, 64 << 10, 150 << 10, len(data) - 1, len(data)} {
+		t.Run(fmt.Sprint(at), func(t *testing.T) {
+			t.Parallel()
+			got, err := upload(t, at, 50*time.Millisecond)
+			if err != nil || !bytes.Equal(got, data) {
+				t.Fatalf("got %d bytes, equal=%v, err=%v", len(got), bytes.Equal(got, data), err)
+			}
+		})
+	}
+	t.Run("without keep-alive", func(t *testing.T) {
+		t.Parallel()
+		if _, err := upload(t, 150<<10, time.Hour); err == nil {
+			t.Fatal("the stub should drop a silent upload")
+		}
+	})
+}

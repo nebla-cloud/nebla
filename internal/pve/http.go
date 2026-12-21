@@ -48,6 +48,8 @@ type httpClient struct {
 	conn Conn
 	hc   *http.Client
 	poll time.Duration
+	// steady is how often a paused upload sends a few bytes.
+	steady time.Duration
 }
 
 // TLSConfig builds the TLS settings for c: pinned fingerprint, insecure, or system roots.
@@ -88,7 +90,8 @@ func New(c Conn) Client {
 		ResponseHeaderTimeout: 60 * time.Second,
 		MaxIdleConnsPerHost:   4,
 	}
-	return &httpClient{conn: c, hc: &http.Client{Transport: tr}, poll: cmp.Or(c.PollInterval, 500*time.Millisecond)}
+	return &httpClient{conn: c, hc: &http.Client{Transport: tr}, poll: cmp.Or(c.PollInterval, 500*time.Millisecond),
+		steady: cmp.Or(c.UploadKeepAlive, steadyEvery)}
 }
 
 func (c *httpClient) AuthHeader() http.Header {
@@ -941,7 +944,7 @@ func (c *httpClient) UploadISO(ctx context.Context, node, storage, filename stri
 
 // UploadImport streams the multipart form through a pipe. Its length is computed up front because
 // pveproxy refuses chunked bodies, so a reader that disagrees with size must fail the request rather
-// than send a body that doesn't match Content-Length.
+// than send a body that doesn't match Content-Length. r may pause: see steadySource.
 func (c *httpClient) UploadImport(ctx context.Context, node, storage, filename string, r io.Reader, size int64) error {
 	if size < 0 {
 		return ErrUnknownSize
@@ -955,9 +958,14 @@ func (c *httpClient) UploadImport(ctx context.Context, node, storage, filename s
 		return err
 	}
 	trailer := []byte("\r\n--" + mw.Boundary() + "--\r\n")
+	src := newSteadySource(r, size, c.steady)
+	defer src.close()
+	if err := src.fill(ctx); err != nil {
+		return err
+	}
 	pr, pw := io.Pipe()
 	go func() {
-		pw.CloseWithError(streamImport(pw, head.Bytes(), r, size, trailer))
+		pw.CloseWithError(streamImport(pw, head.Bytes(), src, trailer))
 	}()
 	target := c.conn.BaseURL + apiPrefix + "/nodes/" + url.PathEscape(node) + "/storage/" + url.PathEscape(storage) + "/upload"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, pr)
@@ -976,23 +984,15 @@ func (c *httpClient) UploadImport(ctx context.Context, node, storage, filename s
 	return c.settle(ctx, node, up)
 }
 
-// streamImport writes head, exactly size bytes of r, then trailer.
-func streamImport(w io.Writer, head []byte, r io.Reader, size int64, trailer []byte) error {
+// streamImport writes head, the source, then trailer.
+func streamImport(w io.Writer, head []byte, src *steadySource, trailer []byte) error {
 	if _, err := w.Write(head); err != nil {
 		return err
 	}
-	n, err := io.Copy(w, io.LimitReader(r, size))
-	if err != nil {
+	if err := src.writeTo(w); err != nil {
 		return err
 	}
-	if n < size {
-		return fmt.Errorf("upload source ended after %d of %d bytes: %w", n, size, io.ErrUnexpectedEOF)
-	}
-	var extra [1]byte
-	if m, _ := io.ReadFull(r, extra[:]); m > 0 {
-		return fmt.Errorf("upload source is longer than the expected %d bytes", size)
-	}
-	_, err = w.Write(trailer)
+	_, err := w.Write(trailer)
 	return err
 }
 
