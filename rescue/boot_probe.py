@@ -15,16 +15,20 @@ def probe(directory, case, strict):
         "qemu-system-x86_64", "-machine", "pc", "-accel", "tcg", "-m", "256",
         "-display", "none", "-nic", "none", "-debugcon", "file:result",
         "-device", "ich9-ahci,id=sata",
+        "-device", "virtio-scsi-pci,id=scsihw0",
         "-drive", "file=disk.raw,format=raw,if=none,id=d",
-        "-device", "virtio-blk-pci,drive=d" + (",bootindex=1" if case == "control" else ""),
+        "-device", "scsi-hd,bus=scsihw0.0,drive=d" + (",bootindex=100" if case == "control" else ""),
         "-drive", "file=normal.iso,media=cdrom,index=2,if=ide",
     ]
+    # Like the PVE fixture, retain a second, unindexed SATA seed drive.
+    args += ["-drive", "media=cdrom,id=seed,if=none,file=normal.iso",
+             "-device", "ide-cd,drive=seed,bus=sata.1"]
     if strict:
-        args += ["-boot", "strict=on"]
+        args += ["-boot", "menu=on,strict=on,reboot-timeout=1000"]
     if case not in ("absent", "control"):
         medium = "" if case == "empty" else ",file=" + case + ".iso"
         args += ["-drive", "media=cdrom,id=c,if=none" + medium,
-                 "-device", "ide-cd,drive=c,bus=sata.0,bootindex=1"]
+                 "-device", "ide-cd,drive=c,bus=sata.0,bootindex=100"]
     result = directory / "result"
     result.unlink(missing_ok=True)
     with subprocess.Popen(args, cwd=directory) as vm:

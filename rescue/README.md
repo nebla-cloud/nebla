@@ -2,7 +2,15 @@
 
 Experimental SeaBIOS image for disposable amd64 VMs only. **Do not deploy.**
 An absent boot device can leave SeaBIOS free to start the installed OS.
-The probe below demonstrates this. No PVE version is qualified.
+The probe below demonstrates this. The image proof passed on PVE 9.2.32
+with the optical drive present and verified. PVE 8 remains untested.
+
+On PVE 9.2.32 attach the CDs while stopped, then set the boot order in a
+separate update. Combining both can leave the installed disk first. Verify
+the exact order and device bindings before every start. Removing the only
+boot device clears the order and permits disk boot. Never start between
+removal and verified restoration of the prior settings, including legacy
+bootdisk. Do not change boot devices outside the rescue workflow.
 
 ## Build and test
 
@@ -34,7 +42,10 @@ No guarantee that a given repair fits the RAM required just to log in.
 The smoke test creates one ephemeral password and key pair. It tests a SATA
 live CD, SATA configuration CD and IDE cidata together, root login, static
 addresses, sshd startup, ACPI poweroff and unchanged sentinel bytes. It uses
-an isolated QEMU user network. The separate boot probe intentionally returns
+an isolated QEMU user network. The separate boot probe uses a VirtIO SCSI
+disk, IDE cidata, SATA optical devices and boot index 100 as observed on the
+test host. Its missing-drive and non-strict cases are negative controls.
+It intentionally returns
 1 if firmware reaches the disk under any tested failure. Each negative case
 is time bounded. A silent sentinel alone cannot prove safe boot.
 
