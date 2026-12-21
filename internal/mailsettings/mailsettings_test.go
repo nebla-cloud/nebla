@@ -180,13 +180,16 @@ func TestPasswordReuse(t *testing.T) {
 				"security": func(in *mailsettings.Input) { in.Security = mail.EncryptionStartTLS },
 				"username": func(in *mailsettings.Input) { in.Username = "someone" },
 			}
+			connsBefore := srv.Conns()
 			for name, change := range changes {
 				in := base
 				change(&in)
 				requireCode(t, svc.Save(ctx, in), "password_required", name)
-				requireCode(t, svc.Test(ctx, in, "to@example.test"), "password_required", name)
+				e := requireCode(t, svc.Test(ctx, in, "to@example.test"), "password_required", name)
+				require.Equal(t, "Enter the password again to use a different mail server or username.", e.Msg, name)
 			}
 			require.Zero(t, other.Conns())
+			require.Equal(t, connsBefore, srv.Conns(), "no connection for a rejected change")
 
 			// A changed From alone reuses the password, and trimming makes spaces irrelevant.
 			in := base
@@ -254,7 +257,8 @@ func TestUnreadableRow(t *testing.T) {
 	require.Equal(t, srv.Host(), v.Host)
 
 	// Saving without a password cannot reuse the unreadable one.
-	requireCode(t, svc.Save(ctx, in2(in, nil)), "password_required")
+	e := requireCode(t, svc.Save(ctx, in2(in, nil)), "password_required")
+	require.Equal(t, "The saved password can't be read. Enter it again.", e.Msg)
 	// A typed password repairs the row.
 	require.NoError(t, svc.Save(ctx, in2(in, ptr("fresh"))))
 	require.True(t, svc.Enabled(ctx))
@@ -343,3 +347,53 @@ func TestTestSavesNothing(t *testing.T) {
 }
 
 func base64Of(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+
+func TestMalformedRowRepair(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.NewEnt(t)
+	srv := mailtest.Start(t, mailtest.Options{Auth: true})
+	store := settings.New(db)
+	svc := newService(t, db, box(t, "a"), nil)
+	require.NoError(t, store.SetString(ctx, mailsettings.Key, "{not json"))
+
+	in := inputFor(srv)
+	in.Username = "user"
+	e := requireCode(t, svc.Save(ctx, in), "password_required")
+	require.Equal(t, "The saved password can't be read. Enter it again.", e.Msg)
+	requireCode(t, svc.Test(ctx, in, "to@example.test"), "password_required")
+	raw, _, err := store.Lookup(ctx, mailsettings.Key)
+	require.NoError(t, err)
+	require.Equal(t, "{not json", raw)
+	require.Zero(t, srv.Conns())
+	require.False(t, svc.Enabled(ctx))
+
+	in.Password = ptr("typed")
+	require.NoError(t, svc.Save(ctx, in))
+	require.True(t, svc.Enabled(ctx))
+
+	require.NoError(t, store.SetString(ctx, mailsettings.Key, "{not json"))
+	require.NoError(t, svc.Save(ctx, inputFor(srv)))
+	require.True(t, svc.Enabled(ctx))
+}
+
+func TestUnusableRowIsUnreadable(t *testing.T) {
+	for _, raw := range []string{"null", "{}"} {
+		t.Run(raw, func(t *testing.T) {
+			ctx := context.Background()
+			db := testutil.NewEnt(t)
+			envSrv := mailtest.Start(t, mailtest.Options{Auth: true})
+			require.NoError(t, settings.New(db).SetString(ctx, mailsettings.Key, raw))
+			svc := newService(t, db, box(t, "a"), envFor(envSrv))
+			require.False(t, svc.Enabled(ctx))
+			configured, err := svc.Configured(ctx, db)
+			require.NoError(t, err)
+			require.True(t, configured)
+			require.Error(t, svc.Send(ctx, "a@example.test", mail.TestEmail()))
+			require.Zero(t, envSrv.Conns())
+			v, err := svc.View(ctx)
+			require.NoError(t, err)
+			require.Equal(t, mailsettings.SourcePanel, v.Source)
+			require.True(t, v.NeedsPassword)
+		})
+	}
+}

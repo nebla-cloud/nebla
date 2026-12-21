@@ -105,7 +105,7 @@ type effective struct {
 	source Source
 	cfg    mail.Config
 	// unreadable means a panel row exists but cannot be used: its JSON is
-	// malformed or its password cannot be decrypted. cfg.Password is empty.
+	// malformed, it is not a usable configuration, or its password cannot be decrypted. cfg.Password is empty.
 	unreadable  bool
 	passwordSet bool
 }
@@ -130,6 +130,10 @@ func (s *Service) current(ctx context.Context, store *settings.Store) (effective
 	e := effective{source: SourcePanel, passwordSet: r.Password != "", cfg: mail.Config{
 		Host: r.Host, Port: r.Port, Security: r.Security, Username: r.Username, From: r.From,
 	}}
+	if e.cfg.Validate() != nil {
+		e.unreadable = true
+		return e, nil
+	}
 	if r.Password != "" {
 		pw, err := s.open(r.Password)
 		if err != nil {
@@ -266,10 +270,14 @@ func (s *Service) resolve(ctx context.Context, in Input) (mail.Config, error) {
 	if err != nil {
 		return mail.Config{}, err
 	}
+	if e.unreadable {
+		return mail.Config{}, apierr.New(http.StatusUnprocessableEntity, "password_required",
+			"The saved password can't be read. Enter it again.")
+	}
 	if !e.passwordSet {
 		return cfg, nil
 	}
-	if e.unreadable || !sameServer(e.cfg, cfg) {
+	if !sameServer(e.cfg, cfg) {
 		return mail.Config{}, apierr.New(http.StatusUnprocessableEntity, "password_required",
 			"Enter the password again to use a different mail server or username.")
 	}
