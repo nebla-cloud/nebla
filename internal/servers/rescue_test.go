@@ -245,6 +245,15 @@ type powerFault struct {
 	start   pve.UPID
 }
 
+func (c *powerFault) VMs(ctx context.Context) ([]pve.VM, error) {
+	rows, err := c.Client.VMs(ctx)
+	if c.fault == "lag" && c.start != "" {
+		for i := range rows {
+			rows[i].Status = "stopped"
+		}
+	}
+	return rows, err
+}
 func (c *powerFault) Shutdown(ctx context.Context, n string, v int, d time.Duration) (pve.UPID, error) {
 	switch c.fault {
 	case "503":
@@ -281,7 +290,7 @@ func (c *powerFault) WaitTask(ctx context.Context, n string, up pve.UPID) error 
 	return err
 }
 func TestRescuePowerFaults(t *testing.T) {
-	for _, fault := range []string{"503", "dial", "cancel", "lost", "unknown", "stopped"} {
+	for _, fault := range []string{"503", "dial", "cancel", "lost", "lag", "unknown", "stopped"} {
 		t.Run(fault, func(t *testing.T) {
 			e, w := directEnv(t)
 			id := builtServer(t, e, w, "broken").ServerID
@@ -314,7 +323,7 @@ func TestRescuePowerFaults(t *testing.T) {
 				require.Equal(t, "shutdown", row.RescueSession.Intent)
 			case "cancel":
 				require.NotEmpty(t, row.RescueSession.UPID)
-			case "lost":
+			case "lost", "lag":
 				require.Equal(t, "active", row.RescueState)
 			case "stopped":
 				require.Empty(t, row.RescueSession.UPID)
@@ -354,6 +363,11 @@ func TestRescueLocationAndLoss(t *testing.T) {
 	require.NoError(t, e.App.Ent.Location.UpdateOneID(e.Location).SetPveURL("https://old.invalid").Exec(ctx))
 	_, err = e.App.Catalog.UpdateLocation(ctx, e.Location, in)
 	assert.NoError(t, err)
+	e.App.PVE.HideVM(v, true)
+	filtered := e.C.Send("DELETE", spath(id), nil)
+	filtered.Body.Close()
+	require.Equal(t, 409, filtered.StatusCode)
+	e.App.PVE.HideVM(v, false)
 	e.App.PVE.DeleteVM(v)
 	require.NoError(t, e.App.Ent.Location.UpdateOneID(e.Location).SetPveURL("https://old.invalid").Exec(ctx))
 	_, err = e.App.Catalog.UpdateLocation(ctx, e.Location, in)
@@ -395,4 +409,41 @@ func TestStaleRescueWorker(t *testing.T) {
 	require.NoError(t, row.Update().SetRescueSession(row.RescueSession).Exec(ctx))
 	require.Error(t, servers.SaveRescue(ctx, opts(e), stale))
 	require.Error(t, servers.NewRescueWorker(opts(e)).Work(ctx, jobOf(args, 1)))
+}
+
+func TestExitAfterStoppedNormalStart(t *testing.T) {
+	for _, start := range []bool{false, true} {
+		t.Run(strconv.FormatBool(start), func(t *testing.T) {
+			ctx := context.Background()
+			e, w := directEnv(t)
+			id := builtServer(t, e, w, "interrupted").ServerID
+			v := vmidOf(t, e, id)
+			vm, _ := e.App.PVE.VM(v)
+			e.App.PVE.SetNodeVersion(vm.Node, "9.2.32")
+			pc, err := e.App.Catalog.ProxmoxFor(ctx, e.Location)
+			require.NoError(t, err)
+			hook := &powerFault{Client: pc, stopped: func() { e.App.PVE.SetVMStatus(v, "stopped") }}
+			o := opts(e)
+			o.Catalog = catalog.New(o.SQL, o.Ent, catalog.Options{SecretKey: []byte(testutil.SecretKey), NewClient: func(pve.Conn) pve.Client { return hook }})
+			work := func(op string, body map[string]any) int64 {
+				a := startAction(t, e, id, op, body)
+				require.NoError(t, servers.NewRescueWorker(o).Work(ctx, jobOf(queuedArgs[servers.RescueArgs](t, e, a), 1)))
+				return a
+			}
+			waitOK(t, e, work("enter_rescue", map[string]any{}))
+			hook.fault = "stopped"
+			work("exit_rescue", map[string]any{"start": true})
+			row := e.App.Ent.Server.GetX(ctx, id)
+			require.Equal(t, "recovery_required", row.RescueState)
+			require.Equal(t, "started", row.RescueSession.Step)
+			require.Empty(t, row.RescueSession.Intent)
+			require.Empty(t, row.RescueSession.UPID)
+			hook.fault = ""
+			waitOK(t, e, work("exit_rescue", map[string]any{"start": start}))
+			got, _ := e.App.PVE.VM(v)
+			require.Equal(t, map[bool]string{true: "running", false: "stopped"}[start], got.Status)
+			require.Equal(t, vm.Config["scsi0"], got.Config["scsi0"])
+			require.Empty(t, got.Config["sata0"])
+		})
+	}
 }

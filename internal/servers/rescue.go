@@ -304,7 +304,8 @@ func confirmedRescueLoss(ctx context.Context, c *ent.Client, pc pve.Client, row 
 			return false
 		}
 	}
-	return true
+	free, err := pc.VMIDFree(ctx, j.VMID)
+	return err == nil && free
 }
 
 // ForgetRescueVM requires a locked idle row and proof of permanent loss.

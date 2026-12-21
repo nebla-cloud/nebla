@@ -86,6 +86,7 @@ type pendingChange struct {
 }
 
 type vm struct {
+	hidden  bool
 	managed int
 	// listAt hides the template flag from /cluster/resources until then.
 	listAt    time.Time
@@ -482,6 +483,11 @@ func (s *Server) MoveVM(vmid int, nodeName string) {
 	}
 }
 
+func (s *Server) HideVM(id int, hidden bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.vms[id].hidden = hidden
+}
 func (s *Server) SetHAManaged(vmid int, managed bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1340,7 +1346,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 		defer s.mu.Unlock()
 		out := []map[string]any{}
 		for id, v := range s.vms {
-			if n, ok := s.nodes[v.node]; ok && n.offline {
+			if n, ok := s.nodes[v.node]; v.hidden || ok && n.offline {
 				continue
 			}
 			tmpl := 0
@@ -1512,9 +1518,16 @@ func (s *Server) routes(mux *http.ServeMux) {
 		delete(v.ipsets, name)
 		return nil, nil
 	})
-	s.handle(mux, "GET /cluster/nextid", false, func(*http.Request, bool) (any, *apiErr) {
+	s.handle(mux, "GET /cluster/nextid", false, func(r *http.Request, _ bool) (any, *apiErr) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if want := r.URL.Query().Get("vmid"); want != "" {
+			id, _ := strconv.Atoi(want)
+			if s.vms[id] != nil || s.cts[id] != "" {
+				return nil, &apiErr{400, "guest ID is already in use"}
+			}
+			return want, nil
+		}
 		id := 100
 		for _, ok := s.vms[id]; ok; _, ok = s.vms[id] {
 			id++
@@ -1648,7 +1661,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 		if e != nil {
 			return nil, e
 		}
-		return map[string]any{"ha": map[string]int{"managed": v.managed}}, nil
+		return map[string]any{"status": v.status, "ha": map[string]int{"managed": v.managed}}, nil
 	})
 	s.handle(mux, "GET /nodes/{node}/qemu/{vmid}/config", false, func(r *http.Request, _ bool) (any, *apiErr) {
 		s.mu.Lock()

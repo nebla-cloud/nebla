@@ -42,7 +42,7 @@ No guarantee that a given repair fits the RAM required just to log in.
 
 The smoke test creates one ephemeral password and key pair. It tests a SATA
 live CD, SATA configuration CD and IDE cidata together, root login, static
-addresses, sshd startup, ACPI poweroff and unchanged sentinel bytes. It uses
+addresses, SSH key login, SSH password refusal, ACPI poweroff and unchanged sentinel bytes. It uses
 an isolated QEMU user network. The separate boot probe uses a VirtIO SCSI
 disk, IDE cidata, SATA optical devices and boot index 100 as observed on the
 test host. Its missing-drive and non-strict cases are negative controls.

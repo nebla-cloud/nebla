@@ -300,6 +300,13 @@ func (c *httpClient) GuestExists(ctx context.Context, vmid int) (bool, error) {
 	return false, nil
 }
 
+// VMIDFree asks the cluster registry independently of the filtered resources list.
+func (c *httpClient) VMIDFree(ctx context.Context, vmid int) (bool, error) {
+	var n num
+	err := c.do(ctx, http.MethodGet, "/cluster/nextid", url.Values{"vmid": {strconv.Itoa(vmid)}}, &n)
+	return err == nil && int(n) == vmid, err
+}
+
 func (c *httpClient) NextID(ctx context.Context) (int, error) {
 	var n num
 	if err := c.do(ctx, http.MethodGet, "/cluster/nextid", nil, &n); err != nil {
@@ -403,19 +410,20 @@ func (c *httpClient) Config(ctx context.Context, node string, vmid int) (map[str
 	return c.getMap(ctx, vmPath(node, vmid)+"/config")
 }
 
-func (c *httpClient) HAManaged(ctx context.Context, node string, vmid int) (bool, error) {
+func (c *httpClient) PowerAndHA(ctx context.Context, node string, vmid int) (string, bool, error) {
 	var status struct {
-		HA struct {
+		Power string `json:"status"`
+		HA    struct {
 			Managed *num `json:"managed"`
 		} `json:"ha"`
 	}
 	if err := c.do(ctx, http.MethodGet, vmPath(node, vmid)+"/status/current", nil, &status); err != nil {
-		return false, err
+		return "", false, err
 	}
-	if status.HA.Managed == nil {
-		return false, fmt.Errorf("missing HA status")
+	if status.HA.Managed == nil || status.Power == "" {
+		return "", false, fmt.Errorf("missing power or HA status")
 	}
-	return *status.HA.Managed != 0, nil
+	return status.Power, *status.HA.Managed != 0, nil
 }
 
 func (c *httpClient) CurrentConfig(ctx context.Context, node string, vmid int) (map[string]string, error) {

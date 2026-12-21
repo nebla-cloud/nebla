@@ -90,7 +90,9 @@ configuration conflict or finish the session. Retry exit for a fresh inspection.
 ## Permanently lost VM
 
 Delete can release a lost server after an online cluster inventory with audit
-access confirms the VM is absent. Delete protection still applies. For permanent
+access confirms the VM is absent and the cluster registry independently reports
+the VMID free. Incomplete listings or restricted VMID ranges can prevent this
+check from succeeding. Delete protection still applies. For permanent
 node loss, fence the node and any copies of the VM first. Confirm no tasks remain,
 record the inventory evidence, inspect the journal above and run locally.
 

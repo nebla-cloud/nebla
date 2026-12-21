@@ -222,9 +222,13 @@ func rescueConfig(ctx context.Context, pc pve.Client, row *ent.Server, j *rm.Ses
 	if v.Template || v.Node != j.Node || (v.Status != "running" && v.Status != "stopped") {
 		return nil, "", rm.ErrConflict
 	}
-	ha, err := pc.HAManaged(ctx, j.Node, j.VMID)
+	// The cluster inventory can lag a completed task. Read live power on the owning node.
+	power, ha, err := pc.PowerAndHA(ctx, j.Node, j.VMID)
 	if err != nil {
 		return nil, "", err
+	}
+	if power != "running" && power != "stopped" {
+		return nil, "", transient("rescue power state unavailable")
 	}
 	if ha {
 		return nil, "", errUnsupported
@@ -252,7 +256,7 @@ func rescueConfig(ctx context.Context, pc pve.Client, row *ent.Server, j *rm.Ses
 	if cfg["digest"] == "" || cfg["lock"] != "" || !maps.Equal(cfg, cur) || !hasTag(cfg["tags"], ServerTag(row.ID)) || !hasTag(cfg["tags"], TagNebla) {
 		return nil, "", rm.ErrConflict
 	}
-	return cfg, v.Status, nil
+	return cfg, power, nil
 }
 
 func (r *rescueRun) read(ctx context.Context) (map[string]string, error) {
