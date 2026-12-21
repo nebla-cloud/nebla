@@ -64,9 +64,12 @@ func claimRetry(ctx context.Context, o WorkerOptions, row *ent.Snapshot) (*ent.S
 	var out *ent.Snapshot
 	err := db.WithTx(ctx, o.SQL, func(_ *sql.Tx, etx *ent.Client) error {
 		if row.ServerID != nil {
-			_, err := etx.Server.Query().Where(server.ID(*row.ServerID)).ForUpdate().Only(ctx)
+			srv, err := etx.Server.Query().Where(server.ID(*row.ServerID)).ForUpdate().Only(ctx)
 			if err != nil && !ent.IsNotFound(err) {
 				return err
+			}
+			if err == nil && srv.RescueState != "inactive" {
+				return nil
 			}
 			busy, err := servers.HasRunningAction(ctx, etx, row.ProjectID, *row.ServerID)
 			if err != nil || busy {

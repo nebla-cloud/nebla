@@ -29,11 +29,13 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/cloudinit"
+	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
 	"github.com/nebla-cloud/nebla/internal/ipam"
 	"github.com/nebla-cloud/nebla/internal/networks"
 	"github.com/nebla-cloud/nebla/internal/pve"
+	"github.com/nebla-cloud/nebla/internal/rescuemode"
 )
 
 // VM build steps shared by create, rebuild and restore, persisted in that job's step column.
@@ -607,8 +609,38 @@ func (b *builder) raiseApplied(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
+// LockInstalledBoot fences installed-system starts against rescue writes.
+// Re-read the server after acquiring the lock, including for delayed retries.
+func LockInstalledBoot(ctx context.Context, locks *sql.DB, c *ent.Client, id int64) (*ent.Server, func(), error) {
+	release, ok, err := db.TryAdvisoryLock(ctx, locks, "rescue-server", strconv.FormatInt(id, 10))
+	if err != nil {
+		return nil, nil, err
+	}
+	if !ok {
+		return nil, nil, transient("boot transition in progress")
+	}
+	row, err := c.Server.Get(ctx, id)
+	if err == nil && (row.RescueState != rescuemode.Inactive || row.RescueSession != nil) {
+		err = rescuemode.ErrConflict
+	}
+	if err != nil {
+		release()
+		return nil, nil, err
+	}
+	return row, release, nil
+}
+
 // startVM starts vmid unless it is running, then waits for it to run.
-func startVM(ctx context.Context, pc pve.Client, vmid int, poll time.Duration) error {
+func (o *WorkerOptions) startVM(ctx context.Context, pc pve.Client, id int64, vmid int) error {
+	row, release, err := LockInstalledBoot(ctx, o.BootLocks, o.Ent, id)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if row.Vmid == nil || *row.Vmid != vmid {
+		return ErrMissing
+	}
+	poll := o.PollInterval
 	v, found, err := findVM(ctx, pc, vmid)
 	if err != nil {
 		return err

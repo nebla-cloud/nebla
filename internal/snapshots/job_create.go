@@ -143,7 +143,7 @@ func (c *create) do(ctx context.Context, n int) error {
 			if err != nil {
 				return err
 			}
-			if err := c.o.startServer(ctx, c.pc, c.srv, v); err != nil {
+			if err := c.o.startServer(ctx, c.pc, c.srv, v, c.row); err != nil {
 				return err
 			}
 		}

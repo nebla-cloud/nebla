@@ -982,3 +982,22 @@ func TestDeleteSnapshotWaitsForLockedVM(t *testing.T) {
 		})
 	}
 }
+
+func TestRetryRescueBootFence(t *testing.T) {
+	for _, state := range []string{"entering", "active", "exiting", "recovery_required", "enter_rescue", "exit_rescue"} {
+		t.Run(state, func(t *testing.T) {
+			ctx := context.Background()
+			e := newEnv(t)
+			r, id, vmid := e.errorSnapshot(t, true)
+			if state == "enter_rescue" || state == "exit_rescue" {
+				e.serverAction(t, id, state, true)
+			} else {
+				e.App.Ent.Server.UpdateOneID(id).SetRescueState(state).ExecX(ctx)
+				e.App.PVE.SetVMConfig(vmid, "boot", " ")
+				e.App.PVE.SetVMConfig(vmid, "onboot", "0")
+			}
+			e.retryCleanup(t, r.ID)
+			e.requireServer(t, id, vmid, servers.StatusOff)
+		})
+	}
+}

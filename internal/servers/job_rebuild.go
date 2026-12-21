@@ -389,7 +389,7 @@ func (r *rebuildRun) restart(ctx context.Context) error {
 		return err
 	}
 	if r.startAfter {
-		if err := startVM(ctx, r.b.pc, *r.row.Vmid, r.o.PollInterval); err != nil {
+		if err := r.o.startVM(ctx, r.b.pc, r.row.ID, *r.row.Vmid); err != nil {
 			return err
 		}
 	}

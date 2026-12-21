@@ -195,7 +195,7 @@ func (c *createRun) start(ctx context.Context) error {
 		if err := c.w.o.Ent.Server.UpdateOneID(c.row.ID).SetStatus(StatusStarting).Exec(ctx); err != nil {
 			return err
 		}
-		if err := startVM(ctx, c.b.pc, c.b.vmid(), c.w.o.PollInterval); err != nil {
+		if err := c.w.o.startVM(ctx, c.b.pc, c.row.ID, c.b.vmid()); err != nil {
 			return err
 		}
 	}

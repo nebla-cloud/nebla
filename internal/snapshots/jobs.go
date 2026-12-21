@@ -32,10 +32,12 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
+	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
 	"github.com/nebla-cloud/nebla/internal/ext"
 	"github.com/nebla-cloud/nebla/internal/fetch"
 	"github.com/nebla-cloud/nebla/internal/projects"
 	"github.com/nebla-cloud/nebla/internal/pve"
+	"github.com/nebla-cloud/nebla/internal/rescuemode"
 	"github.com/nebla-cloud/nebla/internal/servers"
 	"github.com/nebla-cloud/nebla/internal/settings"
 	"github.com/riverqueue/river"
@@ -264,7 +266,32 @@ func (o *WorkerOptions) waitState(ctx context.Context, pc pve.Client, vmid int, 
 }
 
 // startServer starts srv's VM v unless it runs, keeping the server's status in step.
-func (o *WorkerOptions) startServer(ctx context.Context, pc pve.Client, srv *ent.Server, v pve.VM) error {
+func (o *WorkerOptions) startServer(ctx context.Context, pc pve.Client, srv *ent.Server, v pve.VM, snap *ent.Snapshot) error {
+	fresh, release, err := servers.LockInstalledBoot(ctx, o.SQL, o.Ent, srv.ID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if fresh.Vmid == nil || *fresh.Vmid != v.VMID {
+		return servers.ErrMissing
+	}
+	// A user may have completed an entire rescue session after claimRetry.
+	if snap.Status == snapshot.StatusError {
+		acted, err := userActedSince(ctx, o.Ent, snap)
+		if err != nil || acted {
+			return err
+		}
+		if busy, err := servers.HasRunningAction(ctx, o.Ent, srv.ProjectID, srv.ID); err != nil || busy {
+			if err != nil {
+				return err
+			}
+			return errors.New("server action in progress")
+		}
+	}
+	v, err = servers.OwnedVM(ctx, pc, srv.ID, v.VMID)
+	if err != nil {
+		return err
+	}
 	if v.Status != "running" {
 		if err := o.setServerStatus(ctx, srv.ID, servers.StatusStarting); err != nil {
 			return err
@@ -307,7 +334,7 @@ func (o *WorkerOptions) syncServerStatus(ctx context.Context, pc pve.Client, ser
 }
 
 // userCommands are the deliberate power and lifecycle actions that set a server's power state.
-var userCommands = append(servers.PowerCommands(), servers.KindRebuildServer, servers.KindRestoreBackup, servers.KindDeleteServer)
+var userCommands = append(servers.PowerCommands(), servers.KindRebuildServer, servers.KindRestoreBackup, servers.KindDeleteServer, rescuemode.Enter, rescuemode.Exit)
 
 // userActedSince reports whether a user power or lifecycle action on the snapshot's server finished after its create began.
 func userActedSince(ctx context.Context, c *ent.Client, row *ent.Snapshot) (bool, error) {
@@ -347,7 +374,7 @@ func (o *WorkerOptions) restartSource(ctx context.Context, pc pve.Client, row *e
 		o.syncServerStatus(ctx, pc, srv.ID, *srv.Vmid)
 		return nil, err
 	}
-	if err := o.startServer(ctx, pc, srv, v); err != nil {
+	if err := o.startServer(ctx, pc, srv, v, row); err != nil {
 		return nil, err
 	}
 	return o.Ent.Snapshot.UpdateOneID(row.ID).SetWasRunning(false).Save(ctx)
