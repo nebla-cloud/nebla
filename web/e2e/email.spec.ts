@@ -20,9 +20,10 @@ const PASSWORD = 'correct-horse-battery'
 const NEW_PASSWORD = 'a-brand-new-passphrase'
 
 test('email: save settings, test mail, reset a password, remove settings', async ({ browser }) => {
+  // First, so a catcher that can't start leaves no contexts open.
+  const catcher = await startSmtpCatcher()
   const admin = await adminPage(browser)
   const ctx = await browser.newContext()
-  const catcher = await startSmtpCatcher()
   const email = 'forgetful@example.test'
   try {
     // Created before email is set up, so verification never applies to this user.
