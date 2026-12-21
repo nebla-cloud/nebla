@@ -311,6 +311,9 @@ func (s *Service) ConfirmEmail(ctx context.Context, email, token string) error {
 		if err := tx.User.UpdateOneID(u.ID).SetEmail(v.Email).Exec(ctx); err != nil {
 			return mapCreateErr(err)
 		}
+		if err := deleteResets(ctx, tx, u.ID); err != nil {
+			return err
+		}
 		return RevokeSessions(ctx, tx, u.ID)
 	})
 	if err != nil {

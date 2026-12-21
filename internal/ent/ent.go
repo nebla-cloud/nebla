@@ -32,6 +32,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/locationenrollment"
 	"github.com/nebla-cloud/nebla/internal/ent/network"
 	"github.com/nebla-cloud/nebla/internal/ent/node"
+	"github.com/nebla-cloud/nebla/internal/ent/passwordreset"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
 	"github.com/nebla-cloud/nebla/internal/ent/projectmember"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
@@ -126,6 +127,7 @@ func checkColumn(t, c string) error {
 			locationenrollment.Table: locationenrollment.ValidColumn,
 			network.Table:            network.ValidColumn,
 			node.Table:               node.ValidColumn,
+			passwordreset.Table:      passwordreset.ValidColumn,
 			project.Table:            project.ValidColumn,
 			projectmember.Table:      projectmember.ValidColumn,
 			sshkey.Table:             sshkey.ValidColumn,

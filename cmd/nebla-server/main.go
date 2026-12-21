@@ -137,9 +137,10 @@ func run() error {
 		return err
 	}
 	auth.RegisterPasskeyJobs(workers, passkeys)
+	auth.RegisterResetJobs(workers, auth.ResetJobOptions{Auth: accounts, Mail: mailSettings, BaseURL: cfg.BaseURL})
 	runner, err = jobs.New(pool, sqlDB, workers, jobs.WithLogger(log),
 		jobs.WithPeriodicJobs(reconcile.PeriodicJob(), servers.UsagePeriodicJob(), volumes.UsagePeriodicJob(), snapshots.UsagePeriodicJob(), enroll.SweepPeriodicJob(),
-			auth.ChallengeCleanupPeriodicJob(), backups.SchedulePeriodicJob(), backups.UsagePeriodicJob()))
+			auth.ChallengeCleanupPeriodicJob(), auth.ResetCleanupPeriodicJob(), backups.SchedulePeriodicJob(), backups.UsagePeriodicJob()))
 	if err != nil {
 		return err
 	}

@@ -81,6 +81,19 @@ func Verification(link string, change bool) Message {
 	return m
 }
 
+// ResetLink carries a one-time link; its lifetime is auth.ResetTTL.
+func ResetLink(link string) Message {
+	return Message{
+		Subject: "Reset your Nebla password",
+		Title:   "Reset your password",
+		Body:    "Choose a new password for your Nebla account.",
+		Action:  "Choose a new password",
+		URL:     link,
+		Details: []detail{{"Link expires", "In one hour"}},
+		Note:    "If you didn’t ask for this, ignore this email. Your password hasn’t changed.",
+	}
+}
+
 // TestEmail is sent from the admin settings to prove outgoing email works.
 func TestEmail() Message {
 	return Message{

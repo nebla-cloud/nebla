@@ -354,7 +354,7 @@ func (s *Service) SetName(ctx context.Context, userID int64, name string) (User,
 	return toUser(row), nil
 }
 
-// ChangePassword sets a new password given the current one and revokes the user's other sessions.
+// ChangePassword sets a new password given the current one and revokes the user's reset links and other sessions.
 func (s *Service) ChangePassword(ctx context.Context, userID int64, current, next, keepToken string) error {
 	return s.inTx(ctx, func(tx *ent.Client) error {
 		u, err := tx.User.Query().Where(user.ID(userID)).ForUpdate().Only(ctx)
@@ -372,6 +372,9 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, current, nex
 			return err
 		}
 		if err := tx.User.UpdateOneID(userID).SetPasswordHash(hash).Exec(ctx); err != nil {
+			return err
+		}
+		if err := deleteResets(ctx, tx, userID); err != nil {
 			return err
 		}
 		return revokeOtherSessions(ctx, tx, userID, keepToken)

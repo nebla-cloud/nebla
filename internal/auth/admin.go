@@ -102,7 +102,8 @@ func CheckLastAdmin(admins []int64, userID int64) error {
 	return nil
 }
 
-// AdminUpdateUser sets a user's name, email and admin flag; an email change revokes their sessions except keepToken.
+// AdminUpdateUser sets a user's name, email and admin flag; an email change revokes their reset links and
+// their sessions except keepToken.
 func (s *Service) AdminUpdateUser(ctx context.Context, actorID, userID int64, name, email string, isAdmin bool, keepToken string) (AdminUser, error) {
 	var out AdminUser
 	var target, token string
@@ -164,6 +165,9 @@ func (s *Service) AdminUpdateUser(ctx context.Context, actorID, userID int64, na
 			if actorID == userID {
 				keep = keepToken
 			}
+			if err := deleteResets(ctx, tx, userID); err != nil {
+				return err
+			}
 			if err := revokeOtherSessions(ctx, tx, userID, keep); err != nil {
 				return err
 			}
@@ -204,7 +208,7 @@ func (s *Service) adminSignInChange(ctx context.Context, actorID, userID int64, 
 	return err
 }
 
-// AdminSetPassword sets another user's password, optionally removing their passkeys, and signs them out.
+// AdminSetPassword sets another user's password, optionally removing their passkeys, cancels reset links and signs them out.
 func (s *Service) AdminSetPassword(ctx context.Context, actorID, userID int64, password string, removePasskeys bool) error {
 	if actorID == userID {
 		return ErrSelfAdminAction
@@ -222,6 +226,9 @@ func (s *Service) AdminSetPassword(ctx context.Context, actorID, userID int64, p
 	}
 	return s.adminSignInChange(ctx, actorID, userID, event, func(tx *ent.Client) error {
 		if err := tx.User.UpdateOneID(userID).SetPasswordHash(hash).Exec(ctx); err != nil {
+			return err
+		}
+		if err := deleteResets(ctx, tx, userID); err != nil {
 			return err
 		}
 		if removePasskeys {

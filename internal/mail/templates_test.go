@@ -90,3 +90,18 @@ func TestTestEmail(t *testing.T) {
 		require.Contains(t, part, "Outgoing email from your Nebla panel works.")
 	}
 }
+
+func TestResetLink(t *testing.T) {
+	const link = "https://panel.test/reset-password#token=abc"
+	m := ResetLink(link)
+	html, plain, err := m.render()
+	require.NoError(t, err)
+	require.Equal(t, "Reset your Nebla password", m.Subject)
+	require.Contains(t, html, `href="`+link+`"`)
+	for _, part := range []string{html, plain} {
+		for _, value := range []string{"Reset your password", "Choose a new password for your Nebla account.", "Choose a new password",
+			"Link expires", "In one hour", "If you didn’t ask for this, ignore this email. Your password hasn’t changed.", link} {
+			require.Contains(t, part, value)
+		}
+	}
+}

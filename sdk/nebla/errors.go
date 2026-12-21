@@ -41,6 +41,7 @@ const (
 	CodeInvalidCredentials         ErrorCode = "invalid_credentials"
 	CodeInvalidInput               ErrorCode = "invalid_input"
 	CodeInvalidReport              ErrorCode = "invalid_report"
+	CodeInvalidResetToken          ErrorCode = "invalid_reset_token"
 	CodeInviteEmailMismatch        ErrorCode = "invite_email_mismatch"
 	CodeIPInUse                    ErrorCode = "ip_in_use"
 	CodeIPPoolExhausted            ErrorCode = "ip_pool_exhausted"
@@ -157,6 +158,7 @@ var (
 	ErrInvalidCredentials         = &Error{Code: CodeInvalidCredentials}
 	ErrInvalidInput               = &Error{Code: CodeInvalidInput}
 	ErrInvalidReport              = &Error{Code: CodeInvalidReport}
+	ErrInvalidResetToken          = &Error{Code: CodeInvalidResetToken}
 	ErrInviteEmailMismatch        = &Error{Code: CodeInviteEmailMismatch}
 	ErrIPInUse                    = &Error{Code: CodeIPInUse}
 	ErrIPPoolExhausted            = &Error{Code: CodeIPPoolExhausted}
@@ -267,6 +269,7 @@ func KnownCodes() []ErrorCode {
 		CodeInvalidCredentials,
 		CodeInvalidInput,
 		CodeInvalidReport,
+		CodeInvalidResetToken,
 		CodeInviteEmailMismatch,
 		CodeIPInUse,
 		CodeIPPoolExhausted,

@@ -36,6 +36,7 @@ func TestPreviewMessages(t *testing.T) {
 		Welcome(base),
 		TestEmail(),
 		Verification(base+"/verify-email#token=example&email=hexy%40example.test", true),
+		ResetLink(base + "/reset-password#token=example"),
 		RoleChanged(base+"/p/12/servers", "hexy-lab", "read_only"),
 		AccessRemoved("hexy-lab"),
 	}
