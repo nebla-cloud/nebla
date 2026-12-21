@@ -43,7 +43,9 @@ func (s *server) GetUiManifest(ctx context.Context, _ apigen.GetUiManifestReques
 	if verify {
 		out.EmailVerification = new(true)
 	}
-	out.PasswordResetEnabled = s.deps.MailSettings.Enabled(ctx)
+	if out.PasswordResetEnabled, err = s.deps.MailSettings.Enabled(ctx); err != nil {
+		return nil, err
+	}
 	out.SignupEnabled = s.deps.Ext.SelfSignupEnabled(ctx)
 	out.Branding.ProductName = b.ProductName
 	out.Branding.LogoUrl = b.LogoURL

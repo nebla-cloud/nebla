@@ -164,6 +164,20 @@ func TestForgotNotConfigured(t *testing.T) {
 	require.Zero(t, resetJobs(t, app))
 }
 
+func TestForgotDatabaseError(t *testing.T) {
+	app := resetApp(t)
+	enableMail(t, app)
+	app.CreateUser("known@example.test", false)
+	_, err := app.SQL.ExecContext(t.Context(), `alter table settings rename to settings_gone`)
+	require.NoError(t, err)
+	for _, email := range []string{"known@example.test", "nobody@example.test"} {
+		res := postForgot(app, email, "")
+		require.Equal(t, http.StatusInternalServerError, res.StatusCode)
+		require.JSONEq(t, `{"error":{"code":"internal_error","message":"internal error"}}`, app.Body(res))
+	}
+	require.Zero(t, resetJobs(t, app))
+}
+
 func TestForgotInvalidEmail(t *testing.T) {
 	app := resetApp(t)
 	enableMail(t, app)

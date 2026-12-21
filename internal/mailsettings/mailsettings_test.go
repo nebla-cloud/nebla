@@ -64,6 +64,13 @@ func requireCode(t *testing.T, err error, code string, name ...string) apierr.E 
 	return e
 }
 
+func enabled(t *testing.T, s *mailsettings.Service) bool {
+	t.Helper()
+	on, err := s.Enabled(context.Background())
+	require.NoError(t, err)
+	return on
+}
+
 func TestPrecedence(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.NewEnt(t)
@@ -73,7 +80,7 @@ func TestPrecedence(t *testing.T) {
 
 	none := newService(t, db, box(t, "k"), nil)
 	require.NoError(t, none.Send(ctx, "a@example.test", msg))
-	require.False(t, none.Enabled(ctx))
+	require.False(t, enabled(t, none))
 	v, err := none.View(ctx)
 	require.NoError(t, err)
 	require.Equal(t, mailsettings.SourceNone, v.Source)
@@ -84,7 +91,7 @@ func TestPrecedence(t *testing.T) {
 	require.Equal(t, mailsettings.SourceEnv, v.Source)
 	require.True(t, v.EnvAvailable)
 	require.True(t, v.PasswordSet)
-	require.True(t, svc.Enabled(ctx))
+	require.True(t, enabled(t, svc))
 	require.NoError(t, svc.Send(ctx, "a@example.test", msg))
 	require.Len(t, envSrv.Messages(), 1)
 	require.Equal(t, []string{"envuser:env-secret"}, envSrv.Auths())
@@ -246,7 +253,7 @@ func TestUnreadableRow(t *testing.T) {
 	require.Error(t, svc.Send(ctx, "a@example.test", mail.TestEmail()))
 	require.Empty(t, envSrv.Messages())
 	require.Zero(t, envSrv.Conns())
-	require.False(t, svc.Enabled(ctx))
+	require.False(t, enabled(t, svc))
 	configured, err := svc.Configured(ctx, db)
 	require.NoError(t, err)
 	require.True(t, configured)
@@ -261,17 +268,17 @@ func TestUnreadableRow(t *testing.T) {
 	require.Equal(t, "The saved password can't be read. Enter it again.", e.Msg)
 	// A typed password repairs the row.
 	require.NoError(t, svc.Save(ctx, in2(in, ptr("fresh"))))
-	require.True(t, svc.Enabled(ctx))
+	require.True(t, enabled(t, svc))
 	require.NoError(t, svc.Send(ctx, "a@example.test", mail.TestEmail()))
 	require.Equal(t, []string{"user:fresh"}, srv.Auths())
 
 	// So does dropping the username.
 	require.NoError(t, newService(t, db, box(t, "a"), nil).Save(ctx, in2(in, ptr("x"))))
 	other := newService(t, db, box(t, "b"), nil)
-	require.False(t, other.Enabled(ctx))
+	require.False(t, enabled(t, other))
 	noUser := inputFor(srv)
 	require.NoError(t, other.Save(ctx, noUser))
-	require.True(t, other.Enabled(ctx))
+	require.True(t, enabled(t, other))
 }
 
 func in2(in mailsettings.Input, pw *string) mailsettings.Input {
@@ -285,7 +292,7 @@ func TestRowWithoutPasswordSurvivesKeyChange(t *testing.T) {
 	srv := mailtest.Start(t, mailtest.Options{})
 	require.NoError(t, newService(t, db, box(t, "a"), nil).Save(ctx, inputFor(srv)))
 	svc := newService(t, db, box(t, "b"), nil)
-	require.True(t, svc.Enabled(ctx))
+	require.True(t, enabled(t, svc))
 	v, err := svc.View(ctx)
 	require.NoError(t, err)
 	require.False(t, v.NeedsPassword)
@@ -299,7 +306,7 @@ func TestMalformedRowIsUnreadable(t *testing.T) {
 	svc := newService(t, db, box(t, "a"), envFor(envSrv))
 	require.Error(t, svc.Send(ctx, "a@example.test", mail.TestEmail()))
 	require.Zero(t, envSrv.Conns())
-	require.False(t, svc.Enabled(ctx))
+	require.False(t, enabled(t, svc))
 	v, err := svc.View(ctx)
 	require.NoError(t, err)
 	require.Equal(t, mailsettings.SourcePanel, v.Source)
@@ -308,7 +315,7 @@ func TestMalformedRowIsUnreadable(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, configured)
 	require.NoError(t, svc.Save(ctx, inputFor(envSrv)))
-	require.True(t, svc.Enabled(ctx))
+	require.True(t, enabled(t, svc))
 }
 
 func TestLookupErrorDoesNotUseEnv(t *testing.T) {
@@ -322,7 +329,8 @@ func TestLookupErrorDoesNotUseEnv(t *testing.T) {
 	require.Error(t, err)
 	_, err = svc.View(ctx)
 	require.Error(t, err)
-	require.False(t, svc.Enabled(ctx))
+	_, err = svc.Enabled(ctx)
+	require.Error(t, err)
 	require.Zero(t, envSrv.Conns())
 }
 
@@ -365,15 +373,15 @@ func TestMalformedRowRepair(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "{not json", raw)
 	require.Zero(t, srv.Conns())
-	require.False(t, svc.Enabled(ctx))
+	require.False(t, enabled(t, svc))
 
 	in.Password = ptr("typed")
 	require.NoError(t, svc.Save(ctx, in))
-	require.True(t, svc.Enabled(ctx))
+	require.True(t, enabled(t, svc))
 
 	require.NoError(t, store.SetString(ctx, mailsettings.Key, "{not json"))
 	require.NoError(t, svc.Save(ctx, inputFor(srv)))
-	require.True(t, svc.Enabled(ctx))
+	require.True(t, enabled(t, svc))
 }
 
 func TestUnusableRowIsUnreadable(t *testing.T) {
@@ -384,7 +392,7 @@ func TestUnusableRowIsUnreadable(t *testing.T) {
 			envSrv := mailtest.Start(t, mailtest.Options{Auth: true})
 			require.NoError(t, settings.New(db).SetString(ctx, mailsettings.Key, raw))
 			svc := newService(t, db, box(t, "a"), envFor(envSrv))
-			require.False(t, svc.Enabled(ctx))
+			require.False(t, enabled(t, svc))
 			configured, err := svc.Configured(ctx, db)
 			require.NoError(t, err)
 			require.True(t, configured)

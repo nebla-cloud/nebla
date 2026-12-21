@@ -202,6 +202,17 @@ func TestManifestPasswordResetEnabled(t *testing.T) {
 	require.False(t, enabled(), "an unreadable row is not usable")
 }
 
+func TestManifestReportsMailSettingsError(t *testing.T) {
+	closed := testutil.NewEnt(t)
+	require.NoError(t, closed.Close())
+	app := testutil.NewApp(t, func(d *httpapi.Deps) {
+		d.MailSettings = mailsettings.New(mailsettings.Options{Settings: settings.New(closed)})
+	})
+	res := app.Get("/v1/ui/manifest")
+	require.Equal(t, http.StatusInternalServerError, res.StatusCode)
+	require.Contains(t, app.Body(res), "internal_error")
+}
+
 func TestInviteUsesPanelSettings(t *testing.T) {
 	app := testutil.NewApp(t)
 	admin := app.LoginAdmin()

@@ -16,9 +16,11 @@
 package auth_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"net/textproto"
 	"net/url"
@@ -55,11 +57,20 @@ type sentMail struct {
 type fakeMailer struct {
 	mu   sync.Mutex
 	off  bool
+	down int // how many more Enabled calls fail
 	sent []sentMail
 	fail func(n int, m mail.Message) error
 }
 
-func (f *fakeMailer) Enabled(context.Context) bool { return !f.off }
+func (f *fakeMailer) Enabled(context.Context) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.down > 0 {
+		f.down--
+		return false, errors.New("settings are down")
+	}
+	return !f.off, nil
+}
 
 func (f *fakeMailer) Send(_ context.Context, to string, m mail.Message) error {
 	f.mu.Lock()
@@ -352,9 +363,37 @@ func TestResetMailJob(t *testing.T) {
 		e := newResetJobEnv(t, nil)
 		e.mail.off = true
 		u := e.user(t, "u@example.com", false)
-		require.Equal(t, rivertype.JobStateCompleted, e.run(t, auth.ResetMailArgs{Email: u.Email}).State)
+		var logs bytes.Buffer
+		old := slog.Default()
+		// SetDefault also points the log package at the new handler and doesn't undo that itself.
+		defer log.SetFlags(log.Flags())
+		defer log.SetOutput(log.Writer())
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		defer slog.SetDefault(old)
+		job := e.run(t, auth.ResetMailArgs{Email: u.Email})
+		require.Equal(t, rivertype.JobStateCompleted, job.State)
+		require.Equal(t, 1, job.Attempt)
 		require.Empty(t, e.mail.all())
 		require.Zero(t, e.resets(t, u.ID))
+		require.Contains(t, logs.String(), "password reset mail skipped: email is not set up or its saved settings can't be read")
+		require.NotContains(t, logs.String(), u.Email)
+	})
+
+	// The limiter holds one token: the retry sends without taking one, and the failed check doesn't earn a free mail.
+	t.Run("settings error", func(t *testing.T) {
+		e := newResetJobEnv(t, ratelimit.New(rate.Every(24*time.Hour), 1))
+		u := e.user(t, "u@example.com", false)
+		e.mail.down = 1
+		job := e.run(t, auth.ResetMailArgs{Email: u.Email})
+		require.Equal(t, rivertype.JobStateCompleted, job.State)
+		require.Equal(t, 2, job.Attempt)
+		require.Len(t, job.Errors, 1)
+		require.Contains(t, job.Errors[0].Error, "settings are down")
+		require.Len(t, e.mail.all(), 1)
+
+		e.mail.down = 1
+		require.Equal(t, rivertype.JobStateCompleted, e.run(t, auth.ResetMailArgs{Email: u.Email}).State)
+		require.Len(t, e.mail.all(), 1, "a settings error doesn't get past the limit")
 	})
 
 	t.Run("limit", func(t *testing.T) {

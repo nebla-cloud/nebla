@@ -170,10 +170,13 @@ func (s *Service) View(ctx context.Context) (View, error) {
 }
 
 // Enabled reports whether Send can deliver: a configuration applies and is
-// readable. Any error counts as not enabled.
-func (s *Service) Enabled(ctx context.Context) bool {
+// readable. An error means unknown, never off.
+func (s *Service) Enabled(ctx context.Context) (bool, error) {
 	e, err := s.current(ctx, s.settings)
-	return err == nil && e.source != SourceNone && !e.unreadable
+	if err != nil {
+		return false, err
+	}
+	return e.source != SourceNone && !e.unreadable, nil
 }
 
 // Configured reports whether any configuration exists, reading through db so

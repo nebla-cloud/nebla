@@ -41,7 +41,11 @@ func (s *server) PostAuthPasswordForgot(ctx context.Context, req apigen.PostAuth
 	if err := s.limitReset(ctx); err != nil {
 		return nil, err
 	}
-	if !s.deps.MailSettings.Enabled(ctx) {
+	on, err := s.deps.MailSettings.Enabled(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !on {
 		return nil, apierr.New(http.StatusNotFound, "not_found", "not found")
 	}
 	email := auth.NormalizeEmail(req.Body.Email)
@@ -51,7 +55,7 @@ func (s *server) PostAuthPasswordForgot(ctx context.Context, req apigen.PostAuth
 	if s.deps.Jobs == nil {
 		return nil, apierr.New(http.StatusServiceUnavailable, "service_unavailable", "password reset is not running")
 	}
-	err := db.WithTx(ctx, s.deps.SQL, func(tx *sql.Tx, _ *ent.Client) error {
+	err = db.WithTx(ctx, s.deps.SQL, func(tx *sql.Tx, _ *ent.Client) error {
 		_, err := s.deps.Jobs.InsertTx(ctx, tx, auth.ResetMailArgs{Email: email}, nil)
 		return err
 	})

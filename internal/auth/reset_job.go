@@ -51,10 +51,10 @@ func (ResetMailArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: jobs.QueueDefault, MaxAttempts: 5}
 }
 
-// ResetMailer sends mail and reports whether it currently can.
+// ResetMailer sends mail and reports whether it currently can; an error means unknown.
 type ResetMailer interface {
 	mail.Sender
-	Enabled(ctx context.Context) bool
+	Enabled(ctx context.Context) (bool, error)
 }
 
 type ResetJobOptions struct {
@@ -83,12 +83,18 @@ type resetMailWorker struct {
 func (*resetMailWorker) Timeout(*river.Job[ResetMailArgs]) time.Duration { return time.Minute }
 
 func (w *resetMailWorker) Work(ctx context.Context, job *river.Job[ResetMailArgs]) error {
-	if !w.o.Mail.Enabled(ctx) {
-		return nil
-	}
-	// Retries are free, or a failing mail server would use up the user's requests.
+	// Retries are free, or a failing mail server would use up the user's requests. Counted before anything that can
+	// fail, so a request always pays on its first attempt and a retry can't get past the limit.
 	if job.Attempt == 1 && !w.o.Limit.Allow(NormalizeEmail(job.Args.Email)) {
 		slog.InfoContext(ctx, "password reset mail skipped: too many requests for one address", "job_id", job.ID)
+		return nil
+	}
+	on, err := w.o.Mail.Enabled(ctx)
+	if err != nil {
+		return err
+	}
+	if !on {
+		slog.WarnContext(ctx, "password reset mail skipped: email is not set up or its saved settings can't be read", "job_id", job.ID)
 		return nil
 	}
 	token, to, err := w.o.Auth.CreateReset(ctx, job.Args.Email)
