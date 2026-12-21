@@ -27,8 +27,9 @@ python3 rescue/boot_probe.py
 The unprivileged build uses a digest-pinned Debian 12 base and Debian's
 signed package indexes. It compares the complete installed package list
 against packages.lock and stops on drift. Compare out/packages.actual with
-the lock before updating. Keep the matching package mirror snapshot for
-long-term rebuilds. Live mirrors can retire a version. Rebuild twice and
+the lock before updating. The install and source scripts pin signed Debian
+snapshots. Collect exact source versions including Built-Using and Static-Built-Using
+entries. Source verification requires the Linux kernel source descriptor. Rebuild twice and
 compare SHA-256 before considering an artifact for release. Output stays in
 rescue/out/. The worker pins each release in internal/servers/rescue-image.json.
 

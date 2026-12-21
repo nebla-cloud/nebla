@@ -526,8 +526,8 @@ import storage. The node needs free space in `/var/tmp` at least the size of the
 up to 200 GB, on top of the space in the import storage itself.
 
 **Interrupted jobs.** An import can run for 60 minutes. If the panel stops while a job is running, it waits up to 70
-minutes before it rescues that job. This applies to every kind of background job, not only imports: after a panel
-crash, a job that was running can take up to 70 minutes to resume or fail.
+minutes before it rescues that job. Most jobs use the same timeout. Rescue transitions have a separate
+lock check and usually resume within one to two minutes.
 
 ## Rescue mode
 

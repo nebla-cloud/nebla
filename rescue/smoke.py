@@ -67,6 +67,9 @@ def check(directory):
     disk = directory / "disk.raw"
     disk.write_bytes(sentinel.ljust(1024 * 1024, b"\0"))
     digest = hashlib.sha256(disk.read_bytes()).digest()
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
     args = [
         "qemu-system-x86_64", "-machine", "pc", "-accel", "tcg", "-cpu", "max",
         "-m", "256", "-display", "none", "-serial", "stdio", "-no-reboot",
@@ -79,7 +82,7 @@ def check(directory):
         "-device", "ide-cd,drive=live,bus=sata.0,bootindex=1",
         "-drive", "file=media/seed.iso,id=seed,media=cdrom,if=none",
         "-device", "ide-cd,drive=seed,bus=sata.1",
-        "-nic", "user,restrict=on,model=virtio-net-pci,mac=52:54:00:12:34:56",
+        "-nic", f"user,restrict=on,model=virtio-net-pci,mac=52:54:00:12:34:56,hostfwd=tcp:127.0.0.1:{port}-:22",
     ]
     start = time.monotonic()
     with subprocess.Popen(args, cwd=directory, stdin=subprocess.PIPE,
@@ -97,6 +100,16 @@ def check(directory):
                            b"pidof sshd && echo rescue-$(id -u)-ready\n")
             vm.stdin.flush()
             wait_for(vm, b"rescue-0-ready")
+            ssh = ["ssh", "-F", "/dev/null", "-o", "BatchMode=yes",
+                   "-o", "UserKnownHostsFile=/dev/null", "-o", "StrictHostKeyChecking=no",
+                   "-o", "IdentitiesOnly=yes", "-i", str(directory / "key"), "-p", str(port)]
+            target = ["root@127.0.0.1", "id -u"]
+            if subprocess.check_output(ssh + target, timeout=20).strip() != b"0":
+                raise RuntimeError("SSH key login failed")
+            refused = subprocess.run(ssh + ["-o", "PreferredAuthentications=password"] + target,
+                                     capture_output=True, timeout=20)
+            if refused.returncode != 255 or b"Permission denied (publickey)" not in refused.stderr:
+                raise RuntimeError("SSH must offer only public key authentication")
             with socket.socket(socket.AF_UNIX) as monitor:
                 monitor.connect(str(directory / "monitor"))
                 monitor.sendall(b"system_powerdown\n")
@@ -107,7 +120,7 @@ def check(directory):
                 vm.kill()
     if (directory / "boot.log").read_bytes() or hashlib.sha256(disk.read_bytes()).digest() != digest:
         raise RuntimeError("Sentinel booted or disk changed")
-    print("Console, static addresses, sshd, ACPI and disk checks passed")
+    print("Console, static addresses, SSH key login, password refusal, ACPI and disk checks passed")
 
 
 if __name__ == "__main__":

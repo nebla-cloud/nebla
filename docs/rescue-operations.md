@@ -47,10 +47,17 @@ pending VM configurations for references. Failed or ambiguous transfers may rema
 Inspect the `rescue_media` table, task history, all node storage listings, current and
 pending VM configs and running jobs before manually retiring an obsolete image or an
 unconfirmed transfer. Check the full volume ID and ownership. Never delete files by
-prefix. Keep all images still in use. Finish cleanup before changing the location URL
-or ISO storage.
+prefix. Keep all images still in use. Finish cleanup before changing ISO storage.
+A replacement URL must lead to the same cluster. Nebla verifies each rescue VM's
+node, ID and ownership tags there. Pending seed cleanup can continue at the new URL.
 
 ## Investigate an interrupted action
+
+At startup and every 30 seconds, Nebla looks for rescue jobs that have run for
+over one minute. A live worker holds the server lock. If the lock is free, Nebla
+requeues the job and fences the previous attempt in one transaction. Allow one
+to two minutes for a replacement worker to pick up the journal. A request with
+an uncertain outcome may still require operator review.
 
 Check Activity, the VM's actual power, tags, node, locks, pending changes and task log.
 A successful start task alone does not establish guest readiness. For
@@ -79,6 +86,23 @@ nebla-server rescue --server 42 --ack --session SESSION --action 123 --intent sh
 
 The command logs the operator and evidence. It cannot issue a VM command, clear a
 configuration conflict or finish the session. Retry exit for a fresh inspection.
+
+## Permanently lost VM
+
+Delete can release a lost server after an online cluster inventory with audit
+access confirms the VM is absent. Delete protection still applies. For permanent
+node loss, fence the node and any copies of the VM first. Confirm no tasks remain,
+record the inventory evidence, inspect the journal above and run locally.
+
+```sh
+nebla-server rescue --server 42 --abandon --session SESSION --action 123 \
+  --actor OPERATOR --reason 'Node permanently lost' --evidence 'Fencing record'
+```
+
+This audited operation forgets the VM and marks the server missing. It leaves
+the disk and seed on the lost node. Delete the missing server separately to
+release allocations. Never return the old guest to service. Securely retire
+the seed and disks before reconnecting recovered storage.
 
 ## Image security releases
 

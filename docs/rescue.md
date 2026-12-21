@@ -1,7 +1,7 @@
 # Repair a server in rescue mode
 
 Use rescue mode if the installed operating system won't boot or you can no longer sign in.
-You need write access to the project. Entry restarts the server, including one that was off.
+Rescue requires Proxmox VE 9.2.x. You need write access to the project. Entry restarts the server, including one that was off.
 If possible, take a backup before starting. The temporary Linux system gives root **write
 access to every attached disk**. Delete and rebuild protection stay enabled but cannot
 prevent writes from inside the guest. Nebla leaves filesystems unmounted.
