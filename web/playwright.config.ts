@@ -70,5 +70,7 @@ export default defineConfig({
     { name: 'enroll', testMatch: /enroll\.spec\.ts/, dependencies: ['people'] },
     { name: 'passkeys', testMatch: /passkeys\.spec\.ts/, dependencies: ['enroll'] },
     { name: 'admin', testMatch: /admin\.spec\.ts/, dependencies: ['passkeys'] },
+    // Saves email settings, which turn on verification, so it runs last and removes them again.
+    { name: 'email', testMatch: /email\.spec\.ts/, dependencies: ['admin'] },
   ],
 })

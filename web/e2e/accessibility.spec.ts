@@ -16,6 +16,7 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { adminPage, adminState, createServer } from './helpers'
+import { startSmtpCatcher } from './smtp'
 
 async function checkAccessibility(page: Page) {
   const { violations } = await new AxeBuilder({ page }).analyze()
@@ -26,20 +27,43 @@ async function checkAccessibility(page: Page) {
   expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true)
 }
 
-test('sign-in is accessible on desktop and mobile', async ({ browser }) => {
-  for (const colorScheme of ['light', 'dark'] as const) {
-    const context = await browser.newContext({ colorScheme })
-    try {
-      const page = await context.newPage()
-      await page.goto('/login')
-      await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
-      for (const width of [1440, 390]) {
-        await page.setViewportSize({ width, height: 844 })
-        await checkAccessibility(page)
+test('sign-in and password reset pages are accessible on desktop and mobile', async ({
+  browser,
+}) => {
+  // Forgot password only exists once email is set up. Saved settings also turn on verification, so remove them after.
+  const admin = await adminPage(browser)
+  const catcher = await startSmtpCatcher()
+  try {
+    const saved = await admin.request.put('/v1/admin/settings/email', {
+      data: { host: '127.0.0.1', port: catcher.port, security: 'none', username: '', from: '' },
+    })
+    expect(saved.ok()).toBeTruthy()
+    const pages = [
+      { path: '/login', heading: 'Welcome back' },
+      { path: '/forgot-password', heading: 'Forgot your password?' },
+      { path: '/reset-password#token=not-a-real-token', heading: 'Choose a new password' },
+    ]
+    for (const colorScheme of ['light', 'dark'] as const) {
+      const context = await browser.newContext({ colorScheme })
+      try {
+        const page = await context.newPage()
+        for (const { path, heading } of pages) {
+          await page.goto(path)
+          await expect(page.getByRole('heading', { name: heading })).toBeVisible()
+          for (const width of [1440, 390]) {
+            await page.setViewportSize({ width, height: 844 })
+            await checkAccessibility(page)
+          }
+        }
+      } finally {
+        await context.close()
       }
-    } finally {
-      await context.close()
     }
+  } finally {
+    const removed = await admin.request.delete('/v1/admin/settings/email')
+    expect(removed.ok()).toBeTruthy()
+    await admin.context().close()
+    await catcher.close()
   }
 })
 
@@ -65,6 +89,7 @@ test('core pages have no serious or critical accessibility violations', async ({
     { path: detail, heading: serverName, ready: 'Recent activity' },
     { path: `${servers}/new`, heading: 'Create server', ready: 'Cloud-init' },
     { path: '/admin/locations', heading: 'Locations', ready: 'home' },
+    { path: '/admin/settings/email', heading: 'Settings', ready: 'Host' },
   ]
 
   for (const colorScheme of ['light', 'dark'] as const) {

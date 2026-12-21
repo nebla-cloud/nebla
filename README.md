@@ -163,6 +163,10 @@ The panel reads its settings from environment variables. With compose they go in
 Leave `PANEL_SMTP_URL` empty to run without email. Signup and invitation links still work, and admins can change
 email addresses immediately. Set it to enable mail and use a `PANEL_BASE_URL` that recipients can reach.
 
+`PANEL_SMTP_URL` is the default for Settings > Email. Settings saved there win and apply at once, and removing them
+returns to `PANEL_SMTP_URL`. Email verification follows whichever is set. "Forgot password?" appears on the login
+page only once email is set up.
+
 - New users verify their inbox before choosing a password, including people using a shared project invite.
   Users created by an admin must verify before login. The first admin and existing users keep access.
 - For address changes, the original address stays active until the new one is confirmed. Confirmation signs

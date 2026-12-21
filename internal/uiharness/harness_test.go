@@ -33,8 +33,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nebla-cloud/nebla/internal/auth"
 	"github.com/nebla-cloud/nebla/internal/backups"
 	"github.com/nebla-cloud/nebla/internal/ent/location"
+	"github.com/nebla-cloud/nebla/internal/ext"
 	"github.com/nebla-cloud/nebla/internal/httpapi"
 	"github.com/nebla-cloud/nebla/internal/jobs"
 	"github.com/nebla-cloud/nebla/internal/osimages"
@@ -146,6 +148,7 @@ func TestUIHarness(t *testing.T) {
 			Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 		backups.RegisterWorkers(w, backups.WorkerOptions{SQL: d.SQL, Ent: d.Ent, Catalog: d.Catalog, Bus: d.Bus,
 			Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Jobs: func() *jobs.Jobs { return d.Jobs }})
+		auth.RegisterResetJobs(w, auth.ResetJobOptions{Auth: auth.New(d.Ent, ext.Defaults(nil).Registration), Mail: d.MailSettings, BaseURL: d.Config.BaseURL})
 	}
 	app = testutil.NewAppWithWorkers(t, workers, testutil.WithOSImages(entries, up.Client()), testutil.Localhost,
 		// The specs share one admin principal; the production limit would starve later specs.
