@@ -1,0 +1,73 @@
+# Nebla rescue image proof
+
+Experimental SeaBIOS image for disposable amd64 VMs only. **Do not deploy.**
+An absent boot device can leave SeaBIOS free to start the installed OS.
+The probe below demonstrates this. No PVE version is qualified.
+
+## Build and test
+
+Run from the repository root with Docker supporting linux/amd64, Python 3.10+,
+ssh-keygen and qemu-system-x86_64 with SeaBIOS. The boot probe also needs
+xorriso on PATH.
+
+```sh
+./rescue/build
+python3 rescue/smoke.py
+python3 rescue/boot_probe.py
+```
+
+The unprivileged build uses a digest-pinned Debian 12 base and Debian's
+signed package indexes. It compares the complete installed package list
+against packages.lock and stops on drift. Compare out/packages.actual with
+the lock before updating. Keep the matching package mirror snapshot for
+long-term rebuilds. Live mirrors can retire a version. Rebuild twice and
+compare SHA-256 before considering an artifact for release. Output stays in
+rescue/out/. No worker packaging or runtime download code is included.
+
+The recipe builds an optical-only initramfs, a read-only SquashFS root and a
+RAM overlay. No systemd, udev daemon, cloud-init, automated array assembly,
+LVM activation, resume or swap. Use lsblk to identify disks. Activate needed
+volumes manually. All attached disks remain writable. Unmount and sync before
+shutdown. Repair tools include e2fsprogs, XFS, Btrfs, mdadm, LVM and cryptsetup.
+No guarantee that a given repair fits the RAM required just to log in.
+
+The smoke test creates one ephemeral password and key pair. It tests a SATA
+live CD, SATA configuration CD and IDE cidata together, root login, static
+addresses, sshd startup, ACPI poweroff and unchanged sentinel bytes. It uses
+an isolated QEMU user network. The separate boot probe intentionally returns
+1 if firmware reaches the disk under any tested failure. Each negative case
+is time bounded. A silent sentinel alone cannot prove safe boot.
+
+## Seed protocol v1
+
+Generate a plain ISO9660 volume named NEBLARESCUE with one file SEED.JSN
+(8.3 so Rock Ridge is unnecessary). UTF-8 JSON, at most 65536 bytes. Example
+structure with deliberately invalid placeholder credentials:
+
+```json
+{
+  "version": 1,
+  "password_hash": "<yescrypt verifier>",
+  "keys": ["ssh-ed25519 <base64 public key>"],
+  "interfaces": [{
+    "mac": "52:54:00:12:34:56",
+    "mtu": 1500,
+    "addresses": ["192.0.2.10/24", "2001:db8::10/64"],
+    "gateways": ["192.0.2.1", "2001:db8::1"]
+  }],
+  "dns": ["192.0.2.53"]
+}
+```
+
+All fields required. Empty lists are valid. Use a fresh high-entropy console
+password with a Debian yescrypt verifier ($y$j9T$, 22-character salt, 43-character
+hash). Keep the seed private. Do not supply plaintext, private keys, user-data
+or commands. Keys use OpenSSH public type and blob only, without comments or
+options. Supported types are Ed25519, RSA and NIST ECDSA. Empty keys disable
+SSH. The SSH host key changes on each boot. Verify it against the console.
+
+Use lowercase unique MACs, MTUs from 1280 to 65535 and CIDR addresses including
+any floating aliases. Supply at most one default gateway per family across
+all interfaces. Private NICs use an empty gateways list. A missing interface
+does not prevent local login. Missing, ambiguous or invalid seed leaves root
+locked. Console passwords remain usable until the rescue session ends.

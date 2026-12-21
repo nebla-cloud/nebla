@@ -1,0 +1,63 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C TZ=UTC
+epoch=1797811200
+k=$(ls /lib/modules)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+mkdir -p root/{etc,dev,sys,proc,run,tmp,root,home,mnt,media,var/{log,lib,empty},usr/local/sbin} iso/isolinux
+chmod 700 root/root
+chmod 1777 root/tmp
+# Never copy Docker's mounts, /root, host keys, package caches or build state.
+tar -C / --exclude=usr/lib/modules --exclude='*.pyc' --exclude='*/__pycache__' -cf - usr bin sbin lib lib64 | tar -C root -xf -
+for item in passwd group nsswitch.conf pam.d security login.defs shells profile inputrc terminfo lvm; do
+    cp -a "/etc/$item" root/etc/
+done
+awk -F: '{print $1 ":!:19000:0:99999:7:::"}' /etc/passwd >root/etc/shadow
+chmod 600 root/etc/shadow
+echo '127.0.0.1 localhost rescue' >root/etc/hosts
+ln -s /proc/self/mounts root/etc/mtab
+ln -s /run root/var/run
+ln -s /bin/busybox root/sbin/init
+install -m644 /recipe/inittab root/etc/inittab
+# No udev daemon runs. Avoid waiting for udev cookies during manual repair.
+cat >root/etc/lvm/lvmlocal.conf <<'LVM'
+devices { obtain_device_list_from_udev = 0 }
+activation { udev_sync = 0 udev_rules = 0 }
+LVM
+install -m755 /recipe/start /recipe/configure.py root/usr/local/sbin/
+mkdir -p root/etc/acpi/events
+printf 'event=button/power.*\naction=/sbin/poweroff\n' >root/etc/acpi/events/power
+ln -sf /bin/busybox root/sbin/poweroff
+# Keep only the storage, filesystem, network, input and ACPI stacks.
+modules() {
+    local dst=$1
+    shift
+    mkdir -p "$dst/lib/modules/$k"
+    cp /lib/modules/"$k"/modules.order /lib/modules/"$k"/modules.builtin* "$dst/lib/modules/$k/"
+    for driver in "$@"; do
+        modprobe -S "$k" --show-depends "$driver" || exit 1
+    done | awk '$1=="insmod"{print $2}' | sort -u | while read -r file; do
+        mkdir -p "$dst$(dirname "$file")"
+        cp "$file" "$dst$file"
+    done
+    depmod -b "$dst" "$k"
+}
+modules "$work/root" virtio_pci virtio_net virtio_blk virtio_scsi sd_mod e1000 e1000e \
+    ext4 xfs btrfs dm_mod dm_crypt dm_snapshot dm_mirror dm_thin_pool raid1 raid456 \
+    raid0 raid10 md_mod button evdev usbhid xhci_pci uhci_hcd ehci_pci vfat nls_cp437 nls_ascii
+mkdir -p early/{bin,dev,proc,sys,run,new}
+cp /bin/busybox early/bin/
+ln -s busybox early/bin/sh
+install -m755 /recipe/init early/init
+modules "$work/early" ahci ata_piix sr_mod isofs squashfs overlay loop
+
+(cd early; find . -exec touch -h -d "@$epoch" {} +; find . -print0 | sort -z | cpio --null -o -H newc --reproducible | gzip -n -1 > ../iso/init.gz)
+cp "/boot/vmlinuz-$k" iso/linux
+cp /usr/lib/ISOLINUX/isolinux.bin /usr/lib/syslinux/modules/bios/ldlinux.c32 /recipe/isolinux.cfg iso/isolinux/
+mksquashfs root iso/root.sfs -noappend -no-progress -all-root -all-time "$epoch" -mkfs-time "$epoch" -comp zstd -Xcompression-level 3
+sha256sum iso/*.* iso/linux
+xorriso -as mkisofs -V NEBLALIVE --modification-date=2026122100000000 --set_all_file_dates 2026122100000000 \
+    -b isolinux/isolinux.bin -c isolinux/boot.cat -no-emul-boot -boot-load-size 4 -boot-info-table -o /rescue.iso iso
+sha256sum /rescue.iso

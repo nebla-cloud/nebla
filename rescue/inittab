@@ -1,0 +1,5 @@
+::sysinit:/usr/local/sbin/start
+tty1::respawn:/sbin/agetty --noclear tty1 linux
+ttyS0::respawn:/sbin/agetty --noclear -L ttyS0 115200 vt100
+::shutdown:/bin/sync
+::shutdown:/bin/umount -a -r

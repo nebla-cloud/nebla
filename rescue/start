@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+hostname rescue
+mkdir -p /dev/pts /run/sshd /run/lock /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /dev/shm
+for driver in button evdev virtio_pci virtio_scsi virtio_blk sd_mod virtio_net e1000 e1000e usbhid xhci_pci uhci_hcd ehci_pci; do
+    modprobe "$driver" || echo "Unavailable driver: $driver"
+done
+acpid
+ip link set lo up
+if ! python3 -B /usr/local/sbin/configure.py; then
+    test -s /etc/issue || echo "Nebla rescue: invalid or missing seed, login locked" >/etc/issue
+fi
+cat /etc/issue

@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+# The image has its own optical-only initramfs.
+dpkg-divert --local --rename --add /usr/sbin/update-initramfs
+ln -s /bin/true /usr/sbin/update-initramfs
+apt-get update
+xargs apt-get install -y --no-install-recommends < /recipe/packages
+dpkg-query -W > /packages.lock
+depmod "$(ls /lib/modules)"

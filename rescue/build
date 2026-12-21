@@ -1,0 +1,15 @@
+#!/bin/sh
+# Run from any directory. Only the output directory is writable from Docker.
+set -eu
+cd "$(dirname "$0")"
+mkdir -p out
+docker run --rm --platform linux/amd64 \
+    -v "$PWD:/recipe:ro" -v "$PWD/out:/out" \
+    "$(cat base-image)" \
+    sh -ec '
+        sh /recipe/install
+        cp /packages.lock /out/packages.actual
+        diff -u /recipe/packages.lock /packages.lock
+        bash /recipe/assemble
+        cp /rescue.iso /out/rescue.iso
+    '

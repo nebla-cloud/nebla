@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+/bin/busybox --install -s /bin
+export PATH=/bin
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs tmpfs /run
+mkdir /run/live /run/base /run/upper /run/work
+for driver in sr_mod ata_piix ahci isofs loop squashfs overlay; do
+    modprobe "$driver"
+done
+# Inspect only optical devices, never a disk or its partitions.
+for attempt in $(seq 1 15); do
+    for dev in /dev/sr*; do
+        [ -b "$dev" ] || continue
+        [ "$(dd if="$dev" bs=1 skip=32808 count=9 2>/dev/null)" = NEBLALIVE ] || continue
+        mount -r -t iso9660 "$dev" /run/live
+        mount -t squashfs -o ro,loop /run/live/root.sfs /run/base
+        mount -t overlay overlay -o lowerdir=/run/base,upperdir=/run/upper,workdir=/run/work /new
+        for dir in dev proc sys run; do mount --move "/$dir" "/new/$dir"; done
+        exec switch_root /new /sbin/init
+    done
+    sleep 1
+done
+echo "Nebla rescue: live optical media missing"
+exec sleep infinity
