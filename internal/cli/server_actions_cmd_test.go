@@ -201,3 +201,22 @@ func TestServerResetPasswordError(t *testing.T) {
 		t.Fatalf("%d %q %q", code, out, errOut)
 	}
 }
+
+func TestServerRescue(t *testing.T) {
+	h := runningServer(t)
+	row := h.Env.App.Ent.Server.Query().OnlyX(context.Background())
+	h.Env.App.PVE.SetNodeVersion(row.Node, "9.2.32")
+	if _, _, code := h.runEnv(nil, "n\n", "server", "enter-rescue", "web1"); code == 0 {
+		t.Fatal("declined rescue succeeded")
+	}
+	out, errOut, code := h.run("server", "enter-rescue", "web1", "--yes")
+	if code != 0 || strings.Count(out, "Root console password (shown once)") != 1 || strings.Contains(errOut, "Root console password") {
+		t.Fatalf("entry failed, exit %d", code)
+	}
+	if _, _, code = h.run("server", "exit-rescue", "web1", "--no-start", "--yes"); code != 0 {
+		t.Fatalf("exit failed, exit %d", code)
+	}
+	if statusOf(t, h) != "off" {
+		t.Fatal("server started despite --no-start")
+	}
+}

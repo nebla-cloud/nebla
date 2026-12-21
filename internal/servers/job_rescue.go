@@ -295,7 +295,7 @@ func (r *rescueRun) run(ctx context.Context) error {
 		target := r.enter && j.RescueReady(cfg) || !r.enter && j.NormalReady(cfg)
 		if target {
 			if r.power == "running" {
-				if j.Step != "started" && j.Intent != "start" {
+				if j.Step != "started" && j.Step != "acknowledged" {
 					return rm.ErrConflict
 				}
 				return nil

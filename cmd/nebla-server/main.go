@@ -73,6 +73,11 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
+	if len(os.Args) > 1 && os.Args[1] == "rescue" {
+		conn := db.SQL(pool)
+		defer conn.Close()
+		return rescueMaintenance(ctx, conn, os.Args[2:], os.Stdout)
+	}
 	if err := db.Migrate(ctx, pool); err != nil {
 		return err
 	}

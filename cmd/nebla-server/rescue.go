@@ -1,0 +1,85 @@
+// Copyright (C) 2026 The Nebla contributors
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"flag"
+	"io"
+	"log/slog"
+	"strings"
+
+	"github.com/nebla-cloud/nebla/internal/db"
+	"github.com/nebla-cloud/nebla/internal/ent"
+	"github.com/nebla-cloud/nebla/internal/ent/server"
+	rm "github.com/nebla-cloud/nebla/internal/rescuemode"
+	"github.com/nebla-cloud/nebla/internal/serverlock"
+)
+
+// rescueMaintenance is deliberately local to the panel host. It never sends
+// Proxmox requests and cannot bypass the exit worker's configuration checks.
+func rescueMaintenance(ctx context.Context, conn *sql.DB, args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("rescue", flag.ContinueOnError)
+	id := flags.Int64("server", 0, "server ID")
+	ack := flags.Bool("ack", false, "confirm a power request with a lost reply has settled")
+	session := flags.String("session", "", "session ID")
+	action := flags.Int64("action", 0, "action ID")
+	intent := flags.String("intent", "", "power operation")
+	actor := flags.String("actor", "", "operator identity")
+	reason := flags.String("reason", "", "reason for acknowledgement")
+	evidence := flags.String("evidence", "", "task history reference")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *id <= 0 || flags.NArg() != 0 {
+		return errors.New("expected --server ID")
+	}
+	return db.WithTx(ctx, conn, func(_ *sql.Tx, c *ent.Client) error {
+		row, err := c.Server.Query().Where(server.ID(*id)).ForUpdate().Only(ctx)
+		if err != nil {
+			return err
+		}
+		j := row.RescueSession
+		if j == nil {
+			return errors.New("no rescue session")
+		}
+		if !*ack {
+			// Allowlist fields. SeedInput contains the password verifier.
+			return json.NewEncoder(out).Encode(map[string]any{"state": row.RescueState, "session": j.ID, "action": j.ActionID, "node": j.Node, "vmid": j.VMID, "step": j.Step, "intent": j.Intent, "upid": j.UPID, "original": j.Original, "before": j.Before, "patch": j.Patch, "live": j.Live, "seed": j.Seed})
+		}
+		if row.RescueState != rm.Recovery || j.ID != *session || j.ActionID != *action || j.Intent != *intent || j.UPID != "" || (j.Intent != "start" && j.Intent != "stop" && j.Intent != "shutdown") {
+			return errors.New("no matching unresolved rescue power request")
+		}
+		if strings.TrimSpace(*actor) == "" || strings.TrimSpace(*reason) == "" || strings.TrimSpace(*evidence) == "" {
+			return errors.New("actor, reason and evidence are required")
+		}
+		if err = serverlock.CheckBusy(ctx, c, row.ProjectID, row.ID); err != nil {
+			return err
+		}
+		j.Intent = ""
+		if j.Step == "normal" {
+			j.Step = "acknowledged"
+		}
+		if err = c.Server.UpdateOneID(row.ID).SetRescueSession(j).Exec(ctx); err != nil {
+			return err
+		}
+		slog.Warn("operator acknowledged rescue power request", "server_id", row.ID, "session", j.ID, "action_id", j.ActionID, "intent", *intent, "actor", *actor, "reason", *reason, "evidence", *evidence)
+		return nil
+	})
+}
