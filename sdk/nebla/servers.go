@@ -93,6 +93,13 @@ type BackupSettings struct {
 	Keep    int
 }
 
+// ServerRescue describes the selected boot mode independently of power.
+type ServerRescue struct {
+	EnteredAt *time.Time `json:"entered_at"`
+	ErrorCode *string    `json:"error_code"`
+	State     string     `json:"state"`
+}
+
 // Server is a virtual machine.
 type Server struct {
 	Backups                 ServerBackups      `json:"backups"`
@@ -110,6 +117,7 @@ type Server struct {
 	PrivateNet              []ServerPrivateNet `json:"private_net"`
 	Protection              ServerProtection   `json:"protection"`
 	PublicNet               ServerPublicNet    `json:"public_net"`
+	Rescue                  ServerRescue       `json:"rescue"`
 	ServerType              ServerType         `json:"server_type"`
 	Snapshot                *ServerSnapshot    `json:"snapshot"`
 	Status                  ServerStatus       `json:"status"`
@@ -131,7 +139,7 @@ func serverIPFromWire(w *wire.ServerIP) *ServerIP {
 }
 
 func serverFromWire(w wire.Server) Server {
-	s := Server{
+	s := Server{Rescue: ServerRescue{EnteredAt: w.Rescue.EnteredAt, ErrorCode: w.Rescue.ErrorCode, State: string(w.Rescue.State)},
 		ID: w.ID, Name: w.Name, Status: ServerStatus(w.Status),
 		Location:   locationRefFromWire(w.Location),
 		ServerType: serverTypeFromWire(w.ServerType),

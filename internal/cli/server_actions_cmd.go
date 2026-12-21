@@ -84,7 +84,7 @@ func serverActionCmds(a *app) []*cobra.Command {
 		}
 		cmds = append(cmds, cmd)
 	}
-	return append(cmds, serverRebuildCmd(a), serverChangeTypeCmd(a), serverResetPasswordCmd(a),
+	return append(cmds, serverRescueCmd(a, true), serverRescueCmd(a, false), serverRebuildCmd(a), serverChangeTypeCmd(a), serverResetPasswordCmd(a),
 		serverNetworkCmd(a, "attach-to-network", "Attach a server to a private network", "attached to", true),
 		serverNetworkCmd(a, "detach-from-network", "Detach a server from a private network", "detached from", false))
 }
@@ -154,6 +154,88 @@ func serverResetPasswordCmd(a *app) *cobra.Command {
 		}
 		fmt.Fprintf(a.env.Stdout, "Root password: %s\n", v.RootPassword)
 		fmt.Fprintln(a.env.Stderr, "Shown once. Save it now.")
+		return nil
+	}
+	return cmd
+}
+
+func serverRescueCmd(a *app, enter bool) *cobra.Command {
+	var force, yes, noStart bool
+	var keys []string
+	cmd := &cobra.Command{Use: "exit-rescue <ref>", Short: "Restore the installed OS after rescue", Args: cobra.ExactArgs(1)}
+	if enter {
+		cmd.Use = "enter-rescue <ref>"
+		cmd.Short = "Boot a temporary repair system"
+		cmd.Flags().StringArrayVar(&keys, "ssh-key", nil, "project SSH key ID or name (repeatable)")
+	} else {
+		cmd.Flags().BoolVar(&noStart, "no-start", false, "restore boot settings and leave the server off")
+	}
+	cmd.Flags().BoolVar(&force, "force-stop", false, "allow a hard stop after graceful shutdown times out")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip confirmation")
+	wo := addWaitFlags(cmd)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		api, err := a.api()
+		if err != nil {
+			return err
+		}
+		s, err := api.Server(cmd.Context(), args[0])
+		if err != nil {
+			return err
+		}
+		var ids []int64
+		for _, key := range keys {
+			k, err := api.SSHKey(cmd.Context(), key)
+			if err != nil {
+				return err
+			}
+			ids = append(ids, k.ID)
+		}
+		msg := "Exit rescue mode on " + s.Name + "? Sync and unmount repaired disks first."
+		if enter {
+			msg = "Restart " + s.Name + " in rescue mode? All attached disks will be writable and backups will pause."
+		}
+		if force {
+			msg += " A forced stop may lose unsaved data."
+		}
+		if !yes {
+			if err = a.confirm(cmd.Context(), msg); err != nil {
+				return err
+			}
+		}
+		var act nebla.Action
+		if enter {
+			result, err := api.C.Servers.EnterRescue(cmd.Context(), s.ID, nebla.ServerEnterRescueOpts{SSHKeys: ids, ForceStop: force})
+			if err != nil {
+				return err
+			}
+			act = result.Action
+			// Deliver the one-time secret before any fallible polling.
+			if a.flags.output == "table" {
+				if _, err = fmt.Fprintf(a.env.Stdout, "Root console password (shown once): %s\n", result.RescuePassword); err != nil {
+					return err
+				}
+			} else if err = a.printer().Object(result); err != nil {
+				return err
+			}
+		} else {
+			start := !noStart
+			v, err := api.C.Servers.ExitRescue(cmd.Context(), s.ID, nebla.ServerExitRescueOpts{Start: &start, ForceStop: force})
+			if err != nil {
+				return err
+			}
+			act = *v
+		}
+		done, err := a.waitAction(cmd, api, wo, act)
+		if err != nil {
+			return err
+		}
+		if a.flags.output != "table" {
+			if !enter {
+				return a.printer().Object(done)
+			}
+			return nil
+		}
+		fmt.Fprintf(a.env.Stdout, "%s: %s (action %d, %s)\n", s.Name, done.Command, done.ID, done.Status)
 		return nil
 	}
 	return cmd

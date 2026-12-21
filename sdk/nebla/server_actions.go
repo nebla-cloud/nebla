@@ -206,3 +206,38 @@ func (s *ServersService) Metrics(ctx context.Context, id int64, opts ServerMetri
 	m := metricsFromWire(w.Metrics)
 	return &m, nil
 }
+
+// ServerEnterRescueOpts selects project keys for the temporary root account.
+type ServerEnterRescueOpts struct {
+	SSHKeys   []int64 `json:"ssh_keys,omitempty"`
+	ForceStop bool    `json:"force_stop,omitempty"`
+}
+
+// ServerExitRescueOpts restores the original boot configuration. Nil Start boots normally.
+type ServerExitRescueOpts struct {
+	Start     *bool `json:"start,omitempty"`
+	ForceStop bool  `json:"force_stop,omitempty"`
+}
+
+// ServerRescueResult contains the only copy returned of the console password.
+type ServerRescueResult struct {
+	Action         Action `json:"action"`
+	RescuePassword string `json:"rescue_password"`
+}
+
+func (ServerRescueResult) String() string     { return "ServerRescueResult{password redacted}" }
+func (r ServerRescueResult) GoString() string { return r.String() }
+
+// EnterRescue queues a boot into the recovery image.
+func (s *ServersService) EnterRescue(ctx context.Context, id int64, opts ServerEnterRescueOpts) (*ServerRescueResult, error) {
+	var w wire.RescueResponse
+	if err := s.c.do(ctx, "POST", serverPath(id, "/actions/enter_rescue"), nil, opts, &w); err != nil {
+		return nil, err
+	}
+	return &ServerRescueResult{Action: actionFromWire(w.Action), RescuePassword: w.RescuePassword}, nil
+}
+
+// ExitRescue returns the server to its installed OS.
+func (s *ServersService) ExitRescue(ctx context.Context, id int64, opts ServerExitRescueOpts) (*Action, error) {
+	return actionReply(ctx, s.c, "POST", serverPath(id, "/actions/exit_rescue"), opts)
+}

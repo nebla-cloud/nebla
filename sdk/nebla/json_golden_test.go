@@ -47,7 +47,7 @@ func TestJSONMatchesWire_Action(t *testing.T) {
 		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, nil, actionFromWire) })
 	}
 	for _, f := range []string{
-		"poweronServer", "poweroffServer", "shutdownServer", "rebootServer", "resetServer", "rebuildServer",
+		"poweronServer", "poweroffServer", "shutdownServer", "rebootServer", "resetServer", "exitServerRescue", "rebuildServer",
 		"changeServerType", "deleteServer", "deleteServerBackup", "restoreServerBackup", "attachServerToNetwork", "detachServerFromNetwork",
 	} {
 		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, field("action"), actionFromWire) })
@@ -95,6 +95,9 @@ func TestJSONMatchesWire_ServerCreateResult(t *testing.T) {
 }
 
 func TestJSONMatchesWire_ServerPasswordReset(t *testing.T) {
+	assertWireJSON(t, "enterServerRescue", nil, func(w wire.RescueResponse) ServerRescueResult {
+		return ServerRescueResult{Action: actionFromWire(w.Action), RescuePassword: w.RescuePassword}
+	})
 	assertWireJSON(t, "resetServerPassword", nil, func(w wire.ResetPasswordResponse) ServerPasswordReset {
 		return ServerPasswordReset{Action: actionFromWire(w.Action), RootPassword: w.RootPassword}
 	})

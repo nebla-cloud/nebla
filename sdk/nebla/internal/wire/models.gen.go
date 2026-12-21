@@ -540,6 +540,33 @@ func (e ServerStatus) Valid() bool {
 	}
 }
 
+// Defines values for ServerRescueState.
+const (
+	ServerRescueStateActive           ServerRescueState = "active"
+	ServerRescueStateEntering         ServerRescueState = "entering"
+	ServerRescueStateExiting          ServerRescueState = "exiting"
+	ServerRescueStateInactive         ServerRescueState = "inactive"
+	ServerRescueStateRecoveryRequired ServerRescueState = "recovery_required"
+)
+
+// Valid indicates whether the value is a known member of the ServerRescueState enum.
+func (e ServerRescueState) Valid() bool {
+	switch e {
+	case ServerRescueStateActive:
+		return true
+	case ServerRescueStateEntering:
+		return true
+	case ServerRescueStateExiting:
+		return true
+	case ServerRescueStateInactive:
+		return true
+	case ServerRescueStateRecoveryRequired:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SnapshotImportFormat.
 const (
 	SnapshotImportFormatQcow2 SnapshotImportFormat = "qcow2"
@@ -1125,6 +1152,12 @@ type EnrollmentReportStorage struct {
 	Type     string   `json:"type"`
 }
 
+// EnterServerRescueInput defines model for EnterServerRescueInput.
+type EnterServerRescueInput struct {
+	ForceStop *bool    `json:"force_stop,omitempty"`
+	SSHKeys   *[]int64 `json:"ssh_keys,omitempty"`
+}
+
 // Error defines model for Error.
 type Error struct {
 	Error struct {
@@ -1132,6 +1165,12 @@ type Error struct {
 		Code    string `json:"code"`
 		Message string `json:"message"`
 	} `json:"error"`
+}
+
+// ExitServerRescueInput defines model for ExitServerRescueInput.
+type ExitServerRescueInput struct {
+	ForceStop *bool `json:"force_stop,omitempty"`
+	Start     *bool `json:"start,omitempty"`
 }
 
 // Firewall defines model for Firewall.
@@ -1882,6 +1921,14 @@ type RebuildInput struct {
 	Snapshot *string `json:"snapshot,omitempty"`
 }
 
+// RescueResponse defines model for RescueResponse.
+type RescueResponse struct {
+	Action Action `json:"action"`
+
+	// RescuePassword Temporary console password, shown once
+	RescuePassword string `json:"rescue_password"`
+}
+
 // ResetPasswordResponse defines model for ResetPasswordResponse.
 type ResetPasswordResponse struct {
 	Action Action `json:"action"`
@@ -1938,7 +1985,8 @@ type Server struct {
 		Ipv4 *ServerIP `json:"ipv4"`
 		Ipv6 *ServerIP `json:"ipv6"`
 	} `json:"public_net"`
-	ServerType ServerType `json:"server_type"`
+	Rescue     ServerRescue `json:"rescue"`
+	ServerType ServerType   `json:"server_type"`
 
 	// Snapshot The snapshot the server was built from, if any
 	Snapshot *struct {
@@ -2070,6 +2118,16 @@ type ServerProtectionInput struct {
 	Delete  *bool `json:"delete,omitempty"`
 	Rebuild *bool `json:"rebuild,omitempty"`
 }
+
+// ServerRescue defines model for ServerRescue.
+type ServerRescue struct {
+	EnteredAt *time.Time        `json:"entered_at"`
+	ErrorCode *string           `json:"error_code"`
+	State     ServerRescueState `json:"state"`
+}
+
+// ServerRescueState defines model for ServerRescue.State.
+type ServerRescueState string
 
 // ServerType defines model for ServerType.
 type ServerType struct {
@@ -2423,6 +2481,9 @@ type PrimaryIPActionCreated struct {
 	Action   Action   `json:"action"`
 	Warnings []string `json:"warnings"`
 }
+
+// RescueCreated defines model for RescueCreated.
+type RescueCreated = RescueResponse
 
 // ResetPasswordCreated defines model for ResetPasswordCreated.
 type ResetPasswordCreated = ResetPasswordResponse
@@ -3050,6 +3111,12 @@ type ChangeServerTypeJSONRequestBody = ChangeTypeInput
 
 // DetachServerFromNetworkJSONRequestBody defines body for DetachServerFromNetwork for application/json ContentType.
 type DetachServerFromNetworkJSONRequestBody = NetworkDetachInput
+
+// EnterServerRescueJSONRequestBody defines body for EnterServerRescue for application/json ContentType.
+type EnterServerRescueJSONRequestBody = EnterServerRescueInput
+
+// ExitServerRescueJSONRequestBody defines body for ExitServerRescue for application/json ContentType.
+type ExitServerRescueJSONRequestBody = ExitServerRescueInput
 
 // RebuildServerJSONRequestBody defines body for RebuildServer for application/json ContentType.
 type RebuildServerJSONRequestBody = RebuildInput

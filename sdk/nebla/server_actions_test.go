@@ -135,3 +135,17 @@ func TestServerMetrics(t *testing.T) {
 	assert.Nil(t, cpu[1].Value)
 	assert.Len(t, m.TimeSeries["network.in"], 1)
 }
+
+func TestServerRescueActions(t *testing.T) {
+	c, f := newFake(t)
+	f.handle("POST", "/v1/servers/7/actions/enter_rescue", 201, "enterServerRescue")
+	r, err := c.Servers.EnterRescue(t.Context(), 7, ServerEnterRescueOpts{SSHKeys: []int64{5}})
+	require.NoError(t, err)
+	assert.Equal(t, "example-only", r.RescuePassword)
+	assert.NotContains(t, r.String(), r.RescuePassword)
+	f.handle("POST", "/v1/servers/7/actions/exit_rescue", 201, "exitServerRescue")
+	start := false
+	a, err := c.Servers.ExitRescue(t.Context(), 7, ServerExitRescueOpts{Start: &start})
+	require.NoError(t, err)
+	assert.Equal(t, "exit_rescue", a.Command)
+}

@@ -130,6 +130,13 @@ var calls = map[string]call{
 		_, err := c.Servers.ResetPassword(ctx, 1)
 		return err
 	},
+	"enterServerRescue": func(ctx context.Context, c *nebla.Client) error {
+		_, err := c.Servers.EnterRescue(ctx, 1, nebla.ServerEnterRescueOpts{SSHKeys: []int64{1}})
+		return err
+	},
+	"exitServerRescue": func(ctx context.Context, c *nebla.Client) error {
+		return one(c.Servers.ExitRescue(ctx, 1, nebla.ServerExitRescueOpts{}))
+	},
 	"rebuildServer": func(ctx context.Context, c *nebla.Client) error {
 		return one(c.Servers.Rebuild(ctx, 1, nebla.ServerRebuildOpts{Image: "ubuntu"}))
 	},

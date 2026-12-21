@@ -68,6 +68,13 @@ const (
 	CodePoolInUse                  ErrorCode = "pool_in_use"
 	CodePoolOverlap                ErrorCode = "pool_overlap"
 	CodeProjectNotEmpty            ErrorCode = "project_not_empty"
+	CodeInvalidServerState         ErrorCode = "invalid_server_state"
+	CodeRescueActive               ErrorCode = "rescue_active"
+	CodeRescueInactive             ErrorCode = "rescue_inactive"
+	CodeRescueRecoveryRequired     ErrorCode = "rescue_recovery_required"
+	CodeRescueConfigConflict       ErrorCode = "rescue_config_conflict"
+	CodeRescueUnsupported          ErrorCode = "rescue_unsupported"
+	CodeRescueMediaUnavailable     ErrorCode = "rescue_media_unavailable"
 	CodeProtected                  ErrorCode = "protected"
 	CodePVEUnreachable             ErrorCode = "pve_unreachable"
 	CodeQuotaExceeded              ErrorCode = "quota_exceeded"
@@ -180,6 +187,13 @@ var (
 	ErrPoolInUse                  = &Error{Code: CodePoolInUse}
 	ErrPoolOverlap                = &Error{Code: CodePoolOverlap}
 	ErrProjectNotEmpty            = &Error{Code: CodeProjectNotEmpty}
+	ErrInvalidServerState         = &Error{Code: CodeInvalidServerState}
+	ErrRescueActive               = &Error{Code: CodeRescueActive}
+	ErrRescueInactive             = &Error{Code: CodeRescueInactive}
+	ErrRescueRecoveryRequired     = &Error{Code: CodeRescueRecoveryRequired}
+	ErrRescueConfigConflict       = &Error{Code: CodeRescueConfigConflict}
+	ErrRescueUnsupported          = &Error{Code: CodeRescueUnsupported}
+	ErrRescueMediaUnavailable     = &Error{Code: CodeRescueMediaUnavailable}
 	ErrProtected                  = &Error{Code: CodeProtected}
 	ErrPVEUnreachable             = &Error{Code: CodePVEUnreachable}
 	ErrQuotaExceeded              = &Error{Code: CodeQuotaExceeded}
@@ -296,6 +310,13 @@ func KnownCodes() []ErrorCode {
 		CodePoolInUse,
 		CodePoolOverlap,
 		CodeProjectNotEmpty,
+		CodeInvalidServerState,
+		CodeRescueActive,
+		CodeRescueInactive,
+		CodeRescueRecoveryRequired,
+		CodeRescueConfigConflict,
+		CodeRescueUnsupported,
+		CodeRescueMediaUnavailable,
 		CodeProtected,
 		CodePVEUnreachable,
 		CodeQuotaExceeded,

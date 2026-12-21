@@ -286,7 +286,7 @@ func serverListCmd(a *app) *cobra.Command {
 	var selector string
 	var statuses []string
 	return listCmd(a, "list", "List servers",
-		[]string{"ID", "NAME", "STATUS", "IPV4", "IPV6", "TYPE", "IMAGE", "LOCATION", "AGE"},
+		[]string{"ID", "NAME", "STATUS", "RESCUE", "IPV4", "IPV6", "TYPE", "IMAGE", "LOCATION", "AGE"},
 		func(c *cobra.Command) {
 			c.Flags().StringVar(&selector, "selector", "", "label selector, e.g. env=prod")
 			c.Flags().StringArrayVar(&statuses, "status", nil, "only servers in this status (repeatable)")
@@ -304,7 +304,7 @@ func serverListCmd(a *app) *cobra.Command {
 			return api.Servers(c.Context(), p)
 		},
 		func(s nebla.Server) []string {
-			return []string{id64(s.ID), s.Name, string(s.Status), ipString(s.PublicNet.IPv4), ipString(s.PublicNet.IPv6),
+			return []string{id64(s.ID), s.Name, string(s.Status), s.Rescue.State, ipString(s.PublicNet.IPv4), ipString(s.PublicNet.IPv6),
 				s.ServerType.Name, serverImageName(s), s.Location.Name, age(s.Created, time.Now())}
 		})
 }
@@ -332,7 +332,7 @@ func serverDescribeCmd(a *app) *cobra.Command {
 			p.KV([][2]string{
 				{"ID", id64(s.ID)},
 				{"Name", s.Name},
-				{"Status", string(s.Status)},
+				{"Status", string(s.Status)}, {"Rescue", s.Rescue.State},
 				{"Created", s.Created.Format(time.RFC3339)},
 				{"IPv4", ipWithName(s.PublicNet.IPv4, names)},
 				{"IPv6", ipWithName(s.PublicNet.IPv6, names)},
