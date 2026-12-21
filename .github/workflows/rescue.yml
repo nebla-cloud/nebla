@@ -1,0 +1,75 @@
+name: Rescue image
+on:
+  push:
+    tags: ['rescue-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate immutable release coordinates
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^rescue-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/nebla-rescue-amd64.iso"
+          jq -e --arg url "$url" '.url==$url and .protocol==1 and .minRAM==256' internal/servers/rescue-image.json
+      - name: Build twice and verify against the panel pin
+        run: |
+          ./rescue/build
+          cp rescue/out/rescue.iso /tmp/first.iso
+          ./rescue/build
+          cmp /tmp/first.iso rescue/out/rescue.iso
+          manifest=internal/servers/rescue-image.json
+          echo "$(jq -r .digest "$manifest")  rescue/out/rescue.iso" | sha256sum -c -
+          test "$(stat -c %s rescue/out/rescue.iso)" = "$(jq -r .size "$manifest")"
+      - name: Boot the release image and check the disk sentinel
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 xorriso
+          python3 rescue/smoke.py
+          result=0
+          python3 rescue/boot_probe.py > /tmp/probe || result=$?
+          cat /tmp/probe
+          test "$result" = 1
+          for case in corrupt normal empty; do
+            grep -Fx "$case strict no disk boot observed" /tmp/probe
+          done
+          grep -Fx 'absent strict DISK BOOTED' /tmp/probe
+          grep -Fx 'empty default DISK BOOTED' /tmp/probe
+      - name: Bundle matching sources, licenses and checksums
+        run: |
+          ./rescue/sources
+          mkdir release
+          cp rescue/out/rescue.iso release/nebla-rescue-amd64.iso
+          cp rescue/out/{debian-sources.tar,licenses.tar.gz} rescue/packages.lock internal/servers/rescue-image.json release/
+          git archive --format=tar.gz -o release/recipe.tar.gz HEAD rescue LICENSE
+          cd release
+          sha256sum * > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rescue
+          path: release/
+          retention-days: 2
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rescue
+          path: release
+      - name: Publish a separate release without moving Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd release && sha256sum -c SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --latest=false --title "Nebla Rescue ${GITHUB_REF_NAME#rescue-v}" \
+            --notes 'SeaBIOS recovery image for Nebla. Includes the recipe, Debian sources, licenses and SHA-256 checksums.'

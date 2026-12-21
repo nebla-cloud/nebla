@@ -18,6 +18,8 @@ package servers
 import (
 	"context"
 	"crypto/rand"
+	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -33,15 +35,24 @@ import (
 	"github.com/riverqueue/river"
 )
 
-// Only tests in this package may substitute an unpublished artifact.
-var rescueImage = struct {
+// The image is pinned at build time. There is no runtime URL override.
+//
+//go:embed rescue-image.json
+var rescueManifest []byte
+
+type imageManifest struct {
 	URL, Digest      string
 	Size             int64
 	MinRAM, Protocol int
-}{
-	"https://github.com/nebla-cloud/nebla/releases/download/rescue-v1.0.0/nebla-rescue-amd64.iso",
-	"ca281e42d103a5da286a52e751d3d5558d411baa136875f058da9392ad5f69d4", 93360128, 256, 1,
 }
+
+var rescueImage = func() imageManifest {
+	var image imageManifest
+	if err := json.Unmarshal(rescueManifest, &image); err != nil {
+		panic(err)
+	}
+	return image
+}()
 
 var errMedia = errors.New("rescue media unavailable")
 

@@ -1,0 +1,7 @@
+{
+  "url": "https://github.com/nebla-cloud/nebla/releases/download/rescue-v1.0.0/nebla-rescue-amd64.iso",
+  "digest": "ca281e42d103a5da286a52e751d3d5558d411baa136875f058da9392ad5f69d4",
+  "size": 93360128,
+  "minRAM": 256,
+  "protocol": 1
+}
