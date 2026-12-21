@@ -23,7 +23,7 @@ import (
 )
 
 var ErrConflict = errors.New("rescue boot configuration changed")
-var device = regexp.MustCompile(`^((scsi|ide|sata|virtio|net|efidisk|tpmstate|unused)[0-9]+|bios|machine|smbios1|vmgenid|boot|bootdisk|onboot)$`)
+var device = regexp.MustCompile(`^((scsi|ide|sata|virtio|net|efidisk|tpmstate|unused)[0-9]+|arch|memory|scsihw|bios|machine|smbios1|vmgenid|boot|bootdisk|onboot)$`)
 
 // Snapshot preserves absence as well as the exact PVE spelling of each value.
 func Snapshot(cfg map[string]string) map[string]string {

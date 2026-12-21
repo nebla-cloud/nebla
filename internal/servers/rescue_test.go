@@ -160,3 +160,66 @@ func TestRescueRefusesChangedBoot(t *testing.T) {
 		})
 	}
 }
+
+func TestRescuePreflight(t *testing.T) {
+	e := workerEnv(t, nil)
+	s := e.CreateServer("preflight", nil)
+	waitOK(t, e, s.ActionID)
+	id := s.ServerID
+	v := vmidOf(t, e, id)
+	vm, _ := e.App.PVE.VM(v)
+	e.App.PVE.SetNodeVersion(vm.Node, "9.2.32")
+	ro := e.App.TokenClient(e.Admin.CreateToken(e.Project, "read"))
+	expectErr(t, ro.Send(http.MethodPost, spath(id)+"/actions/enter_rescue", map[string]any{}), 403, "forbidden")
+	expectErr(t, act(e, id, "enter_rescue", map[string]any{"ssh_keys": []int64{987654}}), 422, "invalid_input")
+	expectErr(t, act(e, id, "exit_rescue", map[string]any{}), 409, "rescue_inactive")
+	failed := func(code string) {
+		t.Helper()
+		a := testutil.WaitAction(t, e.App.Ent, startAction(t, e, id, "enter_rescue", map[string]any{}))
+		require.NotNil(t, a.Error)
+		require.Equal(t, code, a.Error.Code)
+		actual, _ := e.App.PVE.VM(v)
+		require.Equal(t, "running", actual.Status)
+		require.Equal(t, vm.Config["scsi0"], actual.Config["scsi0"])
+		require.Empty(t, actual.Config["sata1"])
+		row := e.App.Ent.Server.GetX(context.Background(), id)
+		require.Nil(t, row.RescueSession)
+		require.Equal(t, "inactive", row.RescueState)
+	}
+	e.App.PVE.SetVMConfig(v, "memory", "64")
+	failed("rescue_unsupported")
+	e.App.PVE.SetVMConfig(v, "memory", vm.Config["memory"])
+	e.App.PVE.SetVMConfig(v, "bios", "ovmf")
+	failed("rescue_unsupported")
+	e.App.PVE.SetVMConfig(v, "bios", "seabios")
+	e.App.PVE.FailDownload("nebla-rescue")
+	failed("rescue_media_unavailable")
+}
+
+func TestRescueSeedCleanupAndCache(t *testing.T) {
+	ctx := context.Background()
+	e := workerEnv(t, nil)
+	s := e.CreateServer("cache", nil)
+	waitOK(t, e, s.ActionID)
+	id := s.ServerID
+	vmid := vmidOf(t, e, id)
+	vm, _ := e.App.PVE.VM(vmid)
+	e.App.PVE.SetNodeVersion(vm.Node, "9.2.32")
+	pc, err := e.App.Catalog.ProxmoxFor(ctx, e.Location)
+	require.NoError(t, err)
+	var live, seed string
+	for range 2 {
+		waitOK(t, e, startAction(t, e, id, "enter_rescue", map[string]any{}))
+		row := e.App.Ent.Server.GetX(ctx, id)
+		if live != "" {
+			require.Equal(t, live, row.RescueSession.Live)
+			require.NotEqual(t, seed, row.RescueSession.Seed)
+		}
+		live, seed = row.RescueSession.Live, row.RescueSession.Seed
+		waitOK(t, e, startAction(t, e, id, "exit_rescue", map[string]any{}))
+		require.NoError(t, servers.CleanupRescueSeeds(ctx, e.App.Ent, pc, e.Location))
+		require.Equal(t, 1, e.App.Ent.RescueMedia.Query().CountX(ctx))
+		require.Equal(t, live, e.App.Ent.RescueMedia.Query().OnlyX(ctx).Volid)
+	}
+	require.Len(t, e.App.PVE.Downloads(), 1)
+}

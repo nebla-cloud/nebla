@@ -21,6 +21,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,7 +89,10 @@ func (w *RescueWorker) Work(ctx context.Context, job *river.Job[RescueArgs]) err
 		err = r.run(ctx)
 	}
 	var snooze *rivertype.JobSnoozeError
-	if errors.As(err, &snooze) || ctx.Err() != nil {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if errors.As(err, &snooze) {
 		return err
 	}
 	if errors.Is(err, errSuperseded) {
@@ -155,7 +160,7 @@ func (r *rescueRun) finish(ctx context.Context, cause error) error {
 		if !r.enter && errors.Is(cause, errShutdown) && j.EnteredAt != nil {
 			state = rm.Active
 		}
-		if !r.enter && j.Step == "normal" && j.Intent == "" && r.power == "stopped" && !errors.Is(cause, rm.ErrConflict) {
+		if !r.enter && j.Step == "normal" && j.Intent == "" && r.power == "stopped" && !errors.Is(cause, rm.ErrConflict) && !errors.Is(cause, errUnsupported) {
 			state = rm.Inactive
 		}
 	}
@@ -194,7 +199,7 @@ func rescueConfig(ctx context.Context, pc pve.Client, row *ent.Server, j *rm.Ses
 	if err != nil {
 		return nil, "", err
 	}
-	if v.Node != j.Node || (v.Status != "running" && v.Status != "stopped") {
+	if v.Template || v.Node != j.Node || (v.Status != "running" && v.Status != "stopped") {
 		return nil, "", rm.ErrConflict
 	}
 	ha, err := pc.HAManaged(ctx, j.Node, j.VMID)
@@ -221,6 +226,9 @@ func rescueConfig(ctx context.Context, pc pve.Client, row *ent.Server, j *rm.Ses
 			return nil, "", rm.ErrConflict
 		}
 	}
+	if cfg["args"] != "" || cfg["hookscript"] != "" || cfg["vmstate"] != "" {
+		return nil, "", errUnsupported
+	}
 	if cfg["digest"] == "" || cfg["lock"] != "" || !maps.Equal(cfg, cur) || !hasTag(cfg["tags"], ServerTag(row.ID)) || !hasTag(cfg["tags"], TagNebla) {
 		return nil, "", rm.ErrConflict
 	}
@@ -233,6 +241,54 @@ func (r *rescueRun) read(ctx context.Context) (map[string]string, error) {
 		r.power = status
 	}
 	return cfg, err
+}
+
+// Validate the live VM as well as the panel allocation. Do not accept an
+// external boot override or a physical device in place of the installed disk.
+func checkRescueHardware(cfg map[string]string, row *ent.Server) error {
+	ram, err := strconv.Atoi(cfg["memory"])
+	if err != nil || ram < rescueImage.MinRAM || row.MemoryMB < rescueImage.MinRAM {
+		return errUnsupported
+	}
+	if bios := cfg["bios"]; bios != "" && bios != "seabios" {
+		return errUnsupported
+	}
+	if machine := cfg["machine"]; machine != "" && machine != "pc" && !strings.HasPrefix(machine, "pc-i440fx-") {
+		return errUnsupported
+	}
+	if arch := cfg["arch"]; arch != "" && arch != "x86_64" {
+		return errUnsupported
+	}
+	if _, ok := cfg["sata0"]; ok {
+		return errUnsupported
+	}
+	if _, ok := cfg["sata1"]; ok {
+		return errUnsupported
+	}
+	disk := catalog.BootDisk(cfg)
+	drive, _, _ := strings.Cut(cfg[disk], ",")
+	storage, volume, ok := strings.Cut(strings.TrimPrefix(drive, "file="), ":")
+	if disk == "" || !ok || storage == "" || volume == "" || strings.HasPrefix(volume, "iso/") || strings.Contains(volume, "cloudinit") {
+		return errUnsupported
+	}
+	if legacy := cfg["bootdisk"]; legacy != "" && legacy != disk {
+		return errUnsupported
+	}
+	if strings.Contains(cfg["boot"], "sata0") || strings.Contains(cfg["boot"], "sata1") {
+		return errUnsupported
+	}
+	net := strings.Split(cfg["net0"], ",")
+	_, mac, _ := strings.Cut(net[0], "=")
+	if row.MAC == "" || !strings.EqualFold(mac, row.MAC) || !slices.Contains(net, "firewall=1") {
+		return rm.ErrConflict
+	}
+	if row.IsoVolid != nil {
+		cd := strings.Split(cfg["ide2"], ",")
+		if strings.TrimPrefix(cd[0], "file=") != *row.IsoVolid || !slices.Contains(cd, "media=cdrom") {
+			return rm.ErrConflict
+		}
+	}
+	return nil
 }
 
 func (r *rescueRun) run(ctx context.Context) error {
@@ -253,11 +309,8 @@ func (r *rescueRun) run(ctx context.Context) error {
 		if !strings.HasPrefix(version, "9.2.") {
 			return errUnsupported
 		}
-		if cfg["bios"] != "" && cfg["bios"] != "seabios" || cfg["machine"] != "" && !strings.HasPrefix(cfg["machine"], "pc-i440fx-") && cfg["machine"] != "pc" || r.row.MemoryMB < rescueImage.MinRAM || cfg["sata0"] != "" || cfg["sata1"] != "" || catalog.BootDisk(cfg) == "" || !strings.Contains(strings.ToLower(cfg["net0"]), strings.ToLower(r.row.MAC)) {
-			return errUnsupported
-		}
-		if r.row.IsoVolid != nil && !strings.Contains(cfg["ide2"], *r.row.IsoVolid) {
-			return rm.ErrConflict
+		if err := checkRescueHardware(cfg, r.row); err != nil {
+			return err
 		}
 		j.Original = rm.Snapshot(cfg)
 		j.Before = j.Original
