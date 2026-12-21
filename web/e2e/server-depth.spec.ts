@@ -149,6 +149,25 @@ test('reset root password', async () => {
   await expectNoLeaks(page)
 })
 
+test('rescue, console credentials and return to disk', async () => {
+  await openServer()
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: 'Enter rescue mode' }).click()
+  await dialog.getByRole('button', { name: 'Enter rescue mode' }).click()
+  await expect(dialog.getByLabel('Root password', { exact: true })).not.toHaveValue('')
+  await dialog.getByRole('button', { name: 'I’ve saved the password' }).click()
+  await expect(page.getByText('Rescue mode active', { exact: true })).toBeVisible({
+    timeout: 30000,
+  })
+  await page.reload()
+  await expect(page.getByLabel('Root password', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Exit rescue mode' }).click()
+  await dialog.getByRole('button', { name: 'Exit rescue mode' }).click()
+  await expect(page.getByRole('button', { name: 'Enter rescue mode' })).toBeEnabled({
+    timeout: 30000,
+  })
+})
+
 test('rebuild', async () => {
   await openServer()
   await tab('Rebuild').click()

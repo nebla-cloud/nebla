@@ -53,10 +53,11 @@ const emit = defineEmits<{ started: [action: Action] }>()
 const toast = useToast()
 const qc = useQueryClient()
 const { projectId } = useCurrentProject()
-const busy = inject(
+const actionBusy = inject(
   serverBusyKey,
   computed(() => false),
 )
+const busy = computed(() => actionBusy.value || props.server.rescue.state !== 'inactive')
 
 const serverId = computed(() => props.server.id)
 const running = computed(() => props.server.status === 'running')

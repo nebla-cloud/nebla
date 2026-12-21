@@ -158,6 +158,7 @@ func TestUIHarness(t *testing.T) {
 	app.PVE.AddSDN(pve.SDNZone{Zone: "nebula", Type: "vxlan"},
 		pve.SDNVNet{VNet: "nb0001", Zone: "nebula"}, pve.SDNVNet{VNet: "nb0002", Zone: "nebula"})
 	for _, n := range []string{"pve1", "pve2"} {
+		app.PVE.SetNodeVersion(n, "9.2.32")
 		app.PVE.AddStorage(n, "imp", []string{"import"}, false)
 		app.PVE.AddStorage(n, "pbs", []string{"backup"}, true)
 		app.PVE.SetStorageType(n, "pbs", "pbs")

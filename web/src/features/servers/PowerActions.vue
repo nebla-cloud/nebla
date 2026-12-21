@@ -46,7 +46,13 @@ const toast = useToast()
 const pending = ref(false)
 const resetOpen = ref(false)
 
-const locked = computed(() => props.busy || pending.value || isTransitional(props.server.status))
+const locked = computed(
+  () =>
+    !['inactive', 'active'].includes(props.server.rescue.state) ||
+    props.busy ||
+    pending.value ||
+    isTransitional(props.server.status),
+)
 const showRunning = computed(
   () => props.server.status === 'running' || isTransitional(props.server.status),
 )
@@ -79,6 +85,7 @@ const overflow = computed(() => [
   [
     {
       label: 'Reset root password',
+      disabled: props.server.rescue.state !== 'inactive',
       icon: 'i-lucide-key-round',
       onSelect: () => {
         resetOpen.value = true

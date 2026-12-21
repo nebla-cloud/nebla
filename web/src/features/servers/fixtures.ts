@@ -20,6 +20,7 @@ export function makeServer(over: Partial<Server> = {}): Server {
     id: 1,
     name: 'web1',
     status: 'running',
+    rescue: { state: 'inactive', entered_at: null, error_code: null },
     location: { id: 1, name: 'home', description: '' },
     server_type: {
       id: 1,

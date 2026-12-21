@@ -107,6 +107,7 @@ onBeforeUnmount(stopWatching)
           color="neutral"
           variant="outline"
           icon="i-lucide-key-round"
+          :disabled="server.rescue.state !== 'inactive'"
           @click="resetOpen = true"
         >
           Reset root password

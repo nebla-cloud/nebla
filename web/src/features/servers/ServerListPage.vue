@@ -286,7 +286,11 @@ onBeforeUnmount(() => clearTimeout(timer))
           <span class="flex min-w-0 flex-1 flex-col items-start gap-1">
             <span class="flex max-w-full items-center gap-x-2">
               <ProtectedLock v-if="s.protection.delete" />
-              <span class="truncate">{{ s.name }}</span>
+              <span class="truncate">{{ s.name }}</span><span
+                v-if="s.rescue.state !== 'inactive'"
+                class="text-xs text-warning"
+                >Rescue</span
+              >
             </span>
             <LabelChips :labels="s.labels" :max="3" />
           </span>

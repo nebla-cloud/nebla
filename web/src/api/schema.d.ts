@@ -1704,6 +1704,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/servers/{id}/actions/enter_rescue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter rescue mode
+         * @description Errors: locked, backup_in_progress, invalid_server_state, rescue_active, rescue_inactive, rescue_recovery_required (409).
+         */
+        post: operations["enterServerRescue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{id}/actions/exit_rescue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exit rescue mode
+         * @description Errors: locked, backup_in_progress, invalid_server_state, rescue_active, rescue_inactive, rescue_recovery_required (409).
+         */
+        post: operations["exitServerRescue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/servers/{id}/actions/rebuild": {
         parameters: {
             query?: never;
@@ -2631,6 +2675,29 @@ export interface components {
                 message: string;
             };
         };
+        RescueResponse: {
+            action: components["schemas"]["Action"];
+            /** @description Temporary console password, shown once */
+            rescue_password: string;
+        };
+        EnterServerRescueInput: {
+            ssh_keys?: number[];
+            /** @default false */
+            force_stop: boolean;
+        };
+        ExitServerRescueInput: {
+            /** @default true */
+            start: boolean;
+            /** @default false */
+            force_stop: boolean;
+        };
+        ServerRescue: {
+            /** @enum {string} */
+            state: "inactive" | "entering" | "active" | "exiting" | "recovery_required";
+            /** Format: date-time */
+            entered_at: string | null;
+            error_code: string | null;
+        };
         ResetPasswordResponse: {
             action: components["schemas"]["Action"];
             /** @description Shown once; Nebla does not store it */
@@ -3279,6 +3346,7 @@ export interface components {
             ip: string;
         } | null;
         Server: {
+            rescue: components["schemas"]["ServerRescue"];
             protection: components["schemas"]["ServerProtection"];
             /** Format: int64 */
             id: number;
@@ -3660,6 +3728,15 @@ export interface components {
                 "application/json": {
                     action: components["schemas"]["Action"];
                 };
+            };
+        };
+        /** @description Rescue queued. The console password is returned only once. */
+        RescueCreated: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["RescueResponse"];
             };
         };
         /** @description The finished action and the new root password */
@@ -7315,6 +7392,54 @@ export interface operations {
             502: components["responses"]["Error"];
             503: components["responses"]["Error"];
             504: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    enterServerRescue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnterServerRescueInput"];
+            };
+        };
+        responses: {
+            201: components["responses"]["RescueCreated"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    exitServerRescue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExitServerRescueInput"];
+            };
+        };
+        responses: {
+            201: components["responses"]["ActionCreated"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

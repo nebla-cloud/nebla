@@ -40,6 +40,7 @@ import { useCurrentProject, parseProjectId } from '@/lib/project'
 import { useActionPoll } from '@/lib/useActionPoll'
 import LabelChips from './LabelChips.vue'
 import { serverOsLabel } from './osLabel'
+import RescueDialog from './RescueDialog.vue'
 import PowerActions from './PowerActions.vue'
 import { updateServer, useServer } from './queries'
 import { serverBusyKey } from './shell'
@@ -218,12 +219,39 @@ const notFound = computed(
               :value="server.protection"
               :save="saveProtection"
             />
+            <RescueDialog
+              v-if="
+                ['running', 'off'].includes(server.status) || server.rescue.state !== 'inactive'
+              "
+              :server="server"
+              :busy="running"
+              @started="started"
+            />
             <PowerActions :server="server" :busy="running" @started="started" />
           </template>
         </PageHeader>
         <LabelChips v-if="Object.keys(server.labels).length" :labels="server.labels" :max="8" />
       </div>
 
+      <UAlert
+        v-if="server.rescue.state !== 'inactive'"
+        color="warning"
+        variant="subtle"
+        :title="
+          server.rescue.state === 'recovery_required'
+            ? 'Rescue recovery required'
+            : server.rescue.state === 'active'
+              ? 'Rescue mode active'
+              : server.rescue.state === 'entering'
+                ? 'Entering rescue mode'
+                : 'Exiting rescue mode'
+        "
+        :description="
+          server.rescue.state === 'recovery_required'
+            ? 'Retry exit to restore the original boot settings. If the conflict persists, contact your administrator.'
+            : 'Backups are paused. Use the console to sign in as root. Rebooting keeps rescue mode active.'
+        "
+      />
       <Panel v-if="action" as="div">
         <ActionProgress :action="action" />
       </Panel>

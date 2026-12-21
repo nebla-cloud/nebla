@@ -34,10 +34,11 @@ const props = defineProps<{ server: Server }>()
 const emit = defineEmits<{ started: [action: Action] }>()
 
 const { projectId } = useCurrentProject()
-const busy = inject(
+const actionBusy = inject(
   serverBusyKey,
   computed(() => false),
 )
+const busy = computed(() => actionBusy.value || props.server.rescue.state !== 'inactive')
 const types = useServerTypes()
 const grow = ref(false)
 const picked = ref<number | null>(null)

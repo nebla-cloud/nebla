@@ -36,10 +36,11 @@ import { serverBusyKey } from '../shell'
 const props = defineProps<{ server: Server }>()
 const emit = defineEmits<{ started: [action: Action] }>()
 
-const busy = inject(
+const actionBusy = inject(
   serverBusyKey,
   computed(() => false),
 )
+const busy = computed(() => actionBusy.value || props.server.rescue.state !== 'inactive')
 const images = useImages()
 const choices = computed(() =>
   availableImages(images.data.value ?? [], props.server.location.id, props.server.location.name),
@@ -172,9 +173,13 @@ async function submit() {
           <span class="flex flex-wrap items-center gap-2 wrap-anywhere">
             <OsBadge v-if="s.os_flavor" :name="s.os_flavor" />
             {{ s.name }}
-            <UBadge v-if="s.source === 'import'" color="neutral" variant="subtle" size="sm">Imported</UBadge>
+            <UBadge v-if="s.source === 'import'" color="neutral" variant="subtle" size="sm"
+              >Imported</UBadge
+            >
           </span>
-          <template #meta><span class="wrap-anywhere">{{ snapshotSummary(s) }}</span></template>
+          <template #meta
+            ><span class="wrap-anywhere">{{ snapshotSummary(s) }}</span></template
+          >
         </ChoiceCard>
       </div>
     </fieldset>
