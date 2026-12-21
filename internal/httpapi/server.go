@@ -240,7 +240,7 @@ func New(deps Deps) http.Handler {
 		enroll:      deps.Enroll,
 		mailIPLimit: ratelimit.New(rate.Every(10*time.Second), 10),
 		mailLimit:   ratelimit.New(rate.Every(time.Minute), 2),
-		resetLimit:  ratelimit.New(rate.Every(6*time.Minute), 10),
+		resetLimit:  newResetLimiter(),
 		loginLimit:  ratelimit.New(rate.Every(90*time.Second), 10),
 		apiLimit:    newAPILimiter(deps.APILimiter),
 		enrollLimit: ratelimit.New(rate.Every(6*time.Second), 10),
@@ -398,3 +398,6 @@ func newServers(deps Deps, proj *projects.Service, bk *backups.Service, nets *ne
 	}
 	return servers.New(o)
 }
+
+// newResetLimiter allows 10 forgot or reset requests per client IP in 15 minutes: a burst of 10, one more every 90 seconds.
+func newResetLimiter() *ratelimit.Limiter { return ratelimit.New(rate.Every(90*time.Second), 10) }
