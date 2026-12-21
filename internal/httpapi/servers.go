@@ -37,7 +37,7 @@ func apiServer(s servers.Server, vols []int64, fips []floatingips.Ref, pn []priv
 	if pn == nil {
 		pn = []privateNetItem{}
 	}
-	out := apigen.Server{Id: s.ID, Name: s.Name, Status: apigen.ServerStatus(s.Status), Location: apigen.LocationRef{Id: s.Location.ID, Name: s.Location.Name, Description: s.Location.Description},
+	out := apigen.Server{Rescue: apigen.ServerRescue{State: apigen.ServerRescueState(s.Rescue.State), EnteredAt: s.Rescue.EnteredAt, ErrorCode: s.Rescue.ErrorCode}, Id: s.ID, Name: s.Name, Status: apigen.ServerStatus(s.Status), Location: apigen.LocationRef{Id: s.Location.ID, Name: s.Location.Name, Description: s.Location.Description},
 		ServerType: apiServerType(s.Type), Image: serverImage(s), OsFlavor: s.OSFlavor, OsVersion: s.OSVersion, Labels: s.Labels, DiskGb: s.DiskGB, Volumes: vols, PrivateNet: pn, Created: s.CreatedAt,
 		Backups: apigen.ServerBackups{Enabled: s.Backups.Enabled, Keep: s.Backups.Keep, Count: s.Backups.Count,
 			LastBackupAt: s.Backups.LastBackupAt, NextBackupAt: s.Backups.NextBackupAt},
@@ -373,4 +373,27 @@ func serverImage(s servers.Server) *apigen.Image {
 	}
 	img := apiImage(*s.Image)
 	return &img
+}
+
+func (s *server) EnterServerRescue(ctx context.Context, req apigen.EnterServerRescueRequestObject) (apigen.EnterServerRescueResponseObject, error) {
+	sc, err := mustScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	act, pw, err := s.servers.EnterRescue(ctx, sc.ProjectID, req.Id, servers.RescueOptions{ForceStop: deref(req.Body.ForceStop), SSHKeys: deref(req.Body.SshKeys)})
+	if err != nil {
+		return nil, err
+	}
+	return apigen.EnterServerRescue201JSONResponse{RescueCreatedJSONResponse: apigen.RescueCreatedJSONResponse{Action: apiAction(act), RescuePassword: pw}}, nil
+}
+func (s *server) ExitServerRescue(ctx context.Context, req apigen.ExitServerRescueRequestObject) (apigen.ExitServerRescueResponseObject, error) {
+	sc, err := mustScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	act, err := s.servers.ExitRescue(ctx, sc.ProjectID, req.Id, servers.RescueOptions{ForceStop: deref(req.Body.ForceStop), Start: req.Body.Start == nil || *req.Body.Start})
+	if err != nil {
+		return nil, err
+	}
+	return apigen.ExitServerRescue201JSONResponse{ActionCreatedJSONResponse: apigen.ActionCreatedJSONResponse{Action: apiAction(act)}}, nil
 }

@@ -143,6 +143,7 @@ func New(o Options) *Service {
 
 // Server is a server as the project sees it; IPv4/IPv6 are invalid when not assigned.
 type Server struct {
+	Rescue        RescueStatus
 	ID, ProjectID int64
 	Name, Status  string
 	Location      catalog.Location
@@ -850,7 +851,7 @@ func (s *Service) hydrate(ctx context.Context, rows []*ent.Server) ([]Server, er
 		}
 		out[i] = Server{ID: r.ID, ProjectID: r.ProjectID, Name: r.Name, Status: string(r.Status), Location: loc, Type: t, Image: img, OSFlavor: flavor, OSVersion: version,
 			Node: r.Node, Labels: r.Labels, DiskGB: r.DiskGB, CreatedAt: r.CreatedAt, IPChangeRerunsCloudInit: !r.NetRefresh,
-			DeleteProtected: r.DeleteProtected, RebuildProtected: r.RebuildProtected}
+			DeleteProtected: r.DeleteProtected, RebuildProtected: r.RebuildProtected, Rescue: rescueStatus(r)}
 		if out[i].Labels == nil {
 			out[i].Labels = map[string]string{}
 		}
@@ -957,7 +958,7 @@ func lockForUpdate(ctx context.Context, etx *ent.Client, projectID, id int64, in
 	if in.Name == nil && in.Labels == nil && in.Backups == nil && (in.DeleteProtected != nil || in.RebuildProtected != nil) {
 		return LockServerRow(ctx, etx, projectID, id)
 	}
-	return LockServer(ctx, etx, projectID, id)
+	return serverlock.LockAllowActive(ctx, etx, projectID, id, errNotFound)
 }
 
 // protectedCheck is a queueAfter before step that locks the row and fails when refuse does.
@@ -1107,9 +1108,14 @@ func (s *Service) queueAfter(ctx context.Context, projectID, id int64, command s
 				return err
 			}
 		}
-		row, err := LockServer(ctx, etx, projectID, id)
+		row, err := serverlock.LockAllowActive(ctx, etx, projectID, id, errNotFound)
 		if err != nil {
 			return err
+		}
+		if !slices.Contains(PowerCommands(), command) {
+			if err := serverlock.CheckMode(row, false); err != nil {
+				return err
+			}
 		}
 		args, err := prepare(etx, row)
 		if err != nil {

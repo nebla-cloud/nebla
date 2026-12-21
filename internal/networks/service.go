@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nebla-cloud/nebla/internal/serverlock"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -237,6 +238,9 @@ func lockServer(ctx context.Context, tx *ent.Client, projectID, id int64) (*ent.
 		return nil, errServerNotFound
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := serverlock.CheckMode(row, false); err != nil {
 		return nil, err
 	}
 	switch row.Status {

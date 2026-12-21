@@ -75,6 +75,7 @@ type WorkerOptions struct {
 func RegisterWorkers(w *river.Workers, o WorkerOptions) {
 	river.AddWorker(w, NewCreateServerWorker(o))
 	river.AddWorker(w, NewPowerServerWorker(o))
+	river.AddWorker(w, NewRescueWorker(o))
 	river.AddWorker(w, NewDeleteServerWorker(o))
 	river.AddWorker(w, NewRebuildServerWorker(o))
 	river.AddWorker(w, NewRestoreServerWorker(o))

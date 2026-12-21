@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nebla-cloud/nebla/internal/serverlock"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -233,6 +234,9 @@ func lockServers(ctx context.Context, tx *ent.Client, projectID int64, ids ...in
 	}
 	out := make(map[int64]*ent.Server, len(rows))
 	for _, r := range rows {
+		if err := serverlock.CheckMode(r, false); err != nil {
+			return nil, err
+		}
 		out[r.ID] = r
 	}
 	for _, id := range ids {

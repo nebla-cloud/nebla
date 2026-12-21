@@ -110,7 +110,7 @@ func claimISOLease(ctx context.Context, sqlDB *sql.DB, id int64) (*isoLeaseHeld,
 	for {
 		l := &isoLeaseHeld{db: sqlDB, id: id}
 		err := sqlDB.QueryRowContext(ctx, `update servers set iso_lease_until = now() + make_interval(secs => $2)
-			where id = $1 and (iso_lease_until is null or iso_lease_until < now()) returning iso_lease_until`,
+			where id = $1 and rescue_state='inactive' and (iso_lease_until is null or iso_lease_until < now()) returning iso_lease_until`,
 			id, isoLease.Seconds()).Scan(&l.until)
 		if err == nil {
 			return l, nil
@@ -119,7 +119,7 @@ func claimISOLease(ctx context.Context, sqlDB *sql.DB, id int64) (*isoLeaseHeld,
 			return nil, err
 		}
 		var exists bool
-		if err := sqlDB.QueryRowContext(ctx, `select exists(select 1 from servers where id = $1)`, id).Scan(&exists); err != nil {
+		if err := sqlDB.QueryRowContext(ctx, `select exists(select 1 from servers where id = $1 and rescue_state='inactive')`, id).Scan(&exists); err != nil {
 			return nil, err
 		}
 		if !exists {
@@ -167,7 +167,7 @@ func (o *WorkerOptions) withISOLease(ctx context.Context, id int64, fn func(*iso
 
 // isoSteady reports a server with a finished VM whose seed ISO a sync may rewrite.
 func isoSteady(row *ent.Server) bool {
-	if row.Vmid == nil || row.CreateStep < stepDone {
+	if row.RescueSession != nil || row.Vmid == nil || row.CreateStep < stepDone {
 		return false
 	}
 	return row.Status != StatusDeleting && row.Status != StatusMissing

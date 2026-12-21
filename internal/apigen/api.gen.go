@@ -547,6 +547,33 @@ func (e ServerStatus) Valid() bool {
 	}
 }
 
+// Defines values for ServerRescueState.
+const (
+	ServerRescueStateActive           ServerRescueState = "active"
+	ServerRescueStateEntering         ServerRescueState = "entering"
+	ServerRescueStateExiting          ServerRescueState = "exiting"
+	ServerRescueStateInactive         ServerRescueState = "inactive"
+	ServerRescueStateRecoveryRequired ServerRescueState = "recovery_required"
+)
+
+// Valid indicates whether the value is a known member of the ServerRescueState enum.
+func (e ServerRescueState) Valid() bool {
+	switch e {
+	case ServerRescueStateActive:
+		return true
+	case ServerRescueStateEntering:
+		return true
+	case ServerRescueStateExiting:
+		return true
+	case ServerRescueStateInactive:
+		return true
+	case ServerRescueStateRecoveryRequired:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SnapshotImportFormat.
 const (
 	SnapshotImportFormatQcow2 SnapshotImportFormat = "qcow2"
@@ -1132,6 +1159,12 @@ type EnrollmentReportStorage struct {
 	Type     string   `json:"type"`
 }
 
+// EnterServerRescueInput defines model for EnterServerRescueInput.
+type EnterServerRescueInput struct {
+	ForceStop *bool    `json:"force_stop,omitempty"`
+	SshKeys   *[]int64 `json:"ssh_keys,omitempty"`
+}
+
 // Error defines model for Error.
 type Error struct {
 	Error struct {
@@ -1139,6 +1172,12 @@ type Error struct {
 		Code    string `json:"code"`
 		Message string `json:"message"`
 	} `json:"error"`
+}
+
+// ExitServerRescueInput defines model for ExitServerRescueInput.
+type ExitServerRescueInput struct {
+	ForceStop *bool `json:"force_stop,omitempty"`
+	Start     *bool `json:"start,omitempty"`
 }
 
 // Firewall defines model for Firewall.
@@ -1889,6 +1928,14 @@ type RebuildInput struct {
 	Snapshot *string `json:"snapshot,omitempty"`
 }
 
+// RescueResponse defines model for RescueResponse.
+type RescueResponse struct {
+	Action Action `json:"action"`
+
+	// RescuePassword Temporary console password, shown once
+	RescuePassword string `json:"rescue_password"`
+}
+
 // ResetPasswordResponse defines model for ResetPasswordResponse.
 type ResetPasswordResponse struct {
 	Action Action `json:"action"`
@@ -1945,7 +1992,8 @@ type Server struct {
 		Ipv4 *ServerIp `json:"ipv4"`
 		Ipv6 *ServerIp `json:"ipv6"`
 	} `json:"public_net"`
-	ServerType ServerType `json:"server_type"`
+	Rescue     ServerRescue `json:"rescue"`
+	ServerType ServerType   `json:"server_type"`
 
 	// Snapshot The snapshot the server was built from, if any
 	Snapshot *struct {
@@ -2077,6 +2125,16 @@ type ServerProtectionInput struct {
 	Delete  *bool `json:"delete,omitempty"`
 	Rebuild *bool `json:"rebuild,omitempty"`
 }
+
+// ServerRescue defines model for ServerRescue.
+type ServerRescue struct {
+	EnteredAt *time.Time        `json:"entered_at"`
+	ErrorCode *string           `json:"error_code"`
+	State     ServerRescueState `json:"state"`
+}
+
+// ServerRescueState defines model for ServerRescue.State.
+type ServerRescueState string
 
 // ServerType defines model for ServerType.
 type ServerType struct {
@@ -2430,6 +2488,9 @@ type PrimaryIpActionCreated struct {
 	Action   Action   `json:"action"`
 	Warnings []string `json:"warnings"`
 }
+
+// RescueCreated defines model for RescueCreated.
+type RescueCreated = RescueResponse
 
 // ResetPasswordCreated defines model for ResetPasswordCreated.
 type ResetPasswordCreated = ResetPasswordResponse
@@ -3058,6 +3119,12 @@ type ChangeServerTypeJSONRequestBody = ChangeTypeInput
 // DetachServerFromNetworkJSONRequestBody defines body for DetachServerFromNetwork for application/json ContentType.
 type DetachServerFromNetworkJSONRequestBody = NetworkDetachInput
 
+// EnterServerRescueJSONRequestBody defines body for EnterServerRescue for application/json ContentType.
+type EnterServerRescueJSONRequestBody = EnterServerRescueInput
+
+// ExitServerRescueJSONRequestBody defines body for ExitServerRescue for application/json ContentType.
+type ExitServerRescueJSONRequestBody = ExitServerRescueInput
+
 // RebuildServerJSONRequestBody defines body for RebuildServer for application/json ContentType.
 type RebuildServerJSONRequestBody = RebuildInput
 
@@ -3640,6 +3707,12 @@ type ServerInterface interface {
 	// DetachServerFromNetwork Detach a server from a private network
 	// (POST /servers/{id}/actions/detach_from_network)
 	DetachServerFromNetwork(w http.ResponseWriter, r *http.Request, id ID)
+	// EnterServerRescue Enter rescue mode
+	// (POST /servers/{id}/actions/enter_rescue)
+	EnterServerRescue(w http.ResponseWriter, r *http.Request, id ID)
+	// ExitServerRescue Exit rescue mode
+	// (POST /servers/{id}/actions/exit_rescue)
+	ExitServerRescue(w http.ResponseWriter, r *http.Request, id ID)
 	// PoweroffServer Stop a server immediately
 	// (POST /servers/{id}/actions/poweroff)
 	PoweroffServer(w http.ResponseWriter, r *http.Request, id ID)
@@ -4603,6 +4676,18 @@ func (_ Unimplemented) ChangeServerType(w http.ResponseWriter, r *http.Request, 
 // DetachServerFromNetwork Detach a server from a private network
 // (POST /servers/{id}/actions/detach_from_network)
 func (_ Unimplemented) DetachServerFromNetwork(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// EnterServerRescue Enter rescue mode
+// (POST /servers/{id}/actions/enter_rescue)
+func (_ Unimplemented) EnterServerRescue(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ExitServerRescue Exit rescue mode
+// (POST /servers/{id}/actions/exit_rescue)
+func (_ Unimplemented) ExitServerRescue(w http.ResponseWriter, r *http.Request, id ID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8995,6 +9080,58 @@ func (siw *ServerInterfaceWrapper) DetachServerFromNetwork(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// EnterServerRescue operation middleware
+func (siw *ServerInterfaceWrapper) EnterServerRescue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EnterServerRescue(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExitServerRescue operation middleware
+func (siw *ServerInterfaceWrapper) ExitServerRescue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExitServerRescue(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PoweroffServer operation middleware
 func (siw *ServerInterfaceWrapper) PoweroffServer(w http.ResponseWriter, r *http.Request) {
 
@@ -10881,6 +11018,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/servers/{id}/actions/reset_password", wrapper.ResetServerPassword)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/servers/{id}/actions/enter_rescue", wrapper.EnterServerRescue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/servers/{id}/actions/exit_rescue", wrapper.ExitServerRescue)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/servers/{id}/actions/rebuild", wrapper.RebuildServer)
 	})
 	r.Group(func(r chi.Router) {
@@ -11056,6 +11199,8 @@ type PrimaryIpActionCreatedJSONResponse struct {
 	Action   Action   `json:"action"`
 	Warnings []string `json:"warnings"`
 }
+
+type RescueCreatedJSONResponse RescueResponse
 
 type ResetPasswordCreatedJSONResponse ResetPasswordResponse
 
@@ -23330,6 +23475,226 @@ func (response DetachServerFromNetworkdefaultJSONResponse) VisitDetachServerFrom
 	return err
 }
 
+type EnterServerRescueRequestObject struct {
+	Id   ID `json:"id"`
+	Body *EnterServerRescueJSONRequestBody
+}
+
+type EnterServerRescueResponseObject interface {
+	VisitEnterServerRescueResponse(w http.ResponseWriter) error
+}
+
+type EnterServerRescue201JSONResponse struct{ RescueCreatedJSONResponse }
+
+func (response EnterServerRescue201JSONResponse) VisitEnterServerRescueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnterServerRescue401JSONResponse struct{ ErrorJSONResponse }
+
+func (response EnterServerRescue401JSONResponse) VisitEnterServerRescueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnterServerRescue403JSONResponse Error
+
+func (response EnterServerRescue403JSONResponse) VisitEnterServerRescueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnterServerRescue404JSONResponse Error
+
+func (response EnterServerRescue404JSONResponse) VisitEnterServerRescueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnterServerRescue409JSONResponse Error
+
+func (response EnterServerRescue409JSONResponse) VisitEnterServerRescueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnterServerRescue422JSONResponse Error
+
+func (response EnterServerRescue422JSONResponse) VisitEnterServerRescueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnterServerRescuedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response EnterServerRescuedefaultJSONResponse) VisitEnterServerRescueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExitServerRescueRequestObject struct {
+	Id   ID `json:"id"`
+	Body *ExitServerRescueJSONRequestBody
+}
+
+type ExitServerRescueResponseObject interface {
+	VisitExitServerRescueResponse(w http.ResponseWriter) error
+}
+
+type ExitServerRescue201JSONResponse struct{ ActionCreatedJSONResponse }
+
+func (response ExitServerRescue201JSONResponse) VisitExitServerRescueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExitServerRescue401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExitServerRescue401JSONResponse) VisitExitServerRescueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExitServerRescue403JSONResponse Error
+
+func (response ExitServerRescue403JSONResponse) VisitExitServerRescueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExitServerRescue404JSONResponse Error
+
+func (response ExitServerRescue404JSONResponse) VisitExitServerRescueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExitServerRescue409JSONResponse Error
+
+func (response ExitServerRescue409JSONResponse) VisitExitServerRescueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExitServerRescue422JSONResponse Error
+
+func (response ExitServerRescue422JSONResponse) VisitExitServerRescueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExitServerRescuedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ExitServerRescuedefaultJSONResponse) VisitExitServerRescueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PoweroffServerRequestObject struct {
 	Id ID `json:"id"`
 }
@@ -27754,6 +28119,12 @@ type StrictServerInterface interface {
 	// DetachServerFromNetwork Detach a server from a private network
 	// (POST /servers/{id}/actions/detach_from_network)
 	DetachServerFromNetwork(ctx context.Context, request DetachServerFromNetworkRequestObject) (DetachServerFromNetworkResponseObject, error)
+	// EnterServerRescue Enter rescue mode
+	// (POST /servers/{id}/actions/enter_rescue)
+	EnterServerRescue(ctx context.Context, request EnterServerRescueRequestObject) (EnterServerRescueResponseObject, error)
+	// ExitServerRescue Exit rescue mode
+	// (POST /servers/{id}/actions/exit_rescue)
+	ExitServerRescue(ctx context.Context, request ExitServerRescueRequestObject) (ExitServerRescueResponseObject, error)
 	// PoweroffServer Stop a server immediately
 	// (POST /servers/{id}/actions/poweroff)
 	PoweroffServer(ctx context.Context, request PoweroffServerRequestObject) (PoweroffServerResponseObject, error)
@@ -31888,6 +32259,72 @@ func (sh *strictHandler) DetachServerFromNetwork(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DetachServerFromNetworkResponseObject); ok {
 		if err := validResponse.VisitDetachServerFromNetworkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EnterServerRescue operation middleware
+func (sh *strictHandler) EnterServerRescue(w http.ResponseWriter, r *http.Request, id ID) {
+	var request EnterServerRescueRequestObject
+
+	request.Id = id
+
+	var body EnterServerRescueJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EnterServerRescue(ctx, request.(EnterServerRescueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EnterServerRescue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EnterServerRescueResponseObject); ok {
+		if err := validResponse.VisitEnterServerRescueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExitServerRescue operation middleware
+func (sh *strictHandler) ExitServerRescue(w http.ResponseWriter, r *http.Request, id ID) {
+	var request ExitServerRescueRequestObject
+
+	request.Id = id
+
+	var body ExitServerRescueJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ExitServerRescue(ctx, request.(ExitServerRescueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExitServerRescue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExitServerRescueResponseObject); ok {
+		if err := validResponse.VisitExitServerRescueResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

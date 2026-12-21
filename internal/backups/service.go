@@ -19,6 +19,8 @@ package backups
 import (
 	"context"
 	"database/sql"
+	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/serverlock"
 	"log/slog"
 	"time"
 
@@ -158,9 +160,12 @@ func (s *Service) backUpNow(ctx context.Context, projectID, serverID int64) (*en
 	var out *ent.Backup
 	var created bool
 	err := db.WithTx(ctx, s.o.SQL, func(tx *sql.Tx, etx *ent.Client) error {
-		srv, err := etx.Server.Query().Where(server.ID(serverID), server.ProjectID(projectID)).Only(ctx)
+		srv, err := etx.Server.Query().Where(server.ID(serverID), server.ProjectID(projectID)).ForUpdate().Only(ctx)
 		if err != nil {
 			return notFound(err)
+		}
+		if err := serverlock.CheckMode(srv, false); err != nil {
+			return err
 		}
 		if !srv.BackupsEnabled {
 			return errDisabled
@@ -195,7 +200,7 @@ func (s *Service) backUpNow(ctx context.Context, projectID, serverID int64) (*en
 
 // lockBackup locks the server, then the backup row, in tx.
 func (s *Service) lockBackup(ctx context.Context, etx *ent.Client, projectID, serverID, id int64) (*ent.Server, *ent.Backup, error) {
-	row, err := servers.LockServer(ctx, etx, projectID, serverID)
+	row, err := serverlock.LockAllowActive(ctx, etx, projectID, serverID, apierr.New(404, "not_found", "server not found"))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -248,6 +253,9 @@ func (s *Service) Restore(ctx context.Context, projectID, serverID, id int64) (a
 		}
 		if locked.RebuildProtected {
 			return protection.ErrRebuild
+		}
+		if err := serverlock.CheckMode(locked, false); err != nil {
+			return err
 		}
 		row, b, err := s.lockBackup(ctx, etx, projectID, serverID, id)
 		if err != nil {

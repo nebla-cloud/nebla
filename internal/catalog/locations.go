@@ -19,6 +19,8 @@ import (
 	"context"
 	"fmt"
 	"github.com/nebla-cloud/nebla/internal/ent/backup"
+	"github.com/nebla-cloud/nebla/internal/ent/rescuemedia"
+	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -366,6 +368,23 @@ func (s *Service) UpdateLocation(ctx context.Context, id int64, in LocationInput
 		return Location{}, err
 	}
 	err = s.withTx(ctx, func(tx *ent.Client) error {
+		locked, err := tx.Location.Query().Where(location.ID(id)).ForUpdate().Only(ctx)
+		if err != nil {
+			return err
+		}
+		if locked.IsoStorage != in.ISOStorage || locked.PveURL != conn.BaseURL {
+			busy, err := tx.Server.Query().Where(server.LocationID(id), server.RescueStateNEQ("inactive")).Exist(ctx)
+			if err != nil {
+				return err
+			}
+			pending, err := tx.RescueMedia.Query().Where(rescuemedia.LocationID(id), rescuemedia.StateIn("seed", "cleanup")).Exist(ctx)
+			if err != nil {
+				return err
+			}
+			if busy || pending {
+				return apierr.New(409, "locked", "Finish rescue sessions and media cleanup before changing storage.")
+			}
+		}
 		u := tx.Location.UpdateOneID(id).SetName(in.Name).SetDescription(in.Description).SetPveURL(conn.BaseURL).
 			SetTokenID(conn.TokenID).SetCaFingerprint(conn.CAFingerprint).SetInsecureTLS(conn.InsecureTLS).
 			SetDiskStorage(in.DiskStorage).SetIsoStorage(in.ISOStorage).SetImportStorage(in.ImportStorage).SetVolumeStorage(vol).

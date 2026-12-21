@@ -56,6 +56,7 @@ const (
 )
 
 var verbs = map[string]string{
+	"enter_rescue": "enter rescue mode", "exit_rescue": "exit rescue mode",
 	"create_server":        "create the server",
 	"delete_server":        "delete the server",
 	"rebuild_server":       "rebuild the server",
@@ -88,30 +89,34 @@ var verbs = map[string]string{
 }
 
 var templates = map[string]string{
-	CodeFailed:             "Couldn't %s. Try again, or contact your admin.",
-	CodeTimedOut:           "Couldn't %s because it took too long. Try again, or contact your admin.",
-	CodeUnreachable:        "Couldn't %s because the server's location can't be reached right now. Try again later.",
-	CodeServerMissing:      "Couldn't %s because the server's machine is missing. Contact your admin.",
-	CodeServerGone:         "The server no longer exists.",
-	CodeOrphaned:           "Couldn't %s because the request was interrupted. Try again.",
-	CodeFirewallUnenforced: "Firewall rules couldn't be enforced at this location; contact the administrator.",
-	CodePowerOffRequired:   "Power off the server to %s.",
-	CodeReleasePending:     "Couldn't %s because the address is still being released from the previous server. It will finish on its own; try again later.",
-	CodeShutdownTimeout:    "The server didn't shut down within 3 minutes, so no snapshot was taken. It's still running. Power it off and try again.",
-	CodeAgentDisabled:      "Couldn't %s because the guest agent was off for this server. It's on now. Power the server off and on once, then try again.",
-	CodeAgentUnavailable:   "Couldn't %s because the server's guest agent isn't responding. Install and start qemu-guest-agent on the server, then try again.",
-	CodeAgentForbidden:     "Couldn't %s because password reset isn't enabled at this server's location. Contact your admin.",
-	CodeUnsupportedOS:      "Password reset isn't supported for Windows servers.",
-	CodeDownloadFailed:     "Couldn't download the image. Check the URL, then try again.",
-	CodeImageTooLarge:      "The image is too large for this project's snapshot space.",
-	CodeImageInvalid:       "The file isn't a valid disk image in the chosen format.",
-	CodeChecksumMismatch:   "The downloaded file doesn't match the checksum you gave.",
-	CodeImportURLForbidden: "The image URL isn't allowed.",
-	CodeImportUnavailable:  "Image imports aren't available at this location right now.",
-	CodeQuotaExceeded:      "The image doesn't fit in this project's remaining snapshot space.",
-	CodeUploadInterrupted:  "The upload stopped before the whole file arrived. Upload the image again.",
-	CodeUploadCancelled:    "The upload was cancelled.",
-	CodeUploadFailed:       "Couldn't store the uploaded image. Try uploading it again.",
+	"rescue_media_unavailable": "Rescue media is unavailable. Ask your administrator to check the ISO storage and download permissions.",
+	"rescue_recovery_required": "The rescue operation was interrupted. Exit rescue mode to restore boot settings.",
+	"rescue_config_conflict":   "The boot configuration changed. Ask your administrator to inspect the server before retrying.",
+	"rescue_unsupported":       "Rescue requires a supported SeaBIOS server with free SATA slots, sufficient memory and no high availability management.",
+	CodeFailed:                 "Couldn't %s. Try again, or contact your admin.",
+	CodeTimedOut:               "Couldn't %s because it took too long. Try again, or contact your admin.",
+	CodeUnreachable:            "Couldn't %s because the server's location can't be reached right now. Try again later.",
+	CodeServerMissing:          "Couldn't %s because the server's machine is missing. Contact your admin.",
+	CodeServerGone:             "The server no longer exists.",
+	CodeOrphaned:               "Couldn't %s because the request was interrupted. Try again.",
+	CodeFirewallUnenforced:     "Firewall rules couldn't be enforced at this location; contact the administrator.",
+	CodePowerOffRequired:       "Power off the server to %s.",
+	CodeReleasePending:         "Couldn't %s because the address is still being released from the previous server. It will finish on its own; try again later.",
+	CodeShutdownTimeout:        "The server didn't shut down within 3 minutes, so no snapshot was taken. It's still running. Power it off and try again.",
+	CodeAgentDisabled:          "Couldn't %s because the guest agent was off for this server. It's on now. Power the server off and on once, then try again.",
+	CodeAgentUnavailable:       "Couldn't %s because the server's guest agent isn't responding. Install and start qemu-guest-agent on the server, then try again.",
+	CodeAgentForbidden:         "Couldn't %s because password reset isn't enabled at this server's location. Contact your admin.",
+	CodeUnsupportedOS:          "Password reset isn't supported for Windows servers.",
+	CodeDownloadFailed:         "Couldn't download the image. Check the URL, then try again.",
+	CodeImageTooLarge:          "The image is too large for this project's snapshot space.",
+	CodeImageInvalid:           "The file isn't a valid disk image in the chosen format.",
+	CodeChecksumMismatch:       "The downloaded file doesn't match the checksum you gave.",
+	CodeImportURLForbidden:     "The image URL isn't allowed.",
+	CodeImportUnavailable:      "Image imports aren't available at this location right now.",
+	CodeQuotaExceeded:          "The image doesn't fit in this project's remaining snapshot space.",
+	CodeUploadInterrupted:      "The upload stopped before the whole file arrived. Upload the image again.",
+	CodeUploadCancelled:        "The upload was cancelled.",
+	CodeUploadFailed:           "Couldn't store the uploaded image. Try uploading it again.",
 }
 
 // ValidCode reports whether code is one of the Code* kinds.
@@ -130,6 +135,9 @@ func normalizeCode(code string) string {
 
 // Message is the member-facing text for a failed command; it never includes stored detail.
 func Message(command, code string) string {
+	if (command == "enter_rescue" || command == "exit_rescue") && code == CodeShutdownTimeout {
+		return "The server did not shut down. Power it off or explicitly allow a forced stop."
+	}
 	verb, ok := verbs[command]
 	if !ok {
 		verb = "complete the action"

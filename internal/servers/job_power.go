@@ -20,6 +20,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/nebla-cloud/nebla/internal/rescuemode"
 	"maps"
 	"slices"
 	"strings"
@@ -147,7 +148,7 @@ func (w *PowerServerWorker) run(ctx context.Context, pc pve.Client, row *ent.Ser
 		}
 	}
 	if v.Status != want || (a.Op != pve.PowerStart && !stops(a.Op)) {
-		if err := w.power(ctx, pc, v.Node, vmid, a.Op); err != nil {
+		if err := w.power(ctx, pc, row, v.Node, vmid, a.Op); err != nil {
 			return &stepError{string(a.Op) + " vm", err}
 		}
 	}
@@ -167,19 +168,33 @@ func (w *PowerServerWorker) run(ctx context.Context, pc pve.Client, row *ent.Ser
 }
 
 // power runs op and waits for its task; a reboot the guest ignores becomes a reset, or a start if it powered off late.
-func (w *PowerServerWorker) power(ctx context.Context, pc pve.Client, node string, vmid int, op pve.PowerOp) error {
-	err := w.task(ctx, pc, node, vmid, op)
+func (w *PowerServerWorker) power(ctx context.Context, pc pve.Client, row *ent.Server, node string, vmid int, op pve.PowerOp) error {
+	send := func(op pve.PowerOp) error {
+		if !stops(op) && row.RescueSession != nil {
+			if err := CheckRescueBoot(ctx, pc, row); err != nil {
+				if errors.Is(err, rescuemode.ErrConflict) || errors.Is(err, errMedia) || errors.Is(err, errUnsupported) {
+					if e := FlagRescueDrift(ctx, w.o.Ent, row); e != nil {
+						return e
+					}
+					return &permanentError{"rescue_config_conflict", "rescue boot changed"}
+				}
+				return err
+			}
+		}
+		return w.task(ctx, pc, node, vmid, op)
+	}
+	err := send(op)
 	var te *pve.TaskError
 	if op != pve.PowerReboot || !errors.As(err, &te) || !strings.Contains(te.ExitStatus, "powerdown failed") {
 		return err
 	}
 	w.o.Logger.Info("guest ignored the reboot request; resetting the vm", "vmid", vmid)
-	err = w.task(ctx, pc, node, vmid, pve.PowerReset)
+	err = send(pve.PowerReset)
 	if !errors.As(err, &te) || !strings.Contains(te.ExitStatus, "not running") {
 		return err
 	}
 	w.o.Logger.Info("guest powered off after the reboot timeout; starting the vm", "vmid", vmid)
-	return w.task(ctx, pc, node, vmid, pve.PowerStart)
+	return send(pve.PowerStart)
 }
 
 // task sends op and waits for its task, at most PowerWait.

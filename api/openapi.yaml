@@ -2546,6 +2546,48 @@ paths:
         "503": { $ref: "#/components/responses/Error" }
         "504": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /servers/{id}/actions/enter_rescue:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      operationId: enterServerRescue
+      x-nebla-scope: project
+      summary: Enter rescue mode
+      description: "Errors: locked, backup_in_progress, invalid_server_state, rescue_active, rescue_inactive, rescue_recovery_required (409)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EnterServerRescueInput" }
+      responses:
+        "201": { $ref: "#/components/responses/RescueCreated" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /servers/{id}/actions/exit_rescue:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      operationId: exitServerRescue
+      x-nebla-scope: project
+      summary: Exit rescue mode
+      description: "Errors: locked, backup_in_progress, invalid_server_state, rescue_active, rescue_inactive, rescue_recovery_required (409)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExitServerRescueInput" }
+      responses:
+        "201": { $ref: "#/components/responses/ActionCreated" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /servers/{id}/actions/rebuild:
     parameters:
       - $ref: "#/components/parameters/ID"
@@ -3842,6 +3884,11 @@ components:
             required: [action]
             properties:
               action: { $ref: "#/components/schemas/Action" }
+    RescueCreated:
+      description: Rescue queued. The console password is returned only once.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/RescueResponse" }
     ResetPasswordCreated:
       description: The finished action and the new root password
       content:
@@ -4247,6 +4294,34 @@ components:
                 Delete and rebuild protection give protected (409).
                 Root password reset adds agent_disabled, agent_unavailable and unsupported_os (409), and agent_forbidden (403).
             message: { type: string }
+    RescueResponse:
+      type: object
+      required: [action, rescue_password]
+      properties:
+        action: { $ref: "#/components/schemas/Action" }
+        rescue_password: { type: string, description: "Temporary console password, shown once" }
+    EnterServerRescueInput:
+      type: object
+      additionalProperties: false
+      properties:
+        ssh_keys:
+          type: array
+          items: { type: integer, format: int64, minimum: 1 }
+          maxItems: 100
+        force_stop: { type: boolean, default: false }
+    ExitServerRescueInput:
+      type: object
+      additionalProperties: false
+      properties:
+        start: { type: boolean, default: true }
+        force_stop: { type: boolean, default: false }
+    ServerRescue:
+      type: object
+      required: [state, entered_at, error_code]
+      properties:
+        state: { type: string, enum: [inactive, entering, active, exiting, recovery_required] }
+        entered_at: { type: string, format: date-time, nullable: true }
+        error_code: { type: string, nullable: true }
     ResetPasswordResponse:
       type: object
       required: [action, root_password]
@@ -4988,8 +5063,9 @@ components:
         ip: { type: string }
     Server:
       type: object
-      required: [protection, id, name, status, location, server_type, image, snapshot, os_flavor, os_version, public_net, labels, disk_gb, firewalls, volumes, backups, private_net, created, ip_change_reruns_cloud_init]
+      required: [rescue, protection, id, name, status, location, server_type, image, snapshot, os_flavor, os_version, public_net, labels, disk_gb, firewalls, volumes, backups, private_net, created, ip_change_reruns_cloud_init]
       properties:
+        rescue: { $ref: "#/components/schemas/ServerRescue" }
         protection: { $ref: "#/components/schemas/ServerProtection" }
         id: { type: integer, format: int64 }
         name: { type: string }

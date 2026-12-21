@@ -19,6 +19,7 @@ package serverlock
 import (
 	"context"
 	"encoding/json"
+	"github.com/nebla-cloud/nebla/internal/rescuemode"
 	"net/http"
 
 	"entgo.io/ent/dialect/sql"
@@ -86,7 +87,35 @@ func CheckBusy(ctx context.Context, tx *ent.Client, projectID, id int64) error {
 	return ErrLocked
 }
 
-// Lock is LockRow followed by CheckBusy.
+// CheckMode protects an installed disk even between rescue actions.
+func CheckMode(row *ent.Server, allowActive bool) error {
+	switch row.RescueState {
+	case "", rescuemode.Inactive:
+		return nil
+	case rescuemode.Active:
+		if allowActive {
+			return nil
+		}
+		return apierr.New(409, "rescue_active", "Exit rescue mode first.")
+	case rescuemode.Recovery:
+		return apierr.New(409, "rescue_recovery_required", "Restore the server's boot configuration by exiting rescue mode.")
+	default:
+		return ErrLocked
+	}
+}
+
+func LockAllowActive(ctx context.Context, tx *ent.Client, projectID, id int64, notFound error) (*ent.Server, error) {
+	row, err := LockRow(ctx, tx, projectID, id, notFound)
+	if err != nil {
+		return nil, err
+	}
+	if err = CheckBusy(ctx, tx, projectID, id); err != nil {
+		return nil, err
+	}
+	return row, CheckMode(row, true)
+}
+
+// Lock is LockRow followed by CheckBusy and CheckMode.
 func Lock(ctx context.Context, tx *ent.Client, projectID, id int64, notFound error) (*ent.Server, error) {
 	row, err := LockRow(ctx, tx, projectID, id, notFound)
 	if err != nil {
@@ -95,5 +124,5 @@ func Lock(ctx context.Context, tx *ent.Client, projectID, id int64, notFound err
 	if err := CheckBusy(ctx, tx, projectID, id); err != nil {
 		return nil, err
 	}
-	return row, nil
+	return row, CheckMode(row, false)
 }

@@ -124,7 +124,7 @@ func (w *ScheduleWorker) Work(ctx context.Context, _ *river.Job[ScheduleArgs]) e
 		if !w.o.Catalog.BackupsAvailable(loc) {
 			continue
 		}
-		srvs, err := w.o.Ent.Server.Query().Where(server.LocationID(id), server.BackupsEnabled(true), server.BackupsEnabledAtNotNil(),
+		srvs, err := w.o.Ent.Server.Query().Where(server.LocationID(id), server.RescueState("inactive"), server.BackupsEnabled(true), server.BackupsEnabledAtNotNil(),
 			server.StatusIn(server.StatusRunning, server.StatusOff), server.VmidNotNil()).All(ctx)
 		if err != nil {
 			errs = append(errs, err)
@@ -159,6 +159,13 @@ func (w *ScheduleWorker) scheduleOne(ctx context.Context, j *jobs.Jobs, loc cata
 		return err
 	}
 	return db.WithTx(ctx, w.o.SQL, func(tx *sql.Tx, _ *ent.Client) error {
+		var state string
+		if err := tx.QueryRowContext(ctx, "select rescue_state from servers where id=$1 for update", s.ID).Scan(&state); err != nil {
+			return err
+		}
+		if state != "inactive" {
+			return nil
+		}
 		var id int64
 		err := tx.QueryRowContext(ctx, `
 			insert into backups (project_id, server_id, location_id, storage, node, kind, status, instance_generation,

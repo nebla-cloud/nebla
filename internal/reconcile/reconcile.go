@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nebla-cloud/nebla/internal/rescuemode"
 	"log/slog"
 	"maps"
 	"net/netip"
@@ -211,6 +212,16 @@ func (r *Reconciler) sync(ctx context.Context, log *slog.Logger, locationID int6
 		return err
 	}
 	r.logOrphans(log, locationID, vms.vms, rows)
+	if err := servers.CleanupRescueSeeds(ctx, r.o.Ent, pc, locationID); err != nil {
+		log.Warn("rescue media cleanup deferred", "location_id", locationID)
+	}
+	for _, row := range rows {
+		if row.RescueState == rescuemode.Active {
+			if err := servers.ObserveRescue(ctx, r.o.Ent, pc, row); err != nil {
+				log.Warn("rescue boot check deferred", "server_id", row.ID)
+			}
+		}
+	}
 	var errs []error
 	for _, row := range rows {
 		if _, _, ok := desired(row, vms); !ok {
@@ -762,6 +773,13 @@ func (r *Reconciler) rescueOne(ctx context.Context, log *slog.Logger, actionID, 
 			return err
 		}
 		log.Warn("reconcile: failed orphaned action", "action_id", actionID, "command", command, "server_id", serverID)
+		if command == rescuemode.Enter || command == rescuemode.Exit {
+			if j := row.RescueSession; j != nil && j.ActionID == actionID {
+				j.ErrorCode = "rescue_recovery_required"
+				return etx.Server.UpdateOneID(serverID).SetRescueState(rescuemode.Recovery).SetRescueSession(j).Exec(ctx)
+			}
+			return nil
+		}
 		if command == firewalls.KindApply {
 			// Applies never change the server's status.
 			return nil
