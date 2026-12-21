@@ -16,6 +16,8 @@ storage and console. Disable proxy request and response body capture for API act
   The storage role includes Datastore.Audit, Datastore.Allocate, Datastore.AllocateSpace
   and Datastore.AllocateTemplate. The cold download needs Sys.AccessNetwork on the node.
   Allow HTTPS to GitHub Releases and its asset redirects from PVE.
+- Allow up to 20 additional PostgreSQL sessions per panel for boot and media locks at full
+  worker concurrency. Use direct or session-pooled database connections.
 - Drain all old panels, workers and reconcilers before deploying. Apply migrations at
   startup. Existing servers start inactive. To roll back, first exit all sessions,
   verify normal boot settings, finish jobs and drain seed cleanup. Never remove a

@@ -19,7 +19,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -45,7 +44,11 @@ type RescueWorker struct {
 	o WorkerOptions
 }
 
-func NewRescueWorker(o WorkerOptions) *RescueWorker                { o.defaults(); return &RescueWorker{o: o} }
+func NewRescueWorker(o WorkerOptions) *RescueWorker {
+	o.defaults()
+	return &RescueWorker{o: o}
+}
+
 func (*RescueWorker) Timeout(*river.Job[RescueArgs]) time.Duration { return 30 * time.Minute }
 
 type rescueRun struct {
@@ -66,7 +69,7 @@ var (
 
 func (w *RescueWorker) Work(ctx context.Context, job *river.Job[RescueArgs]) error {
 	a := job.Args
-	unlock, ok, err := db.TryAdvisoryLock(ctx, w.o.SQL, "rescue-server", fmt.Sprint(a.ServerID))
+	unlock, ok, err := db.TryAdvisoryLock(ctx, w.o.BootLocks, "rescue-server", strconv.FormatInt(a.ServerID, 10))
 	if err != nil {
 		return err
 	}
@@ -125,6 +128,7 @@ func (r *rescueRun) update(ctx context.Context, fn func(*ent.Client, *ent.Server
 		return fn(c, row)
 	})
 }
+
 func (r *rescueRun) save(ctx context.Context) error {
 	return r.update(ctx, func(c *ent.Client, row *ent.Server) error {
 		return c.Server.UpdateOneID(row.ID).SetRescueSession(r.j).Exec(ctx)

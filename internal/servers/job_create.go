@@ -57,9 +57,11 @@ type Publisher interface {
 }
 
 type WorkerOptions struct {
-	SQL     *sql.DB
-	Ent     *ent.Client
-	Catalog *catalog.Service
+	// BootLocks supplies dedicated advisory lock sessions. Defaults to SQL for tests.
+	BootLocks *sql.DB
+	SQL       *sql.DB
+	Ent       *ent.Client
+	Catalog   *catalog.Service
 	// Bus nil drops events.
 	Bus    Publisher
 	Logger *slog.Logger
@@ -90,6 +92,9 @@ func RegisterWorkers(w *river.Workers, o WorkerOptions) {
 }
 
 func (o *WorkerOptions) defaults() {
+	if o.BootLocks == nil {
+		o.BootLocks = o.SQL
+	}
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}

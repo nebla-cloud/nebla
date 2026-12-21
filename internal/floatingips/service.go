@@ -21,7 +21,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/nebla-cloud/nebla/internal/serverlock"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -50,6 +49,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/labels"
 	"github.com/nebla-cloud/nebla/internal/projects"
 	"github.com/nebla-cloud/nebla/internal/protection"
+	"github.com/nebla-cloud/nebla/internal/serverlock"
 	"github.com/riverqueue/river"
 )
 

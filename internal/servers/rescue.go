@@ -72,7 +72,8 @@ type RescueArgs struct {
 	SessionID string `json:"session_id"`
 }
 
-func (RescueArgs) Kind() string                 { return "server_rescue_mode" }
+func (RescueArgs) Kind() string { return "server_rescue_mode" }
+
 func (RescueArgs) InsertOpts() river.InsertOpts { return insertOpts() }
 
 func rescueHash(password string) (string, error) {
@@ -99,6 +100,7 @@ func (s *Service) EnterRescue(ctx context.Context, project, id int64, opt Rescue
 	}
 	return act, pw, nil
 }
+
 func (s *Service) ExitRescue(ctx context.Context, project, id int64, opt RescueOptions) (actions.Action, error) {
 	return s.queueRescue(ctx, project, id, rm.Exit, opt, "")
 }

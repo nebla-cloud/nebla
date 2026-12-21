@@ -19,7 +19,6 @@ package serverlock
 import (
 	"context"
 	"encoding/json"
-	"github.com/nebla-cloud/nebla/internal/rescuemode"
 	"net/http"
 
 	"entgo.io/ent/dialect/sql"
@@ -31,6 +30,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/firewalls"
 	"github.com/nebla-cloud/nebla/internal/jobs"
+	"github.com/nebla-cloud/nebla/internal/rescuemode"
 )
 
 // KindCreateBackup is the action command of a running backup, which locks the server.

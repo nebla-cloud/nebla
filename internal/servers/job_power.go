@@ -20,9 +20,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/nebla-cloud/nebla/internal/rescuemode"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,6 +31,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/pve"
+	"github.com/nebla-cloud/nebla/internal/rescuemode"
 	"github.com/riverqueue/river"
 )
 
@@ -99,6 +100,16 @@ func NewPowerServerWorker(o WorkerOptions) *PowerServerWorker {
 func (*PowerServerWorker) Timeout(*river.Job[PowerServerArgs]) time.Duration { return powerTimeout }
 
 func (w *PowerServerWorker) Work(ctx context.Context, job *river.Job[PowerServerArgs]) error {
+	// Share the transition lock even for reboot fallbacks. A delayed power
+	// worker must never issue a start between the two optical updates.
+	unlock, ok, err := db.TryAdvisoryLock(ctx, w.o.BootLocks, "rescue-server", strconv.FormatInt(job.Args.ServerID, 10))
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return river.JobSnooze(3 * time.Second)
+	}
+	defer unlock()
 	act, row, ret, stop := w.o.begin(ctx, job.Args.ActionID, job.Args.ServerID)
 	if stop {
 		return ret
@@ -170,7 +181,7 @@ func (w *PowerServerWorker) run(ctx context.Context, pc pve.Client, row *ent.Ser
 // power runs op and waits for its task; a reboot the guest ignores becomes a reset, or a start if it powered off late.
 func (w *PowerServerWorker) power(ctx context.Context, pc pve.Client, row *ent.Server, node string, vmid int, op pve.PowerOp) error {
 	send := func(op pve.PowerOp) error {
-		if !stops(op) && row.RescueSession != nil {
+		if !stops(op) && (row.RescueSession != nil || row.RescueState != rescuemode.Inactive) {
 			if err := CheckRescueBoot(ctx, pc, row); err != nil {
 				if errors.Is(err, rescuemode.ErrConflict) || errors.Is(err, errMedia) || errors.Is(err, errUnsupported) {
 					if e := FlagRescueDrift(ctx, w.o.Ent, row); e != nil {

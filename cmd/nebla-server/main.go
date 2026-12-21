@@ -25,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/nebla-cloud/nebla/internal/auth"
 	"github.com/nebla-cloud/nebla/internal/backups"
 	"github.com/nebla-cloud/nebla/internal/catalog"
@@ -96,7 +97,12 @@ func run() error {
 	workers := river.NewWorkers()
 	osimages.Register(workers, osi)
 	var runner *jobs.Jobs
-	servers.RegisterWorkers(workers, servers.WorkerOptions{SQL: sqlDB, Ent: client, Catalog: cat, Bus: bus, Logger: log,
+	// Each power or rescue worker can hold one session lock, plus a second
+	// during media staging. Leave the application pool free for transactions.
+	locks := stdlib.OpenDB(*pool.Config().ConnConfig)
+	locks.SetMaxOpenConns(2 * jobs.MaxWorkers)
+	defer locks.Close()
+	servers.RegisterWorkers(workers, servers.WorkerOptions{SQL: sqlDB, BootLocks: locks, Ent: client, Catalog: cat, Bus: bus, Logger: log,
 		Jobs: func() *jobs.Jobs { return runner }})
 	volumes.RegisterWorkers(workers, volumes.WorkerOptions{SQL: sqlDB, Ent: client, Catalog: cat, Bus: bus, Logger: log})
 	backups.RegisterWorkers(workers, backups.WorkerOptions{SQL: sqlDB, Ent: client, Catalog: cat, Bus: bus, Logger: log,

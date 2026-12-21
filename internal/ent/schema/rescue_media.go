@@ -25,9 +25,19 @@ type RescueMedia struct{ ent.Schema }
 
 func (RescueMedia) Fields() []ent.Field {
 	return []ent.Field{
-		field.Int64("id"), field.Int64("location_id"), field.Text("node"), field.Text("storage"), field.Text("volid"), field.Int64("size"), field.Text("digest"), field.Text("state"), field.Text("upid").Default(""), createdAt(),
+		field.Int64("id"),
+		field.Int64("location_id"),
+		field.Text("node"),
+		field.Text("storage"),
+		field.Text("volid"),
+		field.Int64("size"),
+		field.Text("digest"),
+		field.Text("state"),
+		field.Text("upid").Default(""),
+		createdAt(),
 	}
 }
+
 func (RescueMedia) Indexes() []ent.Index {
 	return []ent.Index{index.Fields("location_id", "storage", "volid").Unique(), index.Fields("state", "digest")}
 }

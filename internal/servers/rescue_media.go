@@ -59,6 +59,7 @@ var errMedia = errors.New("rescue media unavailable")
 func listed(items []pve.StorageItem, vol string, size int64) bool {
 	return size > 0 && slices.ContainsFunc(items, func(i pve.StorageItem) bool { return i.Volid == vol && i.Size == size })
 }
+
 func mediaReady(ctx context.Context, pc pve.Client, j *rm.Session) error {
 	items, err := pc.StorageContent(ctx, j.Node, j.Storage, 0)
 	if err != nil {
@@ -75,7 +76,7 @@ func (r *rescueRun) stage(ctx context.Context) error {
 	if j.SeedInput == nil {
 		return mediaReady(ctx, r.pc, j)
 	}
-	release, ok, err := db.TryAdvisoryLock(ctx, r.o.SQL, "rescue-media", fmt.Sprintf("%d/%s", r.row.LocationID, j.Storage))
+	release, ok, err := db.TryAdvisoryLock(ctx, r.o.BootLocks, "rescue-media", fmt.Sprintf("%d/%s", r.row.LocationID, j.Storage))
 	if err != nil {
 		return err
 	}

@@ -50,6 +50,7 @@ type Seed struct {
 	Interfaces []Interface `json:"interfaces"`
 	DNS        []string    `json:"dns"`
 }
+
 type Interface struct {
 	MAC       string   `json:"mac"`
 	MTU       int      `json:"mtu"`

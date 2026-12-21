@@ -386,6 +386,7 @@ func (s *server) EnterServerRescue(ctx context.Context, req apigen.EnterServerRe
 	}
 	return apigen.EnterServerRescue201JSONResponse{RescueCreatedJSONResponse: apigen.RescueCreatedJSONResponse{Action: apiAction(act), RescuePassword: pw}}, nil
 }
+
 func (s *server) ExitServerRescue(ctx context.Context, req apigen.ExitServerRescueRequestObject) (apigen.ExitServerRescueResponseObject, error) {
 	sc, err := mustScope(ctx)
 	if err != nil {

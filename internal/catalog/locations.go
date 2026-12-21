@@ -18,9 +18,6 @@ package catalog
 import (
 	"context"
 	"fmt"
-	"github.com/nebla-cloud/nebla/internal/ent/backup"
-	"github.com/nebla-cloud/nebla/internal/ent/rescuemedia"
-	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -32,11 +29,14 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/ent"
+	"github.com/nebla-cloud/nebla/internal/ent/backup"
 	"github.com/nebla-cloud/nebla/internal/ent/catalogbuild"
 	"github.com/nebla-cloud/nebla/internal/ent/imagetemplate"
 	"github.com/nebla-cloud/nebla/internal/ent/ippool"
 	"github.com/nebla-cloud/nebla/internal/ent/location"
 	"github.com/nebla-cloud/nebla/internal/ent/node"
+	"github.com/nebla-cloud/nebla/internal/ent/rescuemedia"
+	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
 	"github.com/nebla-cloud/nebla/internal/pve"
 )

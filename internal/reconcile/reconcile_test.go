@@ -1462,3 +1462,35 @@ func TestReconcileRescueGivesInlineActionGrace(t *testing.T) {
 	require.NoError(t, r.Run(ctx, e.Location))
 	expectOrphaned(t, e, a.ID)
 }
+
+func TestInterruptedRescueEntryPreservesJournal(t *testing.T) {
+	ctx := context.Background()
+	e := queuedEnv(t)
+	id := build(t, e, "broken")
+	path := "/v1/servers/" + strconv.FormatInt(id, 10) + "/actions/"
+	res := e.C.Send(http.MethodPost, path+"enter_rescue", map[string]any{})
+	require.Equal(t, http.StatusCreated, res.StatusCode)
+	res.Body.Close()
+	before := get(t, e, id)
+	require.Equal(t, "entering", before.RescueState)
+	j := before.RescueSession
+	r := newReconciler(e, quiet())
+	require.NoError(t, r.RescueAll(ctx))
+	require.Equal(t, "entering", get(t, e, id).RescueState)
+	discard(t, e, j.ActionID)
+	require.NoError(t, r.RescueAll(ctx))
+	expectOrphaned(t, e, j.ActionID)
+	after := get(t, e, id)
+	require.Equal(t, "recovery_required", after.RescueState)
+	require.Equal(t, j.ID, after.RescueSession.ID)
+	require.Equal(t, before.Status, after.Status)
+	res = e.C.Send(http.MethodPost, path+"poweron", nil)
+	require.Equal(t, http.StatusConflict, res.StatusCode)
+	res.Body.Close()
+	res = e.C.Send(http.MethodPost, path+"exit_rescue", map[string]any{})
+	require.Equal(t, http.StatusCreated, res.StatusCode)
+	res.Body.Close()
+	exit := get(t, e, id).RescueSession
+	require.Equal(t, j.ID, exit.ID)
+	require.NotEqual(t, j.ActionID, exit.ActionID)
+}
