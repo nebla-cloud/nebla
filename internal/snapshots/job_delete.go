@@ -78,7 +78,7 @@ func (w *DeleteSnapshotWorker) Work(ctx context.Context, job *river.Job[DeleteSn
 			if err := connect(); err != nil {
 				return err
 			}
-			if _, err := w.o.restartSource(ctx, pc, row); err != nil {
+			if _, err := w.o.restartSource(ctx, pc, row, a.ActionID); err != nil {
 				return servers.StepError("start server", err)
 			}
 		}

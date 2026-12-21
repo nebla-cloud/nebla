@@ -143,7 +143,7 @@ func (c *create) do(ctx context.Context, n int) error {
 			if err != nil {
 				return err
 			}
-			if err := c.o.startServer(ctx, c.pc, c.srv, v, c.row); err != nil {
+			if err := c.o.startServer(ctx, c.pc, c.srv, v, c.row, c.actionID); err != nil {
 				return err
 			}
 		}
@@ -583,7 +583,7 @@ func (c *create) undo(ctx context.Context, late bool) error {
 
 // restart starts the source server again when it was running, then forgets that it did.
 func (c *create) restart(ctx context.Context, pc pve.Client) error {
-	row, err := c.o.restartSource(ctx, pc, c.row)
+	row, err := c.o.restartSource(ctx, pc, c.row, c.actionID)
 	if row != nil {
 		c.row = row
 	}

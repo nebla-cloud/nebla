@@ -29,11 +29,11 @@ import (
 // Review every new direct PVE power call, including dynamic operations.
 func TestPowerPaths(t *testing.T) {
 	found := map[string]int{}
-	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir("../..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && (d.Name() == "ent" || d.Name() == "cli" || d.Name() == "httpapi") {
+		if d.IsDir() && (d.Name() == "ent" || d.Name() == "web" || d.Name() == ".git" || d.Name() == "sdk") {
 			return filepath.SkipDir
 		}
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
@@ -63,5 +63,5 @@ func TestPowerPaths(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
-	require.Equal(t, map[string]int{"servers.startVM.Power": 1, "servers.issue.Power": 1, "servers.task.Power": 1, "servers.task.Reboot": 1, "snapshots.power.Power": 1, "servers.destroyVM.Power": 1}, found)
+	require.Equal(t, map[string]int{"cli.serverActionCmds.Reboot": 1, "httpapi.power.Power": 1, "servers.startVM.Power": 1, "servers.issue.Power": 1, "servers.task.Power": 1, "servers.task.Reboot": 1, "snapshots.power.Power": 1, "servers.destroyVM.Power": 1}, found)
 }

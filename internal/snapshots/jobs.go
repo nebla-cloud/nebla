@@ -20,6 +20,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/nebla-cloud/nebla/internal/serverlock"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -266,7 +267,7 @@ func (o *WorkerOptions) waitState(ctx context.Context, pc pve.Client, vmid int, 
 }
 
 // startServer starts srv's VM v unless it runs, keeping the server's status in step.
-func (o *WorkerOptions) startServer(ctx context.Context, pc pve.Client, srv *ent.Server, v pve.VM, snap *ent.Snapshot) error {
+func (o *WorkerOptions) startServer(ctx context.Context, pc pve.Client, srv *ent.Server, v pve.VM, snap *ent.Snapshot, actionID int64) error {
 	fresh, release, err := servers.LockInstalledBoot(ctx, o.SQL, o.Ent, srv.ID)
 	if err != nil {
 		return err
@@ -281,7 +282,9 @@ func (o *WorkerOptions) startServer(ctx context.Context, pc pve.Client, srv *ent
 		if err != nil || acted {
 			return err
 		}
-		if busy, err := servers.HasRunningAction(ctx, o.Ent, srv.ProjectID, srv.ID); err != nil || busy {
+		// A compensating create still owns its running action. A sweep
+		// passes zero and therefore excludes no real action.
+		if busy, err := o.Ent.Action.Query().Where(servers.ActionsOf(srv.ProjectID, srv.ID), serverlock.Running, action.IDNEQ(actionID)).Exist(ctx); err != nil || busy {
 			if err != nil {
 				return err
 			}
@@ -353,7 +356,7 @@ func userActedSince(ctx context.Context, c *ent.Client, row *ent.Snapshot) (bool
 }
 
 // restartSource starts the snapshot's source server if it was running, then clears was_running; it returns the updated row.
-func (o *WorkerOptions) restartSource(ctx context.Context, pc pve.Client, row *ent.Snapshot) (*ent.Snapshot, error) {
+func (o *WorkerOptions) restartSource(ctx context.Context, pc pve.Client, row *ent.Snapshot, actionID int64) (*ent.Snapshot, error) {
 	if !row.WasRunning || row.ServerID == nil {
 		return nil, nil
 	}
@@ -374,7 +377,7 @@ func (o *WorkerOptions) restartSource(ctx context.Context, pc pve.Client, row *e
 		o.syncServerStatus(ctx, pc, srv.ID, *srv.Vmid)
 		return nil, err
 	}
-	if err := o.startServer(ctx, pc, srv, v, row); err != nil {
+	if err := o.startServer(ctx, pc, srv, v, row, actionID); err != nil {
 		return nil, err
 	}
 	return o.Ent.Snapshot.UpdateOneID(row.ID).SetWasRunning(false).Save(ctx)
