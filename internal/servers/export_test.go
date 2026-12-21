@@ -18,10 +18,10 @@ package servers
 import (
 	"context"
 	"database/sql"
-	"github.com/nebla-cloud/nebla/internal/ent"
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
+	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/pve"
 )
 

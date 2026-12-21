@@ -16,7 +16,6 @@
 package servers_test
 
 import (
-	"github.com/stretchr/testify/require"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -24,6 +23,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // Review every new direct PVE power call, including dynamic operations.

@@ -21,7 +21,6 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"github.com/nebla-cloud/nebla/internal/servers"
 	"io"
 	"log/slog"
 	"strings"
@@ -31,6 +30,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	rm "github.com/nebla-cloud/nebla/internal/rescuemode"
 	"github.com/nebla-cloud/nebla/internal/serverlock"
+	"github.com/nebla-cloud/nebla/internal/servers"
 )
 
 // rescueMaintenance is deliberately local to the panel host. It never sends

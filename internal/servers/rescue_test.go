@@ -17,8 +17,6 @@ package servers_test
 
 import (
 	"context"
-	"github.com/nebla-cloud/nebla/internal/db"
-	"github.com/riverqueue/river/rivertype"
 	"io"
 	"net"
 	"net/http"
@@ -28,9 +26,11 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/catalog"
+	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/nebla-cloud/nebla/internal/servers"
 	"github.com/nebla-cloud/nebla/internal/testutil"
+	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

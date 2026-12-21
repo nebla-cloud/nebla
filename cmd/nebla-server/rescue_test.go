@@ -19,10 +19,11 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"testing"
+
 	rm "github.com/nebla-cloud/nebla/internal/rescuemode"
 	"github.com/nebla-cloud/nebla/internal/testutil"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestRescueMaintenance(t *testing.T) {
