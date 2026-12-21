@@ -18,7 +18,14 @@ import { http } from 'msw'
 import { setProjectSource } from '@/api/client'
 import { ApiError } from '@/api/errors'
 import { json, server } from '@/test/server'
-import { cancelUpload, resetUploads, startUpload, tuning, useUploads } from './uploads'
+import {
+  CLOSED_MESSAGE,
+  cancelUpload,
+  resetUploads,
+  startUpload,
+  tuning,
+  useUploads,
+} from './uploads'
 
 const snapshot = { id: 9, name: 'img', status: 'creating' }
 const action = { id: 50, command: 'import_snapshot', status: 'running', progress: 0 }
@@ -35,6 +42,7 @@ const body = { upload: { file_name: 'disk.qcow2', size: 10 }, location: '4' }
 let puts: { offset: number; len: number }[]
 let sleeps: number[]
 let posts: unknown[]
+let clock: number
 
 function serve(opts: { chunkMax?: number; put?: (n: number) => Response | undefined } = {}) {
   puts = []
@@ -68,7 +76,12 @@ const done = () => vi.waitFor(() => expect(entry()?.state).not.toBe('uploading')
 beforeEach(() => {
   resetUploads()
   sleeps = []
-  tuning.sleep = async (ms) => void sleeps.push(ms)
+  clock = 0
+  tuning.sleep = async (ms) => {
+    sleeps.push(ms)
+    clock += ms
+  }
+  tuning.now = () => clock
 })
 afterEach(() => resetUploads())
 
@@ -264,5 +277,62 @@ describe('uploads', () => {
     await cancelUpload(9)
     setProjectSource(null)
     expect(ids).toEqual(['7'])
+  })
+  it('fails when the last chunk failed and its reply was lost', async () => {
+    // The last chunk is taken, then a proxy times out while Proxmox stores the file and the checksum fails.
+    serve({ put: (n) => (n === 3 ? err(504, 'gateway_timeout') : undefined) })
+    server.use(
+      http.get('*/v1/snapshots/9/upload', () =>
+        json(200, { offset: 10, size: 10, state: 'closed' }),
+      ),
+      http.get('*/v1/snapshots/9', () => json(200, { ...snapshot, status: 'error' })),
+    )
+    await startUpload(bytes(10), body)
+    await done()
+    expect(entry()).toMatchObject({ state: 'failed', error: CLOSED_MESSAGE })
+  })
+
+  it('counts a closed upload whose snapshot is available as done', async () => {
+    serve({ put: (n) => (n === 3 ? err(504, 'gateway_timeout') : undefined) })
+    server.use(
+      http.get('*/v1/snapshots/9/upload', () =>
+        json(200, { offset: 10, size: 10, state: 'closed' }),
+      ),
+      http.get('*/v1/snapshots/9', () => json(200, { ...snapshot, status: 'available' })),
+    )
+    await startUpload(bytes(10), body)
+    await done()
+    expect(entry()).toMatchObject({ state: 'processing', sent: 10 })
+  })
+
+  it('counts processing at the file size after a lost reply as done', async () => {
+    serve({ put: (n) => (n === 3 ? err(504, 'gateway_timeout') : undefined) })
+    server.use(
+      http.get('*/v1/snapshots/9/upload', () =>
+        json(200, { offset: 10, size: 10, state: 'processing' }),
+      ),
+    )
+    await startUpload(bytes(10), body)
+    await done()
+    expect(entry()).toMatchObject({ state: 'processing', sent: 10 })
+  })
+
+  it('waits out upload_not_ready for minutes, not tries', async () => {
+    serve({
+      put: (n) => (n <= 90 ? err(409, 'upload_not_ready', { 'Retry-After': '2' }) : undefined),
+    })
+    await startUpload(bytes(10), body)
+    await done()
+    expect(sleeps).toHaveLength(90)
+    expect(entry()?.state).toBe('processing')
+  })
+
+  it('gives up on upload_not_ready after four minutes', async () => {
+    serve({ put: () => err(409, 'upload_not_ready', { 'Retry-After': '2' }) })
+    await startUpload(bytes(10), body)
+    await done()
+    expect(clock).toBe(4 * 60 * 1000)
+    expect(puts).toHaveLength(121)
+    expect(entry()?.state).toBe('failed')
   })
 })

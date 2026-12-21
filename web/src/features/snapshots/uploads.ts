@@ -37,11 +37,17 @@ const CHUNK = 32 * 2 ** 20
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 16000]
 const ACTION_POLL_MS = 1500
 const ACTION_POLLS = 80
+// upload_not_ready lasts until the import job picks a host; a busy queue delays that, so the wait is bounded by time,
+// under the job's 5-minute window for the first byte.
+const NOT_READY_MS = 4 * 60 * 1000
 
-// Tests replace sleep and the chunk size.
+export const CLOSED_MESSAGE = "The upload failed. The snapshot's activity says why."
+
+// Tests replace sleep, the clock and the chunk size.
 export const tuning = {
   chunk: CHUNK,
   sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+  now: () => Date.now(),
 }
 
 type Run = {
@@ -144,14 +150,26 @@ const fatal = (e: unknown) => {
   return e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429
 }
 
-async function getOffset(id: number, run: Run): Promise<number> {
+type UploadStatus = components['schemas']['SnapshotUploadStatus']
+
+async function getStatus(id: number, run: Run): Promise<UploadStatus> {
   return unwrap(
     await api.GET('/snapshots/{id}/upload', {
       params: { path: { id } },
       headers: headers(run),
       signal: run.abort.signal,
     }),
-  ).offset
+  )
+}
+
+// A closed upload whose reply was lost either finished meanwhile or failed; the snapshot tells which.
+async function finished(id: number, run: Run): Promise<boolean> {
+  const res = await api.GET('/snapshots/{id}', {
+    params: { path: { id } },
+    headers: headers(run),
+    signal: run.abort.signal,
+  })
+  return res.data?.status === 'available'
 }
 
 async function putChunk(id: number, run: Run, offset: number, end: number): Promise<number> {
@@ -181,6 +199,7 @@ async function transfer(id: number, run: Run, chunk: number): Promise<void> {
   const size = run.file.size
   let offset = find(id)?.sent ?? 0
   let tries = 0
+  let notReadySince: number | undefined
   try {
     while (offset < size && live(id, run)) {
       const end = Math.min(offset + chunk, size)
@@ -191,11 +210,14 @@ async function transfer(id: number, run: Run, chunk: number): Promise<void> {
         const secs = (performance.now() - began) / 1000
         patch(id, { sent: offset, bytesPerSec: secs > 0 ? (offset - from) / secs : 0 })
         tries = 0
+        notReadySince = undefined
         continue
       } catch (e) {
         if (!live(id, run)) return
         const wait = (e as { retryAfter?: number }).retryAfter
         if (wait !== undefined) {
+          notReadySince ??= tuning.now()
+          if (tuning.now() - notReadySince >= NOT_READY_MS) throw e
           await tuning.sleep(wait * 1000)
           continue
         }
@@ -203,15 +225,22 @@ async function transfer(id: number, run: Run, chunk: number): Promise<void> {
         if (++tries >= BACKOFF_MS.length) throw e
         await tuning.sleep(BACKOFF_MS[tries - 1]!)
         if (!live(id, run)) return
+        let st: UploadStatus | undefined
         try {
-          const next = await getOffset(id, run)
-          // Bytes the server kept from the failed request count as progress.
-          if (next > offset) tries = 0
-          offset = next
-          patch(id, { sent: offset })
+          st = await getStatus(id, run)
         } catch (g) {
           if (fatal(g)) throw g
         }
+        if (st === undefined) continue
+        if (st.state === 'closed') {
+          // The failed request's reply was lost, often the last chunk's while Proxmox stored the file.
+          if (await finished(id, run)) break
+          throw new Error(CLOSED_MESSAGE, { cause: e })
+        }
+        // Bytes the server kept from the failed request count as progress.
+        if (st.offset > offset) tries = 0
+        offset = st.offset
+        patch(id, { sent: offset })
       }
     }
     if (live(id, run)) patch(id, { sent: size, state: 'processing' })
