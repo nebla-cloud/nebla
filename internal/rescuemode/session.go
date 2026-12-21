@@ -31,6 +31,7 @@ const (
 type Session struct {
 	ID                      string
 	ActionID                int64
+	Attempt                 int
 	Node, Storage           string
 	VMID                    int
 	Force, Start            bool

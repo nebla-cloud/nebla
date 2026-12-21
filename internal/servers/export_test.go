@@ -17,6 +17,8 @@ package servers
 
 import (
 	"context"
+	"database/sql"
+	"github.com/nebla-cloud/nebla/internal/ent"
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
@@ -123,4 +125,11 @@ var (
 // SettleSuccess finishes act as a successful reset.
 func (s *Service) SettleSuccess(ctx context.Context, projectID int64, act actions.Action) actions.Action {
 	return s.settleSuccess(ctx, projectID, act)
+}
+
+func SaveRescue(ctx context.Context, o WorkerOptions, row *ent.Server) error {
+	return (&rescueRun{o: o, row: row, j: row.RescueSession}).save(ctx)
+}
+func RenewISO(ctx context.Context, conn *sql.DB, id int64, until time.Time) error {
+	return (&isoLeaseHeld{db: conn, id: id, until: until}).renew(ctx)
 }

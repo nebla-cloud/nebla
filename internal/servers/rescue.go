@@ -157,6 +157,7 @@ func (s *Service) queueRescue(ctx context.Context, project, id int64, cmd string
 			return err
 		}
 		session.ActionID = act.ID
+		session.Attempt = 0
 		return c.Server.UpdateOneID(id).SetRescueState(state).SetRescueSession(session).Exec(ctx)
 	})
 	return

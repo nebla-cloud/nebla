@@ -87,6 +87,17 @@ func (w *RescueWorker) Work(ctx context.Context, job *river.Job[RescueArgs]) err
 		return nil
 	}
 	r := rescueRun{o: w.o, row: row, j: j, enter: act.Command == rm.Enter}
+	if job.Attempt < j.Attempt {
+		return errSuperseded
+	}
+	if job.Attempt != j.Attempt {
+		if err := r.update(ctx, func(c *ent.Client, row *ent.Server) error {
+			j.Attempt = job.Attempt
+			return c.Server.UpdateOneID(row.ID).SetRescueSession(j).Exec(ctx)
+		}); err != nil {
+			return err
+		}
+	}
 	w.o.Logger.Info("rescue mode action", "server_id", row.ID, "action_id", act.ID, "command", act.Command, "force_stop", j.Force)
 	r.pc, err = w.o.Catalog.ProxmoxFor(ctx, row.LocationID)
 	if err == nil {
@@ -100,7 +111,7 @@ func (w *RescueWorker) Work(ctx context.Context, job *river.Job[RescueArgs]) err
 		return err
 	}
 	if errors.Is(err, errSuperseded) {
-		return nil
+		return err
 	}
 	if err != nil && job.Attempt < MaxAttempts && (retryable(err) || errors.Is(err, context.DeadlineExceeded)) {
 		return errors.New("retrying rescue operation")
@@ -116,7 +127,7 @@ func (r *rescueRun) update(ctx context.Context, fn func(*ent.Client, *ent.Server
 			return err
 		}
 		j := row.RescueSession
-		if j == nil || j.ID != r.j.ID || j.ActionID != r.j.ActionID || row.RescueState != r.row.RescueState {
+		if j == nil || j.Attempt != r.j.Attempt || j.ID != r.j.ID || j.ActionID != r.j.ActionID || row.RescueState != r.row.RescueState {
 			return errSuperseded
 		}
 		running, err := c.Action.Query().Where(action.ID(j.ActionID), action.StatusEQ(action.StatusRunning)).Exist(ctx)

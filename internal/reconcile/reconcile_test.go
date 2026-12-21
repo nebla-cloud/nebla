@@ -1494,3 +1494,32 @@ func TestInterruptedRescueEntryPreservesJournal(t *testing.T) {
 	require.Equal(t, j.ID, exit.ID)
 	require.NotEqual(t, j.ActionID, exit.ActionID)
 }
+
+func TestRescueWorkerLease(t *testing.T) {
+	ctx := context.Background()
+	e := queuedEnv(t)
+	id := build(t, e, "recover")
+	key := strconv.FormatInt(id, 10)
+	res := e.C.Send(http.MethodPost, "/v1/servers/"+key+"/actions/enter_rescue", map[string]any{})
+	res.Body.Close()
+	require.Equal(t, 201, res.StatusCode)
+	a, err := e.App.Ent.Action.Get(ctx, get(t, e, id).RescueSession.ActionID)
+	require.NoError(t, err)
+	_, err = e.App.SQL.ExecContext(ctx, "update river_job set state='running', attempt=1, attempted_at=now()-interval '2 minutes' where id=$1", *a.RiverJobID)
+	require.NoError(t, err)
+	r := newReconciler(e, quiet())
+	check := func(want string) {
+		require.NoError(t, r.RescueAll(ctx))
+		var got string
+		require.NoError(t, e.App.SQL.QueryRowContext(ctx, "select state from river_job where id=$1", *a.RiverJobID).Scan(&got))
+		require.Equal(t, want, got)
+	}
+	release, ok, err := db.TryAdvisoryLock(ctx, e.App.SQL, "rescue-server", key)
+	require.NoError(t, err)
+	require.True(t, ok)
+	func() { defer release(); check("running") }()
+	stale := get(t, e, id)
+	check("available")
+	require.Equal(t, 2, get(t, e, id).RescueSession.Attempt)
+	require.Error(t, servers.SaveRescue(ctx, servers.WorkerOptions{SQL: e.App.SQL}, stale))
+}
