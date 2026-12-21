@@ -23,8 +23,7 @@ import (
 	"fmt"
 	"net"
 	"net/smtp"
-	"net/url"
-	"strings"
+	"strconv"
 	"time"
 )
 
@@ -39,48 +38,28 @@ func (Noop) Send(context.Context, string, Message) error { return nil }
 
 // New returns an SMTP sender for smtp:// or smtps:// URLs, or Noop when smtpURL is empty.
 func New(smtpURL, baseURL string) (Sender, error) {
-	if smtpURL == "" {
+	c, ok, err := ParseURL(smtpURL)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
 		return Noop{}, nil
 	}
-	u, err := url.Parse(smtpURL)
-	if err != nil {
-		return nil, fmt.Errorf("PANEL_SMTP_URL: %w", err)
-	}
-	if u.Scheme != "smtp" && u.Scheme != "smtps" {
-		return nil, errors.New("PANEL_SMTP_URL: scheme must be smtp or smtps")
-	}
-	if u.Hostname() == "" {
-		return nil, errors.New("PANEL_SMTP_URL: host is required")
-	}
-	s := &SMTP{host: u.Hostname(), port: u.Port(), implicitTLS: u.Scheme == "smtps", from: u.Query().Get("from")}
-	if s.port == "" {
-		s.port = "587"
-		if s.implicitTLS {
-			s.port = "465"
-		}
-	}
-	if u.User != nil {
-		s.user = u.User.Username()
-		s.pass, _ = u.User.Password()
-	}
-	if s.from == "" {
-		host := "localhost"
-		if b, err := url.Parse(baseURL); err == nil && b.Hostname() != "" {
-			host = b.Hostname()
-		}
-		s.from = "nebla@" + host
-	}
-	if strings.ContainsAny(s.from, "\r\n") {
-		return nil, errors.New("PANEL_SMTP_URL: invalid from address")
-	}
-	return s, nil
+	return NewSMTP(c, baseURL), nil
 }
 
 type SMTP struct {
-	host, port  string
-	user, pass  string
-	from        string
-	implicitTLS bool
+	c    Config
+	from string
+}
+
+// NewSMTP returns a sender for c; baseURL supplies the default From host.
+func NewSMTP(c Config, baseURL string) *SMTP {
+	from := c.From
+	if from == "" {
+		from = DefaultFrom(baseURL)
+	}
+	return &SMTP{c: c, from: from}
 }
 
 func (s *SMTP) Send(ctx context.Context, to string, message Message) error {
@@ -90,7 +69,7 @@ func (s *SMTP) Send(ctx context.Context, to string, message Message) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(s.host, s.port))
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(s.c.Host, strconv.Itoa(s.c.Port)))
 	if err != nil {
 		return fmt.Errorf("mail: dial: %w", err)
 	}
@@ -98,24 +77,26 @@ func (s *SMTP) Send(ctx context.Context, to string, message Message) error {
 	if dl, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(dl)
 	}
-	tlsCfg := &tls.Config{ServerName: s.host, MinVersion: tls.VersionTLS12}
-	if s.implicitTLS {
+	tlsCfg := &tls.Config{ServerName: s.c.Host, MinVersion: tls.VersionTLS12}
+	if s.c.Security == EncryptionTLS {
 		conn = tls.Client(conn, tlsCfg)
 	}
-	c, err := smtp.NewClient(conn, s.host)
+	c, err := smtp.NewClient(conn, s.c.Host)
 	if err != nil {
 		return fmt.Errorf("mail: %w", err)
 	}
 	defer c.Close()
-	if !s.implicitTLS {
+	if s.c.Security == EncryptionStartTLS {
 		if ok, _ := c.Extension("STARTTLS"); ok {
 			if err := c.StartTLS(tlsCfg); err != nil {
 				return fmt.Errorf("mail: starttls: %w", err)
 			}
+		} else if !s.c.Opportunistic {
+			return errors.New("mail: server does not offer STARTTLS")
 		}
 	}
-	if s.user != "" {
-		if err := c.Auth(smtp.PlainAuth("", s.user, s.pass, s.host)); err != nil {
+	if s.c.Username != "" {
+		if err := c.Auth(smtp.PlainAuth("", s.c.Username, s.c.Password, s.c.Host)); err != nil {
 			return fmt.Errorf("mail: auth: %w", err)
 		}
 	}
