@@ -189,6 +189,10 @@ enough (`client_max_body_size 100m` in nginx). Set the proxy's read timeout so o
 expected uplink: 64 MiB at 1 Mbit/s takes about 9 minutes. The panel itself allows 10 minutes per chunk. The CLI, SDK
 and web panel send 32 MiB chunks by default.
 
+The `PUT` that completes the file answers only once Proxmox has stored it, which can take minutes for a large image, so
+the proxy's response timeout can cut it off (`proxy_read_timeout` in nginx, 60 seconds by default). The upload carries on
+when that happens, and the CLI, SDK and web panel recover by asking for its state with `GET /v1/snapshots/{id}/upload`.
+
 Authenticated chunk `PUT`s don't count against the API rate limit, so a large upload doesn't use up the hourly budget.
 
 ### Healthcheck
