@@ -22,7 +22,7 @@ import UButton from '@nuxt/ui/components/Button.vue'
 import UFormField from '@nuxt/ui/components/FormField.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
 import { useToast } from '@nuxt/ui/composables/useToast'
-import { errorMessage } from '@/api/errors'
+import { ApiError, errorMessage } from '@/api/errors'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import Panel from '@/components/Panel.vue'
 import { useSession } from '@/lib/session'
@@ -48,7 +48,7 @@ const fromPlaceholder = `nebla@${location.hostname}`
 
 const toast = useToast()
 const { me } = useSession()
-const { data: settings, isPending, error: loadError } = useEmailSettings()
+const { data: settings, isPending, error: loadError, refetch } = useEmailSettings()
 const save = useSaveEmail()
 const remove = useRemoveEmail()
 const test = useTestEmail()
@@ -65,22 +65,47 @@ const form = reactive({
 const portTouched = ref(false)
 // Replace was pressed, so the password input is open.
 const replacing = ref(false)
-const testError = ref('')
+// A server message about the form as a whole, shown inline.
+const formError = ref('')
+// The server wants the password again; shown on the Password field.
+const passwordError = ref('')
 const removing = ref(false)
 const passwordField = useTemplateRef<{ $el: HTMLElement }>('passwordField')
 
+// What the form held when it was last filled from the server.
+const baseline = ref<EmailSettings>()
+
+function load(s: EmailSettings) {
+  baseline.value = s
+  form.host = s.host
+  form.port = s.port
+  form.security = s.security
+  form.username = s.username
+  form.from = s.from
+  form.password = ''
+  replacing.value = false
+  portTouched.value = s.port !== defaultPort[s.security]
+}
+
+const dirty = computed(() => {
+  const b = baseline.value
+  return (
+    !!b &&
+    (form.host !== b.host ||
+      form.port !== b.port ||
+      form.security !== b.security ||
+      form.username !== b.username ||
+      form.from !== b.from ||
+      form.password !== '' ||
+      replacing.value)
+  )
+})
+
+// A refetch must not wipe what someone is typing; their own save or remove reloads below.
 watch(
   settings,
   (s) => {
-    if (!s) return
-    form.host = s.host
-    form.port = s.port
-    form.security = s.security
-    form.username = s.username
-    form.from = s.from
-    form.password = ''
-    replacing.value = false
-    portTouched.value = s.port !== defaultPort[s.security]
+    if (s && !dirty.value) load(s)
   },
   { immediate: true },
 )
@@ -106,6 +131,9 @@ const moved = computed(() => {
       form.username !== s.username)
   )
 })
+const askAgain = computed(
+  () => moved.value && !!settings.value?.password_set && form.username !== '',
+)
 const savedPassword = computed(() => settings.value?.password_set ?? false)
 const passwordOpen = computed(
   () => !savedPassword.value || replacing.value || moved.value || !!settings.value?.needs_password,
@@ -131,7 +159,9 @@ function body(): EmailSettingsInput {
     security: form.security,
     username: form.username,
     from: form.from,
-    ...(passwordOpen.value && form.password !== '' ? { password: form.password } : {}),
+    ...(passwordOpen.value && form.username !== '' && form.password !== ''
+      ? { password: form.password }
+      : {}),
   }
 }
 
@@ -141,27 +171,41 @@ async function replace() {
   passwordField.value?.$el.querySelector('input')?.focus()
 }
 
+function editPassword(v: string | number) {
+  form.password = String(v)
+  passwordError.value = ''
+}
+
+// password_required belongs to the Password field; other 422s describe the form.
+function showError(e: unknown): boolean {
+  if (!(e instanceof ApiError) || e.status !== 422) return false
+  if (e.code === 'password_required') passwordError.value = e.message
+  else formError.value = e.message
+  return true
+}
+
 async function submit() {
-  testError.value = ''
+  formError.value = ''
+  passwordError.value = ''
   try {
-    await save.mutateAsync(body())
-    form.password = ''
-    replacing.value = false
+    const saved = await save.mutateAsync(body())
+    load(saved)
     // The typed password has no business staying in the mutation cache.
     save.reset()
     toast.add({ title: 'Email settings saved', color: 'success' })
   } catch (e) {
-    toast.add({ title: errorMessage(e), color: 'error' })
+    if (!showError(e)) toast.add({ title: errorMessage(e), color: 'error' })
   }
 }
 
 async function sendTest() {
-  testError.value = ''
+  formError.value = ''
+  passwordError.value = ''
   try {
     await test.mutateAsync(body())
     toast.add({ title: `Test email sent to ${me.value?.email ?? 'you'}`, color: 'success' })
   } catch (e) {
-    testError.value = errorMessage(e)
+    if (!showError(e)) formError.value = errorMessage(e)
   } finally {
     test.reset()
   }
@@ -171,6 +215,10 @@ async function confirmRemove() {
   try {
     await remove.mutateAsync()
     removing.value = false
+    formError.value = ''
+    passwordError.value = ''
+    const fresh = await refetch()
+    if (fresh.data) load(fresh.data)
     toast.add({ title: 'Email settings removed', color: 'success' })
   } catch (e) {
     removing.value = false
@@ -227,23 +275,31 @@ async function confirmRemove() {
         ref="passwordField"
         label="Password"
         name="password"
+        :error="passwordError || undefined"
         :hint="
-          moved && savedPassword
-            ? 'Enter the password again for a different server or username.'
-            : undefined
+          askAgain ? 'Enter the password again for a different server or username.' : undefined
         "
       >
         <UInput
           v-if="passwordOpen"
-          v-model="form.password"
+          :model-value="form.password"
           name="password"
           type="password"
           class="w-full"
           autocomplete="new-password"
+          @update:model-value="editPassword"
         />
-        <div v-else class="flex items-center gap-3">
+        <div v-else role="group" aria-label="Saved password" class="flex items-center gap-3">
           <span class="text-sm text-highlighted">Saved</span>
-          <UButton color="neutral" variant="outline" size="sm" @click="replace">Replace</UButton>
+          <UButton
+            color="neutral"
+            variant="outline"
+            size="sm"
+            aria-label="Replace saved password"
+            @click="replace"
+          >
+            Replace
+          </UButton>
         </div>
       </UFormField>
 
@@ -259,11 +315,11 @@ async function confirmRemove() {
       </UFormField>
 
       <UAlert
-        v-if="testError"
+        v-if="formError"
         color="error"
         variant="subtle"
         role="alert"
-        :description="testError"
+        :description="formError"
       />
 
       <div class="flex flex-wrap items-center gap-2">

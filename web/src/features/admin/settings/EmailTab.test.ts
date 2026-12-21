@@ -15,6 +15,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { http } from 'msw'
+import type { QueryClient } from '@tanstack/vue-query'
 import type { VueWrapper } from '@vue/test-utils'
 import { useToast } from '@nuxt/ui/composables/useToast'
 import type { components } from '@/api/schema'
@@ -51,13 +52,26 @@ let tests: Record<string, unknown>[] = []
 let deletes = 0
 let manifestCalls = 0
 let wrappers: VueWrapper[] = []
+let client: QueryClient
 
-function serve(current: Email, opts: { test?: 'ok' | 'fail'; put?: 'ok' | 'fail' } = {}) {
+const passwordRequired = () =>
+  json(422, {
+    error: {
+      code: 'password_required',
+      message: 'Enter the password again to use a different mail server or username.',
+    },
+  })
+
+function serve(
+  current: Email,
+  opts: { test?: 'ok' | 'fail' | 'password'; put?: 'ok' | 'fail' | 'password' } = {},
+) {
   server.use(
     http.get('*/v1/admin/settings/email', () => json(200, current)),
     http.put('*/v1/admin/settings/email', async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>
       puts.push(body)
+      if (opts.put === 'password') return passwordRequired()
       if (opts.put === 'fail')
         return json(422, { error: { code: 'invalid', message: 'Host is required.' } })
       // The real server never echoes the password back.
@@ -70,6 +84,7 @@ function serve(current: Email, opts: { test?: 'ok' | 'fail'; put?: 'ok' | 'fail'
     }),
     http.post('*/v1/admin/settings/email/test', async ({ request }) => {
       tests.push((await request.json()) as Record<string, unknown>)
+      if (opts.test === 'password') return passwordRequired()
       return opts.test === 'fail'
         ? json(422, { error: { code: 'mail_failed', message: 'Connection refused.' } })
         : new Response(null, { status: 204 })
@@ -92,7 +107,8 @@ function serve(current: Email, opts: { test?: 'ok' | 'fail'; put?: 'ok' | 'fail'
 async function mount(current: Email, opts?: Parameters<typeof serve>[1]) {
   serve(current, opts)
   setMe({ id: 1, name: 'Ada', email: 'ada@example.com', is_admin: true } as never)
-  const { wrapper } = mountRaw(EmailTab)
+  const { wrapper, queryClient } = mountRaw(EmailTab)
+  client = queryClient
   wrappers.push(wrapper)
   await vi.waitFor(() => expect(wrapper.find('input[name=host]').exists()).toBe(true))
   return wrapper
@@ -187,6 +203,8 @@ describe('EmailTab', () => {
       expect(w.find('input[name=password]').exists()).toBe(false)
       expect(w.text()).toContain('Saved')
       expect(button(w, 'Replace')).toBeTruthy()
+      expect(w.get('[role=group]').attributes('aria-label')).toBe('Saved password')
+      expect(button(w, 'Replace')!.attributes('aria-label')).toBe('Replace saved password')
       await input(w, 'from').setValue('hello@example.com')
       await w.get('form').trigger('submit')
       await vi.waitFor(() => expect(puts).toHaveLength(1))
@@ -233,7 +251,68 @@ describe('EmailTab', () => {
       expect(w.text()).toContain('Enter the password again for a different server or username.')
     })
 
-    it('toasts a failed save and keeps the form', async () => {
+    it('marks the Password field when the server wants the password again', async () => {
+      const w = await mount(saved, { put: 'password' })
+      await input(w, 'host').setValue('other.example.com')
+      await w.get('form').trigger('submit')
+      await vi.waitFor(() => expect(w.text()).toContain('Enter the password again to use'))
+      const field = input(w, 'password')
+      expect(field.attributes('aria-invalid')).toBe('true')
+      const ids = field.attributes('aria-describedby')!.split(' ')
+      expect(ids.map((id) => document.getElementById(id)?.textContent).join(' ')).toContain(
+        'Enter the password again to use a different mail server or username.',
+      )
+      expect(document.body.textContent).not.toContain('Email settings saved')
+      expect(input(w, 'host').element.value).toBe('other.example.com')
+      await field.setValue('x')
+      expect(w.text()).not.toContain('Enter the password again to use')
+    })
+
+    it('does not ask for a password once the username is empty', async () => {
+      const w = await mount(saved)
+      await input(w, 'username').setValue('')
+      expect(w.text()).not.toContain('Enter the password again for a different server or username.')
+      await w.get('form').trigger('submit')
+      await vi.waitFor(() => expect(puts).toHaveLength(1))
+      expect(puts[0]).toEqual({
+        host: 'smtp.example.com',
+        port: 587,
+        security: 'starttls',
+        username: '',
+        from: 'nebla@example.com',
+      })
+    })
+
+    it('keeps unsaved edits when a refetch returns changed data', async () => {
+      const w = await mount(saved)
+      await input(w, 'host').setValue('draft.example.com')
+      server.use(
+        http.get('*/v1/admin/settings/email', () =>
+          json(200, { ...saved, from: 'changed@example.com' }),
+        ),
+      )
+      await client.invalidateQueries({ queryKey: ['admin', 'settings', 'email'] })
+      await vi.waitFor(() =>
+        expect(client.getQueryData<Email>(['admin', 'settings', 'email'])?.from).toBe(
+          'changed@example.com',
+        ),
+      )
+      expect(input(w, 'host').element.value).toBe('draft.example.com')
+      expect(input(w, 'from').element.value).toBe('nebla@example.com')
+    })
+
+    it('follows a refetch while the form is untouched', async () => {
+      const w = await mount(saved)
+      server.use(
+        http.get('*/v1/admin/settings/email', () =>
+          json(200, { ...saved, from: 'changed@example.com' }),
+        ),
+      )
+      await client.invalidateQueries({ queryKey: ['admin', 'settings', 'email'] })
+      await vi.waitFor(() => expect(input(w, 'from').element.value).toBe('changed@example.com'))
+    })
+
+    it('shows a failed save inline and keeps the form', async () => {
       const w = await mount(none, { put: 'fail' })
       await input(w, 'host').setValue('smtp.example.com')
       await w.get('form').trigger('submit')
@@ -263,6 +342,16 @@ describe('EmailTab', () => {
         },
       ])
       expect(puts).toEqual([])
+    })
+
+    it('marks the Password field when the test needs the password again', async () => {
+      const w = await mount(saved, { test: 'password' })
+      await input(w, 'host').setValue('other.example.com')
+      await button(w, 'Send test email')!.trigger('click')
+      await vi.waitFor(() => expect(w.text()).toContain('Enter the password again to use'))
+      expect(input(w, 'password').attributes('aria-invalid')).toBe('true')
+      expect(w.find('[role=alert]').exists()).toBe(false)
+      expect(document.body.textContent).not.toContain('Test email sent')
     })
 
     it('shows the server message inline on mail_failed and keeps the form', async () => {
