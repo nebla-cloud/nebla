@@ -112,3 +112,34 @@ func TestNoneSkipsStartTLS(t *testing.T) {
 	require.Error(t, NewSMTP(c, "").Send(t.Context(), "person@example.test", Welcome("https://panel.example.test")))
 	require.Len(t, srv.Messages(), 1)
 }
+
+func TestParseURLErrorsHideCredentials(t *testing.T) {
+	for _, raw := range []string{
+		"smtp://u:s3cr3t@h:abc",
+		"smtp://u:s3/cr3t@h",
+		"smtp://u:s3%zzcr3t@h",
+		"smtp://u:s3cr3t@h:99999999999999999999",
+	} {
+		_, _, err := ParseURL(raw)
+		if err == nil {
+			continue
+		}
+		require.ErrorContains(t, err, "PANEL_SMTP_URL", raw)
+		for _, leak := range []string{"s3cr3t", "s3", "cr3t"} {
+			require.NotContains(t, err.Error(), leak, raw)
+		}
+	}
+	_, _, err := ParseURL("smtp://u:s3cr3t@h:abc")
+	require.Error(t, err)
+}
+
+func TestSendFailsClosedOnUnknownEncryption(t *testing.T) {
+	srv := mailtest.Start(t, mailtest.Options{})
+	for _, sec := range []Encryption{"", "ssl"} {
+		c := Config{Host: srv.Host(), Port: srv.Port(), Security: sec, From: "nebla@example.test"}
+		err := NewSMTP(c, "").Send(t.Context(), "person@example.test", Welcome("https://panel.example.test"))
+		require.ErrorContains(t, err, "encryption")
+	}
+	require.Zero(t, srv.Conns())
+	require.Empty(t, srv.Messages())
+}

@@ -67,6 +67,11 @@ func (s *SMTP) Send(ctx context.Context, to string, message Message) error {
 	if err != nil {
 		return err
 	}
+	switch s.c.Security {
+	case EncryptionStartTLS, EncryptionTLS, EncryptionNone:
+	default:
+		return errors.New("mail: encryption must be starttls, tls or none")
+	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(s.c.Host, strconv.Itoa(s.c.Port)))

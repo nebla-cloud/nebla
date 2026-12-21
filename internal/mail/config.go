@@ -17,7 +17,6 @@ package mail
 
 import (
 	"errors"
-	"fmt"
 	"net"
 	"net/url"
 	"strconv"
@@ -54,9 +53,10 @@ func ParseURL(smtpURL string) (Config, bool, error) {
 	if smtpURL == "" {
 		return Config{}, false, nil
 	}
+	// Parser errors quote the URL, password included, so none of their text is kept.
 	u, err := url.Parse(smtpURL)
 	if err != nil {
-		return Config{}, false, fmt.Errorf("PANEL_SMTP_URL: %w", err)
+		return Config{}, false, errors.New("PANEL_SMTP_URL: not a valid URL; percent-encode special characters in the username and password")
 	}
 	c := Config{Host: u.Hostname(), From: u.Query().Get("from")}
 	switch u.Scheme {
