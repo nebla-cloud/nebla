@@ -135,7 +135,13 @@ func (s *Service) AdminUpdateUser(ctx context.Context, actorID, userID int64, na
 				return err
 			}
 		}
-		if email != u.Email && s.email != nil {
+		var staged bool
+		if email != u.Email {
+			if staged, err = s.emailOn(ctx, tx); err != nil {
+				return err
+			}
+		}
+		if staged {
 			target = email
 			token, activate, err = stageAddress(ctx, tx, u, email)
 			if err != nil {

@@ -32,25 +32,49 @@ import (
 
 var errVerification = apierr.New(http.StatusUnprocessableEntity, "invalid_input", "This verification link is invalid or expired. Request a new one.")
 
+// EmailGate reports whether outgoing email is configured right now, reading through db. New
+// accounts need inbox proof while it is. An error means unknown, never off.
+type EmailGate func(ctx context.Context, db *ent.Client) (bool, error)
+
 type emailService struct {
 	sender mail.Sender
 	base   string
 	log    *slog.Logger
+	on     EmailGate
 }
 
-// EnableEmail requires inbox proof for new accounts. Call before serving requests.
-func (s *Service) EnableEmail(sender mail.Sender, base string, log *slog.Logger) {
-	s.email = &emailService{sender, strings.TrimRight(base, "/"), log}
+// EnableEmail requires inbox proof for new accounts whenever on says so. Call before serving requests.
+func (s *Service) EnableEmail(sender mail.Sender, base string, log *slog.Logger, on EmailGate) {
+	s.email = &emailService{sender, strings.TrimRight(base, "/"), log, on}
+}
+
+// emailOn asks the gate through db, which inside a transaction is that transaction's client.
+// Callers must fail on an error, and ask once per transaction so it can't see two answers.
+func (s *Service) emailOn(ctx context.Context, db *ent.Client) (bool, error) {
+	if s.email == nil {
+		return false, nil
+	}
+	return s.email.on(ctx, db)
+}
+
+// noticesOn is emailOn for notices about committed changes: an error is logged and the notice skipped.
+func (s *Service) noticesOn(ctx context.Context) bool {
+	on, err := s.emailOn(ctx, s.db)
+	if err != nil {
+		s.email.log.Warn("account notification skipped", "err", err)
+		return false
+	}
+	return on
 }
 
 func (s *Service) Notify(ctx context.Context, to string, event mail.Event) {
-	if s.email != nil {
+	if s.noticesOn(ctx) {
 		s.email.notify(ctx, to, mail.Security(event, time.Now().UTC().Format("2 Jan 2006, 15:04 MST")))
 	}
 }
 
 func (s *Service) Welcome(ctx context.Context, to string) {
-	if s.email != nil {
+	if s.noticesOn(ctx) {
 		s.email.notify(ctx, to, mail.Welcome(s.email.base))
 	}
 }
@@ -114,7 +138,11 @@ func (e *emailService) sendProof(ctx context.Context, to string, m mail.Message)
 
 // RegisterTx redeems proof in the same transaction as the user and any membership.
 func (s *Service) RegisterTx(ctx context.Context, tx *ent.Client, email, pw, name, invite, proof string) (User, error) {
-	if s.email != nil {
+	on, err := s.emailOn(ctx, tx)
+	if err != nil {
+		return User{}, err
+	}
+	if on {
 		q := tx.EmailVerification.Delete().Where(ev.ID(hashToken(proof)), ev.Email(NormalizeEmail(email)),
 			ev.PurposeEQ(ev.PurposeRegister), ev.ExpiresAtGT(time.Now()))
 		if invite != "" {
@@ -156,15 +184,15 @@ func (e *emailService) pending(email, token string, change bool) mail.Message {
 
 // AdminCreateUser stores the activation requirement before the new password can be used.
 func (s *Service) AdminCreateUser(ctx context.Context, email, pw, name string, admin bool) (User, error) {
-	if s.email == nil {
-		return s.CreateUser(ctx, email, pw, name, admin)
-	}
 	var u User
 	var token string
 	err := s.inTx(ctx, func(tx *ent.Client) error {
-		var err error
-		u, err = s.CreateUserTx(ctx, tx, email, pw, name, admin)
+		on, err := s.emailOn(ctx, tx)
 		if err != nil {
+			return err
+		}
+		u, err = s.CreateUserTx(ctx, tx, email, pw, name, admin)
+		if err != nil || !on {
 			return err
 		}
 		token, err = issue(ctx, tx, u.Email, ev.PurposeActivate, &u.ID, "")
@@ -176,13 +204,16 @@ func (s *Service) AdminCreateUser(ctx context.Context, email, pw, name string, a
 	if err := s.Registered(ctx, u.ID); err != nil {
 		return User{}, err
 	}
-	s.email.notify(ctx, u.Email, s.email.pending(u.Email, token, false))
+	if token != "" {
+		s.email.notify(ctx, u.Email, s.email.pending(u.Email, token, false))
+	}
 	return u, nil
 }
 
 func (s *Service) checkActivation(ctx context.Context, tx *ent.Client, uid int64) error {
-	if s.email == nil {
-		return nil
+	on, err := s.emailOn(ctx, tx)
+	if err != nil || !on {
+		return err
 	}
 	pending, err := tx.EmailVerification.Query().Where(ev.UserID(uid), ev.PurposeEQ(ev.PurposeActivate)).Exist(ctx)
 	if err != nil {

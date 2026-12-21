@@ -32,9 +32,21 @@ func proof(token *string) string {
 	return *token
 }
 
+// requireEmail hides the verification endpoints while no outgoing email is configured.
+func (s *server) requireEmail(ctx context.Context) error {
+	on, err := s.deps.MailSettings.Configured(ctx, s.deps.Ent)
+	if err != nil {
+		return err
+	}
+	if !on {
+		return apierr.New(http.StatusNotFound, "not_found", "not found")
+	}
+	return nil
+}
+
 func (s *server) PostRequestVerification(ctx context.Context, req apigen.PostRequestVerificationRequestObject) (apigen.PostRequestVerificationResponseObject, error) {
-	if s.deps.Config.SMTPURL == "" {
-		return nil, apierr.New(http.StatusNotFound, "not_found", "not found")
+	if err := s.requireEmail(ctx); err != nil {
+		return nil, err
 	}
 	b := req.Body
 	email := auth.NormalizeEmail(b.Email)
@@ -70,8 +82,8 @@ func (s *server) PostRequestVerification(ctx context.Context, req apigen.PostReq
 }
 
 func (s *server) PostVerifyEmail(ctx context.Context, req apigen.PostVerifyEmailRequestObject) (apigen.PostVerifyEmailResponseObject, error) {
-	if s.deps.Config.SMTPURL == "" {
-		return nil, apierr.New(http.StatusNotFound, "not_found", "not found")
+	if err := s.requireEmail(ctx); err != nil {
+		return nil, err
 	}
 	if err := s.auth.ConfirmEmail(ctx, req.Body.Email, req.Body.Token); err != nil {
 		return nil, err

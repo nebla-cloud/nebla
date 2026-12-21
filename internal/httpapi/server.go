@@ -192,9 +192,7 @@ func New(deps Deps) http.Handler {
 		deps.Mail = deps.MailSettings
 	}
 	au := auth.New(deps.Ent, deps.Ext.Registration)
-	if deps.Config.SMTPURL != "" {
-		au.EnableEmail(deps.Mail, deps.Config.BaseURL, log)
-	}
+	au.EnableEmail(deps.Mail, deps.Config.BaseURL, log, deps.MailSettings.Configured)
 	deps.ProjectHooks, deps.CatalogHooks = ServerHooks(deps.ProjectHooks, deps.CatalogHooks)
 	if deps.Catalog == nil {
 		deps.Catalog = catalog.New(deps.SQL, deps.Ent, catalog.Options{SecretKey: deps.Config.SecretKey, Hooks: deps.CatalogHooks})

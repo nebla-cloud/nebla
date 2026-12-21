@@ -36,7 +36,11 @@ func (s *server) GetUiManifest(ctx context.Context, _ apigen.GetUiManifestReques
 		return nil, err
 	}
 	out.SetupRequired = setup
-	if s.deps.Config.SMTPURL != "" {
+	verify, err := s.deps.MailSettings.Configured(ctx, s.deps.Ent)
+	if err != nil {
+		return nil, err
+	}
+	if verify {
 		out.EmailVerification = new(true)
 	}
 	out.PasswordResetEnabled = s.deps.MailSettings.Enabled(ctx)

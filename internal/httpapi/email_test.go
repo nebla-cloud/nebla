@@ -18,6 +18,7 @@ package httpapi_test
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/url"
 	"sync"
 	"testing"
@@ -26,6 +27,9 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/user"
 	"github.com/nebla-cloud/nebla/internal/httpapi"
 	"github.com/nebla-cloud/nebla/internal/mail"
+	"github.com/nebla-cloud/nebla/internal/mail/mailtest"
+	"github.com/nebla-cloud/nebla/internal/mailsettings"
+	"github.com/nebla-cloud/nebla/internal/settings"
 	"github.com/nebla-cloud/nebla/internal/testutil"
 	"github.com/pquerna/otp/totp"
 	"github.com/stretchr/testify/require"
@@ -268,4 +272,90 @@ func TestEmailConcurrentSignup(t *testing.T) {
 		}()
 	}
 	require.ElementsMatch(t, []int{201, 422}, []int{<-statuses, <-statuses})
+}
+
+func manifestVerification(t *testing.T, app *testutil.App) bool {
+	t.Helper()
+	return decodeJSON[struct {
+		On bool `json:"email_verification"`
+	}](t, app, app.Get("/v1/ui/manifest"), 200).On
+}
+
+func TestPanelEmailTurnsOnVerification(t *testing.T) {
+	app := testutil.NewApp(t)
+	enableSelfSignup(t, app)
+	admin := app.Login("admin@example.com")
+	srv := mailtest.Start(t, mailtest.Options{Auth: true})
+	signup := func(email string) int {
+		t.Helper()
+		res := app.PostJSON("/v1/signup", map[string]string{"email": email, "password": testutil.Password, "name": "Guest"})
+		res.Body.Close()
+		return res.StatusCode
+	}
+	request := map[string]string{"email": "guest@example.test"}
+
+	require.Equal(t, 201, signup("before@example.test"))
+	require.False(t, manifestVerification(t, app))
+	require.Equal(t, 404, app.PostJSON("/v1/auth/request-verification", request).StatusCode)
+
+	res := admin.Send(http.MethodPut, emailSettingsPath, emailInput(srv))
+	require.Equal(t, 200, res.StatusCode, app.Body(res))
+	require.Equal(t, 422, signup("guest@example.test"))
+	require.True(t, manifestVerification(t, app))
+	require.Empty(t, srv.Messages())
+	require.Equal(t, 204, app.PostJSON("/v1/auth/request-verification", request).StatusCode)
+	msgs := srv.Messages()
+	require.Len(t, msgs, 1)
+	require.Equal(t, "guest@example.test", msgs[0].To)
+
+	require.Equal(t, 204, admin.Send(http.MethodDelete, emailSettingsPath, nil).StatusCode)
+	require.Equal(t, 201, signup("guest@example.test"))
+	require.False(t, manifestVerification(t, app))
+}
+
+func TestUnreadableEmailKeepsVerification(t *testing.T) {
+	app := testutil.NewApp(t)
+	enableSelfSignup(t, app)
+	admin := app.Login("admin@example.com")
+	srv := mailtest.Start(t, mailtest.Options{Auth: true})
+	res := admin.Send(http.MethodPut, emailSettingsPath, emailInput(srv))
+	require.Equal(t, 200, res.StatusCode, app.Body(res))
+	staff := map[string]string{"email": "staff@example.test", "name": "Staff", "password": testutil.Password}
+	require.Equal(t, 201, admin.Send(http.MethodPost, "/v1/admin/users", staff).StatusCode)
+
+	require.NoError(t, settings.New(app.Ent).SetString(t.Context(), mailsettings.Key, "{not json"))
+	require.True(t, manifestVerification(t, app))
+	require.Equal(t, 422, app.PostJSON("/v1/signup",
+		map[string]string{"email": "guest@example.test", "password": testutil.Password, "name": "Guest"}).StatusCode)
+	res = app.PostJSON("/v1/auth/login", staff)
+	require.Equal(t, 403, res.StatusCode)
+	require.Equal(t, "email_verification_required", errCode(t, app, res))
+	require.Equal(t, 503, app.PostJSON("/v1/auth/request-verification", map[string]string{"email": "guest@example.test"}).StatusCode)
+	require.Equal(t, 503, app.PostJSON("/v1/auth/request-verification", map[string]any{"email": staff["email"], "pending": true}).StatusCode)
+}
+
+func TestEmailGateDatabaseErrorFailsRequests(t *testing.T) {
+	app := testutil.NewApp(t)
+	admin := app.LoginAdmin()
+	owner := app.CreateUser("owner@example.test", true)
+	invite := admin.Invite(admin.CreateProject("p"), "guest@example.test", "member")
+	_, err := app.Pool.Exec(t.Context(), "ALTER TABLE settings RENAME TO settings_gone")
+	require.NoError(t, err)
+
+	creds := map[string]string{"email": owner.Email, "name": "N", "password": testutil.Password}
+	fresh := map[string]string{"email": "new@example.test", "name": "N", "password": testutil.Password}
+	for name, res := range map[string]*http.Response{
+		"manifest":             app.Get("/v1/ui/manifest"),
+		"request-verification": app.PostJSON("/v1/auth/request-verification", map[string]any{"email": owner.Email, "pending": true}),
+		"verify-email":         app.PostJSON("/v1/auth/verify-email", map[string]string{"email": owner.Email, "token": "x"}),
+		"login":                app.PostJSON("/v1/auth/login", creds),
+		"invite accept":        app.PostJSON("/v1/invites/"+invite+"/accept", map[string]string{"name": "N", "password": testutil.Password}),
+		"admin create":         admin.Send(http.MethodPost, "/v1/admin/users", fresh),
+		"admin email change": admin.Send(http.MethodPut, "/v1/admin/users/"+itoa(owner.ID),
+			map[string]any{"name": "N", "email": "changed@example.test", "is_admin": true}),
+	} {
+		require.Equal(t, 500, res.StatusCode, "%s: %s", name, app.Body(res))
+	}
+	require.Equal(t, 2, app.Ent.User.Query().CountX(t.Context()))
+	require.Equal(t, owner.Email, app.Ent.User.GetX(t.Context(), owner.ID).Email)
 }
