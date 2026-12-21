@@ -800,9 +800,11 @@ func TestImportJobUploadWaitsWhileOpening(t *testing.T) {
 
 func TestImportJobUploadNeverStarted(t *testing.T) {
 	ctx := context.Background()
-	e, _, snap, act, o := uploadJobEnv(t, 3000, 50*time.Millisecond)
+	e, _, snap, act, o := uploadJobEnv(t, 3000, snapshots.UploadIdle)
 	require.True(t, isSnooze(e.work(ctx, t, o, act.ID, 1)), "within the idle time the job waits")
-	time.Sleep(120 * time.Millisecond)
+	old := time.Now().Add(-6 * time.Minute)
+	_, err := e.App.SQL.ExecContext(ctx, `UPDATE snapshots SET created_at = $1, import_upload_seen_at = $1 WHERE id = $2`, old, snap.ID)
+	require.NoError(t, err)
 	a := e.workUntilDone(t, o, act.ID)
 	e.requireImportFailed(t, a, snap.ID, actions.CodeUploadInterrupted)
 }
@@ -810,7 +812,7 @@ func TestImportJobUploadNeverStarted(t *testing.T) {
 func TestImportJobUploadShortSize(t *testing.T) {
 	ctx := context.Background()
 	data := uploadImage(3000)
-	e, u, snap, act, o := uploadJobEnv(t, int64(len(data)), 100*time.Millisecond)
+	e, u, snap, act, o := uploadJobEnv(t, int64(len(data)), 2*time.Second)
 	require.True(t, isSnooze(e.work(ctx, t, o, act.ID, 1)))
 	// The client sends fewer bytes than it announced and stops.
 	_, err := u.Put(ctx, e.Project, snap.ID, 0, bytes.NewReader(data[:1000]), nil)
