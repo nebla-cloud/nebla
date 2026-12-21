@@ -265,6 +265,7 @@ The API, jobs, reconciler, console proxy and metrics are done, and the web panel
 - servers: create, power actions, rebuild, change type, the web console, metrics graphs and activity
 - volumes: extra disks that attach to servers and keep their data when detached ([guide](docs/volumes.md))
 - backups: daily copies of a server's boot disk that you can restore in place ([guide](docs/backups.md))
+- [Rescue mode](docs/rescue.md) boots a temporary Linux system for disk repairs. See [operator setup](docs/rescue-operations.md).
 - snapshots: saved copies of a server's boot disk, to build servers from or restore ([guide](docs/snapshots.md))
 - firewalls: inbound and outbound rules, applied to servers directly or by label
 - floating IPs: addresses that belong to the project and move between servers ([guide](docs/floating-ips.md))

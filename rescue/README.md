@@ -1,6 +1,6 @@
-# Nebla rescue image proof
+# Nebla rescue image
 
-Experimental SeaBIOS image for disposable amd64 VMs only. **Do not deploy.**
+Use the [release process](../docs/rescue-operations.md#image-security-releases) for amd64 SeaBIOS.
 An absent boot device can leave SeaBIOS free to start the installed OS.
 The probe below demonstrates this. The image proof passed on PVE 9.2.32
 with the optical drive present and verified. PVE 8 remains untested.
@@ -30,7 +30,7 @@ against packages.lock and stops on drift. Compare out/packages.actual with
 the lock before updating. Keep the matching package mirror snapshot for
 long-term rebuilds. Live mirrors can retire a version. Rebuild twice and
 compare SHA-256 before considering an artifact for release. Output stays in
-rescue/out/. No worker packaging or runtime download code is included.
+rescue/out/. The worker pins each release in internal/servers/rescue-image.json.
 
 The recipe builds an optical-only initramfs, a read-only SquashFS root and a
 RAM overlay. No systemd, udev daemon, cloud-init, automated array assembly,

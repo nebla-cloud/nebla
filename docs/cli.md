@@ -84,6 +84,8 @@ nebla server list --status running
 nebla server describe web1
 nebla server rename web1 web2
 nebla server update web2 --name web3 --label env=prod --protect-delete --protect-rebuild
+nebla server enter-rescue web2 --ssh-key laptop
+nebla server exit-rescue web2
 nebla server poweroff web2        # also: poweron, reboot, reset, shutdown
 nebla server rebuild web2 --image debian
 nebla server rebuild web2 --snapshot before-upgrade
