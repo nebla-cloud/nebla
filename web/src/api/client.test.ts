@@ -141,6 +141,33 @@ describe('api client', () => {
     expect(fn).not.toHaveBeenCalled()
   })
 
+  it('a stray 401 on a mailed-link page never puts its token in next', async () => {
+    const router = testRouter([
+      { path: '/login', name: 'login', component: { render: () => null } },
+      { path: '/reset-password', name: 'reset-password', component: { render: () => null } },
+    ])
+    await router.push('/reset-password#token=secret')
+    redirectOnUnauthorized(router)
+    server.use(
+      http.post('*/v1/auth/*', () => json(401, { error: { code: 'unauthorized', message: 'no' } })),
+      http.post('*/v1/auth/password/*', () =>
+        json(401, { error: { code: 'unauthorized', message: 'no' } }),
+      ),
+    )
+    const email = 'a@example.test'
+    for (const call of [
+      () =>
+        api.POST('/auth/password/reset', { body: { token: 'secret', password: 'long-enough' } }),
+      () => api.POST('/auth/password/forgot', { body: { email } }),
+      () => api.POST('/auth/verify-email', { body: { token: 'secret', email } }),
+      () => api.POST('/auth/request-verification', { body: { email } }),
+    ]) {
+      expect((await call()).response.status).toBe(401)
+      await new Promise((r) => setTimeout(r))
+      expect(router.currentRoute.value.fullPath).toBe('/reset-password#token=secret')
+    }
+  })
+
   it('reportUnauthorized calls the handler', () => {
     const fn = vi.fn()
     onUnauthorized(fn)

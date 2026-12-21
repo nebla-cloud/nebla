@@ -146,4 +146,68 @@ describe('ResetPasswordPage', () => {
     expect(wrapper.text()).toContain('Too many requests. Try later.')
     expect(wrapper.find('form').exists()).toBe(true)
   })
+
+  it('a new link pasted into the same tab replaces the token and clears the form', async () => {
+    const tokens: string[] = []
+    server.use(
+      http.post('*/v1/auth/password/reset', async ({ request }) => {
+        const { token } = (await request.json()) as { token: string }
+        tokens.push(token)
+        return token === 'old'
+          ? json(422, { error: { code: 'invalid_reset_token', message: 'bad token' } })
+          : new Response(null, { status: 204 })
+      }),
+    )
+    const { wrapper, router } = await setup('#token=old')
+    await submit(wrapper, 'a-long-enough-pw')
+    expect(wrapper.text()).toContain(expired)
+    await router.push('/reset-password#token=new')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain(expired)
+    expect(wrapper.get<HTMLInputElement>('input[name="password"]').element.value).toBe('')
+    await submit(wrapper, 'a-long-enough-pw')
+    expect(tokens).toEqual(['old', 'new'])
+    expect(router.currentRoute.value.fullPath).toBe('/login')
+  })
+
+  it('a new link clears field errors', async () => {
+    const { wrapper, router } = await setup('#token=old')
+    await submit(wrapper, 'short')
+    expect(wrapper.text()).toContain('Use at least 10 characters for the password.')
+    await router.push('/reset-password#token=new')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Use at least 10 characters for the password.')
+  })
+
+  it('a late answer about the old link leaves the new one alone', async () => {
+    let answer!: () => void
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    let asked = false
+    server.use(
+      http.post('*/v1/auth/password/reset', async () => {
+        asked = true
+        await held
+        return json(422, { error: { code: 'invalid_reset_token', message: 'bad token' } })
+      }),
+    )
+    const { wrapper, router } = await setup('#token=old')
+    await submit(wrapper, 'a-long-enough-pw')
+    await vi.waitFor(() => expect(asked).toBe(true))
+    await router.push('/reset-password#token=new')
+    answer()
+    await vi.waitFor(() =>
+      expect(wrapper.get('button[type=submit]').attributes('disabled')).toBeUndefined(),
+    )
+    expect(wrapper.find('form').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain(expired)
+  })
+
+  // The route changes before the page unmounts, so the fragment is briefly gone.
+  it('does not show the expired state while leaving after success', async () => {
+    server.use(http.post('*/v1/auth/password/reset', () => new Response(null, { status: 204 })))
+    const { wrapper, router } = await setup()
+    await submit(wrapper, 'a-long-enough-pw')
+    expect(router.currentRoute.value.fullPath).toBe('/login')
+    expect(wrapper.text()).not.toContain(expired)
+  })
 })

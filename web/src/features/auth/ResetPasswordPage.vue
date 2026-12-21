@@ -16,8 +16,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -->
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { ref, watch } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UFormField from '@nuxt/ui/components/FormField.vue'
@@ -27,19 +27,34 @@ import { api } from '@/api/client'
 import { ApiError, errorMessage, unwrap } from '@/api/errors'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 import { setMe } from '@/lib/session'
+import { useVerificationLink } from './verification'
 
-const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 
-// Read once from the raw fragment, so it never reaches a request URL, and stays put while we navigate away.
-const token = new URLSearchParams(route.fullPath.split('#')[1] ?? '').get('token') ?? ''
+// The token comes from the fragment, so it never reaches a request URL.
+const link = useVerificationLink()
+const token = ref(link.value.token ?? '')
 
 const password = ref('')
 const busy = ref(false)
-const expired = ref(!token)
+const expired = ref(!token.value)
 const error = ref<string | null>(null)
 const passwordError = ref<string | null>(null)
+
+// Pasting another link into this tab changes only the fragment. The token also goes away when we navigate to login,
+// which must not look like an expired link.
+watch(
+  () => link.value.token,
+  (next) => {
+    if (!next) return
+    token.value = next
+    password.value = ''
+    expired.value = false
+    error.value = null
+    passwordError.value = null
+  },
+)
 
 async function submit() {
   if (busy.value) return
@@ -50,13 +65,18 @@ async function submit() {
     return
   }
   busy.value = true
+  const sent = token.value
   try {
-    unwrap(await api.POST('/auth/password/reset', { body: { token, password: password.value } }))
+    unwrap(
+      await api.POST('/auth/password/reset', { body: { token: sent, password: password.value } }),
+    )
     // The server ended every session of this user, so drop ours before showing the login page.
     setMe(null)
     toast.add({ title: 'Password changed. Log in with your new password.', color: 'success' })
     await router.replace('/login')
   } catch (e) {
+    // This answer is about a link that has been replaced since.
+    if (sent !== token.value) return
     if (e instanceof ApiError && e.code === 'invalid_reset_token') expired.value = true
     else error.value = errorMessage(e)
   } finally {

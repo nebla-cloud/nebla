@@ -63,7 +63,8 @@ export function redirectingToLogin(): boolean {
   return loginRedirect
 }
 
-// Paths where a 401 is an answer for the page, not an expired session.
+// Paths where a 401 is an answer for the page, not an expired session. Pages opened from a mailed link hold a token
+// in the fragment, which a redirect would copy into ?next=.
 const quiet401 = new Set<string>([
   '/auth/login',
   '/auth/logout',
@@ -72,6 +73,10 @@ const quiet401 = new Set<string>([
   '/auth/totp/verify',
   '/auth/totp/disable',
   '/me/password',
+  '/auth/password/forgot',
+  '/auth/password/reset',
+  '/auth/request-verification',
+  '/auth/verify-email',
   '/auth/passkey/finish',
   '/me/passkeys/begin',
   '/invites/{token}',

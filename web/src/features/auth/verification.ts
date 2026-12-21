@@ -16,7 +16,7 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 
-// Read the raw fragment so encoded plus signs in email addresses survive decoding.
+// The token and email a mailed link carries. Read the raw fragment so encoded plus signs in email addresses survive decoding.
 export function useVerificationLink() {
   const route = useRoute()
   return computed(() => {
