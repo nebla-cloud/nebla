@@ -388,6 +388,63 @@ describe('EmailTab', () => {
       await vi.waitFor(() => expect(manifestCalls).toBe(1))
     })
 
+    async function removeSettings(w: VueWrapper, label = 'Remove email settings') {
+      await button(w, label)!.trigger('click')
+      await vi.waitFor(() => expect(dialog()).not.toBeNull())
+      const confirm = [...dialog()!.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === label,
+      )!
+      confirm.click()
+      await vi.waitFor(() => expect(document.body.textContent).toContain('Email settings removed'))
+    }
+    const nowServes = (respond: () => Response) =>
+      server.use(http.get('*/v1/admin/settings/email', respond))
+
+    it('empties the form after a remove, dropping unsaved edits', async () => {
+      const w = await mount(saved)
+      await input(w, 'from').setValue('draft@example.com')
+      nowServes(() => json(200, none))
+      await removeSettings(w)
+      expect(input(w, 'host').element.value).toBe('')
+      expect(input(w, 'from').element.value).toBe('')
+      expect(w.text()).toContain("Email isn't set up")
+    })
+
+    it('never shows the removed settings again when the refetch fails', async () => {
+      const w = await mount(saved)
+      await input(w, 'from').setValue('draft@example.com')
+      nowServes(() => json(500, { error: { code: 'internal_error', message: 'internal error' } }))
+      await removeSettings(w)
+      expect(w.find('form').exists()).toBe(false)
+      expect(w.find('[role=alert]').exists() || w.text().includes('internal error')).toBe(true)
+
+      const seen: string[] = []
+      const watcher = new MutationObserver(() => {
+        const host = document.querySelector<HTMLInputElement>('input[name=host]')
+        if (host) seen.push(host.value)
+      })
+      watcher.observe(document.body, { childList: true, subtree: true })
+      nowServes(() => json(200, none))
+      await client.invalidateQueries({ queryKey: ['admin', 'settings', 'email'] })
+      await vi.waitFor(() => expect(w.find('form').exists()).toBe(true))
+      watcher.disconnect()
+      expect(seen).not.toContain('smtp.example.com')
+      expect(input(w, 'host').element.value).toBe('')
+      expect(input(w, 'from').element.value).toBe('')
+    })
+
+    it.each([
+      [false, 'Remove email settings', true],
+      [true, 'Reset to default', false],
+    ])('says verification ends only when no email is left (env: %s)', async (env, label, says) => {
+      const w = await mount({ ...saved, env_available: env })
+      await button(w, label)!.trigger('click')
+      await vi.waitFor(() => expect(dialog()).not.toBeNull())
+      const text = dialog()!.textContent!
+      expect(text.includes("New accounts won't have to verify their address")).toBe(says)
+      expect(text.includes('accounts still waiting for verification can log in')).toBe(says)
+    })
+
     it('reads Reset to default when PANEL_SMTP_URL is available', async () => {
       const w = await mount({ ...saved, env_available: true })
       expect(button(w, 'Remove email settings')).toBeUndefined()

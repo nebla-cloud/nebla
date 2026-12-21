@@ -218,7 +218,10 @@ async function confirmRemove() {
     formError.value = ''
     passwordError.value = ''
     const fresh = await refetch()
-    if (fresh.data) load(fresh.data)
+    // After a failed refetch fresh.data still holds the removed settings. Forget the form instead, so the next
+    // successful load fills it even if it had unsaved edits.
+    if (!fresh.error && fresh.data) load(fresh.data)
+    else baseline.value = undefined
     toast.add({ title: 'Email settings removed', color: 'success' })
   } catch (e) {
     removing.value = false
@@ -353,7 +356,7 @@ async function confirmRemove() {
       :body="
         settings?.env_available
           ? 'The panel goes back to PANEL_SMTP_URL.'
-          : 'Invites and password resets stop being sent until email is set up again.'
+          : `Invites and password resets stop being sent until email is set up again. New accounts won't have to verify their address, and accounts still waiting for verification can log in.`
       "
       :confirm-label="resetLabel"
       danger
