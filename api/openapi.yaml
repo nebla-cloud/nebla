@@ -132,6 +132,46 @@ paths:
         "204": { description: Email confirmed }
         "422": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /auth/password/forgot:
+    post:
+      operationId: postAuthPasswordForgot
+      summary: Email a password reset link if the address has an account; the answer never says which
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string }
+      responses:
+        "204": { description: Request accepted }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /auth/password/reset:
+    post:
+      operationId: postAuthPasswordReset
+      summary: Set a new password with the token from a reset email and sign out everywhere
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string }
+                password: { type: string }
+      responses:
+        "204": { description: Password changed; log in with it }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /auth/login:
     post:
       operationId: postAuthLogin

@@ -70,13 +70,17 @@ func (s *server) PostSignup(ctx context.Context, req apigen.PostSignupRequestObj
 	}, nil
 }
 
+// clientIP is the caller's address with trusted proxies respected, or "" outside a request.
+func (s *server) clientIP(ctx context.Context) string {
+	if r := requestFrom(ctx); r != nil {
+		return realip.ClientIP(r, s.deps.Config.TrustedProxies)
+	}
+	return ""
+}
+
 // limitPassword applies the login limiter to a password check for email from this client.
 func (s *server) limitPassword(ctx context.Context, email string) error {
-	ip := ""
-	if r := requestFrom(ctx); r != nil {
-		ip = realip.ClientIP(r, s.deps.Config.TrustedProxies)
-	}
-	if !s.loginLimit.Allow(auth.NormalizeEmail(email) + "|" + ip) {
+	if !s.loginLimit.Allow(auth.NormalizeEmail(email) + "|" + s.clientIP(ctx)) {
 		return apierr.New(http.StatusTooManyRequests, "rate_limited", "too many login attempts, try again later")
 	}
 	return nil

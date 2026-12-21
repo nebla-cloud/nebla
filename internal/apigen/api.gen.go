@@ -2530,6 +2530,17 @@ type PostAuthLoginJSONBody struct {
 	TotpCode *string `json:"totp_code,omitempty"`
 }
 
+// PostAuthPasswordForgotJSONBody defines parameters for PostAuthPasswordForgot.
+type PostAuthPasswordForgotJSONBody struct {
+	Email string `json:"email"`
+}
+
+// PostAuthPasswordResetJSONBody defines parameters for PostAuthPasswordReset.
+type PostAuthPasswordResetJSONBody struct {
+	Password string `json:"password"`
+	Token    string `json:"token"`
+}
+
 // PostRequestVerificationJSONBody defines parameters for PostRequestVerification.
 type PostRequestVerificationJSONBody struct {
 	Email       string  `json:"email"`
@@ -2935,6 +2946,12 @@ type PostAuthLoginJSONRequestBody PostAuthLoginJSONBody
 
 // PostAuthPasskeyFinishJSONRequestBody defines body for PostAuthPasskeyFinish for application/json ContentType.
 type PostAuthPasskeyFinishJSONRequestBody = PasskeyFinishInput
+
+// PostAuthPasswordForgotJSONRequestBody defines body for PostAuthPasswordForgot for application/json ContentType.
+type PostAuthPasswordForgotJSONRequestBody PostAuthPasswordForgotJSONBody
+
+// PostAuthPasswordResetJSONRequestBody defines body for PostAuthPasswordReset for application/json ContentType.
+type PostAuthPasswordResetJSONRequestBody PostAuthPasswordResetJSONBody
 
 // PostRequestVerificationJSONRequestBody defines body for PostRequestVerification for application/json ContentType.
 type PostRequestVerificationJSONRequestBody PostRequestVerificationJSONBody
@@ -3377,6 +3394,12 @@ type ServerInterface interface {
 	// PostAuthPasskeyFinish Finish a passkey login and set the session cookie
 	// (POST /auth/passkey/finish)
 	PostAuthPasskeyFinish(w http.ResponseWriter, r *http.Request)
+	// PostAuthPasswordForgot Email a password reset link if the address has an account; the answer never says which
+	// (POST /auth/password/forgot)
+	PostAuthPasswordForgot(w http.ResponseWriter, r *http.Request)
+	// PostAuthPasswordReset Set a new password with the token from a reset email and sign out everywhere
+	// (POST /auth/password/reset)
+	PostAuthPasswordReset(w http.ResponseWriter, r *http.Request)
 	// PostRequestVerification Email a single-use link for signup, a new invitee, or a pending address
 	// (POST /auth/request-verification)
 	PostRequestVerification(w http.ResponseWriter, r *http.Request)
@@ -4088,6 +4111,18 @@ func (_ Unimplemented) PostAuthPasskeyBegin(w http.ResponseWriter, r *http.Reque
 // PostAuthPasskeyFinish Finish a passkey login and set the session cookie
 // (POST /auth/passkey/finish)
 func (_ Unimplemented) PostAuthPasskeyFinish(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostAuthPasswordForgot Email a password reset link if the address has an account; the answer never says which
+// (POST /auth/password/forgot)
+func (_ Unimplemented) PostAuthPasswordForgot(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostAuthPasswordReset Set a new password with the token from a reset email and sign out everywhere
+// (POST /auth/password/reset)
+func (_ Unimplemented) PostAuthPasswordReset(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6393,6 +6428,34 @@ func (siw *ServerInterfaceWrapper) PostAuthPasskeyFinish(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostAuthPasskeyFinish(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAuthPasswordForgot operation middleware
+func (siw *ServerInterfaceWrapper) PostAuthPasswordForgot(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAuthPasswordForgot(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAuthPasswordReset operation middleware
+func (siw *ServerInterfaceWrapper) PostAuthPasswordReset(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAuthPasswordReset(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10447,6 +10510,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/auth/verify-email", wrapper.PostVerifyEmail)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/auth/password/forgot", wrapper.PostAuthPasswordForgot)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/auth/password/reset", wrapper.PostAuthPasswordReset)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/auth/login", wrapper.PostAuthLogin)
@@ -16066,6 +16135,142 @@ type PostAuthPasskeyFinishdefaultJSONResponse struct {
 }
 
 func (response PostAuthPasskeyFinishdefaultJSONResponse) VisitPostAuthPasskeyFinishResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAuthPasswordForgotRequestObject struct {
+	Body *PostAuthPasswordForgotJSONRequestBody
+}
+
+type PostAuthPasswordForgotResponseObject interface {
+	VisitPostAuthPasswordForgotResponse(w http.ResponseWriter) error
+}
+
+type PostAuthPasswordForgot204Response struct {
+}
+
+func (response PostAuthPasswordForgot204Response) VisitPostAuthPasswordForgotResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostAuthPasswordForgot404JSONResponse struct{ ErrorJSONResponse }
+
+func (response PostAuthPasswordForgot404JSONResponse) VisitPostAuthPasswordForgotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAuthPasswordForgot422JSONResponse Error
+
+func (response PostAuthPasswordForgot422JSONResponse) VisitPostAuthPasswordForgotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAuthPasswordForgot429JSONResponse Error
+
+func (response PostAuthPasswordForgot429JSONResponse) VisitPostAuthPasswordForgotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAuthPasswordForgotdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PostAuthPasswordForgotdefaultJSONResponse) VisitPostAuthPasswordForgotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAuthPasswordResetRequestObject struct {
+	Body *PostAuthPasswordResetJSONRequestBody
+}
+
+type PostAuthPasswordResetResponseObject interface {
+	VisitPostAuthPasswordResetResponse(w http.ResponseWriter) error
+}
+
+type PostAuthPasswordReset204Response struct {
+}
+
+func (response PostAuthPasswordReset204Response) VisitPostAuthPasswordResetResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostAuthPasswordReset422JSONResponse struct{ ErrorJSONResponse }
+
+func (response PostAuthPasswordReset422JSONResponse) VisitPostAuthPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAuthPasswordReset429JSONResponse Error
+
+func (response PostAuthPasswordReset429JSONResponse) VisitPostAuthPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAuthPasswordResetdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PostAuthPasswordResetdefaultJSONResponse) VisitPostAuthPasswordResetResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -27303,6 +27508,12 @@ type StrictServerInterface interface {
 	// PostAuthPasskeyFinish Finish a passkey login and set the session cookie
 	// (POST /auth/passkey/finish)
 	PostAuthPasskeyFinish(ctx context.Context, request PostAuthPasskeyFinishRequestObject) (PostAuthPasskeyFinishResponseObject, error)
+	// PostAuthPasswordForgot Email a password reset link if the address has an account; the answer never says which
+	// (POST /auth/password/forgot)
+	PostAuthPasswordForgot(ctx context.Context, request PostAuthPasswordForgotRequestObject) (PostAuthPasswordForgotResponseObject, error)
+	// PostAuthPasswordReset Set a new password with the token from a reset email and sign out everywhere
+	// (POST /auth/password/reset)
+	PostAuthPasswordReset(ctx context.Context, request PostAuthPasswordResetRequestObject) (PostAuthPasswordResetResponseObject, error)
 	// PostRequestVerification Email a single-use link for signup, a new invitee, or a pending address
 	// (POST /auth/request-verification)
 	PostRequestVerification(ctx context.Context, request PostRequestVerificationRequestObject) (PostRequestVerificationResponseObject, error)
@@ -29321,6 +29532,68 @@ func (sh *strictHandler) PostAuthPasskeyFinish(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostAuthPasskeyFinishResponseObject); ok {
 		if err := validResponse.VisitPostAuthPasskeyFinishResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAuthPasswordForgot operation middleware
+func (sh *strictHandler) PostAuthPasswordForgot(w http.ResponseWriter, r *http.Request) {
+	var request PostAuthPasswordForgotRequestObject
+
+	var body PostAuthPasswordForgotJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAuthPasswordForgot(ctx, request.(PostAuthPasswordForgotRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAuthPasswordForgot")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAuthPasswordForgotResponseObject); ok {
+		if err := validResponse.VisitPostAuthPasswordForgotResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAuthPasswordReset operation middleware
+func (sh *strictHandler) PostAuthPasswordReset(w http.ResponseWriter, r *http.Request) {
+	var request PostAuthPasswordResetRequestObject
+
+	var body PostAuthPasswordResetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAuthPasswordReset(ctx, request.(PostAuthPasswordResetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAuthPasswordReset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAuthPasswordResetResponseObject); ok {
+		if err := validResponse.VisitPostAuthPasswordResetResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -120,6 +120,7 @@ type server struct {
 	loginLimit  *ratelimit.Limiter
 	mailLimit   *ratelimit.Limiter
 	mailIPLimit *ratelimit.Limiter
+	resetLimit  *ratelimit.Limiter
 	apiLimit    *ratelimit.Limiter
 	enrollLimit *ratelimit.Limiter
 }
@@ -239,6 +240,7 @@ func New(deps Deps) http.Handler {
 		enroll:      deps.Enroll,
 		mailIPLimit: ratelimit.New(rate.Every(10*time.Second), 10),
 		mailLimit:   ratelimit.New(rate.Every(time.Minute), 2),
+		resetLimit:  ratelimit.New(rate.Every(6*time.Minute), 10),
 		loginLimit:  ratelimit.New(rate.Every(90*time.Second), 10),
 		apiLimit:    newAPILimiter(deps.APILimiter),
 		enrollLimit: ratelimit.New(rate.Every(6*time.Second), 10),

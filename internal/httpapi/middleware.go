@@ -44,6 +44,8 @@ var errUnauthorized = apierr.New(http.StatusUnauthorized, "unauthorized", "authe
 var publicOps = map[string]bool{
 	"PostRequestVerification": true,
 	"PostVerifyEmail":         true,
+	"PostAuthPasswordForgot":  true,
+	"PostAuthPasswordReset":   true,
 	"GetHealthz":              true,
 	"GetUiManifest":           true,
 	"PostSetup":               true,

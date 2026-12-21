@@ -2523,6 +2523,17 @@ type PostAuthLoginJSONBody struct {
 	TotpCode *string `json:"totp_code,omitempty"`
 }
 
+// PostAuthPasswordForgotJSONBody defines parameters for PostAuthPasswordForgot.
+type PostAuthPasswordForgotJSONBody struct {
+	Email string `json:"email"`
+}
+
+// PostAuthPasswordResetJSONBody defines parameters for PostAuthPasswordReset.
+type PostAuthPasswordResetJSONBody struct {
+	Password string `json:"password"`
+	Token    string `json:"token"`
+}
+
 // PostRequestVerificationJSONBody defines parameters for PostRequestVerification.
 type PostRequestVerificationJSONBody struct {
 	Email       string  `json:"email"`
@@ -2928,6 +2939,12 @@ type PostAuthLoginJSONRequestBody PostAuthLoginJSONBody
 
 // PostAuthPasskeyFinishJSONRequestBody defines body for PostAuthPasskeyFinish for application/json ContentType.
 type PostAuthPasskeyFinishJSONRequestBody = PasskeyFinishInput
+
+// PostAuthPasswordForgotJSONRequestBody defines body for PostAuthPasswordForgot for application/json ContentType.
+type PostAuthPasswordForgotJSONRequestBody PostAuthPasswordForgotJSONBody
+
+// PostAuthPasswordResetJSONRequestBody defines body for PostAuthPasswordReset for application/json ContentType.
+type PostAuthPasswordResetJSONRequestBody PostAuthPasswordResetJSONBody
 
 // PostRequestVerificationJSONRequestBody defines body for PostRequestVerification for application/json ContentType.
 type PostRequestVerificationJSONRequestBody PostRequestVerificationJSONBody
