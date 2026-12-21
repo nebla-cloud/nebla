@@ -44,4 +44,12 @@ func TestRescueMaintenance(t *testing.T) {
 	row := e.App.Ent.Server.GetX(ctx, id)
 	require.Equal(t, rm.Recovery, row.RescueState)
 	require.Empty(t, row.RescueSession.Intent)
+	args = []string{"--abandon", "--server", fmt.Sprint(id), "--session", "matching", "--action", "12", "--actor", "operator", "--reason", "node lost"}
+	require.Error(t, run())
+	args = append(args, "--evidence", "inventory 42")
+	require.NoError(t, run())
+	row = e.App.Ent.Server.GetX(ctx, id)
+	require.Nil(t, row.Vmid)
+	require.Nil(t, row.RescueSession)
+	require.Equal(t, "missing", string(row.Status))
 }

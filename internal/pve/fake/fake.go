@@ -86,6 +86,7 @@ type pendingChange struct {
 }
 
 type vm struct {
+	managed int
 	// listAt hides the template flag from /cluster/resources until then.
 	listAt    time.Time
 	node      string
@@ -478,6 +479,15 @@ func (s *Server) MoveVM(vmid int, nodeName string) {
 	s.sweep()
 	if v, ok := s.vms[vmid]; ok {
 		v.node = nodeName
+	}
+}
+
+func (s *Server) SetHAManaged(vmid int, managed bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.vms[vmid].managed = 0
+	if managed {
+		s.vms[vmid].managed = 1
 	}
 }
 
@@ -1590,6 +1600,13 @@ func (s *Server) routes(mux *http.ServeMux) {
 		netHot := v.status != "running" || netHotplug(v)
 		// PVE clears a sole boot device on removal and drops legacy bootdisk
 		// when selecting a modern boot order.
+		if strings.HasPrefix(v.config["boot"], "order=") {
+			for _, slot := range []string{"sata0", "sata1"} {
+				if strings.Contains(f[slot], "media=cdrom") && v.config[slot] == "" {
+					v.config["boot"] += ";" + slot
+				}
+			}
+		}
 		if f["delete"] == "sata0,sata1" && v.config["boot"] == "order=sata0" {
 			v.config["boot"] = " "
 		}
@@ -1625,7 +1642,13 @@ func (s *Server) routes(mux *http.ServeMux) {
 	s.handle(mux, "PUT /nodes/{node}/qemu/{vmid}/config", false, setConfig)
 	s.handle(mux, "POST /nodes/{node}/qemu/{vmid}/config", false, setConfig)
 	s.handle(mux, "GET /nodes/{node}/qemu/{vmid}/status/current", false, func(r *http.Request, _ bool) (any, *apiErr) {
-		return map[string]any{"ha": map[string]int{"managed": 0}}, nil
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		v, _, e := vmFor(r)
+		if e != nil {
+			return nil, e
+		}
+		return map[string]any{"ha": map[string]int{"managed": v.managed}}, nil
 	})
 	s.handle(mux, "GET /nodes/{node}/qemu/{vmid}/config", false, func(r *http.Request, _ bool) (any, *apiErr) {
 		s.mu.Lock()

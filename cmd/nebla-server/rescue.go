@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"github.com/nebla-cloud/nebla/internal/servers"
 	"io"
 	"log/slog"
 	"strings"
@@ -37,6 +38,7 @@ import (
 func rescueMaintenance(ctx context.Context, conn *sql.DB, args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("rescue", flag.ContinueOnError)
 	id := flags.Int64("server", 0, "server ID")
+	abandon := flags.Bool("abandon", false, "forget a permanently lost, fenced VM")
 	ack := flags.Bool("ack", false, "confirm a power request with a lost reply has settled")
 	session := flags.String("session", "", "session ID")
 	action := flags.Int64("action", 0, "action ID")
@@ -59,11 +61,15 @@ func rescueMaintenance(ctx context.Context, conn *sql.DB, args []string, out io.
 		if j == nil {
 			return errors.New("no rescue session")
 		}
-		if !*ack {
+		if !*ack && !*abandon {
 			// Allowlist fields. SeedInput contains the password verifier.
 			return json.NewEncoder(out).Encode(map[string]any{"state": row.RescueState, "session": j.ID, "action": j.ActionID, "node": j.Node, "vmid": j.VMID, "step": j.Step, "intent": j.Intent, "upid": j.UPID, "original": j.Original, "before": j.Before, "patch": j.Patch, "live": j.Live, "seed": j.Seed})
 		}
-		if row.RescueState != rm.Recovery || j.ID != *session || j.ActionID != *action || j.Intent != *intent || j.UPID != "" || (j.Intent != "start" && j.Intent != "stop" && j.Intent != "shutdown") {
+		if *abandon {
+			if *ack || j.ID != *session || j.ActionID != *action || (row.RescueState != rm.Recovery && row.RescueState != rm.Active) {
+				return errors.New("no matching idle rescue session")
+			}
+		} else if row.RescueState != rm.Recovery || j.ID != *session || j.ActionID != *action || j.Intent != *intent || j.UPID != "" || (j.Intent != "start" && j.Intent != "stop" && j.Intent != "shutdown") {
 			return errors.New("no matching unresolved rescue power request")
 		}
 		if strings.TrimSpace(*actor) == "" || strings.TrimSpace(*reason) == "" || strings.TrimSpace(*evidence) == "" {
@@ -71,6 +77,10 @@ func rescueMaintenance(ctx context.Context, conn *sql.DB, args []string, out io.
 		}
 		if err = serverlock.CheckBusy(ctx, c, row.ProjectID, row.ID); err != nil {
 			return err
+		}
+		if *abandon {
+			slog.Warn("operator requested abandonment of lost rescue VM", "server_id", row.ID, "session", j.ID, "action_id", j.ActionID, "vmid", j.VMID, "node", j.Node, "seed", j.Seed, "actor", *actor, "reason", *reason, "evidence", *evidence)
+			return servers.ForgetRescueVM(ctx, c, row, true)
 		}
 		j.Intent = ""
 		if j.Step == "normal" {

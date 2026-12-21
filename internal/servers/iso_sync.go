@@ -139,7 +139,7 @@ func claimISOLease(ctx context.Context, sqlDB *sql.DB, id int64) (*isoLeaseHeld,
 // renew extends the lease, failing if another writer took it.
 func (l *isoLeaseHeld) renew(ctx context.Context) error {
 	err := l.db.QueryRowContext(ctx, `update servers set iso_lease_until = now() + make_interval(secs => $3)
-		where id = $1 and iso_lease_until = $2 returning iso_lease_until`, l.id, l.until, isoLease.Seconds()).Scan(&l.until)
+		where id = $1 and rescue_state='inactive' and iso_lease_until > now() and iso_lease_until = $2 returning iso_lease_until`, l.id, l.until, isoLease.Seconds()).Scan(&l.until)
 	if errors.Is(err, sql.ErrNoRows) {
 		return transient("seed iso lease on server %d was lost", l.id)
 	}

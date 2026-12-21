@@ -867,3 +867,18 @@ func TestApplyDeletesStalePrivateSet(t *testing.T) {
 	vm, _ := f.App.PVE.VM(f.vmid)
 	require.NotContains(t, vm.IPSets, "ipfilter-net2")
 }
+
+func TestRescueFirewallPreflight(t *testing.T) {
+	f := newFWEnv(t)
+	_, acts := f.create(t, "fw", []firewalls.RuleInput{tcpIn("22")}, onServer(f.srv))
+	require.NoError(t, f.work(t, acts[0], 1))
+	vm, _ := f.App.PVE.VM(f.vmid)
+	f.App.PVE.SetNodeVersion(vm.Node, "9.2.32")
+	f.App.PVE.SetClusterFirewall(false)
+	a := startAction(t, f.ServerEnv, f.srv, "enter_rescue", map[string]any{})
+	require.NoError(t, servers.NewRescueWorker(opts(f.ServerEnv)).Work(context.Background(), jobOf(queuedArgs[servers.RescueArgs](t, f.ServerEnv, a), 1)))
+	require.NotNil(t, f.action(t, a).Error)
+	actual, _ := f.App.PVE.VM(f.vmid)
+	require.Empty(t, actual.Config["sata0"])
+	require.Equal(t, "running", actual.Status)
+}

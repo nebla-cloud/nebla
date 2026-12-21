@@ -17,9 +17,12 @@ package servers_test
 
 import (
 	"context"
+	"github.com/nebla-cloud/nebla/internal/db"
+	"github.com/riverqueue/river/rivertype"
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"syscall"
 	"testing"
 	"time"
@@ -28,6 +31,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/nebla-cloud/nebla/internal/servers"
 	"github.com/nebla-cloud/nebla/internal/testutil"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -189,6 +193,12 @@ func TestRescuePreflight(t *testing.T) {
 		require.Nil(t, row.RescueSession)
 		require.Equal(t, "inactive", row.RescueState)
 	}
+	e.App.PVE.SetNodeVersion(vm.Node, "8.4.1")
+	failed("rescue_unsupported")
+	e.App.PVE.SetNodeVersion(vm.Node, "9.2.32")
+	e.App.PVE.SetHAManaged(v, true)
+	failed("rescue_unsupported")
+	e.App.PVE.SetHAManaged(v, false)
 	e.App.PVE.SetVMConfig(v, "memory", "64")
 	failed("rescue_unsupported")
 	e.App.PVE.SetVMConfig(v, "memory", vm.Config["memory"])
@@ -317,4 +327,72 @@ func TestRescuePowerFaults(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRescueLocationAndLoss(t *testing.T) {
+	ctx := context.Background()
+	e := workerEnv(t, nil)
+	s := e.CreateServer("loss", nil)
+	waitOK(t, e, s.ActionID)
+	id := s.ServerID
+	v := vmidOf(t, e, id)
+	vm, _ := e.App.PVE.VM(v)
+	e.App.PVE.SetNodeVersion(vm.Node, "9.2.32")
+	waitOK(t, e, startAction(t, e, id, "enter_rescue", map[string]any{}))
+	row := e.App.Ent.Server.GetX(ctx, id)
+	pc, err := e.App.Catalog.ProxmoxFor(ctx, e.Location)
+	require.NoError(t, err)
+	e.App.PVE.SetVMStatus(v, "unknown")
+	assert.Error(t, servers.ObserveRescue(ctx, e.App.Ent, pc, row))
+	assert.Equal(t, "active", e.App.Ent.Server.GetX(ctx, id).RescueState)
+	e.App.PVE.SetVMStatus(v, "running")
+	require.NoError(t, servers.ObserveRescue(ctx, e.App.Ent, pc, row))
+	var until time.Time
+	require.NoError(t, e.App.SQL.QueryRowContext(ctx, "update servers set iso_lease_until=now()-interval '1 minute' where id=$1 returning iso_lease_until", id).Scan(&until))
+	assert.Error(t, servers.RenewISO(ctx, e.App.SQL, id, until))
+	in := testutil.LocationInput(e.App.PVE, "loss")
+	require.NoError(t, e.App.Ent.Location.UpdateOneID(e.Location).SetPveURL("https://old.invalid").Exec(ctx))
+	_, err = e.App.Catalog.UpdateLocation(ctx, e.Location, in)
+	assert.NoError(t, err)
+	e.App.PVE.DeleteVM(v)
+	require.NoError(t, e.App.Ent.Location.UpdateOneID(e.Location).SetPveURL("https://old.invalid").Exec(ctx))
+	_, err = e.App.Catalog.UpdateLocation(ctx, e.Location, in)
+	require.Error(t, err)
+	require.NoError(t, e.App.Ent.Location.UpdateOneID(e.Location).SetPveURL(in.PVE.URL).Exec(ctx))
+	e.App.PVE.SetPermissions("/vms", map[string]int{})
+	denied := e.C.Send("DELETE", spath(id), nil)
+	denied.Body.Close()
+	require.Equal(t, 409, denied.StatusCode)
+	e.App.PVE.SetPermissions("/vms", nil)
+	e.App.PVE.SetNodeOffline(vm.Node, true)
+	res := e.C.Send("DELETE", spath(id), nil)
+	res.Body.Close()
+	assert.Equal(t, 409, res.StatusCode)
+	e.App.PVE.SetNodeOffline(vm.Node, false)
+	res = e.C.Send("DELETE", spath(id), nil)
+	res.Body.Close()
+	assert.Equal(t, 200, res.StatusCode)
+}
+
+func TestStaleRescueWorker(t *testing.T) {
+	ctx := context.Background()
+	e, w := directEnv(t)
+	id := builtServer(t, e, w, "stale").ServerID
+	a := startAction(t, e, id, "enter_rescue", map[string]any{})
+	args := queuedArgs[servers.RescueArgs](t, e, a)
+	release, ok, err := db.TryAdvisoryLock(ctx, e.App.SQL, "rescue-server", strconv.FormatInt(id, 10))
+	require.NoError(t, err)
+	require.True(t, ok)
+	func() {
+		defer release()
+		var snooze *rivertype.JobSnoozeError
+		require.ErrorAs(t, servers.NewPowerServerWorker(opts(e)).Work(ctx, jobOf(servers.PowerServerArgs{ServerID: id, Op: pve.PowerStart}, 1)), &snooze)
+		require.ErrorAs(t, servers.NewRescueWorker(opts(e)).Work(ctx, jobOf(args, 1)), &snooze)
+	}()
+	stale := e.App.Ent.Server.GetX(ctx, id)
+	row := e.App.Ent.Server.GetX(ctx, id)
+	row.RescueSession.Attempt = 2
+	require.NoError(t, row.Update().SetRescueSession(row.RescueSession).Exec(ctx))
+	require.Error(t, servers.SaveRescue(ctx, opts(e), stale))
+	require.Error(t, servers.NewRescueWorker(opts(e)).Work(ctx, jobOf(args, 1)))
 }

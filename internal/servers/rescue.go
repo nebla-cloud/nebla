@@ -22,6 +22,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/nebla-cloud/nebla/internal/ent/node"
+	"github.com/nebla-cloud/nebla/internal/ent/rescuemedia"
+	"github.com/nebla-cloud/nebla/internal/pve"
 	"net/netip"
 	"slices"
 	"strings"
@@ -258,4 +261,64 @@ func seedCD(seed *rm.Seed) (*bytes.Buffer, error) {
 	}
 	buf := new(bytes.Buffer)
 	return buf, w.WriteTo(buf, "NEBLARESCUE")
+}
+
+// Treat an empty or permission-filtered inventory as inconclusive.
+func confirmedRescueLoss(ctx context.Context, c *ent.Client, pc pve.Client, row *ent.Server) bool {
+	j := row.RescueSession
+	if j == nil || row.Vmid == nil || *row.Vmid != j.VMID || row.Node != j.Node {
+		return false
+	}
+	for _, path := range []string{"/vms", fmt.Sprintf("/vms/%d", j.VMID)} {
+		p, err := pc.Permissions(ctx, path)
+		if err != nil || p[path]["VM.Audit"] == 0 && p["/"]["VM.Audit"] == 0 {
+			return false
+		}
+	}
+	nodes, err := pc.Nodes(ctx)
+	if err != nil {
+		return false
+	}
+	online := map[string]bool{}
+	for _, n := range nodes {
+		if n.Status != "online" {
+			return false
+		}
+		online[n.Name] = true
+	}
+	known, err := c.Node.Query().Where(node.LocationID(row.LocationID)).All(ctx)
+	if err != nil || !online[j.Node] {
+		return false
+	}
+	for _, n := range known {
+		if !online[n.Name] {
+			return false
+		}
+	}
+	vms, err := pc.VMs(ctx)
+	if err != nil || len(vms) == 0 {
+		return false
+	}
+	for _, v := range vms {
+		if v.VMID == j.VMID || hasTag(v.Tags, ServerTag(row.ID)) || !online[v.Node] || v.Status == "unknown" {
+			return false
+		}
+	}
+	return true
+}
+
+// ForgetRescueVM requires a locked idle row and proof of permanent loss.
+// Clear the VM reference before delete can issue any guest commands.
+func ForgetRescueVM(ctx context.Context, c *ent.Client, row *ent.Server, abandon bool) error {
+	j := row.RescueSession
+	if j.Seed != "" {
+		state := "cleanup"
+		if abandon {
+			state = "quarantined"
+		}
+		if _, err := c.RescueMedia.Update().Where(rescuemedia.LocationID(row.LocationID), rescuemedia.Volid(j.Seed), rescuemedia.State("seed")).SetState(state).Save(ctx); err != nil {
+			return err
+		}
+	}
+	return c.Server.UpdateOneID(row.ID).ClearVmid().ClearCloneNonce().ClearCloneUpid().SetStatus("missing").SetRescueState(rm.Inactive).ClearRescueSession().Exec(ctx)
 }

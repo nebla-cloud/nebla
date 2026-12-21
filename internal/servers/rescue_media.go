@@ -118,6 +118,7 @@ func (r *rescueRun) stage(ctx context.Context) error {
 			j.SeedInput = nil
 			return r.save(ctx)
 		}
+		r.warnSeed()
 	}
 	buf, err := seedCD(j.SeedInput)
 	if err != nil {
@@ -134,9 +135,11 @@ func (r *rescueRun) stage(ctx context.Context) error {
 		return err
 	}
 	if err = r.pc.UploadISO(ctx, j.Node, j.Storage, name, buf); err != nil {
+		r.warnSeed()
 		return errMedia
 	}
 	if err = receipt.Update().SetState("seed").Exec(ctx); err != nil {
+		r.warnSeed()
 		return err
 	}
 	if err = mediaReady(ctx, r.pc, j); err != nil {
@@ -281,4 +284,8 @@ func CleanupRescueSeeds(ctx context.Context, c *ent.Client, pc pve.Client, locat
 		}
 	}
 	return nil
+}
+
+func (r *rescueRun) warnSeed() {
+	r.o.Logger.Warn("unconfirmed rescue seed may contain a password verifier; verify ownership and remove manually when detached", "server_id", r.row.ID, "node", r.j.Node, "volume", r.j.Seed)
 }

@@ -1135,12 +1135,26 @@ func dropQueuedBackups(ctx context.Context, etx *ent.Client, serverID int64) err
 
 // Delete marks the server deleting and queues delete_server; a running action on it gives 409 locked.
 func (s *Service) Delete(ctx context.Context, projectID, id int64) (actions.Action, error) {
-	return s.queueAfter(ctx, projectID, id, KindDeleteServer, protectedCheck(ctx, projectID, id, func(r *ent.Server) error {
+	return s.queueAfter(ctx, projectID, id, KindDeleteServer, func(etx *ent.Client) error {
+		r, err := LockServerRow(ctx, etx, projectID, id)
+		if err != nil {
+			return err
+		}
 		if r.DeleteProtected {
 			return protection.ErrDelete
 		}
+		if r.RescueState == "active" || r.RescueState == "recovery_required" {
+			if err := serverlock.CheckBusy(ctx, etx, projectID, id); err != nil {
+				return err
+			}
+			pc, err := s.o.Catalog.ProxmoxFor(ctx, r.LocationID)
+			if err != nil || !confirmedRescueLoss(ctx, etx, pc, r) {
+				return serverlock.CheckMode(r, false)
+			}
+			return ForgetRescueVM(ctx, etx, r, false)
+		}
 		return nil
-	}), func(etx *ent.Client, _ *ent.Server) (func(int64) river.JobArgs, error) {
+	}, func(etx *ent.Client, _ *ent.Server) (func(int64) river.JobArgs, error) {
 		if err := etx.Server.UpdateOneID(id).SetStatus(StatusDeleting).Exec(ctx); err != nil {
 			return nil, err
 		}

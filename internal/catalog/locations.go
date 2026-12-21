@@ -372,7 +372,28 @@ func (s *Service) UpdateLocation(ctx context.Context, id int64, in LocationInput
 		if err != nil {
 			return err
 		}
-		if locked.IsoStorage != in.ISOStorage || locked.PveURL != conn.BaseURL {
+		if locked.PveURL != conn.BaseURL {
+			rows, err := tx.Server.Query().Where(server.LocationID(id), server.RescueStateNEQ("inactive")).All(ctx)
+			if err != nil {
+				return err
+			}
+			if len(rows) > 0 {
+				vms, err := s.opts.NewClient(conn).VMs(ctx)
+				if err != nil {
+					return err
+				}
+				for _, row := range rows {
+					j := row.RescueSession
+					if j == nil || !slices.ContainsFunc(vms, func(v pve.VM) bool {
+						tags := strings.FieldsFunc(v.Tags, func(r rune) bool { return r == ';' || r == ',' || r == ' ' })
+						return !v.Template && v.VMID == j.VMID && v.Node == j.Node && slices.Contains(tags, "nebla") && slices.Contains(tags, fmt.Sprintf("nb-srv-%d", row.ID))
+					}) {
+						return apierr.New(409, "locked", "Verify each rescue VM and its ownership tags at the new URL.")
+					}
+				}
+			}
+		}
+		if locked.IsoStorage != in.ISOStorage {
 			busy, err := tx.Server.Query().Where(server.LocationID(id), server.RescueStateNEQ("inactive")).Exist(ctx)
 			if err != nil {
 				return err

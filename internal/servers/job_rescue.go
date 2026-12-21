@@ -19,6 +19,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/nebla-cloud/nebla/internal/firewalls"
 	"maps"
 	"net"
 	"slices"
@@ -215,6 +216,9 @@ func rescueConfig(ctx context.Context, pc pve.Client, row *ent.Server, j *rm.Ses
 	if err != nil {
 		return nil, "", err
 	}
+	if v.Status == "unknown" {
+		return nil, "", transient("rescue node status unavailable")
+	}
 	if v.Template || v.Node != j.Node || (v.Status != "running" && v.Status != "stopped") {
 		return nil, "", rm.ErrConflict
 	}
@@ -338,6 +342,19 @@ func (r *rescueRun) run(ctx context.Context) error {
 	if r.enter && j.Step == "" {
 		if err := r.stage(ctx); err != nil {
 			return err
+		}
+		_, attached, err := firewalls.RulesFor(ctx, r.o.Ent, r.row.ID)
+		if err != nil {
+			return err
+		}
+		if attached {
+			enabled, err := r.pc.ClusterFirewallEnabled(ctx)
+			if err != nil {
+				return err
+			}
+			if !enabled {
+				return errUnsupported
+			}
 		}
 		j.Step = "prepared"
 		if err := r.save(ctx); err != nil {

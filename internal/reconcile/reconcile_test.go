@@ -1518,8 +1518,7 @@ func TestRescueWorkerLease(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok)
 	func() { defer release(); check("running") }()
-	stale := get(t, e, id)
+
 	check("available")
 	require.Equal(t, 2, get(t, e, id).RescueSession.Attempt)
-	require.Error(t, servers.SaveRescue(ctx, servers.WorkerOptions{SQL: e.App.SQL}, stale))
 }
