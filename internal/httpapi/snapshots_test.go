@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -681,4 +682,41 @@ func TestSnapshotUploadExemptionScope(t *testing.T) {
 		}
 		require.NotEmpty(t, res.Header.Get("RateLimit-Limit"), name+" takes rate-limit tokens")
 	}
+}
+
+// A client's connection dies mid-chunk without closing: its PUT blocks reading the body until a resend frees it.
+func TestSnapshotUploadResendAfterDeadConnection(t *testing.T) {
+	e := uploadEnvHTTP(t)
+	data := make([]byte, 4096)
+	copy(data, "QFI\xfb\x00\x00\x00\x03")
+	for i := 200; i < len(data); i++ {
+		data[i] = byte(i * 7)
+	}
+	id := postUpload(t, e, int64(len(data)), true).Snapshot.ID
+	pr, pw := io.Pipe()
+	t.Cleanup(func() { _ = pw.Close() })
+	first := make(chan int, 1)
+	go func() {
+		first <- e.C.SendRaw(http.MethodPut, "/v1/snapshots/"+itoa(id)+"/upload", pr,
+			map[string]string{"Content-Type": "application/octet-stream", "Upload-Offset": "0"}).StatusCode
+	}()
+	_, err := pw.Write(data[:1000])
+	require.NoError(t, err)
+	state := func() uploadState {
+		return decodeJSON[uploadState](t, e.App, e.C.Send(http.MethodGet, "/v1/snapshots/"+itoa(id)+"/upload", nil), http.StatusOK)
+	}
+	require.Eventually(t, func() bool { return state().Offset == 1000 }, 5*time.Second, 10*time.Millisecond)
+
+	st := decodeJSON[uploadState](t, e.App, putChunk(e, e.C, id, "1000", data[1000:]), http.StatusOK)
+	require.Equal(t, uploadState{Offset: 4096, Size: 4096, State: "processing"}, st)
+	select {
+	case code := <-first:
+		require.Equal(t, http.StatusConflict, code)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the dead PUT didn't return")
+	}
+	row := e.App.Ent.Snapshot.GetX(context.Background(), id)
+	stored, ok := e.App.PVE.Volume(*row.ImportVolid)
+	require.True(t, ok)
+	require.Equal(t, data, stored)
 }

@@ -50,6 +50,8 @@ const (
 	// keepOutcome is how long a finished session stays in memory: a failed one until its job has surely failed the
 	// row, so no PUT reopens it in between; a successful one is dropped as soon as the job reads it.
 	keepOutcome = time.Hour
+	// takeoverWait is how long a PUT waits for the one it replaces to let go of the session.
+	takeoverWait = 10 * time.Second
 	// feedPiece is how much of a chunk is read and handed on at a time.
 	feedPiece = 256 << 10
 )
@@ -105,9 +107,11 @@ type uploadSession struct {
 	opening chan struct{}
 	openErr error
 
-	// put is held by the one PUT feeding the pipe.
-	put sync.Mutex
-	// seen is when import_upload_seen_at was last written; only the PUT holding put touches it.
+	// holdMu guards holder, the one PUT feeding the pipe, and freed, which is closed when holder lets go.
+	holdMu sync.Mutex
+	holder *putHold
+	freed  chan struct{}
+	// seen is when import_upload_seen_at was last written; only the holder touches it.
 	seen time.Time
 
 	pipe   *feedPipe
@@ -125,18 +129,104 @@ type uploadSession struct {
 	fail  *servers.Failure
 }
 
+// errSuperseded is why a PUT's write stops when a newer PUT takes over its session.
+var errSuperseded = errors.New("a newer request took over the upload")
+
+// putHold is one PUT's hold on a session.
+type putHold struct {
+	// abortRead makes the PUT's current and later body reads fail; it doesn't block and may be called repeatedly.
+	abortRead func()
+	// cancel ends the PUT's writes to the pipe.
+	cancel context.CancelCauseFunc
+}
+
+// hold makes h the session's holder, waiting up to wait for the current one to let go. It reports whether it did.
+func (s *uploadSession) hold(ctx context.Context, h *putHold, wait time.Duration) bool {
+	timeout := time.NewTimer(wait)
+	defer timeout.Stop()
+	for {
+		s.holdMu.Lock()
+		if s.holder == nil {
+			s.holder, s.freed = h, make(chan struct{})
+			s.holdMu.Unlock()
+			return true
+		}
+		freed := s.freed
+		s.holdMu.Unlock()
+		if wait <= 0 {
+			return false
+		}
+		select {
+		case <-freed:
+		case <-timeout.C:
+			return false
+		case <-ctx.Done():
+			return false
+		}
+	}
+}
+
+// release lets go of the session. No abort of the holder runs after it returns, so the request may end.
+func (s *uploadSession) release() {
+	s.holdMu.Lock()
+	s.holder = nil
+	close(s.freed)
+	s.holdMu.Unlock()
+}
+
+// supersede stops the holder, whether it is reading its body or writing to the pipe.
+func (s *uploadSession) supersede() {
+	s.holdMu.Lock()
+	defer s.holdMu.Unlock()
+	if s.holder != nil {
+		s.holder.cancel(errSuperseded)
+		s.holder.abortRead()
+	}
+}
+
+// abortRead unblocks a holder waiting for its body. A write needs no help: closing the pipe ends it.
+func (s *uploadSession) abortRead() {
+	s.holdMu.Lock()
+	defer s.holdMu.Unlock()
+	if s.holder != nil {
+		s.holder.abortRead()
+	}
+}
+
 // Put feeds body, which starts at offset, into the snapshot's upload. The PUT that completes the file waits for
 // Proxmox and returns the outcome. A partial chunk counts: the returned status has the offset to resume from.
-func (u *Uploads) Put(ctx context.Context, projectID, id, offset int64, body io.Reader) (UploadStatus, error) {
+//
+// abort makes reads of body fail, the blocked one too; it must not block, and is never called once Put has returned.
+// It frees a PUT whose client is gone when the client resends or the upload ends. It may be nil.
+func (u *Uploads) Put(ctx context.Context, projectID, id, offset int64, body io.Reader, abort func()) (UploadStatus, error) {
 	s, err := u.session(ctx, projectID, id)
 	if err != nil {
 		return UploadStatus{}, err
 	}
-	if !s.put.TryLock() {
-		st := s.status()
-		return st, errOffsetMismatch(st.Offset)
+	if abort == nil {
+		abort = func() {}
 	}
-	defer s.put.Unlock()
+	wctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	h := &putHold{abortRead: abort, cancel: cancel}
+	if !s.hold(ctx, h, 0) {
+		st := s.status()
+		if st.State != UploadReceiving || offset != st.Offset {
+			return st, errOffsetMismatch(st.Offset)
+		}
+		// A resend from exactly where the holder stands: its client gave up on it, and it may be blocked reading a
+		// dead connection. Stop it and take over; the bytes it handed on before it let go count, so the offset is
+		// checked again below.
+		s.supersede()
+		if !s.hold(ctx, h, takeoverWait) {
+			if ctx.Err() != nil {
+				return s.status(), ctx.Err()
+			}
+			st := s.status()
+			return st, errOffsetMismatch(st.Offset)
+		}
+	}
+	defer s.release()
 	st := s.status()
 	switch {
 	case st.State == UploadProcessing:
@@ -148,11 +238,12 @@ func (u *Uploads) Put(ctx context.Context, projectID, id, offset int64, body io.
 	case offset != st.Offset:
 		return st, errOffsetMismatch(st.Offset)
 	}
-	return u.feed(ctx, s, body)
+	return u.feed(ctx, wctx, s, body)
 }
 
-// feed copies body into the pipe, at most MaxChunk bytes and never past the file's end.
-func (u *Uploads) feed(ctx context.Context, s *uploadSession, body io.Reader) (UploadStatus, error) {
+// feed copies body into the pipe, at most MaxChunk bytes and never past the file's end. wctx is ctx, ended early when a
+// newer PUT takes over.
+func (u *Uploads) feed(ctx, wctx context.Context, s *uploadSession, body io.Reader) (UploadStatus, error) {
 	start := s.status().Offset
 	room := s.size - start
 	limit := min(int64(MaxChunk), room)
@@ -173,8 +264,8 @@ func (u *Uploads) feed(ctx context.Context, s *uploadSession, body io.Reader) (U
 		if completes && read >= limit && len(p) > 0 {
 			held, p = []byte{p[len(p)-1]}, p[:len(p)-1]
 		}
-		if err := u.write(ctx, s, p); err != nil {
-			return u.writeErr(ctx, s, err)
+		if err := u.write(ctx, wctx, s, p); err != nil {
+			return u.writeErr(ctx, wctx, s)
 		}
 		switch {
 		case over && completes:
@@ -183,8 +274,8 @@ func (u *Uploads) feed(ctx context.Context, s *uploadSession, body io.Reader) (U
 			return s.status(), invalid("a chunk can be at most %d bytes", MaxChunk)
 		case rerr == io.EOF:
 			if held != nil {
-				if err := u.write(ctx, s, held); err != nil {
-					return u.writeErr(ctx, s, err)
+				if err := u.write(ctx, wctx, s, held); err != nil {
+					return u.writeErr(ctx, wctx, s)
 				}
 			}
 			if s.status().Offset < s.size {
@@ -192,20 +283,20 @@ func (u *Uploads) feed(ctx context.Context, s *uploadSession, body io.Reader) (U
 			}
 			return u.complete(ctx, s)
 		case rerr != nil:
-			return s.status(), rerr
+			return u.stopped(wctx, s, rerr)
 		}
 	}
 	return s.status(), nil
 }
 
 // write hands p to the stream, counting what it takes, and keeps the session and its row alive.
-func (u *Uploads) write(ctx context.Context, s *uploadSession, p []byte) error {
+func (u *Uploads) write(ctx, wctx context.Context, s *uploadSession, p []byte) error {
 	if len(p) == 0 {
 		return nil
 	}
 	// The offset moves as Proxmox takes each piece, so a GET or a racing PUT sees it while this write is blocked.
 	var now time.Time
-	err := s.pipe.write(ctx, p, func(n int) {
+	err := s.pipe.write(wctx, p, func(n int) {
 		now = time.Now()
 		s.mu.Lock()
 		s.offset += int64(n)
@@ -227,11 +318,27 @@ func (u *Uploads) write(ctx context.Context, s *uploadSession, p []byte) error {
 }
 
 // writeErr is the result of a PUT whose write failed: its own context ended, or the stream stopped and has the outcome.
-func (u *Uploads) writeErr(ctx context.Context, s *uploadSession, err error) (UploadStatus, error) {
-	if ctx.Err() != nil {
-		return s.status(), ctx.Err()
+func (u *Uploads) writeErr(ctx, wctx context.Context, s *uploadSession) (UploadStatus, error) {
+	if wctx.Err() != nil {
+		return u.stopped(wctx, s, ctx.Err())
 	}
 	return u.wait(ctx, s)
+}
+
+// stopped is the result of a PUT that ended before its body did. err is what it saw itself; a failed upload or a newer
+// PUT explains it better, since both make its reads fail.
+func (u *Uploads) stopped(wctx context.Context, s *uploadSession, err error) (UploadStatus, error) {
+	s.mu.Lock()
+	f := s.fail
+	s.mu.Unlock()
+	st := s.status()
+	switch {
+	case f != nil:
+		return st, failureErr(*f)
+	case errors.Is(context.Cause(wctx), errSuperseded):
+		return st, errOffsetMismatch(st.Offset)
+	}
+	return st, err
 }
 
 // complete closes the pipe once every byte is in and waits for Proxmox and the checksum.
@@ -250,7 +357,7 @@ func (u *Uploads) wait(ctx context.Context, s *uploadSession) (UploadStatus, err
 	select {
 	case <-s.ended:
 	case <-ctx.Done():
-		return s.status(), ctx.Err()
+		return u.stopped(ctx, s, ctx.Err())
 	}
 	s.mu.Lock()
 	f := s.fail
@@ -264,28 +371,58 @@ func (u *Uploads) wait(ctx context.Context, s *uploadSession) (UploadStatus, err
 // Status reports where the snapshot's upload stands. Without a session, a row whose volume is already named lost
 // its session to a panel restart and is closed.
 func (u *Uploads) Status(ctx context.Context, projectID, id int64) (UploadStatus, error) {
-	if s := u.lookup(id); s != nil && s.projectID == projectID {
-		select {
-		case <-s.opening:
-			if s.openErr == nil {
-				return s.status(), nil
+	for {
+		if s := u.lookup(id); s != nil {
+			select {
+			case <-s.opening:
+			case <-ctx.Done():
+				return UploadStatus{}, ctx.Err()
 			}
-		default:
+			switch {
+			case s.openErr != nil:
+				// The opener failed and is forgotten.
+				continue
+			case s.projectID != projectID:
+				return UploadStatus{}, errNotFound
+			}
+			return s.status(), nil
 		}
+		row, err := u.row(ctx, projectID, id)
+		if err != nil {
+			return UploadStatus{}, err
+		}
+		st := UploadStatus{Size: *row.ImportUploadSize, State: UploadClosed}
+		switch {
+		case row.Status != snapshot.StatusCreating:
+		case row.Step >= importStepTransfer:
+			st.Offset, st.State = st.Size, UploadProcessing
+		case row.ImportVolid == nil:
+			st.State = UploadWaiting
+		}
+		return st, nil
 	}
-	row, err := u.row(ctx, projectID, id)
-	if err != nil {
-		return UploadStatus{}, err
+}
+
+// addFailed registers a session that has already failed, which tells the job and refuses later PUTs. It reports false
+// when the snapshot has a session.
+func (u *Uploads) addFailed(row *ent.Snapshot, f servers.Failure) bool {
+	s := &uploadSession{id: row.ID, projectID: row.ProjectID, opening: make(chan struct{})}
+	s.failOpen(*row.ImportUploadSize, f)
+	close(s.opening)
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.sessions[s.id] != nil {
+		return false
 	}
-	st := UploadStatus{Size: *row.ImportUploadSize, State: UploadClosed}
-	switch {
-	case row.Status != snapshot.StatusCreating:
-	case row.Step >= importStepTransfer:
-		st.Offset, st.State = st.Size, UploadProcessing
-	case row.ImportVolid == nil:
-		st.State = UploadWaiting
-	}
-	return st, nil
+	u.sessions[s.id] = s
+	u.forgetLater(s)
+	return true
+}
+
+// failOpen makes a session that is still opening one that has failed without a stream.
+func (s *uploadSession) failOpen(size int64, f servers.Failure) {
+	s.size, s.fail, s.ended = size, &f, make(chan struct{})
+	close(s.ended)
 }
 
 // Cancel fails the snapshot's upload as upload_cancelled. An upload whose bytes are all in can no longer be cancelled.
@@ -293,16 +430,17 @@ func (u *Uploads) Cancel(ctx context.Context, projectID, id int64) error {
 	f := servers.Failure{Code: actions.CodeUploadCancelled, Detail: "the member cancelled the upload"}
 	for {
 		if s := u.lookup(id); s != nil {
-			if s.projectID != projectID {
-				return errNotFound
-			}
 			select {
 			case <-s.opening:
 			case <-ctx.Done():
 				return ctx.Err()
 			}
+			// Only an opened session has a verified project; another project's failed attempt is forgotten.
 			if s.openErr != nil {
 				continue
+			}
+			if s.projectID != projectID {
+				return errNotFound
 			}
 			if !s.interrupt(f) && !s.failed() {
 				return errUploadClosed
@@ -317,19 +455,9 @@ func (u *Uploads) Cancel(ctx context.Context, projectID, id int64) error {
 			return errUploadClosed
 		}
 		// No PUT came yet: a failed session tells the job and refuses later PUTs.
-		s := &uploadSession{id: id, projectID: projectID, size: *row.ImportUploadSize, opening: make(chan struct{}),
-			ended: make(chan struct{}), fail: &f}
-		close(s.opening)
-		close(s.ended)
-		u.mu.Lock()
-		if u.sessions[id] != nil {
-			u.mu.Unlock()
-			continue
+		if u.addFailed(row, f) {
+			return nil
 		}
-		u.sessions[id] = s
-		u.mu.Unlock()
-		u.forgetLater(s)
-		return nil
 	}
 }
 
@@ -407,15 +535,17 @@ func (u *Uploads) session(ctx context.Context, projectID, id int64) (*uploadSess
 			return s, s.openErr
 		}
 		u.mu.Unlock()
-		if s.projectID != projectID {
-			return nil, errNotFound
-		}
 		select {
 		case <-s.opening:
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
+		// The placeholder has whatever project its opener claimed; opening it verifies that, so only an opened
+		// session can say the caller is foreign.
 		if s.openErr == nil {
+			if s.projectID != projectID {
+				return nil, errNotFound
+			}
 			return s, nil
 		}
 		// The opener failed; try again as the opener.
@@ -534,6 +664,7 @@ func (s *uploadSession) interrupt(f servers.Failure) bool {
 	if ok {
 		s.pipe.close(errors.New(f.Detail))
 		s.cancel()
+		s.abortRead()
 	}
 	return ok
 }
@@ -635,6 +766,8 @@ func (p *feedPipe) write(ctx context.Context, b []byte, took func(n int)) error 
 		select {
 		case <-p.done:
 			return p.writeErr()
+		case <-ctx.Done():
+			return ctx.Err()
 		default:
 		}
 		select {

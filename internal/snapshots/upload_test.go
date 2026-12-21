@@ -23,10 +23,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
 	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/nebla-cloud/nebla/internal/snapshots"
@@ -65,7 +68,7 @@ func newUploadEnv(t *testing.T, size int64, idle time.Duration, mod ...func(*sna
 }
 
 func (ue *uploadEnv) put(offset int64, b []byte) (snapshots.UploadStatus, error) {
-	return ue.u.Put(context.Background(), ue.Project, ue.id, offset, bytes.NewReader(b))
+	return ue.u.Put(context.Background(), ue.Project, ue.id, offset, bytes.NewReader(b), nil)
 }
 
 // uploaded is the bytes the fake Proxmox stored for the upload.
@@ -147,7 +150,7 @@ func TestUploadPartialChunkResumes(t *testing.T) {
 	data := uploadImage(3000)
 	ue := newUploadEnv(t, int64(len(data)), time.Minute)
 	broken := errors.New("connection reset")
-	st, err := ue.u.Put(context.Background(), ue.Project, ue.id, 0, &failAfter{bytes.NewReader(data[:1000]), broken})
+	st, err := ue.u.Put(context.Background(), ue.Project, ue.id, 0, &failAfter{bytes.NewReader(data[:1000]), broken}, nil)
 	require.ErrorIs(t, err, broken)
 	require.Equal(t, int64(1000), st.Offset)
 	st, err = ue.u.Status(context.Background(), ue.Project, ue.id)
@@ -169,7 +172,7 @@ func TestUploadConcurrentPut(t *testing.T) {
 	}
 	first := make(chan res, 1)
 	go func() {
-		st, err := ue.u.Put(context.Background(), ue.Project, ue.id, 0, pr)
+		st, err := ue.u.Put(context.Background(), ue.Project, ue.id, 0, pr, nil)
 		first <- res{st, err}
 	}()
 	_, err := pw.Write(data[:500])
@@ -179,9 +182,12 @@ func TestUploadConcurrentPut(t *testing.T) {
 		st, err := ue.u.Status(context.Background(), ue.Project, ue.id)
 		return err == nil && st.Offset == 500
 	}, 5*time.Second, 5*time.Millisecond)
-	_, err = ue.put(500, data[500:])
-	ae := requireAPIErr(t, err, http.StatusConflict, "upload_offset_mismatch")
-	require.Equal(t, "the upload is at byte 500", ae.Msg)
+	// Requests for other offsets are refused and leave the first alone.
+	for _, off := range []int64{0, 1000} {
+		_, err = ue.put(off, data[off:])
+		ae := requireAPIErr(t, err, http.StatusConflict, "upload_offset_mismatch")
+		require.Equal(t, "the upload is at byte 500", ae.Msg)
+	}
 
 	_, err = pw.Write(data[500:])
 	require.NoError(t, err)
@@ -190,6 +196,176 @@ func TestUploadConcurrentPut(t *testing.T) {
 	require.NoError(t, r.err)
 	require.Equal(t, "processing", r.st.State)
 	require.Equal(t, data, ue.uploaded(t))
+}
+
+// stuckBody gives data and then blocks, as a dead connection does, until abort.
+type stuckBody struct {
+	data    io.Reader
+	aborted chan struct{}
+	once    sync.Once
+}
+
+func newStuckBody(data []byte) *stuckBody {
+	return &stuckBody{data: bytes.NewReader(data), aborted: make(chan struct{})}
+}
+
+func (b *stuckBody) abort() { b.once.Do(func() { close(b.aborted) }) }
+
+func (b *stuckBody) Read(p []byte) (int, error) {
+	if n, _ := b.data.Read(p); n > 0 {
+		return n, nil
+	}
+	<-b.aborted
+	return 0, os.ErrDeadlineExceeded
+}
+
+type putResult struct {
+	st  snapshots.UploadStatus
+	err error
+}
+
+// putStuck starts a PUT at 0 that hands on b and then blocks reading its body.
+func (ue *uploadEnv) putStuck(t *testing.T, b []byte) <-chan putResult {
+	t.Helper()
+	body := newStuckBody(b)
+	t.Cleanup(body.abort)
+	out := make(chan putResult, 1)
+	go func() {
+		st, err := ue.u.Put(context.Background(), ue.Project, ue.id, 0, body, body.abort)
+		out <- putResult{st, err}
+	}()
+	require.Eventually(t, func() bool {
+		st, err := ue.u.Status(context.Background(), ue.Project, ue.id)
+		return err == nil && st.Offset == int64(len(b))
+	}, 5*time.Second, 5*time.Millisecond)
+	return out
+}
+
+func requireReturns(t *testing.T, c <-chan putResult) putResult {
+	t.Helper()
+	select {
+	case r := <-c:
+		return r
+	case <-time.After(5 * time.Second):
+		t.Fatal("the blocked PUT didn't return")
+		return putResult{}
+	}
+}
+
+func TestUploadResendTakesOverDeadPut(t *testing.T) {
+	data := uploadImage(3000)
+	ue := newUploadEnv(t, int64(len(data)), time.Minute)
+	first := ue.putStuck(t, data[:500])
+	st, err := ue.put(500, data[500:])
+	require.NoError(t, err)
+	require.Equal(t, "processing", st.State)
+	r := requireReturns(t, first)
+	requireAPIErr(t, r.err, http.StatusConflict, "upload_offset_mismatch")
+	require.Equal(t, data, ue.uploaded(t))
+}
+
+// Two resends race for a dead PUT's place: whichever wins, no byte is fed twice.
+func TestUploadRacingResends(t *testing.T) {
+	data := uploadImage(300000)
+	ue := newUploadEnv(t, int64(len(data)), time.Minute)
+	first := ue.putStuck(t, data[:500])
+	out := make(chan putResult, 4)
+	for range cap(out) {
+		go func() {
+			st, err := ue.put(500, data[500:])
+			out <- putResult{st, err}
+		}()
+	}
+	requireReturns(t, first)
+	for range cap(out) {
+		if r := requireReturns(t, out); r.err != nil {
+			requireAPIErr(t, r.err, http.StatusConflict, "upload_offset_mismatch")
+		}
+	}
+	st, err := ue.u.Status(context.Background(), ue.Project, ue.id)
+	require.NoError(t, err)
+	if st.State == "receiving" {
+		_, err = ue.put(st.Offset, data[st.Offset:])
+		require.NoError(t, err)
+	}
+	require.Eventually(t, func() bool {
+		done, _, _ := snapshots.UploadOutcome(ue.u, ue.id)
+		return done
+	}, 5*time.Second, 5*time.Millisecond)
+	require.Equal(t, data, ue.uploaded(t))
+}
+
+func TestUploadEndUnblocksDeadPut(t *testing.T) {
+	data := uploadImage(3000)
+	for name, tc := range map[string]struct {
+		idle time.Duration
+		end  func(t *testing.T, ue *uploadEnv)
+		code string
+	}{
+		"close": {time.Minute, func(_ *testing.T, ue *uploadEnv) { ue.u.Close() }, "upload_interrupted"},
+		"idle":  {300 * time.Millisecond, func(*testing.T, *uploadEnv) {}, "upload_interrupted"},
+		"cancel": {time.Minute, func(t *testing.T, ue *uploadEnv) {
+			require.NoError(t, ue.u.Cancel(context.Background(), ue.Project, ue.id))
+		}, "upload_cancelled"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ue := newUploadEnv(t, int64(len(data)), tc.idle)
+			first := ue.putStuck(t, data[:500])
+			tc.end(t, ue)
+			r := requireReturns(t, first)
+			requireAPIErr(t, r.err, http.StatusGone, tc.code)
+			require.Equal(t, int64(500), r.st.Offset)
+		})
+	}
+}
+
+type impostorKey struct{}
+
+// Another project's PUT is opening the snapshot's session when the owner's requests arrive: only the impostor gets 404.
+func TestUploadForeignPutDoesNotRefuseOwner(t *testing.T) {
+	data := uploadImage(3000)
+	for name, own := range map[string]func(ue *uploadEnv) error{
+		"put": func(ue *uploadEnv) error { _, err := ue.put(0, data); return err },
+		"get": func(ue *uploadEnv) error {
+			_, err := ue.u.Status(context.Background(), ue.Project, ue.id)
+			return err
+		},
+		"cancel": func(ue *uploadEnv) error { return ue.u.Cancel(context.Background(), ue.Project, ue.id) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			ue := newUploadEnv(t, int64(len(data)), time.Minute)
+			opening, resume := make(chan struct{}), make(chan struct{})
+			ue.App.Ent.Snapshot.Intercept(ent.InterceptFunc(func(next ent.Querier) ent.Querier {
+				return ent.QuerierFunc(func(ctx context.Context, q ent.Query) (ent.Value, error) {
+					if ctx.Value(impostorKey{}) != nil {
+						close(opening)
+						<-resume
+					}
+					return next.Query(ctx, q)
+				})
+			}))
+			foreign := make(chan error, 1)
+			go func() {
+				ctx := context.WithValue(context.Background(), impostorKey{}, true)
+				_, err := ue.u.Put(ctx, ue.Project+1000, ue.id, 0, bytes.NewReader(data), nil)
+				foreign <- err
+			}()
+			<-opening
+			owner := make(chan error, 1)
+			go func() { owner <- own(ue) }()
+			select {
+			case err := <-owner:
+				t.Fatalf("the owner didn't wait for the impostor: %v", err)
+			case <-time.After(50 * time.Millisecond):
+			}
+			close(resume)
+			requireAPIErr(t, <-foreign, http.StatusNotFound, "not_found")
+			require.NoError(t, <-owner)
+			// With the owner's session in place a foreign PUT is still refused.
+			_, err := ue.u.Put(context.Background(), ue.Project+1000, ue.id, 0, bytes.NewReader(data), nil)
+			requireAPIErr(t, err, http.StatusNotFound, "not_found")
+		})
+	}
 }
 
 func TestUploadPastSize(t *testing.T) {
@@ -223,7 +399,7 @@ func (zeroReader) Read(p []byte) (int, error) {
 func TestUploadOversizeChunk(t *testing.T) {
 	ue := newUploadEnv(t, 2*snapshots.MaxChunk, time.Minute)
 	body := io.MultiReader(bytes.NewReader(qcow2(512)), zeros(snapshots.MaxChunk+1-512))
-	st, err := ue.u.Put(context.Background(), ue.Project, ue.id, 0, body)
+	st, err := ue.u.Put(context.Background(), ue.Project, ue.id, 0, body, nil)
 	requireAPIErr(t, err, http.StatusUnprocessableEntity, "invalid_input")
 	require.Equal(t, int64(snapshots.MaxChunk), st.Offset, "nothing past the limit entered the stream")
 }
@@ -234,7 +410,7 @@ func TestUploadNotReady(t *testing.T) {
 	require.NoError(t, err)
 	u := snapshots.NewUploads(e.opts(nil), time.Minute)
 	t.Cleanup(u.Close)
-	_, err = u.Put(context.Background(), e.Project, snap.ID, 0, bytes.NewReader(uploadImage(3000)))
+	_, err = u.Put(context.Background(), e.Project, snap.ID, 0, bytes.NewReader(uploadImage(3000)), nil)
 	requireAPIErr(t, err, http.StatusConflict, "upload_not_ready")
 	st, err := u.Status(context.Background(), e.Project, snap.ID)
 	require.NoError(t, err)
@@ -424,7 +600,7 @@ func TestUploadPutContextCancelledMidWrite(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	errc := make(chan error, 1)
 	go func() {
-		_, err := ue.u.Put(ctx, ue.Project, ue.id, 0, bytes.NewReader(data))
+		_, err := ue.u.Put(ctx, ue.Project, ue.id, 0, bytes.NewReader(data), nil)
 		errc <- err
 	}()
 	// Proxmox took 1000 bytes and reads no more; the PUT is blocked handing on the rest.
@@ -478,7 +654,7 @@ func TestUploadStatusNotFound(t *testing.T) {
 	ue := newUploadEnv(t, 3000, time.Minute)
 	_, err := ue.u.Status(context.Background(), ue.Project+1000, ue.id)
 	requireAPIErr(t, err, http.StatusNotFound, "not_found")
-	_, err = ue.u.Put(context.Background(), ue.Project+1000, ue.id, 0, bytes.NewReader(uploadImage(3000)))
+	_, err = ue.u.Put(context.Background(), ue.Project+1000, ue.id, 0, bytes.NewReader(uploadImage(3000)), nil)
 	requireAPIErr(t, err, http.StatusNotFound, "not_found")
 }
 
@@ -489,7 +665,7 @@ func TestUploadCloseEndsSessions(t *testing.T) {
 	defer pw.Close()
 	errc := make(chan error, 1)
 	go func() {
-		_, err := ue.u.Put(context.Background(), ue.Project, ue.id, 0, pr)
+		_, err := ue.u.Put(context.Background(), ue.Project, ue.id, 0, pr, nil)
 		errc <- err
 	}()
 	_, err := pw.Write(data[:500])

@@ -35,6 +35,7 @@ const (
 	userKey ctxKey = iota
 	requestKey
 	scopeKey
+	abortReadKey
 )
 
 var errUnauthorized = apierr.New(http.StatusUnauthorized, "unauthorized", "authentication required")
@@ -205,8 +206,11 @@ func (s *server) authMiddleware(next apigen.StrictHandlerFunc, op string) apigen
 	if op == "PutSnapshotUpload" {
 		// A chunk is up to 64 MiB on a possibly slow link: read it on its own deadline, once the caller is known.
 		h = func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
-			_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadReadTimeout))
-			return next(ctx, w, r, req)
+			rc := http.NewResponseController(w)
+			_ = rc.SetReadDeadline(time.Now().Add(uploadReadTimeout))
+			// The upload manager uses this to free a PUT blocked reading a dead connection.
+			abort := func() { _ = rc.SetReadDeadline(time.Now()) }
+			return next(context.WithValue(ctx, abortReadKey, abort), w, r, req)
 		}
 	}
 	switch {

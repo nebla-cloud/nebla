@@ -274,7 +274,8 @@ func (s *server) PutSnapshotUpload(ctx context.Context, req apigen.PutSnapshotUp
 		return nil, err
 	}
 	body := &errReader{r: req.Body}
-	st, err := up.Put(ctx, sc.ProjectID, req.Id, req.Params.UploadOffset, body)
+	abort, _ := ctx.Value(abortReadKey).(func())
+	st, err := up.Put(ctx, sc.ProjectID, req.Id, req.Params.UploadOffset, body, abort)
 	if err != nil {
 		// The body couldn't be read to the end: the client went away or the connection broke. The offset still
 		// moved by what got through, and the client asks for it. Anything else is the panel's fault.

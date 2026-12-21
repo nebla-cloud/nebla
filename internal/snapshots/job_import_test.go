@@ -668,14 +668,14 @@ func TestImportJobUploadSnoozesThenFinishes(t *testing.T) {
 	require.Equal(t, 1, row.Step)
 	require.NotNil(t, row.ImportNode)
 
-	_, err := u.Put(ctx, e.Project, snap.ID, 0, bytes.NewReader(data[:1000]))
+	_, err := u.Put(ctx, e.Project, snap.ID, 0, bytes.NewReader(data[:1000]), nil)
 	require.NoError(t, err)
 	// The manager saves the transfer step itself, so the job never runs its own step 2 hook: size the volume here.
 	e.App.PVE.SetImportVirtualSize(*e.App.Ent.Snapshot.GetX(ctx, snap.ID).ImportVolid, 10*gib+(1<<20))
 	require.True(t, isSnooze(e.work(ctx, t, o, act.ID, 1)), "mid-way the job still waits")
 	require.Equal(t, 1, e.App.Ent.Snapshot.GetX(ctx, snap.ID).Step)
 
-	_, err = u.Put(ctx, e.Project, snap.ID, 1000, bytes.NewReader(data[1000:]))
+	_, err = u.Put(ctx, e.Project, snap.ID, 1000, bytes.NewReader(data[1000:]), nil)
 	require.NoError(t, err)
 	a := e.workUntilDone(t, o, act.ID)
 	require.Equal(t, actions.StatusSuccess, a.Status, "%+v", a.Error)
@@ -693,7 +693,7 @@ func TestImportJobUploadFailureCompensates(t *testing.T) {
 	copy(iso[32769:], "CD001")
 	e, u, snap, act, o := uploadJobEnv(t, 1<<20, time.Minute)
 	require.True(t, isSnooze(e.work(ctx, t, o, act.ID, 1)))
-	_, err := u.Put(ctx, e.Project, snap.ID, 0, bytes.NewReader(iso))
+	_, err := u.Put(ctx, e.Project, snap.ID, 0, bytes.NewReader(iso), nil)
 	require.Error(t, err)
 	a := e.workUntilDone(t, o, act.ID)
 	e.requireImportFailed(t, a, snap.ID, actions.CodeImageInvalid)
@@ -735,7 +735,7 @@ func TestImportJobUploadShortSize(t *testing.T) {
 	e, u, snap, act, o := uploadJobEnv(t, int64(len(data)), 100*time.Millisecond)
 	require.True(t, isSnooze(e.work(ctx, t, o, act.ID, 1)))
 	// The client sends fewer bytes than it announced and stops.
-	_, err := u.Put(ctx, e.Project, snap.ID, 0, bytes.NewReader(data[:1000]))
+	_, err := u.Put(ctx, e.Project, snap.ID, 0, bytes.NewReader(data[:1000]), nil)
 	require.NoError(t, err)
 	a := e.workUntilDone(t, o, act.ID)
 	e.requireImportFailed(t, a, snap.ID, actions.CodeUploadInterrupted)
