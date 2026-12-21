@@ -24,6 +24,9 @@ type CatalogBuild func(*sql.Selector)
 // ConsoleToken is the predicate function for consoletoken builders.
 type ConsoleToken func(*sql.Selector)
 
+// EmailVerification is the predicate function for emailverification builders.
+type EmailVerification func(*sql.Selector)
+
 // Firewall is the predicate function for firewall builders.
 type Firewall func(*sql.Selector)
 

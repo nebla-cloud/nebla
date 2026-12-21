@@ -17,7 +17,11 @@ package mail
 
 import (
 	"context"
+	"net"
+	"net/textproto"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -40,5 +44,55 @@ func TestNew(t *testing.T) {
 
 	_, err = New("http://mail.example.com", "")
 	require.Error(t, err)
-	require.Error(t, s.Send(context.Background(), "a@example.com\r\nBcc: x", "s", "b"))
+	require.Error(t, s.Send(context.Background(), "a@example.com\r\nBcc: x", Welcome("https://panel.example.test")))
+}
+
+func TestSMTPDelivery(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer listener.Close()
+	captured := make(chan []byte, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+		tp := textproto.NewConn(conn)
+		_ = tp.PrintfLine("220 local mail")
+		for {
+			line, err := tp.ReadLine()
+			if err != nil {
+				return
+			}
+			switch {
+			case strings.HasPrefix(line, "EHLO "), line == "MAIL FROM:<nebla@example.test>", line == "RCPT TO:<person@example.test>":
+				_ = tp.PrintfLine("250 OK")
+			case line == "DATA":
+				_ = tp.PrintfLine("354 Start mail input")
+				data, err := tp.ReadDotBytes()
+				if err != nil {
+					return
+				}
+				captured <- data
+				_ = tp.PrintfLine("250 Accepted")
+			case line == "QUIT":
+				_ = tp.PrintfLine("221 Bye")
+				return
+			default:
+				_ = tp.PrintfLine("500 Unexpected SMTP command")
+				return
+			}
+		}
+	}()
+	sender, err := New("smtp://"+listener.Addr().String()+"?from=nebla@example.test", "https://panel.example.test")
+	require.NoError(t, err)
+	require.NoError(t, sender.Send(t.Context(), "person@example.test", Verification("https://panel.example.test/signup#token=example", false)))
+	raw := string(<-captured)
+	require.Contains(t, raw, "Subject: Verify your email for Nebla")
+	require.Contains(t, raw, "multipart/alternative")
+	require.Contains(t, raw, "text/plain")
+	require.Contains(t, raw, "text/html")
+	require.Contains(t, raw, "Content-Id: <lockup@nebla>")
 }

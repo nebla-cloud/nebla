@@ -1,0 +1,81 @@
+// Copyright (C) 2026 The Nebla contributors
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+package mail
+
+import (
+	"bytes"
+	"encoding/base64"
+	"io"
+	"mime"
+	"mime/multipart"
+	stdmail "net/mail"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestEmailAlternatives(t *testing.T) {
+	m := Invitation("https://panel.test/invite/abc", "Dev <script>\r\nBcc: hidden", "read_only", "24 Dec 2026")
+	html, plain, err := m.render()
+	require.NoError(t, err)
+	require.NotContains(t, html, "<script>")
+	require.Contains(t, html, "Dev &lt;script&gt;")
+	require.False(t, strings.ContainsAny(m.Subject, "\r\n"))
+	for _, part := range []string{html, plain} {
+		for _, value := range []string{"Read-only", "24 Dec 2026", "https://panel.test/invite/abc"} {
+			require.Contains(t, part, value)
+		}
+	}
+}
+
+func TestWireMessage(t *testing.T) {
+	msg := Invitation("https://panel.test/invite/abc", "Développement", "member", "28 Dec 2026")
+	raw, err := encodeMessage("ops@example.test", "me@example.test", msg)
+	require.NoError(t, err)
+	env, err := stdmail.ReadMessage(bytes.NewReader(raw))
+	require.NoError(t, err)
+	subj, err := new(mime.WordDecoder).DecodeHeader(env.Header.Get("Subject"))
+	require.NoError(t, err)
+	require.Equal(t, msg.Subject, subj)
+	parts := func(h string, r io.Reader, want string) *multipart.Reader {
+		typ, params, err := mime.ParseMediaType(h)
+		require.NoError(t, err)
+		require.Equal(t, want, typ)
+		return multipart.NewReader(r, params["boundary"])
+	}
+	alt := parts(env.Header.Get("Content-Type"), env.Body, "multipart/alternative")
+	plain, err := alt.NextPart()
+	require.NoError(t, err)
+	body, err := io.ReadAll(plain)
+	require.NoError(t, err)
+	require.Contains(t, string(body), msg.URL)
+	rich, err := alt.NextPart()
+	require.NoError(t, err)
+	related := parts(rich.Header.Get("Content-Type"), rich, "multipart/related")
+	html, err := related.NextPart()
+	require.NoError(t, err)
+	body, err = io.ReadAll(html)
+	require.NoError(t, err)
+	require.Contains(t, string(body), "Développement")
+	require.Contains(t, string(body), `href="`+msg.URL+`"`)
+	pic, err := related.NextPart()
+	require.NoError(t, err)
+	require.Equal(t, "<lockup@nebla>", pic.Header.Get("Content-ID"))
+	content, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, pic))
+	require.NoError(t, err)
+	require.Equal(t, logo, content)
+}

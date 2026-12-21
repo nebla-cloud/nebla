@@ -30,6 +30,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/session"
 	"github.com/nebla-cloud/nebla/internal/ent/user"
 	"github.com/nebla-cloud/nebla/internal/ext"
+	"github.com/nebla-cloud/nebla/internal/mail"
 )
 
 type User struct {
@@ -45,8 +46,9 @@ func toUser(u *ent.User) User {
 }
 
 type Service struct {
-	db  *ent.Client
-	reg ext.Registration
+	email *emailService
+	db    *ent.Client
+	reg   ext.Registration
 	// dummyHash keeps unknown-email logins as slow as real ones.
 	dummyHash string
 }
@@ -81,7 +83,7 @@ func validate(email, pw, name string) (string, error) {
 
 func validEmail(email string) (string, error) {
 	email = NormalizeEmail(email)
-	if !strings.Contains(email, "@") || len(email) < 3 {
+	if !mail.ValidAddress(email) {
 		return "", apierr.New(http.StatusUnprocessableEntity, "invalid_input", "a valid email is required")
 	}
 	return email, nil
@@ -235,8 +237,11 @@ func (s *Service) Login(ctx context.Context, email, pw, code string) (string, er
 		if err != nil {
 			return err
 		}
-		if cur.PasswordHash != u.PasswordHash || cur.TotpEnabled != u.TotpEnabled || !sameSecret(cur.TotpSecret, u.TotpSecret) {
+		if cur.Email != u.Email || cur.PasswordHash != u.PasswordHash || cur.TotpEnabled != u.TotpEnabled || !sameSecret(cur.TotpSecret, u.TotpSecret) {
 			return errInvalidCreds
+		}
+		if err := s.checkActivation(ctx, tx, u.ID); err != nil {
+			return err
 		}
 		tok, err = createSession(ctx, tx, u.ID)
 		return err

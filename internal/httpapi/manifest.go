@@ -36,6 +36,9 @@ func (s *server) GetUiManifest(ctx context.Context, _ apigen.GetUiManifestReques
 		return nil, err
 	}
 	out.SetupRequired = setup
+	if s.deps.Config.SMTPURL != "" {
+		out.EmailVerification = new(true)
+	}
 	out.SignupEnabled = s.deps.Ext.SelfSignupEnabled(ctx)
 	out.Branding.ProductName = b.ProductName
 	out.Branding.LogoUrl = b.LogoURL

@@ -18,6 +18,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/backuptombstone"
 	"github.com/nebla-cloud/nebla/internal/ent/catalogbuild"
 	"github.com/nebla-cloud/nebla/internal/ent/consoletoken"
+	"github.com/nebla-cloud/nebla/internal/ent/emailverification"
 	"github.com/nebla-cloud/nebla/internal/ent/firewall"
 	"github.com/nebla-cloud/nebla/internal/ent/firewallresource"
 	"github.com/nebla-cloud/nebla/internal/ent/firewallrule"
@@ -111,6 +112,7 @@ func checkColumn(t, c string) error {
 			backuptombstone.Table:    backuptombstone.ValidColumn,
 			catalogbuild.Table:       catalogbuild.ValidColumn,
 			consoletoken.Table:       consoletoken.ValidColumn,
+			emailverification.Table:  emailverification.ValidColumn,
 			firewall.Table:           firewall.ValidColumn,
 			firewallresource.Table:   firewallresource.ValidColumn,
 			firewallrule.Table:       firewallrule.ValidColumn,

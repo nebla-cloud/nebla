@@ -269,6 +269,47 @@ var (
 			},
 		},
 	}
+	// EmailVerificationsColumns holds the columns for the "email_verifications" table.
+	EmailVerificationsColumns = []*schema.Column{
+		{Name: "token_hash", Type: field.TypeBytes},
+		{Name: "email", Type: field.TypeString, Size: 2147483647},
+		{Name: "invite_hash", Type: field.TypeBytes, Nullable: true},
+		{Name: "purpose", Type: field.TypeEnum, Enums: []string{"register", "activate", "change"}},
+		{Name: "expires_at", Type: field.TypeTime},
+		{Name: "created_at", Type: field.TypeTime, Default: schema.Expr("now()")},
+		{Name: "user_id", Type: field.TypeInt64, Nullable: true},
+	}
+	// EmailVerificationsTable holds the schema information for the "email_verifications" table.
+	EmailVerificationsTable = &schema.Table{
+		Name:       "email_verifications",
+		Columns:    EmailVerificationsColumns,
+		PrimaryKey: []*schema.Column{EmailVerificationsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "email_verifications_users_user",
+				Columns:    []*schema.Column{EmailVerificationsColumns[6]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "emailverification_user_id",
+				Unique:  true,
+				Columns: []*schema.Column{EmailVerificationsColumns[6]},
+			},
+			{
+				Name:    "emailverification_email",
+				Unique:  false,
+				Columns: []*schema.Column{EmailVerificationsColumns[1]},
+			},
+			{
+				Name:    "emailverification_expires_at",
+				Unique:  false,
+				Columns: []*schema.Column{EmailVerificationsColumns[4]},
+			},
+		},
+	}
 	// FirewallsColumns holds the columns for the "firewalls" table.
 	FirewallsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true},
@@ -1495,6 +1536,7 @@ var (
 		BackupTombstonesTable,
 		CatalogBuildsTable,
 		ConsoleTokensTable,
+		EmailVerificationsTable,
 		FirewallsTable,
 		FirewallResourcesTable,
 		FirewallRulesTable,
@@ -1538,6 +1580,7 @@ func init() {
 	BackupsTable.ForeignKeys[2].RefTable = LocationsTable
 	CatalogBuildsTable.ForeignKeys[0].RefTable = LocationsTable
 	ConsoleTokensTable.ForeignKeys[0].RefTable = ServersTable
+	EmailVerificationsTable.ForeignKeys[0].RefTable = UsersTable
 	FirewallsTable.ForeignKeys[0].RefTable = ProjectsTable
 	FirewallResourcesTable.ForeignKeys[0].RefTable = FirewallsTable
 	FirewallResourcesTable.ForeignKeys[1].RefTable = ServersTable

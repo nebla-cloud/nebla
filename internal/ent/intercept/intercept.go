@@ -14,6 +14,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/backuptombstone"
 	"github.com/nebla-cloud/nebla/internal/ent/catalogbuild"
 	"github.com/nebla-cloud/nebla/internal/ent/consoletoken"
+	"github.com/nebla-cloud/nebla/internal/ent/emailverification"
 	"github.com/nebla-cloud/nebla/internal/ent/firewall"
 	"github.com/nebla-cloud/nebla/internal/ent/firewallresource"
 	"github.com/nebla-cloud/nebla/internal/ent/firewallrule"
@@ -260,6 +261,33 @@ func (f TraverseConsoleToken) Traverse(ctx context.Context, q ent.Query) error {
 		return f(ctx, q)
 	}
 	return fmt.Errorf("unexpected query type %T. expect *ent.ConsoleTokenQuery", q)
+}
+
+// The EmailVerificationFunc type is an adapter to allow the use of ordinary function as a Querier.
+type EmailVerificationFunc func(context.Context, *ent.EmailVerificationQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f EmailVerificationFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.EmailVerificationQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.EmailVerificationQuery", q)
+}
+
+// The TraverseEmailVerification type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseEmailVerification func(context.Context, *ent.EmailVerificationQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseEmailVerification) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseEmailVerification) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.EmailVerificationQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.EmailVerificationQuery", q)
 }
 
 // The FirewallFunc type is an adapter to allow the use of ordinary function as a Querier.
@@ -1006,6 +1034,8 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.CatalogBuildQuery, predicate.CatalogBuild, catalogbuild.OrderOption]{typ: ent.TypeCatalogBuild, tq: q}, nil
 	case *ent.ConsoleTokenQuery:
 		return &query[*ent.ConsoleTokenQuery, predicate.ConsoleToken, consoletoken.OrderOption]{typ: ent.TypeConsoleToken, tq: q}, nil
+	case *ent.EmailVerificationQuery:
+		return &query[*ent.EmailVerificationQuery, predicate.EmailVerification, emailverification.OrderOption]{typ: ent.TypeEmailVerification, tq: q}, nil
 	case *ent.FirewallQuery:
 		return &query[*ent.FirewallQuery, predicate.Firewall, firewall.OrderOption]{typ: ent.TypeFirewall, tq: q}, nil
 	case *ent.FirewallResourceQuery:

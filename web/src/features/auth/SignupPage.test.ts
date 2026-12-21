@@ -88,3 +88,62 @@ describe('SignupPage', () => {
     expect(wrapper.find('a[href="/login"]').exists()).toBe(true)
   })
 })
+
+async function requireVerification() {
+  server.use(
+    http.get('*/v1/ui/manifest', () =>
+      json(200, {
+        email_verification: true,
+        signup_enabled: true,
+        branding: { product_name: 'Nebla' },
+      }),
+    ),
+    http.get('*/v1/me', () => json(401, {})),
+  )
+  await useSession().refresh()
+}
+
+it('asks for an email before credentials and can resend', async () => {
+  await requireVerification()
+  const requests: unknown[] = []
+  server.use(
+    http.post('*/v1/auth/request-verification', async ({ request }) => {
+      requests.push(await request.json())
+      return new Response(null, { status: 204 })
+    }),
+  )
+  const { wrapper, router } = setup()
+  await router.push('/signup')
+  expect(wrapper.find('[name="password"]').exists()).toBe(false)
+  await wrapper.get('[name="email"]').setValue(user.email)
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Check your inbox')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(requests).toEqual([{ email: user.email }, { email: user.email }])
+  expect(useSession().me.value).toBeNull()
+})
+
+it('submits the proof from the verification link with the chosen password', async () => {
+  await requireVerification()
+  let sent: unknown
+  server.use(
+    http.post('*/v1/signup', async ({ request }) => {
+      sent = await request.json()
+      return json(201, user)
+    }),
+  )
+  const { wrapper, router } = setup()
+  await router.push('/signup#token=proof&email=new%2Btag%40example.com')
+  await wrapper.get('[name="name"]').setValue('New')
+  await wrapper.get('[name="password"]').setValue('new-password')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(sent).toEqual({
+    email: 'new+tag@example.com',
+    name: 'New',
+    password: 'new-password',
+    verification_token: 'proof',
+  })
+})

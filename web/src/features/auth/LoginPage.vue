@@ -32,6 +32,7 @@ import { api } from '@/api/client'
 import { ApiError, errorMessage, unwrap } from '@/api/errors'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 import { isCancel, passkeysUsable } from '@/features/auth/passkey'
+import RequestVerification from './RequestVerification.vue'
 import { safeNext } from '@/router/guards'
 import { setMe, useSession } from '@/lib/session'
 
@@ -40,6 +41,7 @@ const router = useRouter()
 const { manifest } = useSession()
 
 const form = reactive({ email: '', password: '', totp: '' })
+const pendingEmail = ref('')
 const needsTotp = ref(false)
 const showPassword = ref(false)
 const busy = ref(false)
@@ -159,7 +161,10 @@ async function submit() {
     setMe(user)
     await router.replace(safeNext(route.query.next) ?? '/')
   } catch (e) {
-    if (e instanceof ApiError && e.code === 'totp_required' && !needsTotp.value) {
+    if (e instanceof ApiError && e.code === 'email_verification_required') {
+      pendingEmail.value = form.email.trim()
+      form.password = ''
+    } else if (e instanceof ApiError && e.code === 'totp_required' && !needsTotp.value) {
       needsTotp.value = true
       showPassword.value = false
       await nextTick()
@@ -174,7 +179,14 @@ async function submit() {
 </script>
 
 <template>
+  <AuthLayout v-if="pendingEmail" title="Verify your email">
+    <RequestVerification :email="pendingEmail" pending />
+    <template #after
+      ><UButton variant="link" @click="pendingEmail = ''">Back to login</UButton></template
+    >
+  </AuthLayout>
   <AuthLayout
+    v-else
     title="Welcome back"
     :description="
       needsTotp ? 'Enter the 6-digit code from your authenticator app.' : 'Log in to your console'

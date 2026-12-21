@@ -981,6 +981,9 @@ type Credentials struct {
 	Email    string `json:"email"`
 	Name     string `json:"name"`
 	Password string `json:"password"`
+
+	// VerificationToken Email proof for self-signup only.
+	VerificationToken *string `json:"verification_token,omitempty"`
 }
 
 // EnrollCheck defines model for EnrollCheck.
@@ -2191,9 +2194,12 @@ type UIManifest struct {
 		PrimaryColor string `json:"primary_color"`
 		ProductName  string `json:"product_name"`
 	} `json:"branding"`
-	PasskeyOrigin *string `json:"passkey_origin"`
-	SetupRequired bool    `json:"setup_required"`
-	SignupEnabled bool    `json:"signup_enabled"`
+
+	// EmailVerification New accounts require proof of email ownership.
+	EmailVerification *bool   `json:"email_verification,omitempty"`
+	PasskeyOrigin     *string `json:"passkey_origin"`
+	SetupRequired     bool    `json:"setup_required"`
+	SignupEnabled     bool    `json:"signup_enabled"`
 }
 
 // User defines model for User.
@@ -2410,6 +2416,24 @@ type PostAuthLoginJSONBody struct {
 	TotpCode *string `json:"totp_code,omitempty"`
 }
 
+// PostRequestVerificationJSONBody defines parameters for PostRequestVerification.
+type PostRequestVerificationJSONBody struct {
+	Email       string  `json:"email"`
+	InviteToken *string `json:"invite_token,omitempty"`
+
+	// Pending Resend an administrator-initiated verification.
+	Pending *bool `json:"pending,omitempty"`
+
+	// PreviousToken Required to resend a pending address change.
+	PreviousToken *string `json:"previous_token,omitempty"`
+}
+
+// PostVerifyEmailJSONBody defines parameters for PostVerifyEmail.
+type PostVerifyEmailJSONBody struct {
+	Email string `json:"email"`
+	Token string `json:"token"`
+}
+
 // PostEnrollReportJSONBody defines parameters for PostEnrollReport.
 type PostEnrollReportJSONBody = stdjson.RawMessage
 
@@ -2501,6 +2525,9 @@ type GetImagesParams struct {
 type PostInviteAcceptJSONBody struct {
 	Name     *string `json:"name,omitempty"`
 	Password *string `json:"password,omitempty"`
+
+	// VerificationToken Required for new users when email_verification is enabled.
+	VerificationToken *string `json:"verification_token,omitempty"`
 }
 
 // GetLocationsParams defines parameters for GetLocations.
@@ -2789,6 +2816,9 @@ type PostAuthLoginJSONRequestBody PostAuthLoginJSONBody
 // PostAuthPasskeyFinishJSONRequestBody defines body for PostAuthPasskeyFinish for application/json ContentType.
 type PostAuthPasskeyFinishJSONRequestBody = PasskeyFinishInput
 
+// PostRequestVerificationJSONRequestBody defines body for PostRequestVerification for application/json ContentType.
+type PostRequestVerificationJSONRequestBody PostRequestVerificationJSONBody
+
 // PostAuthTotpDisableJSONRequestBody defines body for PostAuthTotpDisable for application/json ContentType.
 type PostAuthTotpDisableJSONRequestBody = TotpDisable
 
@@ -2797,6 +2827,9 @@ type PostAuthTotpEnrollJSONRequestBody = TotpEnroll
 
 // PostAuthTotpVerifyJSONRequestBody defines body for PostAuthTotpVerify for application/json ContentType.
 type PostAuthTotpVerifyJSONRequestBody = TotpCode
+
+// PostVerifyEmailJSONRequestBody defines body for PostVerifyEmail for application/json ContentType.
+type PostVerifyEmailJSONRequestBody PostVerifyEmailJSONBody
 
 // PostEnrollReportJSONRequestBody defines body for PostEnrollReport for application/json ContentType.
 type PostEnrollReportJSONRequestBody = PostEnrollReportJSONBody

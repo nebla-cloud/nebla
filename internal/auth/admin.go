@@ -23,9 +23,11 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/ent"
+	ev "github.com/nebla-cloud/nebla/internal/ent/emailverification"
 	"github.com/nebla-cloud/nebla/internal/ent/user"
 	"github.com/nebla-cloud/nebla/internal/ent/webauthnchallenge"
 	"github.com/nebla-cloud/nebla/internal/ent/webauthncredential"
+	"github.com/nebla-cloud/nebla/internal/mail"
 )
 
 var (
@@ -103,6 +105,8 @@ func CheckLastAdmin(admins []int64, userID int64) error {
 // AdminUpdateUser sets a user's name, email and admin flag; an email change revokes their sessions except keepToken.
 func (s *Service) AdminUpdateUser(ctx context.Context, actorID, userID int64, name, email string, isAdmin bool, keepToken string) (AdminUser, error) {
 	var out AdminUser
+	var target, token string
+	var activate bool
 	err := s.inTx(ctx, func(tx *ent.Client) error {
 		var admins []int64
 		if !isAdmin {
@@ -131,6 +135,20 @@ func (s *Service) AdminUpdateUser(ctx context.Context, actorID, userID int64, na
 				return err
 			}
 		}
+		if email != u.Email && s.email != nil {
+			target = email
+			token, activate, err = stageAddress(ctx, tx, u, email)
+			if err != nil {
+				return err
+			}
+			if !activate {
+				email = u.Email
+			}
+		} else if email != u.Email {
+			if _, err := tx.EmailVerification.Delete().Where(ev.UserID(userID)).Exec(ctx); err != nil {
+				return err
+			}
+		}
 		row, err := tx.User.UpdateOneID(userID).SetName(strings.TrimSpace(name)).SetEmail(email).SetIsAdmin(isAdmin).Save(ctx)
 		if err != nil {
 			return mapCreateErr(err)
@@ -151,23 +169,33 @@ func (s *Service) AdminUpdateUser(ctx context.Context, actorID, userID int64, na
 		out = AdminUser{User: toUser(row), PasskeyCount: counts[userID]}
 		return nil
 	})
+	if err == nil && token != "" {
+		s.email.notify(ctx, target, s.email.pending(target, token, !activate))
+	}
 	return out, err
 }
 
 // adminSignInChange locks another user, applies fn and revokes all their sessions.
-func (s *Service) adminSignInChange(ctx context.Context, actorID, userID int64, fn func(tx *ent.Client) error) error {
+func (s *Service) adminSignInChange(ctx context.Context, actorID, userID int64, event mail.Event, fn func(tx *ent.Client) error) error {
 	if actorID == userID {
 		return ErrSelfAdminAction
 	}
-	return s.inTx(ctx, func(tx *ent.Client) error {
-		if _, err := LockUser(ctx, tx, userID); err != nil {
+	var email string
+	err := s.inTx(ctx, func(tx *ent.Client) error {
+		u, err := LockUser(ctx, tx, userID)
+		if err != nil {
 			return err
 		}
+		email = u.Email
 		if err := fn(tx); err != nil {
 			return err
 		}
 		return RevokeSessions(ctx, tx, userID)
 	})
+	if err == nil {
+		s.Notify(ctx, email, event)
+	}
+	return err
 }
 
 // AdminSetPassword sets another user's password, optionally removing their passkeys, and signs them out.
@@ -182,7 +210,11 @@ func (s *Service) AdminSetPassword(ctx context.Context, actorID, userID int64, p
 	if err != nil {
 		return err
 	}
-	return s.adminSignInChange(ctx, actorID, userID, func(tx *ent.Client) error {
+	event := mail.PasswordReset
+	if removePasskeys {
+		event.Body += " All passkeys were removed."
+	}
+	return s.adminSignInChange(ctx, actorID, userID, event, func(tx *ent.Client) error {
 		if err := tx.User.UpdateOneID(userID).SetPasswordHash(hash).Exec(ctx); err != nil {
 			return err
 		}
@@ -195,14 +227,14 @@ func (s *Service) AdminSetPassword(ctx context.Context, actorID, userID int64, p
 
 // AdminResetTOTP turns off another user's two-factor and signs them out.
 func (s *Service) AdminResetTOTP(ctx context.Context, actorID, userID int64) error {
-	return s.adminSignInChange(ctx, actorID, userID, func(tx *ent.Client) error {
+	return s.adminSignInChange(ctx, actorID, userID, mail.TOTPReset, func(tx *ent.Client) error {
 		return tx.User.UpdateOneID(userID).ClearTotpSecret().ClearTotpPendingSecret().SetTotpEnabled(false).Exec(ctx)
 	})
 }
 
 // AdminRemovePasskeys deletes another user's passkeys and pending challenges and signs them out.
 func (s *Service) AdminRemovePasskeys(ctx context.Context, actorID, userID int64) error {
-	return s.adminSignInChange(ctx, actorID, userID, func(tx *ent.Client) error {
+	return s.adminSignInChange(ctx, actorID, userID, mail.PasskeysReset, func(tx *ent.Client) error {
 		return deletePasskeys(ctx, tx, userID)
 	})
 }

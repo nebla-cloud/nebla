@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Subject}}</title>
+<style>
+@media only screen and (max-width: 520px) {
+  .outer { padding: 20px 10px !important }
+  .inner { padding: 24px 20px !important }
+  h1 { font-size: 25px !important; line-height: 31px !important }
+  .action { display: block !important; text-align: center }
+}
+</style>
+</head>
+<body style="margin:0;background:#f6f8fa">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">{{.Body}}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f8fa;font-family:Onest,-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#15181d">
+<tr><td align="center" class="outer" style="padding:38px 16px">
+<!--[if mso]><table role="presentation" width="536"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:536px;table-layout:fixed">
+<tr><td style="padding:0 0 24px" align="center"><img width="109" height="32" alt="Nebla" src="cid:lockup@nebla" style="display:block;border:0;color:#15181d;font-size:24px;font-weight:bold"></td></tr>
+<tr><td style="background:#ffffff;border:1px solid #dce1e6;border-radius:18px;overflow:hidden">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="table-layout:fixed">
+<tr><td height="3" style="font-size:0;line-height:3px;background:#4c9bea;background-image:linear-gradient(120deg,#2fc795,#4c9bea 55%,#ee6f95)">&nbsp;</td></tr>
+<tr><td class="inner" style="padding:34px 36px;text-align:left;overflow-wrap:anywhere;word-wrap:break-word">
+<h1 style="margin:0 0 14px;font-size:29px;line-height:35px;letter-spacing:-1px;font-weight:700;color:#15181d">{{.Title}}</h1>
+<p style="margin:0;color:#3a414b;font-size:16px;line-height:25px">{{.Body}}</p>
+{{if .Details}}
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin-top:22px;padding:9px 16px;background:#f6f8fa;border-radius:10px;table-layout:fixed;font-size:14px;line-height:21px">
+{{range .Details}}<tr><td width="36%" style="color:#5b6470;padding:5px 0">{{.Label}}</td><td align="right" style="color:#262b33;font-weight:600;padding:5px 0;overflow-wrap:anywhere">{{.Value}}</td></tr>{{end}}
+</table>
+{{end}}
+{{if .Action}}
+<div style="margin-top:24px"><a class="action" href="{{.URL}}" style="display:inline-block;background:#15181d;color:#fff;border:solid #15181d;border-width:13px 22px;border-radius:9px;text-decoration:none;font-weight:600;font-size:15px;line-height:20px">{{.Action}}</a></div>
+{{end}}
+{{if .Note}}<p style="margin:24px 0 0;border-top:1px solid #edf0f3;padding-top:20px;font-size:14px;line-height:21px;color:#5b6470">{{.Note}}</p>{{end}}
+</td></tr></table>
+</td></tr>
+{{if .Action}}
+<tr><td align="left" style="padding:20px 12px 0;font-size:13px;line-height:20px;color:#5b6470">If the button doesn’t work, copy this link into your browser.<br>
+<a style="color:#3a414b;text-decoration:underline;word-break:break-all;overflow-wrap:anywhere" href="{{.URL}}">{{.URL}}</a></td></tr>
+{{end}}
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr></table>
+</body></html>

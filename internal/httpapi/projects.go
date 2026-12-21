@@ -172,8 +172,9 @@ func (s *server) PostInviteAccept(ctx context.Context, req apigen.PostInviteAcce
 			}
 		}
 	}
-	var name, pw string
+	var name, pw, verification string
 	if b := req.Body; b != nil {
+		verification = proof(b.VerificationToken)
 		if b.Name != nil {
 			name = *b.Name
 		}
@@ -181,7 +182,7 @@ func (s *server) PostInviteAccept(ctx context.Context, req apigen.PostInviteAcce
 			pw = *b.Password
 		}
 	}
-	acc, err := s.projects.AcceptInvite(ctx, req.Token, me, name, pw, me == nil && s.deps.Ext.SelfSignupEnabled(ctx))
+	acc, err := s.projects.AcceptVerifiedInvite(ctx, req.Token, me, name, pw, verification, me == nil && s.deps.Ext.SelfSignupEnabled(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +243,7 @@ func (s *server) GetAdminUsers(ctx context.Context, req apigen.GetAdminUsersRequ
 
 func (s *server) PostAdminUsers(ctx context.Context, req apigen.PostAdminUsersRequestObject) (apigen.PostAdminUsersResponseObject, error) {
 	b := req.Body
-	u, err := s.auth.CreateUser(ctx, b.Email, b.Password, b.Name, b.IsAdmin != nil && *b.IsAdmin)
+	u, err := s.auth.AdminCreateUser(ctx, b.Email, b.Password, b.Name, b.IsAdmin != nil && *b.IsAdmin)
 	if err != nil {
 		return nil, err
 	}

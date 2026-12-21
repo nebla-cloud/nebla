@@ -11,6 +11,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/backuptombstone"
 	"github.com/nebla-cloud/nebla/internal/ent/catalogbuild"
 	"github.com/nebla-cloud/nebla/internal/ent/consoletoken"
+	"github.com/nebla-cloud/nebla/internal/ent/emailverification"
 	"github.com/nebla-cloud/nebla/internal/ent/firewall"
 	"github.com/nebla-cloud/nebla/internal/ent/firewallrule"
 	"github.com/nebla-cloud/nebla/internal/ent/image"
@@ -124,6 +125,12 @@ func init() {
 	consoletokenDescCreatedAt := consoletokenFields[10].Descriptor()
 	// consoletoken.DefaultCreatedAt holds the default value on creation for the created_at field.
 	consoletoken.DefaultCreatedAt = consoletokenDescCreatedAt.Default.(func() time.Time)
+	emailverificationFields := schema.EmailVerification{}.Fields()
+	_ = emailverificationFields
+	// emailverificationDescCreatedAt is the schema descriptor for created_at field.
+	emailverificationDescCreatedAt := emailverificationFields[6].Descriptor()
+	// emailverification.DefaultCreatedAt holds the default value on creation for the created_at field.
+	emailverification.DefaultCreatedAt = emailverificationDescCreatedAt.Default.(func() time.Time)
 	firewallFields := schema.Firewall{}.Fields()
 	_ = firewallFields
 	// firewallDescCreatedAt is the schema descriptor for created_at field.

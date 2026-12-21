@@ -21,6 +21,12 @@ export const side = 'root'
 
 export default [
   {
+    path: '/verify-email',
+    name: 'verify-email',
+    component: () => import('./VerifyEmailPage.vue'),
+    meta: { public: true },
+  },
+  {
     path: '/login',
     name: 'login',
     component: () => import('./LoginPage.vue'),

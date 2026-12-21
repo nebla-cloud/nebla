@@ -29,13 +29,13 @@ import (
 )
 
 type Sender interface {
-	Send(ctx context.Context, to, subject, body string) error
+	Send(ctx context.Context, to string, message Message) error
 }
 
 // Noop drops every message; it is used when PANEL_SMTP_URL is empty.
 type Noop struct{}
 
-func (Noop) Send(context.Context, string, string, string) error { return nil }
+func (Noop) Send(context.Context, string, Message) error { return nil }
 
 // New returns an SMTP sender for smtp:// or smtps:// URLs, or Noop when smtpURL is empty.
 func New(smtpURL, baseURL string) (Sender, error) {
@@ -83,9 +83,10 @@ type SMTP struct {
 	implicitTLS bool
 }
 
-func (s *SMTP) Send(ctx context.Context, to, subject, body string) error {
-	if strings.ContainsAny(to+subject, "\r\n") {
-		return errors.New("mail: header contains a newline")
+func (s *SMTP) Send(ctx context.Context, to string, message Message) error {
+	msg, err := encodeMessage(s.from, to, message)
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -128,11 +129,7 @@ func (s *SMTP) Send(ctx context.Context, to, subject, body string) error {
 	if err != nil {
 		return fmt.Errorf("mail: %w", err)
 	}
-	msg := "From: " + s.from + "\r\nTo: " + to + "\r\nSubject: " + subject +
-		"\r\nDate: " + time.Now().UTC().Format(time.RFC1123Z) +
-		"\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" +
-		strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n")
-	if _, err := w.Write([]byte(msg)); err != nil {
+	if _, err := w.Write(msg); err != nil {
 		return fmt.Errorf("mail: %w", err)
 	}
 	if err := w.Close(); err != nil {

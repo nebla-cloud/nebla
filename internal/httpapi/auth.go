@@ -23,6 +23,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/apigen"
 	"github.com/nebla-cloud/nebla/internal/auth"
 	"github.com/nebla-cloud/nebla/internal/fetch"
+	"github.com/nebla-cloud/nebla/internal/mail"
 	"github.com/nebla-cloud/nebla/internal/realip"
 	"github.com/nebla-cloud/nebla/internal/settings"
 )
@@ -55,7 +56,7 @@ func (s *server) PostSignup(ctx context.Context, req apigen.PostSignupRequestObj
 	if !s.deps.Ext.SelfSignupEnabled(ctx) {
 		return nil, apierr.New(http.StatusNotFound, "not_found", "not found")
 	}
-	u, err := s.auth.CreateUser(ctx, req.Body.Email, req.Body.Password, req.Body.Name, false)
+	u, err := s.auth.Signup(ctx, req.Body.Email, req.Body.Password, req.Body.Name, proof(req.Body.VerificationToken))
 	if err != nil {
 		return nil, err
 	}
@@ -148,6 +149,7 @@ func (s *server) PostMePassword(ctx context.Context, req apigen.PostMePasswordRe
 	if err := s.auth.ChangePassword(ctx, u.ID, req.Body.CurrentPassword, req.Body.NewPassword, sessionToken(ctx)); err != nil {
 		return nil, err
 	}
+	s.auth.Notify(ctx, u.Email, mail.PasswordChanged)
 	return apigen.PostMePassword204Response{}, nil
 }
 
@@ -170,6 +172,7 @@ func (s *server) PostAuthTotpVerify(ctx context.Context, req apigen.PostAuthTotp
 	if err := s.auth.VerifyTOTP(ctx, u.ID, req.Body.Code, sessionToken(ctx)); err != nil {
 		return nil, err
 	}
+	s.auth.Notify(ctx, u.Email, mail.TOTPEnabled)
 	return apigen.PostAuthTotpVerify204Response{}, nil
 }
 
@@ -181,6 +184,7 @@ func (s *server) PostAuthTotpDisable(ctx context.Context, req apigen.PostAuthTot
 	if err := s.auth.DisableTOTP(ctx, u.ID, req.Body.Code, req.Body.Password, sessionToken(ctx)); err != nil {
 		return nil, err
 	}
+	s.auth.Notify(ctx, u.Email, mail.TOTPDisabled)
 	return apigen.PostAuthTotpDisable204Response{}, nil
 }
 

@@ -359,8 +359,10 @@ func (s *Service) changeMember(ctx context.Context, userID, projectID, memberID 
 		return Member{}, err
 	}
 	var out Member
+	var projectName, oldRole string
 	err = withTx(ctx, s.db, func(tx *ent.Client) error {
-		if _, err := tx.Project.Query().Where(project.ID(projectID)).ForUpdate().Only(ctx); err != nil {
+		p, err := tx.Project.Query().Where(project.ID(projectID)).ForUpdate().Only(ctx)
+		if err != nil {
 			return notFound(err)
 		}
 		m, err := member(ctx, tx, projectID, memberID, true)
@@ -383,10 +385,21 @@ func (s *Service) changeMember(ctx context.Context, userID, projectID, memberID 
 		if err := fn(tx, m); err != nil {
 			return err
 		}
+		projectName, oldRole = p.Name, m.Role
 		m.Role = newRole
 		out = m
 		return nil
 	})
+	if err == nil && oldRole != newRole {
+		msg := mail.AccessRemoved(projectName)
+		if newRole != "" {
+			link := fmt.Sprintf("%s/p/%d/servers", strings.TrimRight(s.opts.BaseURL, "/"), projectID)
+			msg = mail.RoleChanged(link, projectName, newRole)
+		}
+		if err := s.opts.Mail.Send(ctx, out.Email, msg); err != nil {
+			s.opts.Logger.Warn("project notification failed", "err", err, "project_id", projectID)
+		}
+	}
 	return out, err
 }
 
@@ -498,7 +511,7 @@ func (s *Service) Invite(ctx context.Context, userID, projectID int64, email, ro
 		return "", errForbidden
 	}
 	email = auth.NormalizeEmail(email)
-	if !strings.Contains(email, "@") || strings.ContainsAny(email, "\r\n ") {
+	if !mail.ValidAddress(email) {
 		return "", apierr.New(http.StatusUnprocessableEntity, "invalid_input", "a valid email is required")
 	}
 	p, err := s.db.Project.Get(ctx, projectID)
@@ -510,20 +523,19 @@ func (s *Service) Invite(ctx context.Context, userID, projectID int64, email, ro
 		return "", err
 	}
 	tok := base64.RawURLEncoding.EncodeToString(raw)
+	expires := time.Now().Add(InviteTTL)
 	err = s.db.Invite.Create().SetProjectID(projectID).SetCreatedBy(userID).SetEmail(email).SetRole(role).
-		SetTokenHash(auth.HashSecret(tok)).SetExpiresAt(time.Now().Add(InviteTTL)).Exec(ctx)
+		SetTokenHash(auth.HashSecret(tok)).SetExpiresAt(expires).Exec(ctx)
 	if err != nil {
 		return "", err
 	}
 	link := strings.TrimRight(s.opts.BaseURL, "/") + "/invite/" + tok
-	body := fmt.Sprintf("You have been invited to the project %q.\n\nAccept the invite within 7 days:\n%s\n", p.Name, link)
-	if err := s.opts.Mail.Send(ctx, email, "You're invited to "+oneLine(p.Name), body); err != nil {
+	msg := mail.Invitation(link, p.Name, role, expires.UTC().Format("2 Jan 2006, 15:04 MST"))
+	if err := s.opts.Mail.Send(ctx, email, msg); err != nil {
 		s.opts.Logger.Warn("send invite email", "err", err, "project_id", projectID)
 	}
 	return link, nil
 }
-
-func oneLine(s string) string { return strings.NewReplacer("\r", " ", "\n", " ").Replace(s) }
 
 // Accepted is the outcome of AcceptInvite; NewUser is set when an account was created.
 type Accepted struct {
@@ -537,6 +549,10 @@ var errLoginRequired = apierr.New(http.StatusUnauthorized, "login_required", "lo
 
 // AcceptInvite adds u, or a new account if selfSignup or an admin made the invite, to the invite's project.
 func (s *Service) AcceptInvite(ctx context.Context, token string, u *auth.User, name, password string, selfSignup bool) (Accepted, error) {
+	return s.AcceptVerifiedInvite(ctx, token, u, name, password, "", selfSignup)
+}
+
+func (s *Service) AcceptVerifiedInvite(ctx context.Context, token string, u *auth.User, name, password, proof string, selfSignup bool) (Accepted, error) {
 	hash := auth.HashSecret(token)
 	inv, err := s.liveInvite(ctx, s.db, hash, false)
 	if err != nil {
@@ -567,7 +583,7 @@ func (s *Service) AcceptInvite(ctx context.Context, token string, u *auth.User, 
 			if taken {
 				return apierr.New(http.StatusConflict, "email_taken", "an account with this email exists; log in to accept the invite")
 			}
-			u, err := s.opts.Auth.CreateUserTx(ctx, tx, inv.Email, password, name, false)
+			u, err := s.opts.Auth.RegisterTx(ctx, tx, inv.Email, password, name, token, proof)
 			if err != nil {
 				return err
 			}
@@ -603,6 +619,7 @@ func (s *Service) AcceptInvite(ctx context.Context, token string, u *auth.User, 
 		if err := s.opts.Auth.Registered(ctx, out.NewUser.ID); err != nil {
 			return Accepted{}, err
 		}
+		s.opts.Auth.Welcome(ctx, out.NewUser.Email)
 	}
 	return out, nil
 }

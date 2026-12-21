@@ -27,13 +27,16 @@ import { api, reportUnauthorized } from '@/api/client'
 import { ApiError, errorMessage, unwrap } from '@/api/errors'
 import type { InvitePreview } from '@/api/types'
 import AuthLayout from '@/layouts/AuthLayout.vue'
+import RequestVerification from './RequestVerification.vue'
+import { useVerificationLink } from './verification'
 import { roleLabel } from '@/lib/roles'
 import { useSession } from '@/lib/session'
 
 const route = useRoute()
 const router = useRouter()
 const qc = useQueryClient()
-const { me, refresh, logout } = useSession()
+const link = useVerificationLink()
+const { me, refresh, logout, manifest } = useSession()
 
 const token = computed(() => String(route.params.token))
 const preview = useQuery({
@@ -58,7 +61,7 @@ const form = reactive({ name: '', password: '' })
 const busy = ref(false)
 const error = ref<string | null>(null)
 
-async function accept(body?: { name: string; password: string }) {
+async function accept(body?: { name: string; password: string; verification_token?: string }) {
   if (busy.value) return
   error.value = null
   if (body && body.password.length < 10) {
@@ -103,7 +106,11 @@ async function logOut() {
 }
 
 function create() {
-  return accept({ name: form.name.trim(), password: form.password })
+  return accept({
+    name: form.name.trim(),
+    password: form.password,
+    verification_token: link.value.token,
+  })
 }
 </script>
 
@@ -148,12 +155,24 @@ function create() {
       >
         Log in to accept
       </UButton>
+      <RequestVerification
+        v-else-if="invite.can_create_account && manifest?.email_verification && !link.token"
+        :key="token"
+        :email="invite.email"
+        :invite="token"
+      />
       <form
         v-else-if="invite.can_create_account"
         class="flex flex-col gap-4"
         novalidate
         @submit.prevent="create"
       >
+        <RouterLink
+          v-if="error && link.token"
+          :to="route.path"
+          class="text-sm font-medium text-primary"
+          >Request a new verification link</RouterLink
+        >
         <UFormField label="Email" name="email">
           <UInput
             icon="i-lucide-mail"

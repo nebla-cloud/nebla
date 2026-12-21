@@ -21,6 +21,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/backuptombstone"
 	"github.com/nebla-cloud/nebla/internal/ent/catalogbuild"
 	"github.com/nebla-cloud/nebla/internal/ent/consoletoken"
+	"github.com/nebla-cloud/nebla/internal/ent/emailverification"
 	"github.com/nebla-cloud/nebla/internal/ent/firewall"
 	"github.com/nebla-cloud/nebla/internal/ent/firewallresource"
 	"github.com/nebla-cloud/nebla/internal/ent/firewallrule"
@@ -69,6 +70,8 @@ type Client struct {
 	CatalogBuild *CatalogBuildClient
 	// ConsoleToken is the client for interacting with the ConsoleToken builders.
 	ConsoleToken *ConsoleTokenClient
+	// EmailVerification is the client for interacting with the EmailVerification builders.
+	EmailVerification *EmailVerificationClient
 	// Firewall is the client for interacting with the Firewall builders.
 	Firewall *FirewallClient
 	// FirewallResource is the client for interacting with the FirewallResource builders.
@@ -140,6 +143,7 @@ func (c *Client) init() {
 	c.BackupTombstone = NewBackupTombstoneClient(c.config)
 	c.CatalogBuild = NewCatalogBuildClient(c.config)
 	c.ConsoleToken = NewConsoleTokenClient(c.config)
+	c.EmailVerification = NewEmailVerificationClient(c.config)
 	c.Firewall = NewFirewallClient(c.config)
 	c.FirewallResource = NewFirewallResourceClient(c.config)
 	c.FirewallRule = NewFirewallRuleClient(c.config)
@@ -265,6 +269,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		BackupTombstone:    NewBackupTombstoneClient(cfg),
 		CatalogBuild:       NewCatalogBuildClient(cfg),
 		ConsoleToken:       NewConsoleTokenClient(cfg),
+		EmailVerification:  NewEmailVerificationClient(cfg),
 		Firewall:           NewFirewallClient(cfg),
 		FirewallResource:   NewFirewallResourceClient(cfg),
 		FirewallRule:       NewFirewallRuleClient(cfg),
@@ -317,6 +322,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		BackupTombstone:    NewBackupTombstoneClient(cfg),
 		CatalogBuild:       NewCatalogBuildClient(cfg),
 		ConsoleToken:       NewConsoleTokenClient(cfg),
+		EmailVerification:  NewEmailVerificationClient(cfg),
 		Firewall:           NewFirewallClient(cfg),
 		FirewallResource:   NewFirewallResourceClient(cfg),
 		FirewallRule:       NewFirewallRuleClient(cfg),
@@ -374,11 +380,12 @@ func (c *Client) Close() error {
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.APIToken, c.Action, c.Backup, c.BackupTombstone, c.CatalogBuild,
-		c.ConsoleToken, c.Firewall, c.FirewallResource, c.FirewallRule, c.IPAddress,
-		c.IPAllocation, c.IPPool, c.Image, c.ImageTemplate, c.Invite, c.Location,
-		c.LocationEnrollment, c.Network, c.Node, c.Project, c.ProjectMember, c.SSHKey,
-		c.Server, c.ServerNetwork, c.ServerType, c.Session, c.Setting, c.Snapshot,
-		c.User, c.VNetSlot, c.Volume, c.WebauthnChallenge, c.WebauthnCredential,
+		c.ConsoleToken, c.EmailVerification, c.Firewall, c.FirewallResource,
+		c.FirewallRule, c.IPAddress, c.IPAllocation, c.IPPool, c.Image,
+		c.ImageTemplate, c.Invite, c.Location, c.LocationEnrollment, c.Network, c.Node,
+		c.Project, c.ProjectMember, c.SSHKey, c.Server, c.ServerNetwork, c.ServerType,
+		c.Session, c.Setting, c.Snapshot, c.User, c.VNetSlot, c.Volume,
+		c.WebauthnChallenge, c.WebauthnCredential,
 	} {
 		n.Use(hooks...)
 	}
@@ -389,11 +396,12 @@ func (c *Client) Use(hooks ...Hook) {
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.APIToken, c.Action, c.Backup, c.BackupTombstone, c.CatalogBuild,
-		c.ConsoleToken, c.Firewall, c.FirewallResource, c.FirewallRule, c.IPAddress,
-		c.IPAllocation, c.IPPool, c.Image, c.ImageTemplate, c.Invite, c.Location,
-		c.LocationEnrollment, c.Network, c.Node, c.Project, c.ProjectMember, c.SSHKey,
-		c.Server, c.ServerNetwork, c.ServerType, c.Session, c.Setting, c.Snapshot,
-		c.User, c.VNetSlot, c.Volume, c.WebauthnChallenge, c.WebauthnCredential,
+		c.ConsoleToken, c.EmailVerification, c.Firewall, c.FirewallResource,
+		c.FirewallRule, c.IPAddress, c.IPAllocation, c.IPPool, c.Image,
+		c.ImageTemplate, c.Invite, c.Location, c.LocationEnrollment, c.Network, c.Node,
+		c.Project, c.ProjectMember, c.SSHKey, c.Server, c.ServerNetwork, c.ServerType,
+		c.Session, c.Setting, c.Snapshot, c.User, c.VNetSlot, c.Volume,
+		c.WebauthnChallenge, c.WebauthnCredential,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -414,6 +422,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.CatalogBuild.mutate(ctx, m)
 	case *ConsoleTokenMutation:
 		return c.ConsoleToken.mutate(ctx, m)
+	case *EmailVerificationMutation:
+		return c.EmailVerification.mutate(ctx, m)
 	case *FirewallMutation:
 		return c.Firewall.mutate(ctx, m)
 	case *FirewallResourceMutation:
@@ -1396,6 +1406,155 @@ func (c *ConsoleTokenClient) mutate(ctx context.Context, m *ConsoleTokenMutation
 		return (&ConsoleTokenDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown ConsoleToken mutation op: %q", m.Op())
+	}
+}
+
+// EmailVerificationClient is a client for the EmailVerification schema.
+type EmailVerificationClient struct {
+	config
+}
+
+// NewEmailVerificationClient returns a client for the EmailVerification from the given config.
+func NewEmailVerificationClient(c config) *EmailVerificationClient {
+	return &EmailVerificationClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `emailverification.Hooks(f(g(h())))`.
+func (c *EmailVerificationClient) Use(hooks ...Hook) {
+	c.hooks.EmailVerification = append(c.hooks.EmailVerification, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `emailverification.Intercept(f(g(h())))`.
+func (c *EmailVerificationClient) Intercept(interceptors ...Interceptor) {
+	c.inters.EmailVerification = append(c.inters.EmailVerification, interceptors...)
+}
+
+// Create returns a builder for creating a EmailVerification entity.
+func (c *EmailVerificationClient) Create() *EmailVerificationCreate {
+	mutation := newEmailVerificationMutation(c.config, OpCreate)
+	return &EmailVerificationCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of EmailVerification entities.
+func (c *EmailVerificationClient) CreateBulk(builders ...*EmailVerificationCreate) *EmailVerificationCreateBulk {
+	return &EmailVerificationCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *EmailVerificationClient) MapCreateBulk(slice any, setFunc func(*EmailVerificationCreate, int)) *EmailVerificationCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &EmailVerificationCreateBulk{err: fmt.Errorf("calling to EmailVerificationClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*EmailVerificationCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &EmailVerificationCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for EmailVerification.
+func (c *EmailVerificationClient) Update() *EmailVerificationUpdate {
+	mutation := newEmailVerificationMutation(c.config, OpUpdate)
+	return &EmailVerificationUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *EmailVerificationClient) UpdateOne(_m *EmailVerification) *EmailVerificationUpdateOne {
+	mutation := newEmailVerificationMutation(c.config, OpUpdateOne, withEmailVerification(_m))
+	return &EmailVerificationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *EmailVerificationClient) UpdateOneID(id []byte) *EmailVerificationUpdateOne {
+	mutation := newEmailVerificationMutation(c.config, OpUpdateOne, withEmailVerificationID(id))
+	return &EmailVerificationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for EmailVerification.
+func (c *EmailVerificationClient) Delete() *EmailVerificationDelete {
+	mutation := newEmailVerificationMutation(c.config, OpDelete)
+	return &EmailVerificationDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *EmailVerificationClient) DeleteOne(_m *EmailVerification) *EmailVerificationDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *EmailVerificationClient) DeleteOneID(id []byte) *EmailVerificationDeleteOne {
+	builder := c.Delete().Where(emailverification.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &EmailVerificationDeleteOne{builder}
+}
+
+// Query returns a query builder for EmailVerification.
+func (c *EmailVerificationClient) Query() *EmailVerificationQuery {
+	return &EmailVerificationQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeEmailVerification},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a EmailVerification entity by its id.
+func (c *EmailVerificationClient) Get(ctx context.Context, id []byte) (*EmailVerification, error) {
+	return c.Query().Where(emailverification.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *EmailVerificationClient) GetX(ctx context.Context, id []byte) *EmailVerification {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryUser queries the user edge of a EmailVerification.
+func (c *EmailVerificationClient) QueryUser(_m *EmailVerification) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(emailverification.Table, emailverification.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, emailverification.UserTable, emailverification.UserColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *EmailVerificationClient) Hooks() []Hook {
+	return c.hooks.EmailVerification
+}
+
+// Interceptors returns the client interceptors.
+func (c *EmailVerificationClient) Interceptors() []Interceptor {
+	return c.inters.EmailVerification
+}
+
+func (c *EmailVerificationClient) mutate(ctx context.Context, m *EmailVerificationMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&EmailVerificationCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&EmailVerificationUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&EmailVerificationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&EmailVerificationDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown EmailVerification mutation op: %q", m.Op())
 	}
 }
 
@@ -5873,20 +6032,20 @@ func (c *WebauthnCredentialClient) mutate(ctx context.Context, m *WebauthnCreden
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		APIToken, Action, Backup, BackupTombstone, CatalogBuild, ConsoleToken, Firewall,
-		FirewallResource, FirewallRule, IPAddress, IPAllocation, IPPool, Image,
-		ImageTemplate, Invite, Location, LocationEnrollment, Network, Node, Project,
-		ProjectMember, SSHKey, Server, ServerNetwork, ServerType, Session, Setting,
-		Snapshot, User, VNetSlot, Volume, WebauthnChallenge,
-		WebauthnCredential []ent.Hook
+		APIToken, Action, Backup, BackupTombstone, CatalogBuild, ConsoleToken,
+		EmailVerification, Firewall, FirewallResource, FirewallRule, IPAddress,
+		IPAllocation, IPPool, Image, ImageTemplate, Invite, Location,
+		LocationEnrollment, Network, Node, Project, ProjectMember, SSHKey, Server,
+		ServerNetwork, ServerType, Session, Setting, Snapshot, User, VNetSlot, Volume,
+		WebauthnChallenge, WebauthnCredential []ent.Hook
 	}
 	inters struct {
-		APIToken, Action, Backup, BackupTombstone, CatalogBuild, ConsoleToken, Firewall,
-		FirewallResource, FirewallRule, IPAddress, IPAllocation, IPPool, Image,
-		ImageTemplate, Invite, Location, LocationEnrollment, Network, Node, Project,
-		ProjectMember, SSHKey, Server, ServerNetwork, ServerType, Session, Setting,
-		Snapshot, User, VNetSlot, Volume, WebauthnChallenge,
-		WebauthnCredential []ent.Interceptor
+		APIToken, Action, Backup, BackupTombstone, CatalogBuild, ConsoleToken,
+		EmailVerification, Firewall, FirewallResource, FirewallRule, IPAddress,
+		IPAllocation, IPPool, Image, ImageTemplate, Invite, Location,
+		LocationEnrollment, Network, Node, Project, ProjectMember, SSHKey, Server,
+		ServerNetwork, ServerType, Session, Setting, Snapshot, User, VNetSlot, Volume,
+		WebauthnChallenge, WebauthnCredential []ent.Interceptor
 	}
 )
 

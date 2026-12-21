@@ -64,8 +64,45 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Self-service signup (when enabled) */
+        /**
+         * Self-service signup (when enabled)
+         * @description When email_verification is enabled, send the verification_token from the email link along with the credentials.
+         */
         post: operations["postSignup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/request-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Email a single-use link for signup, a new invitee, or a pending address */
+        post: operations["postRequestVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/verify-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm an administrator-created account or email address change */
+        post: operations["postVerifyEmail"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2398,6 +2435,8 @@ export interface components {
             email: string;
             password: string;
             name: string;
+            /** @description Email proof for self-signup only. */
+            verification_token?: string;
         };
         TotpCode: {
             code: string;
@@ -2471,6 +2510,8 @@ export interface components {
             passkey_origin: string | null;
             setup_required: boolean;
             signup_enabled: boolean;
+            /** @description New accounts require proof of email ownership. */
+            email_verification?: boolean;
             branding: {
                 product_name: string;
                 logo_url: string;
@@ -3701,6 +3742,64 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    postRequestVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                    invite_token?: string;
+                    /** @description Resend an administrator-initiated verification. */
+                    pending?: boolean;
+                    /** @description Required to resend a pending address change. */
+                    previous_token?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Request accepted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    postVerifyEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Email confirmed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     postAuthLogin: {
         parameters: {
             query?: never;
@@ -4912,6 +5011,8 @@ export interface operations {
                 "application/json": {
                     name?: string;
                     password?: string;
+                    /** @description Required for new users when email_verification is enabled. */
+                    verification_token?: string;
                 };
             };
         };

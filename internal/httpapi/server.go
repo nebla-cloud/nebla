@@ -115,6 +115,8 @@ type server struct {
 	console     *console.Service
 	enroll      *enroll.Service
 	loginLimit  *ratelimit.Limiter
+	mailLimit   *ratelimit.Limiter
+	mailIPLimit *ratelimit.Limiter
 	apiLimit    *ratelimit.Limiter
 	enrollLimit *ratelimit.Limiter
 }
@@ -176,6 +178,9 @@ func New(deps Deps) http.Handler {
 		log.Warn("httpapi: image imports disabled", "err", err)
 	}
 	au := auth.New(deps.Ent, deps.Ext.Registration)
+	if deps.Config.SMTPURL != "" {
+		au.EnableEmail(deps.Mail, deps.Config.BaseURL, log)
+	}
 	deps.ProjectHooks, deps.CatalogHooks = ServerHooks(deps.ProjectHooks, deps.CatalogHooks)
 	if deps.Catalog == nil {
 		deps.Catalog = catalog.New(deps.SQL, deps.Ent, catalog.Options{SecretKey: deps.Config.SecretKey, Hooks: deps.CatalogHooks})
@@ -220,6 +225,8 @@ func New(deps Deps) http.Handler {
 		networks:    nets,
 		primaryIPs:  newPrimaryIPs(deps, proj, log),
 		enroll:      deps.Enroll,
+		mailIPLimit: ratelimit.New(rate.Every(10*time.Second), 10),
+		mailLimit:   ratelimit.New(rate.Every(time.Minute), 2),
 		loginLimit:  ratelimit.New(rate.Every(90*time.Second), 10),
 		apiLimit:    newAPILimiter(deps.APILimiter),
 		enrollLimit: ratelimit.New(rate.Every(6*time.Second), 10),

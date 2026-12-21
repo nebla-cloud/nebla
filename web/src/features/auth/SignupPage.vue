@@ -16,7 +16,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -->
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
@@ -25,10 +25,22 @@ import UInput from '@nuxt/ui/components/Input.vue'
 import { api } from '@/api/client'
 import { ApiError, errorMessage, unwrap } from '@/api/errors'
 import AuthLayout from '@/layouts/AuthLayout.vue'
-import { setMe } from '@/lib/session'
+import { setMe, useSession } from '@/lib/session'
+import RequestVerification from './RequestVerification.vue'
+import { useVerificationLink } from './verification'
+
+const { manifest } = useSession()
+const link = useVerificationLink()
 
 const router = useRouter()
 const form = reactive({ name: '', email: '', password: '' })
+watch(
+  link,
+  (v) => {
+    form.email = v.email
+  },
+  { immediate: true },
+)
 const busy = ref(false)
 const error = ref<string | null>(null)
 const emailTaken = ref(false)
@@ -45,7 +57,12 @@ async function submit() {
   try {
     const user = unwrap(
       await api.POST('/signup', {
-        body: { name: form.name.trim(), email: form.email.trim(), password: form.password },
+        body: {
+          name: form.name.trim(),
+          email: form.email.trim(),
+          password: form.password,
+          verification_token: link.value.token,
+        },
       }),
     )
     setMe(user)
@@ -61,13 +78,17 @@ async function submit() {
 
 <template>
   <AuthLayout title="Create your account">
-    <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
+    <RequestVerification v-if="manifest?.email_verification && !link.token" />
+    <form v-else class="flex flex-col gap-4" novalidate @submit.prevent="submit">
       <UAlert v-if="error" color="error" variant="subtle" :description="error">
         <template v-if="emailTaken" #description>
           {{ error }}
           <RouterLink :to="{ name: 'login' }" class="font-medium underline">Log in</RouterLink>
         </template>
       </UAlert>
+      <RouterLink v-if="error && link.token" to="/signup" class="text-sm font-medium text-primary"
+        >Request a new verification link</RouterLink
+      >
       <UFormField label="Name" name="name">
         <UInput
           icon="i-lucide-user"
@@ -82,6 +103,7 @@ async function submit() {
         <UInput
           icon="i-lucide-mail"
           v-model="form.email"
+          :readonly="!!link.token"
           name="email"
           type="email"
           autocomplete="username"

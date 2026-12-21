@@ -26,6 +26,8 @@ type Tx struct {
 	CatalogBuild *CatalogBuildClient
 	// ConsoleToken is the client for interacting with the ConsoleToken builders.
 	ConsoleToken *ConsoleTokenClient
+	// EmailVerification is the client for interacting with the EmailVerification builders.
+	EmailVerification *EmailVerificationClient
 	// Firewall is the client for interacting with the Firewall builders.
 	Firewall *FirewallClient
 	// FirewallResource is the client for interacting with the FirewallResource builders.
@@ -217,6 +219,7 @@ func (tx *Tx) init() {
 	tx.BackupTombstone = NewBackupTombstoneClient(tx.config)
 	tx.CatalogBuild = NewCatalogBuildClient(tx.config)
 	tx.ConsoleToken = NewConsoleTokenClient(tx.config)
+	tx.EmailVerification = NewEmailVerificationClient(tx.config)
 	tx.Firewall = NewFirewallClient(tx.config)
 	tx.FirewallResource = NewFirewallResourceClient(tx.config)
 	tx.FirewallRule = NewFirewallRuleClient(tx.config)

@@ -28,6 +28,7 @@ const (
 	CodeDiskShrinkNotAllowed       ErrorCode = "disk_shrink_not_allowed"
 	CodeDownloadFailed             ErrorCode = "download_failed"
 	CodeEmailTaken                 ErrorCode = "email_taken"
+	CodeEmailVerificationRequired  ErrorCode = "email_verification_required"
 	CodeEnrollmentExpired          ErrorCode = "enrollment_expired"
 	CodeEnrollmentInvalid          ErrorCode = "enrollment_invalid"
 	CodeEnrollmentState            ErrorCode = "enrollment_state"
@@ -141,6 +142,7 @@ var (
 	ErrConflict                   = &Error{Code: CodeConflict}
 	ErrDiskShrinkNotAllowed       = &Error{Code: CodeDiskShrinkNotAllowed}
 	ErrEmailTaken                 = &Error{Code: CodeEmailTaken}
+	ErrEmailVerificationRequired  = &Error{Code: CodeEmailVerificationRequired}
 	ErrEnrollmentExpired          = &Error{Code: CodeEnrollmentExpired}
 	ErrEnrollmentInvalid          = &Error{Code: CodeEnrollmentInvalid}
 	ErrEnrollmentState            = &Error{Code: CodeEnrollmentState}
@@ -248,6 +250,7 @@ func KnownCodes() []ErrorCode {
 		CodeDiskShrinkNotAllowed,
 		CodeDownloadFailed,
 		CodeEmailTaken,
+		CodeEmailVerificationRequired,
 		CodeEnrollmentExpired,
 		CodeEnrollmentInvalid,
 		CodeEnrollmentState,

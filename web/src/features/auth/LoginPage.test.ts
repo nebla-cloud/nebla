@@ -480,3 +480,23 @@ describe('LoginPage', () => {
     })
   })
 })
+
+it('only shows the activation screen when login explicitly requires email verification', async () => {
+  await loadSession()
+  useSession().manifest.value!.email_verification = true
+  const { wrapper } = await mountLogin()
+  let code = 'forbidden'
+  server.use(
+    http.post('*/v1/auth/login', () => json(403, { error: { code, message: 'Request refused' } })),
+  )
+  await wrapper.get('input[name=email]').setValue('user@example.test')
+  await wrapper.get('input[name=password]').setValue('test-password')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Request refused')
+  code = 'email_verification_required'
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Resend verification email')
+  expect(wrapper.text()).toContain('user@example.test')
+})

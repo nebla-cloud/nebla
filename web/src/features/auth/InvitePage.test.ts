@@ -231,3 +231,22 @@ describe('InvitePage', () => {
     expect(fn).toHaveBeenCalledOnce()
   })
 })
+
+it('requests proof bound to the invitation before accepting a new user', async () => {
+  usePreview({ can_create_account: true })
+  let sent: unknown
+  server.use(
+    http.post('*/v1/auth/request-verification', async ({ request }) => {
+      sent = await request.json()
+      return new Response(null, { status: 204 })
+    }),
+  )
+  const { wrapper } = await open(null)
+  useSession().manifest.value!.email_verification = true
+  await flushPromises()
+  expect(wrapper.find('[name="password"]').exists()).toBe(false)
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(sent).toEqual({ email: preview.email, invite_token: 'tok' })
+  expect(wrapper.text()).toContain('Check your inbox')
+})

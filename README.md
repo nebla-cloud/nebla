@@ -148,8 +148,7 @@ The panel reads its settings from environment variables. With compose they go in
 | `PANEL_MAX_PROJECTS_PER_USER` | `3` |
 
 - **`PANEL_LISTEN`**: HTTP listen address.
-- **`PANEL_SMTP_URL`**: `smtp://user:pass@host:587?from=panel@example.com` or `smtps://...`. Without it, invite mails
-  are not sent.
+- **`PANEL_SMTP_URL`**: `smtp://user:pass@host:587?from=panel@example.com` or `smtps://...`. See [Email](#email) for verification and notifications.
 - **`PANEL_TRUSTED_PROXIES`**: Comma-separated CIDRs of reverse proxies. When a request comes from one, the client IP
   for rate limits is the rightmost `X-Forwarded-For` address that isn't a trusted proxy. Leave it empty when nothing
   sits in front of the panel.
@@ -158,6 +157,24 @@ The panel reads its settings from environment variables. With compose they go in
   unlimited, and admins can change any project's quota.
 - **`PANEL_MAX_PROJECTS_PER_USER`**: How many projects a non-admin user may own. `0` means unlimited. Panel admins are
   never capped.
+
+### Email
+
+Leave `PANEL_SMTP_URL` empty to run without email. Signup and invitation links still work, and admins can change
+email addresses immediately. Set it to enable mail and use a `PANEL_BASE_URL` that recipients can reach.
+
+- New users verify their inbox before choosing a password, including people using a shared project invite.
+  Users created by an admin must verify before login. The first admin and existing users keep access.
+- For address changes, the original address stays active until the new one is confirmed. Confirmation signs
+  the user out on all devices and sends a notice to the old address.
+- Verification links work once and expire after 24 hours. Requests are rate-limited per address and IP.
+  If delivery fails, request a new link. An admin can resubmit a pending address change.
+- Nebla also sends welcome emails, project invitations, role and access updates, and notices for password,
+  two-factor authentication and passkey changes. Passwords are never emailed.
+
+To preview every HTML and plain-text message locally with sample data, run
+`NEBLA_MAIL_PREVIEW=/tmp/nebla-emails.html go test -count=1 ./internal/mail -run TestPreviewMessages`
+and open the generated file. This sends no mail.
 
 ### Backup storage
 

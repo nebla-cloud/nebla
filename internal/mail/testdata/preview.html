@@ -1,0 +1,161 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Nebla email previews</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+      body {
+        margin: 0;
+        font: 14px system-ui;
+        color: var(--foreground, inherit);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      header,
+      nav,
+      .modes {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      header {
+        justify-content: space-between;
+        gap: 12px;
+      }
+      select,
+      button {
+        background: var(--card, white);
+        font: inherit;
+        color: var(--foreground, #222);
+        border: 1px solid var(--border, #ccc);
+        border-radius: 8px;
+        height: 34px;
+        padding: 0 10px;
+        cursor: pointer;
+      }
+      select {
+        max-width: min(100%, 275px);
+        font-weight: 550;
+      }
+      button[aria-pressed="true"] {
+        background: var(--foreground, #222);
+        color: var(--background, white);
+      }
+      .modes {
+        font-size: 12px;
+      }
+      #subject {
+        margin: 16px 0 10px;
+        font-size: 14px;
+        font-weight: 550;
+      }
+      #stage {
+        overflow: hidden;
+        background: #f6f8fa;
+        border: 1px solid var(--border, #ddd);
+        border-radius: var(--radius, 12px);
+        margin: auto;
+      }
+      iframe {
+        border: none;
+        width: 100%;
+        display: block;
+        height: 650px;
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        line-height: 1.65;
+        margin: 0;
+        padding: 20px;
+        font-size: 14px;
+        color: #242b33;
+      }
+      footer {
+        margin-top: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--muted-foreground, #888);
+      }
+      nav button {
+        font-size: 16px;
+        padding: 0 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <select aria-label="Email template" id="list"></select>
+      <div class="modes">
+        <button>Desktop</button><button>Mobile</button
+        ><button>Plain text</button>
+      </div>
+    </header>
+    <div id="subject"></div>
+    <div id="stage">
+      <iframe title="Message" sandbox="allow-same-origin"></iframe>
+      <pre hidden></pre>
+    </div>
+    <footer>
+      <span id="count"></span><span>Sample data · Links disabled</span>
+      <nav>
+        <button aria-label="Previous">←</button
+        ><button aria-label="Next">→</button>
+      </nav>
+    </footer>
+    <script>
+      const items = PREVIEW_DATA,
+        logo = "data:image/png;base64,LOGO_DATA",
+        choose = document.querySelector("select"),
+        frame = document.querySelector("iframe"),
+        plain = document.querySelector("pre"),
+        btns = [...document.querySelectorAll(".modes button")];
+      let mode = 0;
+      items.forEach((x, i) => choose.add(new Option(x.title, i)));
+      function display() {
+        const x = items[choose.selectedIndex];
+        document.querySelector("#subject").textContent = x.subject;
+        document.querySelector("#count").textContent =
+          choose.selectedIndex + 1 + " of " + items.length;
+        btns.forEach((b, i) => b.setAttribute("aria-pressed", i === mode));
+        document.querySelector("#stage").style.maxWidth =
+          mode === 1 ? "375px" : "100%";
+        frame.style.display = mode === 2 ? "none" : "block";
+        plain.hidden = mode !== 2;
+        plain.textContent = x.text;
+        frame.onload = () => {
+          frame.style.height =
+            frame.contentDocument.querySelector("table").offsetHeight +
+            1 +
+            "px";
+        };
+        frame.srcdoc = x.html.replace("cid:lockup@nebla", logo);
+      }
+      choose.onchange = display;
+      btns.forEach(
+        (b, i) =>
+          (b.onclick = () => {
+            mode = i;
+            display();
+          }),
+      );
+      document.querySelectorAll("nav button").forEach(
+        (b, i) =>
+          (b.onclick = () => {
+            choose.selectedIndex =
+              (choose.selectedIndex + (i ? 1 : -1) + items.length) %
+              items.length;
+            display();
+          }),
+      );
+      display();
+      window.addEventListener("resize", display);
+    </script>
+  </body>
+</html>

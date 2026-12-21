@@ -988,6 +988,9 @@ type Credentials struct {
 	Email    string `json:"email"`
 	Name     string `json:"name"`
 	Password string `json:"password"`
+
+	// VerificationToken Email proof for self-signup only.
+	VerificationToken *string `json:"verification_token,omitempty"`
 }
 
 // EnrollCheck defines model for EnrollCheck.
@@ -2198,9 +2201,12 @@ type UiManifest struct {
 		PrimaryColor string `json:"primary_color"`
 		ProductName  string `json:"product_name"`
 	} `json:"branding"`
-	PasskeyOrigin *string `json:"passkey_origin"`
-	SetupRequired bool    `json:"setup_required"`
-	SignupEnabled bool    `json:"signup_enabled"`
+
+	// EmailVerification New accounts require proof of email ownership.
+	EmailVerification *bool   `json:"email_verification,omitempty"`
+	PasskeyOrigin     *string `json:"passkey_origin"`
+	SetupRequired     bool    `json:"setup_required"`
+	SignupEnabled     bool    `json:"signup_enabled"`
 }
 
 // User defines model for User.
@@ -2417,6 +2423,24 @@ type PostAuthLoginJSONBody struct {
 	TotpCode *string `json:"totp_code,omitempty"`
 }
 
+// PostRequestVerificationJSONBody defines parameters for PostRequestVerification.
+type PostRequestVerificationJSONBody struct {
+	Email       string  `json:"email"`
+	InviteToken *string `json:"invite_token,omitempty"`
+
+	// Pending Resend an administrator-initiated verification.
+	Pending *bool `json:"pending,omitempty"`
+
+	// PreviousToken Required to resend a pending address change.
+	PreviousToken *string `json:"previous_token,omitempty"`
+}
+
+// PostVerifyEmailJSONBody defines parameters for PostVerifyEmail.
+type PostVerifyEmailJSONBody struct {
+	Email string `json:"email"`
+	Token string `json:"token"`
+}
+
 // PostEnrollReportJSONBody defines parameters for PostEnrollReport.
 type PostEnrollReportJSONBody = stdjson.RawMessage
 
@@ -2508,6 +2532,9 @@ type GetImagesParams struct {
 type PostInviteAcceptJSONBody struct {
 	Name     *string `json:"name,omitempty"`
 	Password *string `json:"password,omitempty"`
+
+	// VerificationToken Required for new users when email_verification is enabled.
+	VerificationToken *string `json:"verification_token,omitempty"`
 }
 
 // GetLocationsParams defines parameters for GetLocations.
@@ -2796,6 +2823,9 @@ type PostAuthLoginJSONRequestBody PostAuthLoginJSONBody
 // PostAuthPasskeyFinishJSONRequestBody defines body for PostAuthPasskeyFinish for application/json ContentType.
 type PostAuthPasskeyFinishJSONRequestBody = PasskeyFinishInput
 
+// PostRequestVerificationJSONRequestBody defines body for PostRequestVerification for application/json ContentType.
+type PostRequestVerificationJSONRequestBody PostRequestVerificationJSONBody
+
 // PostAuthTotpDisableJSONRequestBody defines body for PostAuthTotpDisable for application/json ContentType.
 type PostAuthTotpDisableJSONRequestBody = TotpDisable
 
@@ -2804,6 +2834,9 @@ type PostAuthTotpEnrollJSONRequestBody = TotpEnroll
 
 // PostAuthTotpVerifyJSONRequestBody defines body for PostAuthTotpVerify for application/json ContentType.
 type PostAuthTotpVerifyJSONRequestBody = TotpCode
+
+// PostVerifyEmailJSONRequestBody defines body for PostVerifyEmail for application/json ContentType.
+type PostVerifyEmailJSONRequestBody PostVerifyEmailJSONBody
 
 // PostEnrollReportJSONRequestBody defines body for PostEnrollReport for application/json ContentType.
 type PostEnrollReportJSONRequestBody = PostEnrollReportJSONBody
@@ -3219,6 +3252,9 @@ type ServerInterface interface {
 	// PostAuthPasskeyFinish Finish a passkey login and set the session cookie
 	// (POST /auth/passkey/finish)
 	PostAuthPasskeyFinish(w http.ResponseWriter, r *http.Request)
+	// PostRequestVerification Email a single-use link for signup, a new invitee, or a pending address
+	// (POST /auth/request-verification)
+	PostRequestVerification(w http.ResponseWriter, r *http.Request)
 	// PostAuthTotpDisable Disable TOTP
 	// (POST /auth/totp/disable)
 	PostAuthTotpDisable(w http.ResponseWriter, r *http.Request)
@@ -3228,6 +3264,9 @@ type ServerInterface interface {
 	// PostAuthTotpVerify Confirm enrollment and enable TOTP
 	// (POST /auth/totp/verify)
 	PostAuthTotpVerify(w http.ResponseWriter, r *http.Request)
+	// PostVerifyEmail Confirm an administrator-created account or email address change
+	// (POST /auth/verify-email)
+	PostVerifyEmail(w http.ResponseWriter, r *http.Request)
 	// GetEnrollScript The online Proxmox setup script, as plain text so a browser shows it
 	// (GET /enroll.sh)
 	GetEnrollScript(w http.ResponseWriter, r *http.Request)
@@ -3903,6 +3942,12 @@ func (_ Unimplemented) PostAuthPasskeyFinish(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// PostRequestVerification Email a single-use link for signup, a new invitee, or a pending address
+// (POST /auth/request-verification)
+func (_ Unimplemented) PostRequestVerification(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // PostAuthTotpDisable Disable TOTP
 // (POST /auth/totp/disable)
 func (_ Unimplemented) PostAuthTotpDisable(w http.ResponseWriter, r *http.Request) {
@@ -3918,6 +3963,12 @@ func (_ Unimplemented) PostAuthTotpEnroll(w http.ResponseWriter, r *http.Request
 // PostAuthTotpVerify Confirm enrollment and enable TOTP
 // (POST /auth/totp/verify)
 func (_ Unimplemented) PostAuthTotpVerify(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostVerifyEmail Confirm an administrator-created account or email address change
+// (POST /auth/verify-email)
+func (_ Unimplemented) PostVerifyEmail(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6146,6 +6197,20 @@ func (siw *ServerInterfaceWrapper) PostAuthPasskeyFinish(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// PostRequestVerification operation middleware
+func (siw *ServerInterfaceWrapper) PostRequestVerification(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostRequestVerification(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PostAuthTotpDisable operation middleware
 func (siw *ServerInterfaceWrapper) PostAuthTotpDisable(w http.ResponseWriter, r *http.Request) {
 
@@ -6179,6 +6244,20 @@ func (siw *ServerInterfaceWrapper) PostAuthTotpVerify(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostAuthTotpVerify(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostVerifyEmail operation middleware
+func (siw *ServerInterfaceWrapper) PostVerifyEmail(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostVerifyEmail(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10157,6 +10236,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/signup", wrapper.PostSignup)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/auth/request-verification", wrapper.PostRequestVerification)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/auth/verify-email", wrapper.PostVerifyEmail)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/auth/login", wrapper.PostAuthLogin)
@@ -15493,6 +15578,53 @@ func (response PostAuthPasskeyFinishdefaultJSONResponse) VisitPostAuthPasskeyFin
 	return err
 }
 
+type PostRequestVerificationRequestObject struct {
+	Body *PostRequestVerificationJSONRequestBody
+}
+
+type PostRequestVerificationResponseObject interface {
+	VisitPostRequestVerificationResponse(w http.ResponseWriter) error
+}
+
+type PostRequestVerification204Response struct {
+}
+
+func (response PostRequestVerification204Response) VisitPostRequestVerificationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostRequestVerification429JSONResponse struct{ ErrorJSONResponse }
+
+func (response PostRequestVerification429JSONResponse) VisitPostRequestVerificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostRequestVerificationdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PostRequestVerificationdefaultJSONResponse) VisitPostRequestVerificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostAuthTotpDisableRequestObject struct {
 	Body *PostAuthTotpDisableJSONRequestBody
 }
@@ -15674,6 +15806,53 @@ type PostAuthTotpVerifydefaultJSONResponse struct {
 }
 
 func (response PostAuthTotpVerifydefaultJSONResponse) VisitPostAuthTotpVerifyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostVerifyEmailRequestObject struct {
+	Body *PostVerifyEmailJSONRequestBody
+}
+
+type PostVerifyEmailResponseObject interface {
+	VisitPostVerifyEmailResponse(w http.ResponseWriter) error
+}
+
+type PostVerifyEmail204Response struct {
+}
+
+func (response PostVerifyEmail204Response) VisitPostVerifyEmailResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PostVerifyEmail422JSONResponse struct{ ErrorJSONResponse }
+
+func (response PostVerifyEmail422JSONResponse) VisitPostVerifyEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostVerifyEmaildefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PostVerifyEmaildefaultJSONResponse) VisitPostVerifyEmailResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -26613,6 +26792,9 @@ type StrictServerInterface interface {
 	// PostAuthPasskeyFinish Finish a passkey login and set the session cookie
 	// (POST /auth/passkey/finish)
 	PostAuthPasskeyFinish(ctx context.Context, request PostAuthPasskeyFinishRequestObject) (PostAuthPasskeyFinishResponseObject, error)
+	// PostRequestVerification Email a single-use link for signup, a new invitee, or a pending address
+	// (POST /auth/request-verification)
+	PostRequestVerification(ctx context.Context, request PostRequestVerificationRequestObject) (PostRequestVerificationResponseObject, error)
 	// PostAuthTotpDisable Disable TOTP
 	// (POST /auth/totp/disable)
 	PostAuthTotpDisable(ctx context.Context, request PostAuthTotpDisableRequestObject) (PostAuthTotpDisableResponseObject, error)
@@ -26622,6 +26804,9 @@ type StrictServerInterface interface {
 	// PostAuthTotpVerify Confirm enrollment and enable TOTP
 	// (POST /auth/totp/verify)
 	PostAuthTotpVerify(ctx context.Context, request PostAuthTotpVerifyRequestObject) (PostAuthTotpVerifyResponseObject, error)
+	// PostVerifyEmail Confirm an administrator-created account or email address change
+	// (POST /auth/verify-email)
+	PostVerifyEmail(ctx context.Context, request PostVerifyEmailRequestObject) (PostVerifyEmailResponseObject, error)
 	// GetEnrollScript The online Proxmox setup script, as plain text so a browser shows it
 	// (GET /enroll.sh)
 	GetEnrollScript(ctx context.Context, request GetEnrollScriptRequestObject) (GetEnrollScriptResponseObject, error)
@@ -28522,6 +28707,37 @@ func (sh *strictHandler) PostAuthPasskeyFinish(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// PostRequestVerification operation middleware
+func (sh *strictHandler) PostRequestVerification(w http.ResponseWriter, r *http.Request) {
+	var request PostRequestVerificationRequestObject
+
+	var body PostRequestVerificationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostRequestVerification(ctx, request.(PostRequestVerificationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostRequestVerification")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostRequestVerificationResponseObject); ok {
+		if err := validResponse.VisitPostRequestVerificationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PostAuthTotpDisable operation middleware
 func (sh *strictHandler) PostAuthTotpDisable(w http.ResponseWriter, r *http.Request) {
 	var request PostAuthTotpDisableRequestObject
@@ -28608,6 +28824,37 @@ func (sh *strictHandler) PostAuthTotpVerify(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostAuthTotpVerifyResponseObject); ok {
 		if err := validResponse.VisitPostAuthTotpVerifyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostVerifyEmail operation middleware
+func (sh *strictHandler) PostVerifyEmail(w http.ResponseWriter, r *http.Request) {
+	var request PostVerifyEmailRequestObject
+
+	var body PostVerifyEmailJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostVerifyEmail(ctx, request.(PostVerifyEmailRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostVerifyEmail")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostVerifyEmailResponseObject); ok {
+		if err := validResponse.VisitPostVerifyEmailResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -23,6 +23,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/apigen"
 	"github.com/nebla-cloud/nebla/internal/auth"
+	"github.com/nebla-cloud/nebla/internal/mail"
 )
 
 var errPasskeysOff = apierr.New(http.StatusNotFound, "not_found", "not found")
@@ -89,6 +90,7 @@ func (s *server) PostMePasskeysFinish(ctx context.Context, req apigen.PostMePass
 	if err != nil {
 		return nil, err
 	}
+	s.auth.Notify(ctx, u.Email, mail.PasskeyAdded)
 	return apigen.PostMePasskeysFinish201JSONResponse(apiPasskey(p)), nil
 }
 
@@ -106,6 +108,7 @@ func (s *server) DeleteMePasskey(ctx context.Context, req apigen.DeleteMePasskey
 	if err := s.passkeys.Remove(ctx, u.ID, req.Id, sessionToken(ctx)); err != nil {
 		return nil, err
 	}
+	s.auth.Notify(ctx, u.Email, mail.PasskeyRemoved)
 	return apigen.DeleteMePasskey204Response{}, nil
 }
 

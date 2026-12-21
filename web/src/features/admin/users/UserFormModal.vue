@@ -31,7 +31,7 @@ const props = defineProps<{ user?: AdminUser }>()
 const emit = defineEmits<{ saved: [user: AdminUser] }>()
 const open = defineModel<boolean>('open', { default: false })
 
-const { me } = useSession()
+const { me, manifest } = useSession()
 const create = useCreateUser()
 const update = useUpdateUser()
 
@@ -94,7 +94,9 @@ async function submit() {
     :description="
       user
         ? 'Change their name, email or role.'
-        : 'Nebla won’t email this user. Send them their password yourself.'
+        : manifest?.email_verification
+          ? 'Nebla will send a verification link. Share their password separately.'
+          : 'Nebla won’t email this user. Send them their password yourself.'
     "
   >
     <template #body>
@@ -106,7 +108,11 @@ async function submit() {
         <UFormField label="Email" name="email" :error="errors.email">
           <UInput v-model="email" name="email" type="email" autocomplete="off" class="w-full" />
         </UFormField>
-        <p v-if="emailChanged" class="text-sm text-muted">
+        <p v-if="emailChanged && manifest?.email_verification" class="text-sm text-muted">
+          Nebla will send a verification link to the new address. The current address stays active
+          until they confirm the change, then they’ll be signed out.
+        </p>
+        <p v-else-if="emailChanged" class="text-sm text-muted">
           They'll be signed out and log in with the new email.
         </p>
         <UFormField
