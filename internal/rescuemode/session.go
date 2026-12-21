@@ -29,18 +29,19 @@ const (
 )
 
 type Session struct {
-	ID                       string
-	ActionID                 int64
-	Node, Storage            string
-	VMID                     int
-	Force, Start, WasRunning bool
-	EnteredAt                *time.Time
-	ErrorCode                string
-	Original, Before, Patch  map[string]string
-	Live, Seed               string
-	LiveSize, SeedSize       int64
-	SeedInput                *Seed
-	Step, Intent, UPID       string
+	ID                      string
+	ActionID                int64
+	Node, Storage           string
+	VMID                    int
+	Force, Start            bool
+	StartAction             int64
+	EnteredAt               *time.Time
+	ErrorCode               string
+	Original, Before, Patch map[string]string
+	Live, Seed              string
+	LiveSize, SeedSize      int64
+	SeedInput               *Seed
+	Step, Intent, UPID      string
 }
 
 type Seed struct {

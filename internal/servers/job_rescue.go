@@ -20,6 +20,7 @@ import (
 	"database/sql"
 	"errors"
 	"maps"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -318,7 +319,7 @@ func (r *rescueRun) run(ctx context.Context) error {
 		}
 		j.Original = rm.Snapshot(cfg)
 		j.Before = j.Original
-		j.WasRunning = r.power == "running"
+
 		if err = r.save(ctx); err != nil {
 			return err
 		}
@@ -360,7 +361,7 @@ func (r *rescueRun) run(ctx context.Context) error {
 			if !r.enter && !j.Start {
 				return nil
 			}
-			if j.Step == "started" {
+			if j.Step == "started" && j.StartAction == j.ActionID {
 				return errUnsettled
 			}
 			j.Step = "normal"
@@ -454,25 +455,45 @@ func (r *rescueRun) issue(ctx context.Context, op string) error {
 		return rm.ErrConflict
 	}
 	j.Before, j.Patch = rm.Snapshot(cfg), nil
+	if op == "start" {
+		j.StartAction = j.ActionID
+	}
 	j.Intent = op
 	j.UPID = ""
 	if err = r.save(ctx); err != nil {
 		return err
 	}
+	// Once intent is durable, finish dispatch and recording the reply even
+	// during graceful shutdown. Task polling remains cancellable.
+	send, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	defer cancel()
 	var up pve.UPID
 	if op == "shutdown" {
-		up, err = r.pc.Shutdown(ctx, j.Node, j.VMID, 120*time.Second)
+		up, err = r.pc.Shutdown(send, j.Node, j.VMID, 120*time.Second)
 	} else {
 		if op == "stop" {
 			r.o.Logger.Warn("forced rescue power off", "server_id", r.row.ID, "action_id", j.ActionID)
 		}
-		up, err = r.pc.Power(ctx, j.Node, j.VMID, pve.PowerOp(op))
+		up, err = r.pc.Power(send, j.Node, j.VMID, pve.PowerOp(op))
 	}
 	if err != nil {
+		var httpErr *pve.Error
+		var opErr *net.OpError
+		rejected := errors.As(err, &httpErr) && (httpErr.Status == 503 || httpErr.Status >= 400 && httpErr.Status < 500 && httpErr.Status != 408)
+		if rejected || errors.As(err, &opErr) && opErr.Op == "dial" || errors.Is(err, pve.ErrFingerprint) {
+			j.Intent = ""
+			if e := r.save(send); e != nil {
+				return e
+			}
+			return err
+		}
+		if op == "start" {
+			return r.settle(ctx)
+		}
 		return err
 	}
 	j.UPID = string(up)
-	if err = r.save(ctx); err != nil {
+	if err = r.save(send); err != nil {
 		return err
 	}
 	return r.settle(ctx)
@@ -481,42 +502,54 @@ func (r *rescueRun) issue(ctx context.Context, op string) error {
 func (r *rescueRun) settle(ctx context.Context) error {
 	j := r.j
 	op := j.Intent
-	want := "stopped"
-	if op == "start" {
-		want = "running"
-	}
+	var task *pve.TaskError
 	if j.UPID == "" {
-		return errUnsettled
-	} else if err := r.pc.WaitTask(ctx, j.Node, pve.UPID(j.UPID)); err != nil {
-		var task *pve.TaskError
-		if !errors.As(err, &task) {
+		if op != "start" {
+			return errUnsettled
+		}
+		cfg, err := r.read(ctx)
+		if err != nil {
 			return err
 		}
-		if _, e := r.read(ctx); e != nil {
-			return e
+		if r.power != "running" || !maps.Equal(rm.Snapshot(cfg), j.Before) || !(j.RescueReady(cfg) || j.NormalReady(cfg)) {
+			return errUnsettled
 		}
-		j.Intent = ""
-		j.UPID = ""
-		if r.power != want {
-			if op == "shutdown" && strings.Contains(task.ExitStatus, "powerdown failed") {
-				if j.Force {
-					return r.issue(ctx, "stop")
-				}
-				return errShutdown
-			}
-			return err
-		}
-	}
-	if err := waitStatus(ctx, r.pc, j.VMID, want, r.o.PowerWait, r.o.PollInterval); err != nil {
+	} else if err := r.pc.WaitTask(ctx, j.Node, pve.UPID(j.UPID)); err != nil && !errors.As(err, &task) {
 		return err
 	}
-	j.Intent = ""
-	j.UPID = ""
-	j.Step = "stopped"
-	if op == "start" {
-		j.Step = "started"
+	// A finished task is no longer outstanding, even if the guest has
+	// changed power state again. Never wait forever for a historical state.
+	j.Intent, j.UPID = "", ""
+	if task == nil {
+		j.Step = "stopped"
+		if op == "start" {
+			j.Step = "started"
+		}
 	}
-	return r.save(ctx)
+	if err := r.save(ctx); err != nil {
+		return err
+	}
+	if task == nil {
+		return nil
+	}
+	if _, err := r.read(ctx); err != nil {
+		return err
+	}
+	if (op == "start") == (r.power == "running") {
+		if op == "start" {
+			j.Step = "started"
+		} else {
+			j.Step = "stopped"
+		}
+		return r.save(ctx)
+	}
+	if op == "shutdown" && strings.Contains(task.ExitStatus, "powerdown failed") {
+		if j.Force {
+			return r.issue(ctx, "stop")
+		}
+		return errShutdown
+	}
+	return task
 }
 
 func CheckRescueBoot(ctx context.Context, pc pve.Client, row *ent.Server) error {

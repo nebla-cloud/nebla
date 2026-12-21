@@ -18,8 +18,11 @@ package servers_test
 import (
 	"context"
 	"io"
+	"net"
 	"net/http"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/pve"
@@ -222,4 +225,96 @@ func TestRescueSeedCleanupAndCache(t *testing.T) {
 		require.Equal(t, live, e.App.Ent.RescueMedia.Query().OnlyX(ctx).Volid)
 	}
 	require.Len(t, e.App.PVE.Downloads(), 1)
+}
+
+type powerFault struct {
+	pve.Client
+	fault   string
+	cancel  context.CancelFunc
+	stopped func()
+	start   pve.UPID
+}
+
+func (c *powerFault) Shutdown(ctx context.Context, n string, v int, d time.Duration) (pve.UPID, error) {
+	switch c.fault {
+	case "503":
+		return "", &pve.Error{Status: 503, Message: "service unavailable"}
+	case "dial":
+		return "", &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
+	case "unknown":
+		return "", io.ErrUnexpectedEOF
+	}
+	up, err := c.Client.Shutdown(ctx, n, v, d)
+	if c.fault == "cancel" {
+		c.cancel()
+	}
+	return up, err
+}
+func (c *powerFault) Power(ctx context.Context, n string, v int, op pve.PowerOp) (pve.UPID, error) {
+	up, err := c.Client.Power(ctx, n, v, op)
+	if op == pve.PowerStart && err == nil {
+		c.start = up
+		if c.fault == "lost" {
+			if err = c.Client.WaitTask(ctx, n, up); err != nil {
+				return "", err
+			}
+			return "", io.ErrUnexpectedEOF
+		}
+	}
+	return up, err
+}
+func (c *powerFault) WaitTask(ctx context.Context, n string, up pve.UPID) error {
+	err := c.Client.WaitTask(ctx, n, up)
+	if err == nil && up == c.start && c.fault == "stopped" {
+		c.stopped()
+	}
+	return err
+}
+func TestRescuePowerFaults(t *testing.T) {
+	for _, fault := range []string{"503", "dial", "cancel", "lost", "unknown", "stopped"} {
+		t.Run(fault, func(t *testing.T) {
+			e, w := directEnv(t)
+			id := builtServer(t, e, w, "broken").ServerID
+			v := vmidOf(t, e, id)
+			vm, _ := e.App.PVE.VM(v)
+			e.App.PVE.SetNodeVersion(vm.Node, "9.2.32")
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			pc, err := e.App.Catalog.ProxmoxFor(ctx, e.Location)
+			require.NoError(t, err)
+			hook := &powerFault{Client: pc, fault: fault, cancel: cancel, stopped: func() { e.App.PVE.SetVMStatus(v, "stopped") }}
+			o := opts(e)
+			o.PowerWait = 200 * time.Millisecond
+			o.Catalog = catalog.New(o.SQL, o.Ent, catalog.Options{SecretKey: []byte(testutil.SecretKey), NewClient: func(pve.Conn) pve.Client { return hook }})
+			aid := startAction(t, e, id, "enter_rescue", map[string]any{})
+			args := queuedArgs[servers.RescueArgs](t, e, aid)
+			err = servers.NewRescueWorker(o).Work(ctx, jobOf(args, servers.MaxAttempts))
+			if fault == "cancel" {
+				require.ErrorIs(t, err, context.Canceled)
+			} else {
+				require.NoError(t, err)
+			}
+			ctx = context.Background()
+			row := e.App.Ent.Server.GetX(ctx, id)
+			switch fault {
+			case "503", "dial":
+				require.Equal(t, "inactive", row.RescueState)
+			case "unknown":
+				require.Equal(t, "recovery_required", row.RescueState)
+				require.Equal(t, "shutdown", row.RescueSession.Intent)
+			case "cancel":
+				require.NotEmpty(t, row.RescueSession.UPID)
+			case "lost":
+				require.Equal(t, "active", row.RescueState)
+			case "stopped":
+				require.Empty(t, row.RescueSession.UPID)
+				require.Empty(t, row.RescueSession.Intent)
+				require.Equal(t, "recovery_required", row.RescueState)
+				hook.fault = ""
+				a := startAction(t, e, id, "exit_rescue", map[string]any{})
+				require.NoError(t, servers.NewRescueWorker(o).Work(ctx, jobOf(queuedArgs[servers.RescueArgs](t, e, a), 1)))
+				waitOK(t, e, a)
+			}
+		})
+	}
 }
