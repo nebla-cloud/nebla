@@ -21,6 +21,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -662,4 +663,51 @@ func TestPasskeyLoginRacesAdminRemove(t *testing.T) {
 	}
 	t.Logf("deadlocks: %d, logins: %d of %d", deadlocks, logins, iterations)
 	require.Zero(t, deadlocks)
+}
+
+func TestPasskeyLoginNeedsActivation(t *testing.T) {
+	e := newPKEnv(t, pkOrigin)
+	ctx := t.Context()
+	active := e.user(t, "active@example.com")
+	activeKey := testutil.NewAuthenticator(pkOrigin, icloudAAGUID)
+	e.register(t, active.ID, activeKey)
+	on, gateErr := true, error(nil)
+	inTx := false
+	e.svc.EnableEmail(&countingSender{}, "https://panel.example.test", slog.New(slog.DiscardHandler),
+		func(_ context.Context, db *ent.Client) (bool, error) { inTx = db != e.db; return on, gateErr })
+	pending, err := e.svc.AdminCreateUser(ctx, "pending@example.com", pw, "P", false)
+	require.NoError(t, err)
+	pendingKey := testutil.NewAuthenticator(pkOrigin, icloudAAGUID)
+	e.register(t, pending.ID, pendingKey)
+
+	login := func(a *testutil.Authenticator) (string, error) {
+		t.Helper()
+		id, opts, err := e.pk.BeginLogin(ctx, rpName)
+		require.NoError(t, err)
+		_, tok, err := e.pk.FinishLogin(ctx, id, a.Assert(opts))
+		return tok, err
+	}
+	sessions := func() int { return e.db.Session.Query().CountX(ctx) }
+
+	tok, err := login(pendingKey)
+	requireCode(t, err, http.StatusForbidden, "email_verification_required")
+	require.Empty(t, tok)
+	require.Zero(t, sessions())
+	_, err = login(activeKey)
+	require.NoError(t, err)
+	require.True(t, inTx)
+	require.Equal(t, 1, sessions())
+
+	gateErr = errors.New("settings are down")
+	for _, a := range []*testutil.Authenticator{pendingKey, activeKey} {
+		tok, err = login(a)
+		require.ErrorIs(t, err, gateErr)
+		require.Empty(t, tok)
+	}
+	require.Equal(t, 1, sessions())
+
+	on, gateErr = false, nil
+	_, err = login(pendingKey)
+	require.NoError(t, err)
+	require.Equal(t, 2, sessions())
 }

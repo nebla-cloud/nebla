@@ -359,3 +359,40 @@ func TestEmailGateDatabaseErrorFailsRequests(t *testing.T) {
 	require.Equal(t, 2, app.Ent.User.Query().CountX(t.Context()))
 	require.Equal(t, owner.Email, app.Ent.User.GetX(t.Context(), owner.ID).Email)
 }
+
+func TestPanelEmailBlocksPendingPasskeyLogin(t *testing.T) {
+	app := testutil.NewApp(t, testutil.Localhost)
+	admin := app.LoginAdmin()
+	srv := mailtest.Start(t, mailtest.Options{Auth: true})
+	configure := func() {
+		t.Helper()
+		res := admin.Send(http.MethodPut, emailSettingsPath, emailInput(srv))
+		require.Equal(t, 200, res.StatusCode, app.Body(res))
+	}
+	remove := func() {
+		t.Helper()
+		require.Equal(t, 204, admin.Send(http.MethodDelete, emailSettingsPath, nil).StatusCode)
+	}
+	const email = "staff@example.test"
+	configure()
+	require.Equal(t, 201, admin.Send(http.MethodPost, "/v1/admin/users",
+		map[string]string{"email": email, "name": "Staff", "password": testutil.Password}).StatusCode)
+	remove()
+	key := addPasskey(t, app, app.Login(email))
+	login := func() *http.Response {
+		t.Helper()
+		ch := decodeJSON[challenge](t, app, app.PostJSON("/v1/auth/passkey/begin", nil), 200)
+		return app.PostJSON("/v1/auth/passkey/finish", map[string]any{"challenge_id": ch.ChallengeID, "credential": key.Assert(ch.Options)})
+	}
+
+	configure()
+	before := app.Ent.Session.Query().CountX(t.Context())
+	res := login()
+	require.Equal(t, 403, res.StatusCode)
+	require.Empty(t, res.Cookies())
+	require.Equal(t, "email_verification_required", errCode(t, app, res))
+	require.Equal(t, before, app.Ent.Session.Query().CountX(t.Context()))
+	remove()
+	require.Equal(t, 200, login().StatusCode)
+	require.Equal(t, before+1, app.Ent.Session.Query().CountX(t.Context()))
+}

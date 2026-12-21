@@ -129,7 +129,10 @@ func run() error {
 	reconcile.Register(workers, rec)
 	enr := enroll.New(sqlDB, client, enroll.Options{SecretKey: cfg.SecretKey, BaseURL: cfg.BaseURL, Catalog: cat, Logger: log})
 	enroll.Register(workers, enr)
-	passkeys, err := auth.NewPasskeys(client, auth.New(client, exts.Registration), cfg.PasskeyOrigin())
+	// The only auth.Service in main: one without EnableEmail would let accounts pending verification in.
+	accounts := auth.New(client, exts.Registration)
+	accounts.EnableEmail(mailSettings, cfg.BaseURL, log, mailSettings.Configured)
+	passkeys, err := auth.NewPasskeys(client, accounts, cfg.PasskeyOrigin())
 	if err != nil {
 		return err
 	}

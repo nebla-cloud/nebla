@@ -365,6 +365,9 @@ func (p *Passkeys) FinishLogin(ctx context.Context, challengeID string, credenti
 		if err := tx.WebauthnCredential.UpdateOneID(row.ID).SetData(*cred).SetLastUsedAt(time.Now()).Exec(ctx); err != nil {
 			return err
 		}
+		if err := p.svc.checkActivation(ctx, tx, owner.ID); err != nil {
+			return err
+		}
 		tok, err = createSession(ctx, tx, owner.ID)
 		return err
 	})
