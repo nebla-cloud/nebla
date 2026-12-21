@@ -67,7 +67,9 @@ const here = computed(
 const spare = computed(() => attachableVolumes(all.data.value ?? [], props.server))
 const full = computed(() => (volumes.value?.length ?? 0) >= MAX_PER_SERVER)
 const pending = ref(false)
-const locked = computed(() => busy.value || running.value || pending.value)
+const locked = computed(
+  () => props.server.rescue.state !== 'inactive' || busy.value || running.value || pending.value,
+)
 
 const creating = ref(false)
 const picking = ref(false)

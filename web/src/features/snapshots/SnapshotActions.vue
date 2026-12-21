@@ -176,7 +176,7 @@ const menu = computed(() => [
         variant="outline"
         :size="expanded ? 'md' : 'sm'"
         :icon="rebuildLocked ? 'i-lucide-lock' : undefined"
-        :disabled="locked || rebuildLocked"
+        :disabled="locked || rebuildLocked || !!(server && server.rescue.state !== 'inactive')"
         :aria-label="`Restore ${snapshot.name}`"
         @click="restoring = true"
       >

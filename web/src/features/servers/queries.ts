@@ -24,6 +24,10 @@ import { isTransitional } from '@/lib/status'
 
 const POLL_MS = 3000
 
+function changing(server: Server) {
+  return isTransitional(server.status) || ['entering', 'exiting'].includes(server.rescue.state)
+}
+
 export type ServerUpdate = components['schemas']['ServerUpdate']
 
 type ServerPage = { servers: Server[]; total: number }
@@ -40,7 +44,7 @@ function serverListQuery(selector: Ref<string> | undefined, enabled: Ref<boolean
     },
     enabled: computed(() => projectId.value > 0 && (enabled?.value ?? true)),
     refetchInterval: (q: { state: { data?: ServerPage } }) =>
-      q.state.data?.servers.some((s) => isTransitional(s.status)) ? POLL_MS : false,
+      q.state.data?.servers.some(changing) ? POLL_MS : false,
   }
 }
 
@@ -74,7 +78,7 @@ export function useServer(id: Ref<number>, paused?: Ref<boolean>) {
       refetchInterval: paused?.value
         ? (false as const)
         : (q: { state: { data?: Server } }) =>
-            q.state.data && isTransitional(q.state.data.status) ? POLL_MS : false,
+            q.state.data && changing(q.state.data) ? POLL_MS : false,
     })),
   )
 }

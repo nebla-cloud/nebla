@@ -249,7 +249,7 @@ const notFound = computed(
         :description="
           server.rescue.state === 'recovery_required'
             ? 'Retry exit to restore the original boot settings. If the conflict persists, contact your administrator.'
-            : 'Backups are paused. Use the console to sign in as root. Rebooting keeps rescue mode active.'
+            : 'Sign in as root from Console. Rebooting keeps rescue mode active. Exit to resume backups or change disks, networking or the installed system.'
         "
       />
       <Panel v-if="action" as="div">

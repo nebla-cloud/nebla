@@ -118,7 +118,12 @@ function taken(s: Snapshot, a: Action) {
       title="No snapshots of this server"
       body="A snapshot saves the boot disk. Attached volumes aren't included."
     >
-      <UButton v-if="here" icon="i-lucide-camera" :disabled="locked" @click="taking = true">
+      <UButton
+        v-if="here"
+        icon="i-lucide-camera"
+        :disabled="locked || server.rescue.state !== 'inactive'"
+        @click="taking = true"
+      >
         Take snapshot
       </UButton>
     </EmptyState>
@@ -126,7 +131,12 @@ function taken(s: Snapshot, a: Action) {
     <template v-else>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <p class="text-sm text-muted">Saves the boot disk. Attached volumes aren't included.</p>
-        <UButton v-if="here" icon="i-lucide-camera" :disabled="locked" @click="taking = true">
+        <UButton
+          v-if="here"
+          icon="i-lucide-camera"
+          :disabled="locked || server.rescue.state !== 'inactive'"
+          @click="taking = true"
+        >
           Take snapshot
         </UButton>
       </div>

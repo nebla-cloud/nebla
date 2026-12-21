@@ -56,7 +56,10 @@ const publicIps = computed(() =>
   [props.server.public_net.ipv4?.ip, props.server.public_net.ipv6?.ip].filter(Boolean).join(', '),
 )
 const pending = ref(false)
-const locked = computed(() => busy.value || ops.running.value || pending.value)
+const locked = computed(
+  () =>
+    props.server.rescue.state !== 'inactive' || busy.value || ops.running.value || pending.value,
+)
 const full = computed(() => joined.value.length >= MAX_PER_SERVER)
 
 const attaching = ref(false)

@@ -216,7 +216,13 @@ const confirmDelete = () =>
             color="neutral"
             variant="outline"
             icon="i-lucide-archive"
-            :disabled="locked || waiting || !available || !server.backups.enabled"
+            :disabled="
+              locked ||
+              server.rescue.state !== 'inactive' ||
+              waiting ||
+              !available ||
+              !server.backups.enabled
+            "
             @click="now"
           >
             Back up now
@@ -265,7 +271,7 @@ const confirmDelete = () =>
               variant="outline"
               size="sm"
               :icon="server.protection.rebuild ? 'i-lucide-lock' : undefined"
-              :disabled="locked || server.protection.rebuild"
+              :disabled="locked || server.rescue.state !== 'inactive' || server.protection.rebuild"
               :aria-label="`Restore the backup from ${when(b)}`"
               @click="startRestore(b)"
             >

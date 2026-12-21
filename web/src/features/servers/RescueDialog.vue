@@ -125,7 +125,8 @@ async function submit() {
           <p class="text-warning">Save this password now. It is shown only once.</p>
           <p>
             When rescue mode is active, open the console and sign in as root. This password works
-            until you exit rescue mode. SSH accepts selected keys only.
+            until you exit rescue mode. SSH accepts selected keys only. Existing firewall rules
+            still apply.
           </p>
         </template>
         <template v-else>
