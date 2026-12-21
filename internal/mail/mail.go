@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"net"
 	"net/smtp"
+	"net/textproto"
 	"strconv"
 	"time"
 )
@@ -91,6 +92,10 @@ func (s *SMTP) Send(ctx context.Context, to string, message Message) error {
 		return fmt.Errorf("mail: %w", err)
 	}
 	defer c.Close()
+	// Extension hides a failed greeting, so greet here to report it.
+	if err := c.Hello("localhost"); err != nil {
+		return fmt.Errorf("mail: %w", err)
+	}
 	if s.c.Security == EncryptionStartTLS {
 		if ok, _ := c.Extension("STARTTLS"); ok {
 			if err := c.StartTLS(tlsCfg); err != nil {
@@ -101,8 +106,11 @@ func (s *SMTP) Send(ctx context.Context, to string, message Message) error {
 		}
 	}
 	if s.c.Username != "" {
+		if ok, _ := c.Extension("AUTH"); !ok {
+			return errors.New("mail: server does not offer AUTH, so the username and password can't be used")
+		}
 		if err := c.Auth(smtp.PlainAuth("", s.c.Username, s.c.Password, s.c.Host)); err != nil {
-			return fmt.Errorf("mail: auth: %w", err)
+			return authError(err)
 		}
 	}
 	if err := c.Mail(s.from); err != nil {
@@ -121,5 +129,24 @@ func (s *SMTP) Send(ctx context.Context, to string, message Message) error {
 	if err := w.Close(); err != nil {
 		return fmt.Errorf("mail: %w", err)
 	}
-	return c.Quit()
+	// The server has the message now, so a failed goodbye must not make the caller send it again.
+	_ = c.Quit()
+	return nil
+}
+
+// authError drops the mail server's own words, and doesn't wrap them either: a server may quote the AUTH command,
+// which carries the password, and callers log these errors or show them to admins.
+func authError(err error) error {
+	var reply *textproto.Error
+	if errors.As(err, &reply) {
+		if reply.Code == 535 {
+			return errors.New("mail: the mail server refused the username or password (code 535)")
+		}
+		return fmt.Errorf("mail: the mail server refused the login (code %d)", reply.Code)
+	}
+	var malformed textproto.ProtocolError
+	if errors.As(err, &malformed) {
+		return errors.New("mail: the mail server sent a malformed reply to the login")
+	}
+	return fmt.Errorf("mail: auth: %w", err)
 }

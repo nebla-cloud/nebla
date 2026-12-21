@@ -17,6 +17,7 @@ package httpapi_test
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"strings"
 	"testing"
@@ -143,6 +144,26 @@ func TestEmailSettingsTestSendsToCaller(t *testing.T) {
 	res = admin.Send(http.MethodPost, emailSettingsPath+"/test", bad)
 	require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
 	require.Equal(t, "mail_failed", errCode(t, app, res))
+}
+
+func TestEmailSettingsTestHidesCredentials(t *testing.T) {
+	app := testutil.NewApp(t)
+	admin := app.LoginAdmin()
+	for name, tc := range map[string]struct {
+		opts mailtest.Options
+		want string
+	}{
+		"no AUTH": {mailtest.Options{EchoUnknown: true}, "does not offer AUTH"},
+		"refused": {mailtest.Options{Auth: true, RejectAuth: 535}, "code 535"},
+	} {
+		res := admin.Send(http.MethodPost, emailSettingsPath+"/test", emailInput(mailtest.Start(t, tc.opts)))
+		raw := app.Body(res)
+		require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode, name)
+		require.Contains(t, raw, "mail_failed", name)
+		require.Contains(t, raw, tc.want, name)
+		require.NotContains(t, raw, "s3cret-value", name)
+		require.NotContains(t, raw, base64.StdEncoding.EncodeToString([]byte("\x00mailer\x00s3cret-value")), name)
+	}
 }
 
 func TestEmailSettingsInternalErrorIsGeneric(t *testing.T) {

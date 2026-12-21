@@ -42,6 +42,12 @@ type Options struct {
 	RejectRcpt string
 	// Auth advertises AUTH PLAIN and records the credentials it receives.
 	Auth bool
+	// RejectAuth is a reply code, for example 535. AUTH PLAIN gets it with the whole command quoted back.
+	RejectAuth int
+	// EchoUnknown quotes a command the server doesn't know in its reply, as some servers do.
+	EchoUnknown bool
+	// DropAfterData closes the connection once a message is accepted, before QUIT.
+	DropAfterData bool
 }
 
 // Message is one delivered message.
@@ -154,6 +160,10 @@ func (s *Server) serve(conn net.Conn) {
 			s.mu.Lock()
 			s.auths = append(s.auths, parts[1]+":"+parts[2])
 			s.mu.Unlock()
+			if s.opts.RejectAuth != 0 {
+				_ = tp.PrintfLine("%d Refused: %s", s.opts.RejectAuth, line)
+				continue
+			}
 			_ = tp.PrintfLine("235 Authenticated")
 		case upper == "STARTTLS" && s.tlsCfg != nil:
 			_ = tp.PrintfLine("220 Ready to start TLS")
@@ -183,12 +193,19 @@ func (s *Server) serve(conn net.Conn) {
 			s.messages = append(s.messages, Message{From: from, To: to, Data: string(data)})
 			s.mu.Unlock()
 			_ = tp.PrintfLine("250 Accepted")
+			if s.opts.DropAfterData {
+				return
+			}
 		case upper == "RSET", upper == "NOOP":
 			_ = tp.PrintfLine("250 OK")
 		case upper == "QUIT":
 			_ = tp.PrintfLine("221 Bye")
 			return
 		default:
+			if s.opts.EchoUnknown {
+				_ = tp.PrintfLine("500 Unknown command: %s", line)
+				continue
+			}
 			_ = tp.PrintfLine("500 Unexpected SMTP command")
 			return
 		}

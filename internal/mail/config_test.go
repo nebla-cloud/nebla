@@ -16,6 +16,9 @@
 package mail
 
 import (
+	"encoding/base64"
+	"errors"
+	"net/textproto"
 	"strings"
 	"testing"
 
@@ -142,4 +145,42 @@ func TestSendFailsClosedOnUnknownEncryption(t *testing.T) {
 	}
 	require.Zero(t, srv.Conns())
 	require.Empty(t, srv.Messages())
+}
+
+func TestAuthErrorsHideCredentials(t *testing.T) {
+	const user, password = "mailer", "s3cret-value"
+	for name, tc := range map[string]struct {
+		opts mailtest.Options
+		want string
+		sent int
+	}{
+		"no AUTH":          {mailtest.Options{EchoUnknown: true}, "does not offer AUTH", 0},
+		"refused":          {mailtest.Options{Auth: true, RejectAuth: 535}, "the mail server refused the username or password (code 535)", 1},
+		"temporary":        {mailtest.Options{Auth: true, RejectAuth: 454}, "the mail server refused the login (code 454)", 1},
+		"no such command":  {mailtest.Options{Auth: true, RejectAuth: 500}, "the mail server refused the login (code 500)", 1},
+		"malformed answer": {mailtest.Options{Auth: true, RejectAuth: 9}, "the mail server sent a malformed reply to the login", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := mailtest.Start(t, tc.opts)
+			c := Config{Host: srv.Host(), Port: srv.Port(), Security: EncryptionNone, Username: user, Password: password, From: "nebla@example.test"}
+			err := NewSMTP(c, "").Send(t.Context(), "person@example.test", Welcome("https://panel.example.test"))
+			require.ErrorContains(t, err, tc.want)
+			for _, leak := range []string{password, user + ":" + password, base64.StdEncoding.EncodeToString([]byte("\x00" + user + "\x00" + password))} {
+				require.NotContains(t, err.Error(), leak)
+			}
+			var reply *textproto.Error
+			require.False(t, errors.As(err, &reply), "the server's own words must not be reachable")
+			var malformed textproto.ProtocolError
+			require.False(t, errors.As(err, &malformed), "the server's own words must not be reachable")
+			require.Len(t, srv.Auths(), tc.sent)
+			require.Empty(t, srv.Messages())
+		})
+	}
+}
+
+func TestDeliveredWithoutQuit(t *testing.T) {
+	srv := mailtest.Start(t, mailtest.Options{DropAfterData: true})
+	c := Config{Host: srv.Host(), Port: srv.Port(), Security: EncryptionNone, From: "nebla@example.test"}
+	require.NoError(t, NewSMTP(c, "").Send(t.Context(), "person@example.test", Welcome("https://panel.example.test")))
+	require.Len(t, srv.Messages(), 1)
 }
