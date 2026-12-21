@@ -33,6 +33,20 @@ export default [
     meta: { public: true },
   },
   {
+    path: '/forgot-password',
+    name: 'forgot-password',
+    component: () => import('./ForgotPasswordPage.vue'),
+    meta: { public: true },
+    beforeEnter: (to) =>
+      useSession().manifest.value?.password_reset_enabled ? true : notFound(to),
+  },
+  {
+    path: '/reset-password',
+    name: 'reset-password',
+    component: () => import('./ResetPasswordPage.vue'),
+    meta: { public: true },
+  },
+  {
     path: '/signup',
     name: 'signup',
     component: () => import('./SignupPage.vue'),

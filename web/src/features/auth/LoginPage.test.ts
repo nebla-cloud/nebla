@@ -36,7 +36,11 @@ vi.mock('@simplewebauthn/browser', () => ({
 
 const user = { id: 1, email: 'kai@example.com', name: 'Kai', is_admin: false, totp_enabled: true }
 
-async function loadSession(signup = false, passkeyOrigin: string | null = location.origin) {
+async function loadSession(
+  signup = false,
+  passkeyOrigin: string | null = location.origin,
+  passwordReset = false,
+) {
   server.use(
     http.get('*/v1/ui/manifest', () =>
       json(200, {
@@ -45,6 +49,7 @@ async function loadSession(signup = false, passkeyOrigin: string | null = locati
         branding: { product_name: 'Nebla', logo_url: '', primary_color: '' },
         admin_sections: [],
         passkey_origin: passkeyOrigin,
+        password_reset_enabled: passwordReset,
       }),
     ),
     http.get('*/v1/me', () => json(401, { error: { code: 'unauthorized', message: 'no' } })),
@@ -81,7 +86,10 @@ function passkeyHandlers(finishStatus = 200) {
 }
 
 async function mountLogin(next = '/p/4/servers') {
-  const router = testRouter([{ path: '/login', name: 'login', component: LoginPage }])
+  const router = testRouter([
+    { path: '/login', name: 'login', component: LoginPage },
+    { path: '/forgot-password', name: 'forgot-password', component: LoginPage },
+  ])
   await router.push(`/login?next=${next}`)
   const { wrapper } = mountApp(LoginPage, { router })
   await flushPromises()
@@ -161,7 +169,38 @@ describe('LoginPage', () => {
     await loadSession(true)
     const on = mountApp(LoginPage, { router })
     expect(on.wrapper.text()).toContain('New here? Create an account')
+    on.wrapper.unmount()
   })
+  it('shows Forgot password? only when password reset is enabled', async () => {
+    await loadSession(false, null, false)
+    const off = await mountLogin()
+    expect(off.wrapper.text()).not.toContain('Forgot password?')
+    off.wrapper.unmount()
+    resetSession()
+    await loadSession(false, null, true)
+    const on = await mountLogin()
+    expect(on.wrapper.text()).toContain('Forgot password?')
+    on.wrapper.unmount()
+  })
+
+  it('hides Forgot password? on the two-factor step', async () => {
+    await loadSession(false, null, true)
+    server.use(
+      http.post('*/v1/auth/login', () =>
+        json(401, { error: { code: 'totp_required', message: 'a TOTP code is required' } }),
+      ),
+    )
+    const { wrapper } = await mountLogin()
+    await wrapper.find('input[name="email"]').setValue('kai@example.com')
+    await wrapper.find('input[name="password"]').setValue('hunter2hunter2')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    await flushPromises()
+    expect(wrapper.find('input[name="totp_code"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Forgot password?')
+    wrapper.unmount()
+  })
+
   describe('passkeys', () => {
     it('passkey button logs in', async () => {
       await loadSession()
@@ -253,6 +292,27 @@ describe('LoginPage', () => {
         optionsJSON,
         useBrowserAutofill: true,
       })
+      wrapper.unmount()
+    })
+
+    it('autofill email_verification_required shows the server message', async () => {
+      await loadSession()
+      server.use(
+        http.post('*/v1/auth/passkey/begin', () =>
+          json(200, { challenge_id: 'ch1', options: optionsJSON }),
+        ),
+        http.post('*/v1/auth/passkey/finish', () =>
+          json(403, {
+            error: { code: 'email_verification_required', message: 'Verify your email first.' },
+          }),
+        ),
+      )
+      wa.autofill.mockReturnValue(Promise.resolve(true))
+      wa.startAuthentication
+        .mockResolvedValueOnce(credential)
+        .mockReturnValue(new Promise(() => {}))
+      const { wrapper } = await mountLogin()
+      await vi.waitFor(() => expect(wrapper.text()).toContain('Verify your email first.'))
       wrapper.unmount()
     })
 

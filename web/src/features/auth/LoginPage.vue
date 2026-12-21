@@ -99,6 +99,9 @@ async function conditionalLogin(gen: number) {
     } else if (e instanceof ApiError && e.code === 'passkey_failed') {
       error.value = failedText
       armAutofill()
+    } else if (e instanceof ApiError && e.code === 'email_verification_required') {
+      error.value = errorMessage(e)
+      armAutofill()
     }
   }
 }
@@ -270,13 +273,26 @@ async function submit() {
         >
       </template>
     </form>
-    <template v-if="manifest?.signup_enabled" #after>
-      New here?
-      <RouterLink
-        :to="{ name: 'signup' }"
-        class="nb-gradient-underline pb-0.5 font-semibold text-primary"
-        >Create an account</RouterLink
-      >
+    <template
+      v-if="manifest?.signup_enabled || (manifest?.password_reset_enabled && !needsTotp)"
+      #after
+    >
+      <div class="flex flex-col gap-2">
+        <span v-if="manifest?.signup_enabled">
+          New here?
+          <RouterLink
+            :to="{ name: 'signup' }"
+            class="nb-gradient-underline pb-0.5 font-semibold text-primary"
+            >Create an account</RouterLink
+          >
+        </span>
+        <RouterLink
+          v-if="manifest?.password_reset_enabled && !needsTotp"
+          :to="{ name: 'forgot-password' }"
+          class="font-medium text-primary"
+          >Forgot password?</RouterLink
+        >
+      </div>
     </template>
   </AuthLayout>
 </template>
