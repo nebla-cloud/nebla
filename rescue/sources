@@ -6,13 +6,5 @@ docker run --rm --platform linux/amd64 \
   -v "$PWD:/recipe:ro" -v "$PWD/out:/out" "$(cat base-image)" sh -ec '
     sh /recipe/install
     diff -u /recipe/packages.lock /packages.lock
-    sed -i "s/^Types: deb$/Types: deb deb-src/" /etc/apt/sources.list.d/debian.sources
-    apt-get update
-    mkdir /sources
-    cd /sources
-    dpkg-query -W -f="\${source:Package}=\${source:Version}\\n" | sort -u >/source-list
-    xargs -a /source-list -n 24 apt-get source --only-source --download-only
-    cp /source-list .
-    tar cf /out/debian-sources.tar .
-    tar czf /out/licenses.tar.gz -C /usr/share doc common-licenses
+    sh /recipe/collect-sources
   '

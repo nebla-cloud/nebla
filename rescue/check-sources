@@ -1,0 +1,11 @@
+#!/bin/sh
+# Verify the inventory and sources in an extracted release archive.
+set -eu
+test -s source-list
+grep -q '^linux=' source-list
+for dsc in linux_*.dsc; do test -s "$dsc"; done
+while IFS='=' read -r pkg version; do
+  dsc="${pkg}_${version#*:}.dsc"
+  test -s "$dsc" || { echo "missing $dsc" >&2; exit 1; }
+  awk '/^Checksums-Sha256:/{p=1;next} /^[^ ]/{p=0} p{print $1 "  " $3}' "$dsc" | sha256sum --check --quiet
+done <source-list

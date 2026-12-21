@@ -4,6 +4,9 @@ export DEBIAN_FRONTEND=noninteractive
 # The image has its own optical-only initramfs.
 dpkg-divert --local --rename --add /usr/sbin/update-initramfs
 ln -s /bin/true /usr/sbin/update-initramfs
+# APT still verifies Debian signatures and package hashes on frozen indexes.
+sed -i -e "s|http://deb.debian.org/|http://snapshot.debian.org/archive/|" -e "s|^URIs: .*|&/20261220T000000Z|" -e "/^Types: deb$/a Check-Valid-Until: no" /etc/apt/sources.list.d/debian.sources
+echo "Acquire::Retries \"4\";" >/etc/apt/apt.conf.d/99rescue
 apt-get update
 xargs apt-get install -y --no-install-recommends < /recipe/packages
 dpkg-query -W > /packages.lock

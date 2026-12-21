@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+# Static libraries and signed binaries also need their embedded sources.
+dpkg-query -W -f='${source:Package}=${source:Version}\n' >/direct
+dpkg-query -W -f='${Built-Using}\n${Static-Built-Using}\n' | tr ',' '\n' |
+  sed -E '/^[[:space:]]*$/d;s/^[[:space:]]*([^ ]+) +\(= *([^ )]+)\) *$/\1=\2/' >/embedded
+sort -u /direct /embedded >/source-list
+cat /embedded
+sed -i 's/^Types: deb$/Types: deb-src/' /etc/apt/sources.list.d/debian.sources
+# busybox-static links an older glibc than the one in the runtime.
+echo 'deb-src [check-valid-until=no] http://snapshot.debian.org/archive/debian/20260701T000000Z bookworm main' >/etc/apt/sources.list.d/embedded.list
+apt-get update
+mkdir /sources
+cd /sources
+xargs -a /source-list -n 18 apt-get source --only-source --download-only
+cp /source-list .
+sh /recipe/check-sources
+tar cf /out/debian-sources.tar .
+tar czf /out/licenses.tar.gz -C /usr/share doc common-licenses
