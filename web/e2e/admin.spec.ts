@@ -243,7 +243,7 @@ test('settings: turning on sign-ups shows the link on the login page', async ({ 
     await expect(visitor.getByRole('button', { name: 'Log in', exact: true })).toBeVisible()
     await expect(visitor.getByRole('link', { name: 'Create an account' })).toHaveCount(0)
 
-    await admin.goto('/admin/settings')
+    await admin.goto('/admin/settings/sign-in')
     const toggle = admin.getByRole('switch', { name: 'Let anyone create an account' })
     await expect(toggle).not.toBeChecked()
     await toggle.click()

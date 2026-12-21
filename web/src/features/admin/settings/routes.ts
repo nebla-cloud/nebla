@@ -21,7 +21,24 @@ export default [
   {
     path: 'settings',
     name: 'admin-settings',
-    component: () => import('./SettingsPage.vue'),
-    meta: { side: 'admin', nav: { label: 'Settings', order: 80, icon: 'i-lucide-settings', group: 'System' } },
+    component: () => import('./SettingsShell.vue'),
+    redirect: { name: 'admin-settings-general' },
+    meta: {
+      side: 'admin',
+      nav: { label: 'Settings', order: 80, icon: 'i-lucide-settings', group: 'System' },
+    },
+    children: [
+      {
+        path: 'general',
+        name: 'admin-settings-general',
+        component: () => import('./GeneralTab.vue'),
+      },
+      {
+        path: 'sign-in',
+        name: 'admin-settings-sign-in',
+        component: () => import('./SignInTab.vue'),
+      },
+      { path: 'email', name: 'admin-settings-email', component: () => import('./EmailTab.vue') },
+    ],
   },
 ] satisfies RouteRecordRaw[]

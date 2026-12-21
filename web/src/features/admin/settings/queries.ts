@@ -45,3 +45,55 @@ export function useSaveSettings() {
     },
   })
 }
+
+export type EmailSettings = components['schemas']['EmailSettings']
+export type EmailSettingsInput = components['schemas']['EmailSettingsInput']
+
+const emailKey = ['admin', 'settings', 'email']
+
+export function useEmailSettings() {
+  return useQuery({
+    queryKey: emailKey,
+    queryFn: async (): Promise<EmailSettings> => unwrap(await api.GET('/admin/settings/email')),
+  })
+}
+
+// Saving or removing changes password_reset_enabled and verification in the manifest.
+function refreshSession(session: ReturnType<typeof useSession>) {
+  void session.refresh().catch(() => {})
+}
+
+export function useSaveEmail() {
+  const qc = useQueryClient()
+  const session = useSession()
+  return useMutation({
+    mutationFn: async (body: EmailSettingsInput): Promise<EmailSettings> =>
+      unwrap(await api.PUT('/admin/settings/email', { body })),
+    onSuccess: (data) => {
+      qc.setQueryData(emailKey, data)
+      refreshSession(session)
+    },
+  })
+}
+
+export function useRemoveEmail() {
+  const qc = useQueryClient()
+  const session = useSession()
+  return useMutation({
+    mutationFn: async (): Promise<void> => {
+      unwrap(await api.DELETE('/admin/settings/email'))
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: emailKey })
+      refreshSession(session)
+    },
+  })
+}
+
+export function useTestEmail() {
+  return useMutation({
+    mutationFn: async (body: EmailSettingsInput): Promise<void> => {
+      unwrap(await api.POST('/admin/settings/email/test', { body }))
+    },
+  })
+}

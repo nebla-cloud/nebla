@@ -1,0 +1,317 @@
+// Copyright (C) 2026 The Nebla contributors
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { http } from 'msw'
+import type { VueWrapper } from '@vue/test-utils'
+import { useToast } from '@nuxt/ui/composables/useToast'
+import type { components } from '@/api/schema'
+import { json, server } from '@/test/server'
+import { mountApp as mountRaw } from '@/test/mount'
+import { resetSession, setMe } from '@/lib/session'
+import EmailTab from './EmailTab.vue'
+
+type Email = components['schemas']['EmailSettings']
+
+const none: Email = {
+  source: 'none',
+  host: '',
+  port: 587,
+  security: 'starttls',
+  username: '',
+  from: '',
+  password_set: false,
+  env_available: false,
+  needs_password: false,
+}
+const saved: Email = {
+  ...none,
+  source: 'panel',
+  host: 'smtp.example.com',
+  port: 587,
+  username: 'mailer',
+  from: 'nebla@example.com',
+  password_set: true,
+}
+
+let puts: Record<string, unknown>[] = []
+let tests: Record<string, unknown>[] = []
+let deletes = 0
+let manifestCalls = 0
+let wrappers: VueWrapper[] = []
+
+function serve(current: Email, opts: { test?: 'ok' | 'fail'; put?: 'ok' | 'fail' } = {}) {
+  server.use(
+    http.get('*/v1/admin/settings/email', () => json(200, current)),
+    http.put('*/v1/admin/settings/email', async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      puts.push(body)
+      if (opts.put === 'fail')
+        return json(422, { error: { code: 'invalid', message: 'Host is required.' } })
+      // The real server never echoes the password back.
+      const echoed = { ...body, password: undefined }
+      return json(200, { ...current, ...echoed, source: 'panel', password_set: true })
+    }),
+    http.delete('*/v1/admin/settings/email', () => {
+      deletes++
+      return new Response(null, { status: 204 })
+    }),
+    http.post('*/v1/admin/settings/email/test', async ({ request }) => {
+      tests.push((await request.json()) as Record<string, unknown>)
+      return opts.test === 'fail'
+        ? json(422, { error: { code: 'mail_failed', message: 'Connection refused.' } })
+        : new Response(null, { status: 204 })
+    }),
+    http.get('*/v1/ui/manifest', () => {
+      manifestCalls++
+      return json(200, {
+        setup_required: false,
+        signup_enabled: true,
+        branding: { product_name: 'Nebla', logo_url: '', primary_color: '' },
+        admin_sections: [],
+      })
+    }),
+    http.get('*/v1/me', () =>
+      json(200, { id: 1, name: 'Ada', email: 'ada@example.com', is_admin: true }),
+    ),
+  )
+}
+
+async function mount(current: Email, opts?: Parameters<typeof serve>[1]) {
+  serve(current, opts)
+  setMe({ id: 1, name: 'Ada', email: 'ada@example.com', is_admin: true } as never)
+  const { wrapper } = mountRaw(EmailTab)
+  wrappers.push(wrapper)
+  await vi.waitFor(() => expect(wrapper.find('input[name=host]').exists()).toBe(true))
+  return wrapper
+}
+
+const input = (w: VueWrapper, name: string) => w.get<HTMLInputElement>(`input[name=${name}]`)
+const button = (w: VueWrapper, label: string) => w.findAll('button').find((b) => b.text() === label)
+const dialog = () => document.body.querySelector('[role=dialog]')
+
+afterEach(() => {
+  wrappers.forEach((w) => w.unmount())
+  wrappers = []
+  useToast().clear()
+  document.body.innerHTML = ''
+})
+
+beforeEach(() => {
+  puts = []
+  tests = []
+  deletes = 0
+  manifestCalls = 0
+  resetSession()
+})
+
+describe('EmailTab', () => {
+  describe('source line', () => {
+    it.each([
+      [saved, 'Using the settings saved here.'],
+      [
+        { ...none, source: 'env', host: 'smtp.env.test' } as Email,
+        'Using PANEL_SMTP_URL. Saving here replaces it.',
+      ],
+      [none, "Email isn't set up, so invites and password resets aren't sent."],
+      [
+        { ...saved, needs_password: true } as Email,
+        "The saved password can't be read. Enter it again.",
+      ],
+    ])('explains where the settings come from', async (current, line) => {
+      const w = await mount(current)
+      expect(w.text()).toContain(line)
+      expect(w.text()).toContain('While email is set up, new accounts must verify their address.')
+    })
+
+    it('opens the password input when the saved password cannot be read', async () => {
+      const w = await mount({ ...saved, needs_password: true })
+      expect(w.find('input[name=password]').exists()).toBe(true)
+    })
+  })
+
+  describe('fields', () => {
+    it('labels every field and suggests a From address', async () => {
+      const w = await mount(none)
+      for (const [name, label] of [
+        ['host', 'Host'],
+        ['port', 'Port'],
+        ['security', 'Security'],
+        ['username', 'Username'],
+        ['from', 'From'],
+        ['password', 'Password'],
+      ]) {
+        const el = w.get(`[name=${name}]`)
+        const id = el.attributes('id')
+        expect(id, name).toBeTruthy()
+        expect(w.get(`label[for="${id}"]`).text()).toBe(label)
+      }
+      expect(input(w, 'from').attributes('placeholder')).toBe(`nebla@${location.hostname}`)
+    })
+
+    it('port follows security until the port is edited', async () => {
+      const w = await mount(none)
+      const security = w.get<HTMLSelectElement>('select[name=security]')
+      expect(input(w, 'port').element.value).toBe('587')
+      await security.setValue('tls')
+      expect(input(w, 'port').element.value).toBe('465')
+      await security.setValue('none')
+      expect(input(w, 'port').element.value).toBe('25')
+      await input(w, 'port').setValue('2525')
+      await security.setValue('starttls')
+      expect(input(w, 'port').element.value).toBe('2525')
+    })
+
+    it('keeps a saved custom port when security changes', async () => {
+      const w = await mount({ ...saved, port: 2525 })
+      await w.get('select[name=security]').setValue('tls')
+      expect(input(w, 'port').element.value).toBe('2525')
+    })
+  })
+
+  describe('saving', () => {
+    it('shows Saved and Replace, not a password input, and omits password', async () => {
+      const w = await mount(saved)
+      expect(w.find('input[name=password]').exists()).toBe(false)
+      expect(w.text()).toContain('Saved')
+      expect(button(w, 'Replace')).toBeTruthy()
+      await input(w, 'from').setValue('hello@example.com')
+      await w.get('form').trigger('submit')
+      await vi.waitFor(() => expect(puts).toHaveLength(1))
+      expect(puts[0]).toEqual({
+        host: 'smtp.example.com',
+        port: 587,
+        security: 'starttls',
+        username: 'mailer',
+        from: 'hello@example.com',
+      })
+      await vi.waitFor(() => expect(manifestCalls).toBe(1))
+      await vi.waitFor(() => expect(document.body.textContent).toContain('Email settings saved'))
+    })
+
+    it('sends the password after Replace and clears it after saving', async () => {
+      const w = await mount(saved)
+      await button(w, 'Replace')!.trigger('click')
+      await input(w, 'password').setValue('hunter2')
+      await w.get('form').trigger('submit')
+      await vi.waitFor(() => expect(puts).toHaveLength(1))
+      expect(puts[0]!.password).toBe('hunter2')
+      await vi.waitFor(() => expect(w.find('input[name=password]').exists()).toBe(false))
+      expect(w.html()).not.toContain('hunter2')
+      await w.get('form').trigger('submit')
+      await vi.waitFor(() => expect(puts).toHaveLength(2))
+      expect(puts[1]).not.toHaveProperty('password')
+    })
+
+    it.each([
+      ['host', 'other.example.com'],
+      ['port', '2525'],
+      ['username', 'someone-else'],
+    ])('asks for the password again when %s changes', async (name, value) => {
+      const w = await mount(saved)
+      await input(w, name).setValue(value)
+      expect(input(w, 'password').element.value).toBe('')
+      expect(w.text()).toContain('Enter the password again for a different server or username.')
+    })
+
+    it('asks for the password again when security changes', async () => {
+      const w = await mount(saved)
+      await w.get('select[name=security]').setValue('tls')
+      expect(w.find('input[name=password]').exists()).toBe(true)
+      expect(w.text()).toContain('Enter the password again for a different server or username.')
+    })
+
+    it('toasts a failed save and keeps the form', async () => {
+      const w = await mount(none, { put: 'fail' })
+      await input(w, 'host').setValue('smtp.example.com')
+      await w.get('form').trigger('submit')
+      await vi.waitFor(() => expect(document.body.textContent).toContain('Host is required.'))
+      expect(input(w, 'host').element.value).toBe('smtp.example.com')
+      expect(manifestCalls).toBe(0)
+    })
+  })
+
+  describe('test email', () => {
+    it('posts the unsaved values and toasts the admin address', async () => {
+      const w = await mount(saved)
+      await input(w, 'host').setValue('draft.example.com')
+      await input(w, 'password').setValue('pw')
+      await button(w, 'Send test email')!.trigger('click')
+      await vi.waitFor(() =>
+        expect(document.body.textContent).toContain('Test email sent to ada@example.com'),
+      )
+      expect(tests).toEqual([
+        {
+          host: 'draft.example.com',
+          port: 587,
+          security: 'starttls',
+          username: 'mailer',
+          from: 'nebla@example.com',
+          password: 'pw',
+        },
+      ])
+      expect(puts).toEqual([])
+    })
+
+    it('shows the server message inline on mail_failed and keeps the form', async () => {
+      const w = await mount(saved, { test: 'fail' })
+      await input(w, 'host').setValue('draft.example.com')
+      await button(w, 'Send test email')!.trigger('click')
+      await vi.waitFor(() => expect(w.get('[role=alert]').text()).toContain('Connection refused.'))
+      expect(input(w, 'host').element.value).toBe('draft.example.com')
+      expect(document.body.textContent).not.toContain('Test email sent')
+    })
+  })
+
+  describe('removing', () => {
+    it('offers Remove email settings for a panel config and deletes only on confirm', async () => {
+      const w = await mount(saved)
+      expect(button(w, 'Reset to default')).toBeUndefined()
+      await button(w, 'Remove email settings')!.trigger('click')
+      await vi.waitFor(() => expect(dialog()).not.toBeNull())
+      expect(deletes).toBe(0)
+      const cancel = [...dialog()!.querySelectorAll('button')].find(
+        (b) => b.textContent === 'Cancel',
+      )!
+      cancel.click()
+      await vi.waitFor(() => expect(dialog()).toBeNull())
+      expect(deletes).toBe(0)
+
+      await button(w, 'Remove email settings')!.trigger('click')
+      await vi.waitFor(() => expect(dialog()).not.toBeNull())
+      const confirm = [...dialog()!.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'Remove email settings',
+      )!
+      confirm.click()
+      await vi.waitFor(() => expect(deletes).toBe(1))
+      await vi.waitFor(() => expect(manifestCalls).toBe(1))
+    })
+
+    it('reads Reset to default when PANEL_SMTP_URL is available', async () => {
+      const w = await mount({ ...saved, env_available: true })
+      expect(button(w, 'Remove email settings')).toBeUndefined()
+      expect(button(w, 'Reset to default')).toBeTruthy()
+    })
+
+    it.each([[none], [{ ...none, source: 'env', env_available: true } as Email]])(
+      'has no remove button without a panel config',
+      async (current) => {
+        const w = await mount(current)
+        expect(button(w, 'Remove email settings')).toBeUndefined()
+        expect(button(w, 'Reset to default')).toBeUndefined()
+      },
+    )
+  })
+})

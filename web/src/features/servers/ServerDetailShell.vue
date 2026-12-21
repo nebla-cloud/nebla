@@ -17,7 +17,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 <script setup lang="ts">
 import { computed, provide, ref, watch } from 'vue'
-import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
@@ -30,6 +30,7 @@ import { actionDone } from '@/components/actionLabel'
 import PageHeader from '@/components/PageHeader.vue'
 import Panel from '@/components/Panel.vue'
 import ProtectionButton from '@/components/ProtectionButton.vue'
+import SectionTabs from '@/components/SectionTabs.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { useActions } from '@/features/activity/queries'
 import { useLocations } from '@/features/servers-create/queries'
@@ -228,19 +229,16 @@ const notFound = computed(
       </Panel>
       <UAlert v-if="actionError" color="error" variant="subtle" :description="actionError" />
 
-      <nav aria-label="Server sections" class="overflow-x-auto overflow-y-hidden">
-        <!-- The base line is an inset shadow so the active tab's underline paints over it. -->
-        <ul class="flex min-w-max gap-1 shadow-[inset_0_-1px_0_var(--ui-border)]">
-          <li v-for="t in tabs" :key="String(t.name)">
-            <RouterLink
-              :to="{ name: t.name, params: { projectId, serverId } }"
-              class="inline-block px-3 pt-2 pb-2.5 text-sm font-medium text-muted hover:text-highlighted focus-visible:outline-2 focus-visible:[--nb-focus-offset:-2px] focus-visible:outline-primary aria-[current=page]:font-semibold aria-[current=page]:shadow-[inset_0_-2px_0_var(--ui-border-inverted)] aria-[current=page]:text-highlighted"
-            >
-              {{ t.label }}
-            </RouterLink>
-          </li>
-        </ul>
-      </nav>
+      <SectionTabs
+        label="Server sections"
+        :tabs="
+          tabs.map((t) => ({
+            key: String(t.name),
+            label: t.label,
+            to: { name: t.name, params: { projectId, serverId } },
+          }))
+        "
+      />
 
       <RouterView :server="server" @started="started" />
     </template>

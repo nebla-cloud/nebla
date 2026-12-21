@@ -20,13 +20,13 @@ import { useToast } from '@nuxt/ui/composables/useToast'
 import { json, server } from '@/test/server'
 import { mountApp as mountRaw } from '@/test/mount'
 import { resetSession } from '@/lib/session'
-import SettingsPage from './SettingsPage.vue'
+import SignInTab from './SignInTab.vue'
 
 let puts: unknown[] = []
 let manifestCalls = 0
 let wrappers: VueWrapper[] = []
 
-function mountApp(c: typeof SettingsPage) {
+function mountApp(c: typeof SignInTab) {
   const m = mountRaw(c)
   wrappers.push(m.wrapper)
   return m
@@ -81,42 +81,10 @@ beforeEach(() => {
   resetSession()
 })
 
-describe('SettingsPage', () => {
-  it('saves the image import policy without changing sign-ups', async () => {
-    serve(false)
-    const { wrapper } = mountApp(SettingsPage)
-    await ready(wrapper)
-    expect(wrapper.text()).toContain('Members can import from public addresses only.')
-    const select = wrapper.get('select[name=image_imports]')
-    await select.setValue('any')
-    await vi.waitFor(() => expect(puts).toEqual([{ self_signup: false, image_imports: 'any' }]))
-    expect(wrapper.text()).toContain(
-      'Members can import from any address the panel can reach, including your private network.',
-    )
-    await select.setValue('off')
-    await vi.waitFor(() =>
-      expect(puts.at(-1)).toEqual({ self_signup: false, image_imports: 'off' }),
-    )
-    expect(wrapper.text()).toContain("Members can't import images.")
-  })
-
-  it('restores the saved import mode after a failed change', async () => {
-    serve(true, 500)
-    const { wrapper } = mountApp(SettingsPage)
-    await ready(wrapper)
-    const select = wrapper.get<HTMLSelectElement>('select[name=image_imports]')
-    await select.setValue('off')
-    await vi.waitFor(() =>
-      expect(document.body.textContent).toContain('Could not save the setting.'),
-    )
-    expect(puts).toEqual([{ self_signup: true, image_imports: 'off' }])
-    expect(select.element.value).toBe('public')
-    expect(toggle(wrapper).attributes('aria-checked')).toBe('true')
-  })
-
+describe('SignInTab', () => {
   it('the switch reflects self_signup', async () => {
     serve(true)
-    const { wrapper } = mountApp(SettingsPage)
+    const { wrapper } = mountApp(SignInTab)
     await ready(wrapper)
     expect(wrapper.text()).toContain('Let anyone create an account')
     expect(toggle(wrapper).attributes('aria-checked')).toBe('true')
@@ -124,7 +92,7 @@ describe('SettingsPage', () => {
 
   it('a saved setting toasts success even if the manifest reload fails', async () => {
     serve(false, 200, 500)
-    const { wrapper } = mountApp(SettingsPage)
+    const { wrapper } = mountApp(SignInTab)
     await ready(wrapper)
     await toggle(wrapper).trigger('click')
     await vi.waitFor(() => expect(document.body.textContent).toContain('Sign-ups are on'))
@@ -132,16 +100,9 @@ describe('SettingsPage', () => {
     expect(document.body.textContent).not.toContain('Down.')
   })
 
-  it('has a one-line explainer', async () => {
-    serve(true)
-    const { wrapper } = mountApp(SettingsPage)
-    await ready(wrapper)
-    expect(wrapper.text()).toContain('Panel-wide options that apply to everyone.')
-  })
-
   it('toggling saves, shows a toast and reloads the manifest', async () => {
     serve(false)
-    const { wrapper } = mountApp(SettingsPage)
+    const { wrapper } = mountApp(SignInTab)
     await ready(wrapper)
     expect(toggle(wrapper).attributes('aria-checked')).toBe('false')
     await toggle(wrapper).trigger('click')
@@ -153,7 +114,7 @@ describe('SettingsPage', () => {
 
   it('a failed save reverts the switch and shows the error', async () => {
     serve(false, 500)
-    const { wrapper } = mountApp(SettingsPage)
+    const { wrapper } = mountApp(SignInTab)
     await ready(wrapper)
     await toggle(wrapper).trigger('click')
     await vi.waitFor(() =>
