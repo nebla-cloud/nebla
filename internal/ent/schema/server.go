@@ -21,6 +21,7 @@ import (
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
+	"github.com/nebla-cloud/nebla/internal/rescuemode"
 )
 
 type Server struct{ ent.Schema }
@@ -47,6 +48,8 @@ func (Server) Fields() []ent.Field {
 			Values("initializing", "starting", "running", "stopping", "off", "rebuilding", "deleting", "missing", "error").
 			Default("initializing"),
 		field.Text("mac").Immutable(),
+		field.Text("rescue_state").Default("inactive").Annotations(entsql.DefaultExpr("'inactive'")),
+		field.JSON("rescue_session", &rescuemode.Session{}).Optional().Sensitive(),
 		field.JSON("labels", map[string]string{}),
 		field.Text("iso_volid").Optional().Nillable(),
 		// iso_generation numbers the cloud-init ISO; rebuild increments it.

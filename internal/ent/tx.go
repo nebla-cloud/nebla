@@ -60,6 +60,8 @@ type Tx struct {
 	Project *ProjectClient
 	// ProjectMember is the client for interacting with the ProjectMember builders.
 	ProjectMember *ProjectMemberClient
+	// RescueMedia is the client for interacting with the RescueMedia builders.
+	RescueMedia *RescueMediaClient
 	// SSHKey is the client for interacting with the SSHKey builders.
 	SSHKey *SSHKeyClient
 	// Server is the client for interacting with the Server builders.
@@ -238,6 +240,7 @@ func (tx *Tx) init() {
 	tx.PasswordReset = NewPasswordResetClient(tx.config)
 	tx.Project = NewProjectClient(tx.config)
 	tx.ProjectMember = NewProjectMemberClient(tx.config)
+	tx.RescueMedia = NewRescueMediaClient(tx.config)
 	tx.SSHKey = NewSSHKeyClient(tx.config)
 	tx.Server = NewServerClient(tx.config)
 	tx.ServerNetwork = NewServerNetworkClient(tx.config)

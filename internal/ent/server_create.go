@@ -17,6 +17,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
 	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
+	"github.com/nebla-cloud/nebla/internal/rescuemode"
 )
 
 // ServerCreate is the builder for creating a Server entity.
@@ -172,6 +173,26 @@ func (_c *ServerCreate) SetNillableStatus(v *server.Status) *ServerCreate {
 // SetMAC sets the "mac" field.
 func (_c *ServerCreate) SetMAC(v string) *ServerCreate {
 	_c.mutation.SetMAC(v)
+	return _c
+}
+
+// SetRescueState sets the "rescue_state" field.
+func (_c *ServerCreate) SetRescueState(v string) *ServerCreate {
+	_c.mutation.SetRescueState(v)
+	return _c
+}
+
+// SetNillableRescueState sets the "rescue_state" field if the given value is not nil.
+func (_c *ServerCreate) SetNillableRescueState(v *string) *ServerCreate {
+	if v != nil {
+		_c.SetRescueState(*v)
+	}
+	return _c
+}
+
+// SetRescueSession sets the "rescue_session" field.
+func (_c *ServerCreate) SetRescueSession(v *rescuemode.Session) *ServerCreate {
+	_c.mutation.SetRescueSession(v)
 	return _c
 }
 
@@ -642,6 +663,10 @@ func (_c *ServerCreate) defaults() {
 		v := server.DefaultStatus
 		_c.mutation.SetStatus(v)
 	}
+	if _, ok := _c.mutation.RescueState(); !ok {
+		v := server.DefaultRescueState
+		_c.mutation.SetRescueState(v)
+	}
 	if _, ok := _c.mutation.IsoGeneration(); !ok {
 		v := server.DefaultIsoGeneration
 		_c.mutation.SetIsoGeneration(v)
@@ -872,6 +897,14 @@ func (_c *ServerCreate) createSpec() (*Server, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.MAC(); ok {
 		_spec.SetField(server.FieldMAC, field.TypeString, value)
 		_node.MAC = value
+	}
+	if value, ok := _c.mutation.RescueState(); ok {
+		_spec.SetField(server.FieldRescueState, field.TypeString, value)
+		_node.RescueState = value
+	}
+	if value, ok := _c.mutation.RescueSession(); ok {
+		_spec.SetField(server.FieldRescueSession, field.TypeJSON, value)
+		_node.RescueSession = value
 	}
 	if value, ok := _c.mutation.Labels(); ok {
 		_spec.SetField(server.FieldLabels, field.TypeJSON, value)
@@ -1312,6 +1345,36 @@ func (u *ServerUpsert) SetStatus(v server.Status) *ServerUpsert {
 // UpdateStatus sets the "status" field to the value that was provided on create.
 func (u *ServerUpsert) UpdateStatus() *ServerUpsert {
 	u.SetExcluded(server.FieldStatus)
+	return u
+}
+
+// SetRescueState sets the "rescue_state" field.
+func (u *ServerUpsert) SetRescueState(v string) *ServerUpsert {
+	u.Set(server.FieldRescueState, v)
+	return u
+}
+
+// UpdateRescueState sets the "rescue_state" field to the value that was provided on create.
+func (u *ServerUpsert) UpdateRescueState() *ServerUpsert {
+	u.SetExcluded(server.FieldRescueState)
+	return u
+}
+
+// SetRescueSession sets the "rescue_session" field.
+func (u *ServerUpsert) SetRescueSession(v *rescuemode.Session) *ServerUpsert {
+	u.Set(server.FieldRescueSession, v)
+	return u
+}
+
+// UpdateRescueSession sets the "rescue_session" field to the value that was provided on create.
+func (u *ServerUpsert) UpdateRescueSession() *ServerUpsert {
+	u.SetExcluded(server.FieldRescueSession)
+	return u
+}
+
+// ClearRescueSession clears the value of the "rescue_session" field.
+func (u *ServerUpsert) ClearRescueSession() *ServerUpsert {
+	u.SetNull(server.FieldRescueSession)
 	return u
 }
 
@@ -2042,6 +2105,41 @@ func (u *ServerUpsertOne) SetStatus(v server.Status) *ServerUpsertOne {
 func (u *ServerUpsertOne) UpdateStatus() *ServerUpsertOne {
 	return u.Update(func(s *ServerUpsert) {
 		s.UpdateStatus()
+	})
+}
+
+// SetRescueState sets the "rescue_state" field.
+func (u *ServerUpsertOne) SetRescueState(v string) *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetRescueState(v)
+	})
+}
+
+// UpdateRescueState sets the "rescue_state" field to the value that was provided on create.
+func (u *ServerUpsertOne) UpdateRescueState() *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdateRescueState()
+	})
+}
+
+// SetRescueSession sets the "rescue_session" field.
+func (u *ServerUpsertOne) SetRescueSession(v *rescuemode.Session) *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetRescueSession(v)
+	})
+}
+
+// UpdateRescueSession sets the "rescue_session" field to the value that was provided on create.
+func (u *ServerUpsertOne) UpdateRescueSession() *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdateRescueSession()
+	})
+}
+
+// ClearRescueSession clears the value of the "rescue_session" field.
+func (u *ServerUpsertOne) ClearRescueSession() *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.ClearRescueSession()
 	})
 }
 
@@ -3017,6 +3115,41 @@ func (u *ServerUpsertBulk) SetStatus(v server.Status) *ServerUpsertBulk {
 func (u *ServerUpsertBulk) UpdateStatus() *ServerUpsertBulk {
 	return u.Update(func(s *ServerUpsert) {
 		s.UpdateStatus()
+	})
+}
+
+// SetRescueState sets the "rescue_state" field.
+func (u *ServerUpsertBulk) SetRescueState(v string) *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetRescueState(v)
+	})
+}
+
+// UpdateRescueState sets the "rescue_state" field to the value that was provided on create.
+func (u *ServerUpsertBulk) UpdateRescueState() *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdateRescueState()
+	})
+}
+
+// SetRescueSession sets the "rescue_session" field.
+func (u *ServerUpsertBulk) SetRescueSession(v *rescuemode.Session) *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetRescueSession(v)
+	})
+}
+
+// UpdateRescueSession sets the "rescue_session" field to the value that was provided on create.
+func (u *ServerUpsertBulk) UpdateRescueSession() *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdateRescueSession()
+	})
+}
+
+// ClearRescueSession clears the value of the "rescue_session" field.
+func (u *ServerUpsertBulk) ClearRescueSession() *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.ClearRescueSession()
 	})
 }
 

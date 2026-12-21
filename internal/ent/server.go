@@ -16,6 +16,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
 	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
+	"github.com/nebla-cloud/nebla/internal/rescuemode"
 )
 
 // Server is the model entity for the Server schema.
@@ -51,6 +52,10 @@ type Server struct {
 	Status server.Status `json:"status,omitempty"`
 	// MAC holds the value of the "mac" field.
 	MAC string `json:"mac,omitempty"`
+	// RescueState holds the value of the "rescue_state" field.
+	RescueState string `json:"rescue_state,omitempty"`
+	// RescueSession holds the value of the "rescue_session" field.
+	RescueSession *rescuemode.Session `json:"-"`
 	// Labels holds the value of the "labels" field.
 	Labels map[string]string `json:"labels,omitempty"`
 	// IsoVolid holds the value of the "iso_volid" field.
@@ -207,13 +212,13 @@ func (*Server) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case server.FieldLabels, server.FieldSSHKeys:
+		case server.FieldRescueSession, server.FieldLabels, server.FieldSSHKeys:
 			values[i] = new([]byte)
 		case server.FieldBackupsEnabled, server.FieldNetRefresh, server.FieldInstanceBumpPending, server.FieldDeleteProtected, server.FieldRebuildProtected:
 			values[i] = new(sql.NullBool)
 		case server.FieldID, server.FieldProjectID, server.FieldLocationID, server.FieldVmid, server.FieldTemplateVmid, server.FieldServerTypeID, server.FieldImageID, server.FieldSnapshotID, server.FieldRebuildSnapshotID, server.FieldIsoGeneration, server.FieldInstanceGeneration, server.FieldCreateStep, server.FieldRebuildVmid, server.FieldRebuildStep, server.FieldCores, server.FieldMemoryMB, server.FieldDiskGB, server.FieldFirewallGenDesired, server.FieldFirewallGenApplied, server.FieldBackupKeep, server.FieldBackupSlot:
 			values[i] = new(sql.NullInt64)
-		case server.FieldName, server.FieldNode, server.FieldOsFlavor, server.FieldOsVersion, server.FieldStatus, server.FieldMAC, server.FieldIsoVolid, server.FieldCloneUpid, server.FieldCloneNonce, server.FieldRebuildCloneUpid, server.FieldRebuildCloneNonce, server.FieldUserData, server.FieldIsoNetHash:
+		case server.FieldName, server.FieldNode, server.FieldOsFlavor, server.FieldOsVersion, server.FieldStatus, server.FieldMAC, server.FieldRescueState, server.FieldIsoVolid, server.FieldCloneUpid, server.FieldCloneNonce, server.FieldRebuildCloneUpid, server.FieldRebuildCloneNonce, server.FieldUserData, server.FieldIsoNetHash:
 			values[i] = new(sql.NullString)
 		case server.FieldFirewallLeaseUntil, server.FieldBackupsEnabledAt, server.FieldIsoLeaseUntil, server.FieldCreatedAt:
 			values[i] = new(sql.NullTime)
@@ -325,6 +330,20 @@ func (_m *Server) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field mac", values[i])
 			} else if value.Valid {
 				_m.MAC = value.String
+			}
+		case server.FieldRescueState:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field rescue_state", values[i])
+			} else if value.Valid {
+				_m.RescueState = value.String
+			}
+		case server.FieldRescueSession:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field rescue_session", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.RescueSession); err != nil {
+					return fmt.Errorf("unmarshal field rescue_session: %w", err)
+				}
 			}
 		case server.FieldLabels:
 			if value, ok := values[i].(*[]byte); !ok {
@@ -634,6 +653,11 @@ func (_m *Server) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("mac=")
 	builder.WriteString(_m.MAC)
+	builder.WriteString(", ")
+	builder.WriteString("rescue_state=")
+	builder.WriteString(_m.RescueState)
+	builder.WriteString(", ")
+	builder.WriteString("rescue_session=<sensitive>")
 	builder.WriteString(", ")
 	builder.WriteString("labels=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Labels))

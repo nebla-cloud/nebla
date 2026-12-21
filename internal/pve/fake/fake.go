@@ -247,7 +247,7 @@ func (s *Server) AddStorage(nodeName, id string, content []string, shared bool) 
 }
 
 // allPrivs is what the fake grants on a path without an explicit answer.
-var allPrivs = []string{"Datastore.Allocate", "Datastore.AllocateSpace", "Datastore.AllocateTemplate", "Datastore.Audit",
+var allPrivs = []string{"Sys.AccessNetwork", "Datastore.Allocate", "Datastore.AllocateSpace", "Datastore.AllocateTemplate", "Datastore.Audit",
 	"SDN.Audit", "Sys.Audit", "VM.Allocate", "VM.Audit", "VM.Backup", "VM.Config.Disk", "VM.GuestAgent.Unrestricted", "VM.Monitor"}
 
 // SetPermissions fixes the privileges the fake reports for path; nil restores the default (everything).
@@ -1194,13 +1194,13 @@ func (s *Server) routes(mux *http.ServeMux) {
 		if !ok {
 			return nil, &apiErr{500, "storage '" + r.PathValue("storage") + "' does not exist"}
 		}
-		if f["url"] == "" || f["filename"] == "" || f["content"] != "import" {
+		if f["url"] == "" || f["filename"] == "" || (f["content"] != "import" && f["content"] != "iso") {
 			return nil, &apiErr{400, "parameter verification failed: url/filename/content"}
 		}
-		if !slices.Contains(st.content, "import") {
+		if !slices.Contains(st.content, f["content"]) {
 			return nil, &apiErr{500, "storage '" + r.PathValue("storage") + "' does not support content type 'import'"}
 		}
-		id := r.PathValue("storage") + ":import/" + f["filename"]
+		id := r.PathValue("storage") + ":" + f["content"] + "/" + f["filename"]
 		if _, dup := s.volumes[id]; dup {
 			return nil, &apiErr{500, "volume '" + id + "' already exists"}
 		}
@@ -1216,6 +1216,12 @@ func (s *Server) routes(mux *http.ServeMux) {
 		}
 		return s.newTask(n.name, "download", 0, nil, func() string {
 			s.volumes[id] = []byte(f["url"])
+			if f["content"] == "iso" {
+				if st.vols == nil {
+					st.vols = map[string]*volume{}
+				}
+				st.vols[id] = &volume{size: 93360128, ctime: time.Now()}
+			}
 			return "OK"
 		}), nil
 	})
@@ -1582,6 +1588,14 @@ func (s *Server) routes(mux *http.ServeMux) {
 		}
 		hot := diskHotplug(v)
 		netHot := v.status != "running" || netHotplug(v)
+		// PVE clears a sole boot device on removal and drops legacy bootdisk
+		// when selecting a modern boot order.
+		if f["delete"] == "sata0,sata1" && v.config["boot"] == "order=sata0" {
+			v.config["boot"] = " "
+		}
+		if f["boot"] == "order=sata0" {
+			delete(v.config, "bootdisk")
+		}
 		for k, val := range f {
 			if k == "delete" || k == "digest" {
 				continue
@@ -1610,6 +1624,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	}
 	s.handle(mux, "PUT /nodes/{node}/qemu/{vmid}/config", false, setConfig)
 	s.handle(mux, "POST /nodes/{node}/qemu/{vmid}/config", false, setConfig)
+	s.handle(mux, "GET /nodes/{node}/qemu/{vmid}/status/current", false, func(r *http.Request, _ bool) (any, *apiErr) {
+		return map[string]any{"ha": map[string]int{"managed": 0}}, nil
+	})
 	s.handle(mux, "GET /nodes/{node}/qemu/{vmid}/config", false, func(r *http.Request, _ bool) (any, *apiErr) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -2070,6 +2087,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 			return s.newTask(n.name, "imgcopy", 0, nil, nil), nil
 		}
 		s.volumes[st+":iso/"+fname] = data
+		if stor.vols == nil {
+			stor.vols = map[string]*volume{}
+		}
+		stor.vols[st+":iso/"+fname] = &volume{size: int64(len(data)), ctime: time.Now()}
 		s.uploads = append(s.uploads, st+":iso/"+fname)
 		return s.newTask(n.name, "imgcopy", 0, nil, nil), nil
 	})
@@ -2153,7 +2174,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 		}
 		if st, ok := n.storages[r.PathValue("storage")]; ok && st.vols[id] != nil {
 			delete(st.vols, id)
-			if s.uploadedImports[id] {
+			if s.uploadedImports[id] || strings.Contains(id, ":iso/") {
 				delete(s.uploadedImports, id)
 				delete(s.volumes, id)
 			}

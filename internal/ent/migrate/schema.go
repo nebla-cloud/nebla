@@ -981,6 +981,37 @@ var (
 			},
 		},
 	}
+	// RescueMediaColumns holds the columns for the "rescue_media" table.
+	RescueMediaColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "location_id", Type: field.TypeInt64},
+		{Name: "node", Type: field.TypeString, Size: 2147483647},
+		{Name: "storage", Type: field.TypeString, Size: 2147483647},
+		{Name: "volid", Type: field.TypeString, Size: 2147483647},
+		{Name: "size", Type: field.TypeInt64},
+		{Name: "digest", Type: field.TypeString, Size: 2147483647},
+		{Name: "state", Type: field.TypeString, Size: 2147483647},
+		{Name: "upid", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "created_at", Type: field.TypeTime, Default: schema.Expr("now()")},
+	}
+	// RescueMediaTable holds the schema information for the "rescue_media" table.
+	RescueMediaTable = &schema.Table{
+		Name:       "rescue_media",
+		Columns:    RescueMediaColumns,
+		PrimaryKey: []*schema.Column{RescueMediaColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "rescuemedia_location_id_storage_volid",
+				Unique:  true,
+				Columns: []*schema.Column{RescueMediaColumns[1], RescueMediaColumns[3], RescueMediaColumns[4]},
+			},
+			{
+				Name:    "rescuemedia_state_digest",
+				Unique:  false,
+				Columns: []*schema.Column{RescueMediaColumns[7], RescueMediaColumns[6]},
+			},
+		},
+	}
 	// SSHKeysColumns holds the columns for the "ssh_keys" table.
 	SSHKeysColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true},
@@ -1027,6 +1058,8 @@ var (
 		{Name: "os_version", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"initializing", "starting", "running", "stopping", "off", "rebuilding", "deleting", "missing", "error"}, Default: "initializing"},
 		{Name: "mac", Type: field.TypeString, Size: 2147483647},
+		{Name: "rescue_state", Type: field.TypeString, Size: 2147483647, Default: schema.Expr("'inactive'")},
+		{Name: "rescue_session", Type: field.TypeJSON, Nullable: true},
 		{Name: "labels", Type: field.TypeJSON},
 		{Name: "iso_volid", Type: field.TypeString, Nullable: true, Size: 2147483647},
 		{Name: "iso_generation", Type: field.TypeInt, Default: 1},
@@ -1072,37 +1105,37 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "servers_projects_project",
-				Columns:    []*schema.Column{ServersColumns[39]},
+				Columns:    []*schema.Column{ServersColumns[41]},
 				RefColumns: []*schema.Column{ProjectsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "servers_locations_location",
-				Columns:    []*schema.Column{ServersColumns[40]},
+				Columns:    []*schema.Column{ServersColumns[42]},
 				RefColumns: []*schema.Column{LocationsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "servers_server_types_server_type",
-				Columns:    []*schema.Column{ServersColumns[41]},
+				Columns:    []*schema.Column{ServersColumns[43]},
 				RefColumns: []*schema.Column{ServerTypesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "servers_images_image",
-				Columns:    []*schema.Column{ServersColumns[42]},
+				Columns:    []*schema.Column{ServersColumns[44]},
 				RefColumns: []*schema.Column{ImagesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "servers_snapshots_snapshot",
-				Columns:    []*schema.Column{ServersColumns[43]},
+				Columns:    []*schema.Column{ServersColumns[45]},
 				RefColumns: []*schema.Column{SnapshotsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "servers_snapshots_rebuild_snapshot",
-				Columns:    []*schema.Column{ServersColumns[44]},
+				Columns:    []*schema.Column{ServersColumns[46]},
 				RefColumns: []*schema.Column{SnapshotsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
@@ -1111,7 +1144,7 @@ var (
 			{
 				Name:    "servers_project_name_key",
 				Unique:  true,
-				Columns: []*schema.Column{ServersColumns[39], ServersColumns[1]},
+				Columns: []*schema.Column{ServersColumns[41], ServersColumns[1]},
 			},
 			{
 				Name:    "servers_mac_key",
@@ -1121,17 +1154,17 @@ var (
 			{
 				Name:    "servers_location_node_idx",
 				Unique:  false,
-				Columns: []*schema.Column{ServersColumns[40], ServersColumns[2]},
+				Columns: []*schema.Column{ServersColumns[42], ServersColumns[2]},
 			},
 			{
 				Name:    "servers_server_type_id_idx",
 				Unique:  false,
-				Columns: []*schema.Column{ServersColumns[41]},
+				Columns: []*schema.Column{ServersColumns[43]},
 			},
 			{
 				Name:    "servers_image_id_idx",
 				Unique:  false,
-				Columns: []*schema.Column{ServersColumns[42]},
+				Columns: []*schema.Column{ServersColumns[44]},
 			},
 		},
 	}
@@ -1586,6 +1619,7 @@ var (
 		PasswordResetsTable,
 		ProjectsTable,
 		ProjectMembersTable,
+		RescueMediaTable,
 		SSHKeysTable,
 		ServersTable,
 		ServerNetworksTable,

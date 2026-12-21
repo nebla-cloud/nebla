@@ -35,6 +35,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/passwordreset"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
 	"github.com/nebla-cloud/nebla/internal/ent/projectmember"
+	"github.com/nebla-cloud/nebla/internal/ent/rescuemedia"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
@@ -130,6 +131,7 @@ func checkColumn(t, c string) error {
 			passwordreset.Table:      passwordreset.ValidColumn,
 			project.Table:            project.ValidColumn,
 			projectmember.Table:      projectmember.ValidColumn,
+			rescuemedia.Table:        rescuemedia.ValidColumn,
 			sshkey.Table:             sshkey.ValidColumn,
 			server.Table:             server.ValidColumn,
 			servernetwork.Table:      servernetwork.ValidColumn,

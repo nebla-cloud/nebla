@@ -43,6 +43,10 @@ const (
 	FieldStatus = "status"
 	// FieldMAC holds the string denoting the mac field in the database.
 	FieldMAC = "mac"
+	// FieldRescueState holds the string denoting the rescue_state field in the database.
+	FieldRescueState = "rescue_state"
+	// FieldRescueSession holds the string denoting the rescue_session field in the database.
+	FieldRescueSession = "rescue_session"
 	// FieldLabels holds the string denoting the labels field in the database.
 	FieldLabels = "labels"
 	// FieldIsoVolid holds the string denoting the iso_volid field in the database.
@@ -178,6 +182,8 @@ var Columns = []string{
 	FieldOsVersion,
 	FieldStatus,
 	FieldMAC,
+	FieldRescueState,
+	FieldRescueSession,
 	FieldLabels,
 	FieldIsoVolid,
 	FieldIsoGeneration,
@@ -227,6 +233,8 @@ var (
 	DefaultOsFlavor string
 	// DefaultOsVersion holds the default value on creation for the "os_version" field.
 	DefaultOsVersion string
+	// DefaultRescueState holds the default value on creation for the "rescue_state" field.
+	DefaultRescueState string
 	// DefaultIsoGeneration holds the default value on creation for the "iso_generation" field.
 	DefaultIsoGeneration int
 	// DefaultInstanceGeneration holds the default value on creation for the "instance_generation" field.
@@ -370,6 +378,11 @@ func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 // ByMAC orders the results by the mac field.
 func ByMAC(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldMAC, opts...).ToFunc()
+}
+
+// ByRescueState orders the results by the rescue_state field.
+func ByRescueState(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRescueState, opts...).ToFunc()
 }
 
 // ByIsoVolid orders the results by the iso_volid field.

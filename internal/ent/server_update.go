@@ -17,6 +17,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
 	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
+	"github.com/nebla-cloud/nebla/internal/rescuemode"
 )
 
 // ServerUpdate is the builder for updating Server entities.
@@ -222,6 +223,32 @@ func (_u *ServerUpdate) SetNillableStatus(v *server.Status) *ServerUpdate {
 	if v != nil {
 		_u.SetStatus(*v)
 	}
+	return _u
+}
+
+// SetRescueState sets the "rescue_state" field.
+func (_u *ServerUpdate) SetRescueState(v string) *ServerUpdate {
+	_u.mutation.SetRescueState(v)
+	return _u
+}
+
+// SetNillableRescueState sets the "rescue_state" field if the given value is not nil.
+func (_u *ServerUpdate) SetNillableRescueState(v *string) *ServerUpdate {
+	if v != nil {
+		_u.SetRescueState(*v)
+	}
+	return _u
+}
+
+// SetRescueSession sets the "rescue_session" field.
+func (_u *ServerUpdate) SetRescueSession(v *rescuemode.Session) *ServerUpdate {
+	_u.mutation.SetRescueSession(v)
+	return _u
+}
+
+// ClearRescueSession clears the value of the "rescue_session" field.
+func (_u *ServerUpdate) ClearRescueSession() *ServerUpdate {
+	_u.mutation.ClearRescueSession()
 	return _u
 }
 
@@ -902,6 +929,15 @@ func (_u *ServerUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(server.FieldStatus, field.TypeEnum, value)
 	}
+	if value, ok := _u.mutation.RescueState(); ok {
+		_spec.SetField(server.FieldRescueState, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.RescueSession(); ok {
+		_spec.SetField(server.FieldRescueSession, field.TypeJSON, value)
+	}
+	if _u.mutation.RescueSessionCleared() {
+		_spec.ClearField(server.FieldRescueSession, field.TypeJSON)
+	}
 	if value, ok := _u.mutation.Labels(); ok {
 		_spec.SetField(server.FieldLabels, field.TypeJSON, value)
 	}
@@ -1384,6 +1420,32 @@ func (_u *ServerUpdateOne) SetNillableStatus(v *server.Status) *ServerUpdateOne 
 	if v != nil {
 		_u.SetStatus(*v)
 	}
+	return _u
+}
+
+// SetRescueState sets the "rescue_state" field.
+func (_u *ServerUpdateOne) SetRescueState(v string) *ServerUpdateOne {
+	_u.mutation.SetRescueState(v)
+	return _u
+}
+
+// SetNillableRescueState sets the "rescue_state" field if the given value is not nil.
+func (_u *ServerUpdateOne) SetNillableRescueState(v *string) *ServerUpdateOne {
+	if v != nil {
+		_u.SetRescueState(*v)
+	}
+	return _u
+}
+
+// SetRescueSession sets the "rescue_session" field.
+func (_u *ServerUpdateOne) SetRescueSession(v *rescuemode.Session) *ServerUpdateOne {
+	_u.mutation.SetRescueSession(v)
+	return _u
+}
+
+// ClearRescueSession clears the value of the "rescue_session" field.
+func (_u *ServerUpdateOne) ClearRescueSession() *ServerUpdateOne {
+	_u.mutation.ClearRescueSession()
 	return _u
 }
 
@@ -2093,6 +2155,15 @@ func (_u *ServerUpdateOne) sqlSave(ctx context.Context) (_node *Server, err erro
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(server.FieldStatus, field.TypeEnum, value)
+	}
+	if value, ok := _u.mutation.RescueState(); ok {
+		_spec.SetField(server.FieldRescueState, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.RescueSession(); ok {
+		_spec.SetField(server.FieldRescueSession, field.TypeJSON, value)
+	}
+	if _u.mutation.RescueSessionCleared() {
+		_spec.ClearField(server.FieldRescueSession, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.Labels(); ok {
 		_spec.SetField(server.FieldLabels, field.TypeJSON, value)

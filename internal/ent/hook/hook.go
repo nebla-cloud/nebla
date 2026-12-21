@@ -285,6 +285,18 @@ func (f ProjectMemberFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Valu
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ProjectMemberMutation", m)
 }
 
+// The RescueMediaFunc type is an adapter to allow the use of ordinary
+// function as RescueMedia mutator.
+type RescueMediaFunc func(context.Context, *ent.RescueMediaMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f RescueMediaFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.RescueMediaMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.RescueMediaMutation", m)
+}
+
 // The SSHKeyFunc type is an adapter to allow the use of ordinary
 // function as SSHKey mutator.
 type SSHKeyFunc func(context.Context, *ent.SSHKeyMutation) (ent.Value, error)

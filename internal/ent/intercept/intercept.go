@@ -32,6 +32,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/predicate"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
 	"github.com/nebla-cloud/nebla/internal/ent/projectmember"
+	"github.com/nebla-cloud/nebla/internal/ent/rescuemedia"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
@@ -723,6 +724,33 @@ func (f TraverseProjectMember) Traverse(ctx context.Context, q ent.Query) error 
 	return fmt.Errorf("unexpected query type %T. expect *ent.ProjectMemberQuery", q)
 }
 
+// The RescueMediaFunc type is an adapter to allow the use of ordinary function as a Querier.
+type RescueMediaFunc func(context.Context, *ent.RescueMediaQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f RescueMediaFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.RescueMediaQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.RescueMediaQuery", q)
+}
+
+// The TraverseRescueMedia type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseRescueMedia func(context.Context, *ent.RescueMediaQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseRescueMedia) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseRescueMedia) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.RescueMediaQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.RescueMediaQuery", q)
+}
+
 // The SSHKeyFunc type is an adapter to allow the use of ordinary function as a Querier.
 type SSHKeyFunc func(context.Context, *ent.SSHKeyQuery) (ent.Value, error)
 
@@ -1096,6 +1124,8 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.ProjectQuery, predicate.Project, project.OrderOption]{typ: ent.TypeProject, tq: q}, nil
 	case *ent.ProjectMemberQuery:
 		return &query[*ent.ProjectMemberQuery, predicate.ProjectMember, projectmember.OrderOption]{typ: ent.TypeProjectMember, tq: q}, nil
+	case *ent.RescueMediaQuery:
+		return &query[*ent.RescueMediaQuery, predicate.RescueMedia, rescuemedia.OrderOption]{typ: ent.TypeRescueMedia, tq: q}, nil
 	case *ent.SSHKeyQuery:
 		return &query[*ent.SSHKeyQuery, predicate.SSHKey, sshkey.OrderOption]{typ: ent.TypeSSHKey, tq: q}, nil
 	case *ent.ServerQuery:

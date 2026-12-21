@@ -75,6 +75,9 @@ type Project func(*sql.Selector)
 // ProjectMember is the predicate function for projectmember builders.
 type ProjectMember func(*sql.Selector)
 
+// RescueMedia is the predicate function for rescuemedia builders.
+type RescueMedia func(*sql.Selector)
+
 // SSHKey is the predicate function for sshkey builders.
 type SSHKey func(*sql.Selector)
 

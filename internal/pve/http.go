@@ -403,6 +403,21 @@ func (c *httpClient) Config(ctx context.Context, node string, vmid int) (map[str
 	return c.getMap(ctx, vmPath(node, vmid)+"/config")
 }
 
+func (c *httpClient) HAManaged(ctx context.Context, node string, vmid int) (bool, error) {
+	var status struct {
+		HA struct {
+			Managed *num `json:"managed"`
+		} `json:"ha"`
+	}
+	if err := c.do(ctx, http.MethodGet, vmPath(node, vmid)+"/status/current", nil, &status); err != nil {
+		return false, err
+	}
+	if status.HA.Managed == nil {
+		return false, fmt.Errorf("missing HA status")
+	}
+	return *status.HA.Managed != 0, nil
+}
+
 func (c *httpClient) CurrentConfig(ctx context.Context, node string, vmid int) (map[string]string, error) {
 	return c.getMap(ctx, vmPath(node, vmid)+"/config?current=1")
 }

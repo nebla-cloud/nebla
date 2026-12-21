@@ -38,6 +38,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/passwordreset"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
 	"github.com/nebla-cloud/nebla/internal/ent/projectmember"
+	"github.com/nebla-cloud/nebla/internal/ent/rescuemedia"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
@@ -105,6 +106,8 @@ type Client struct {
 	Project *ProjectClient
 	// ProjectMember is the client for interacting with the ProjectMember builders.
 	ProjectMember *ProjectMemberClient
+	// RescueMedia is the client for interacting with the RescueMedia builders.
+	RescueMedia *RescueMediaClient
 	// SSHKey is the client for interacting with the SSHKey builders.
 	SSHKey *SSHKeyClient
 	// Server is the client for interacting with the Server builders.
@@ -163,6 +166,7 @@ func (c *Client) init() {
 	c.PasswordReset = NewPasswordResetClient(c.config)
 	c.Project = NewProjectClient(c.config)
 	c.ProjectMember = NewProjectMemberClient(c.config)
+	c.RescueMedia = NewRescueMediaClient(c.config)
 	c.SSHKey = NewSSHKeyClient(c.config)
 	c.Server = NewServerClient(c.config)
 	c.ServerNetwork = NewServerNetworkClient(c.config)
@@ -290,6 +294,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		PasswordReset:      NewPasswordResetClient(cfg),
 		Project:            NewProjectClient(cfg),
 		ProjectMember:      NewProjectMemberClient(cfg),
+		RescueMedia:        NewRescueMediaClient(cfg),
 		SSHKey:             NewSSHKeyClient(cfg),
 		Server:             NewServerClient(cfg),
 		ServerNetwork:      NewServerNetworkClient(cfg),
@@ -344,6 +349,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		PasswordReset:      NewPasswordResetClient(cfg),
 		Project:            NewProjectClient(cfg),
 		ProjectMember:      NewProjectMemberClient(cfg),
+		RescueMedia:        NewRescueMediaClient(cfg),
 		SSHKey:             NewSSHKeyClient(cfg),
 		Server:             NewServerClient(cfg),
 		ServerNetwork:      NewServerNetworkClient(cfg),
@@ -389,7 +395,7 @@ func (c *Client) Use(hooks ...Hook) {
 		c.ConsoleToken, c.EmailVerification, c.Firewall, c.FirewallResource,
 		c.FirewallRule, c.IPAddress, c.IPAllocation, c.IPPool, c.Image,
 		c.ImageTemplate, c.Invite, c.Location, c.LocationEnrollment, c.Network, c.Node,
-		c.PasswordReset, c.Project, c.ProjectMember, c.SSHKey, c.Server,
+		c.PasswordReset, c.Project, c.ProjectMember, c.RescueMedia, c.SSHKey, c.Server,
 		c.ServerNetwork, c.ServerType, c.Session, c.Setting, c.Snapshot, c.User,
 		c.VNetSlot, c.Volume, c.WebauthnChallenge, c.WebauthnCredential,
 	} {
@@ -405,7 +411,7 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.ConsoleToken, c.EmailVerification, c.Firewall, c.FirewallResource,
 		c.FirewallRule, c.IPAddress, c.IPAllocation, c.IPPool, c.Image,
 		c.ImageTemplate, c.Invite, c.Location, c.LocationEnrollment, c.Network, c.Node,
-		c.PasswordReset, c.Project, c.ProjectMember, c.SSHKey, c.Server,
+		c.PasswordReset, c.Project, c.ProjectMember, c.RescueMedia, c.SSHKey, c.Server,
 		c.ServerNetwork, c.ServerType, c.Session, c.Setting, c.Snapshot, c.User,
 		c.VNetSlot, c.Volume, c.WebauthnChallenge, c.WebauthnCredential,
 	} {
@@ -462,6 +468,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Project.mutate(ctx, m)
 	case *ProjectMemberMutation:
 		return c.ProjectMember.mutate(ctx, m)
+	case *RescueMediaMutation:
+		return c.RescueMedia.mutate(ctx, m)
 	case *SSHKeyMutation:
 		return c.SSHKey.mutate(ctx, m)
 	case *ServerMutation:
@@ -4238,6 +4246,139 @@ func (c *ProjectMemberClient) mutate(ctx context.Context, m *ProjectMemberMutati
 	}
 }
 
+// RescueMediaClient is a client for the RescueMedia schema.
+type RescueMediaClient struct {
+	config
+}
+
+// NewRescueMediaClient returns a client for the RescueMedia from the given config.
+func NewRescueMediaClient(c config) *RescueMediaClient {
+	return &RescueMediaClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `rescuemedia.Hooks(f(g(h())))`.
+func (c *RescueMediaClient) Use(hooks ...Hook) {
+	c.hooks.RescueMedia = append(c.hooks.RescueMedia, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `rescuemedia.Intercept(f(g(h())))`.
+func (c *RescueMediaClient) Intercept(interceptors ...Interceptor) {
+	c.inters.RescueMedia = append(c.inters.RescueMedia, interceptors...)
+}
+
+// Create returns a builder for creating a RescueMedia entity.
+func (c *RescueMediaClient) Create() *RescueMediaCreate {
+	mutation := newRescueMediaMutation(c.config, OpCreate)
+	return &RescueMediaCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of RescueMedia entities.
+func (c *RescueMediaClient) CreateBulk(builders ...*RescueMediaCreate) *RescueMediaCreateBulk {
+	return &RescueMediaCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *RescueMediaClient) MapCreateBulk(slice any, setFunc func(*RescueMediaCreate, int)) *RescueMediaCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &RescueMediaCreateBulk{err: fmt.Errorf("calling to RescueMediaClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*RescueMediaCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &RescueMediaCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for RescueMedia.
+func (c *RescueMediaClient) Update() *RescueMediaUpdate {
+	mutation := newRescueMediaMutation(c.config, OpUpdate)
+	return &RescueMediaUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *RescueMediaClient) UpdateOne(_m *RescueMedia) *RescueMediaUpdateOne {
+	mutation := newRescueMediaMutation(c.config, OpUpdateOne, withRescueMedia(_m))
+	return &RescueMediaUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *RescueMediaClient) UpdateOneID(id int64) *RescueMediaUpdateOne {
+	mutation := newRescueMediaMutation(c.config, OpUpdateOne, withRescueMediaID(id))
+	return &RescueMediaUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for RescueMedia.
+func (c *RescueMediaClient) Delete() *RescueMediaDelete {
+	mutation := newRescueMediaMutation(c.config, OpDelete)
+	return &RescueMediaDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *RescueMediaClient) DeleteOne(_m *RescueMedia) *RescueMediaDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *RescueMediaClient) DeleteOneID(id int64) *RescueMediaDeleteOne {
+	builder := c.Delete().Where(rescuemedia.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &RescueMediaDeleteOne{builder}
+}
+
+// Query returns a query builder for RescueMedia.
+func (c *RescueMediaClient) Query() *RescueMediaQuery {
+	return &RescueMediaQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeRescueMedia},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a RescueMedia entity by its id.
+func (c *RescueMediaClient) Get(ctx context.Context, id int64) (*RescueMedia, error) {
+	return c.Query().Where(rescuemedia.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *RescueMediaClient) GetX(ctx context.Context, id int64) *RescueMedia {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *RescueMediaClient) Hooks() []Hook {
+	return c.hooks.RescueMedia
+}
+
+// Interceptors returns the client interceptors.
+func (c *RescueMediaClient) Interceptors() []Interceptor {
+	return c.inters.RescueMedia
+}
+
+func (c *RescueMediaClient) mutate(ctx context.Context, m *RescueMediaMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&RescueMediaCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&RescueMediaUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&RescueMediaUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&RescueMediaDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown RescueMedia mutation op: %q", m.Op())
+	}
+}
+
 // SSHKeyClient is a client for the SSHKey schema.
 type SSHKeyClient struct {
 	config
@@ -6193,16 +6334,18 @@ type (
 		EmailVerification, Firewall, FirewallResource, FirewallRule, IPAddress,
 		IPAllocation, IPPool, Image, ImageTemplate, Invite, Location,
 		LocationEnrollment, Network, Node, PasswordReset, Project, ProjectMember,
-		SSHKey, Server, ServerNetwork, ServerType, Session, Setting, Snapshot, User,
-		VNetSlot, Volume, WebauthnChallenge, WebauthnCredential []ent.Hook
+		RescueMedia, SSHKey, Server, ServerNetwork, ServerType, Session, Setting,
+		Snapshot, User, VNetSlot, Volume, WebauthnChallenge,
+		WebauthnCredential []ent.Hook
 	}
 	inters struct {
 		APIToken, Action, Backup, BackupTombstone, CatalogBuild, ConsoleToken,
 		EmailVerification, Firewall, FirewallResource, FirewallRule, IPAddress,
 		IPAllocation, IPPool, Image, ImageTemplate, Invite, Location,
 		LocationEnrollment, Network, Node, PasswordReset, Project, ProjectMember,
-		SSHKey, Server, ServerNetwork, ServerType, Session, Setting, Snapshot, User,
-		VNetSlot, Volume, WebauthnChallenge, WebauthnCredential []ent.Interceptor
+		RescueMedia, SSHKey, Server, ServerNetwork, ServerType, Session, Setting,
+		Snapshot, User, VNetSlot, Volume, WebauthnChallenge,
+		WebauthnCredential []ent.Interceptor
 	}
 )
 

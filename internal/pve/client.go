@@ -159,6 +159,7 @@ type Client interface {
 	Nodes(ctx context.Context) ([]Node, error)
 	Storages(ctx context.Context, node string) ([]Storage, error)
 	VMs(ctx context.Context) ([]VM, error)
+	HAManaged(ctx context.Context, node string, vmid int) (bool, error)
 	// GuestExists reports whether any guest, QEMU or LXC, holds vmid in the cluster.
 	GuestExists(ctx context.Context, vmid int) (bool, error)
 	NextID(ctx context.Context) (int, error)

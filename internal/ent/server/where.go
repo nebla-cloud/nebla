@@ -120,6 +120,11 @@ func MAC(v string) predicate.Server {
 	return predicate.Server(sql.FieldEQ(FieldMAC, v))
 }
 
+// RescueState applies equality check predicate on the "rescue_state" field. It's identical to RescueStateEQ.
+func RescueState(v string) predicate.Server {
+	return predicate.Server(sql.FieldEQ(FieldRescueState, v))
+}
+
 // IsoVolid applies equality check predicate on the "iso_volid" field. It's identical to IsoVolidEQ.
 func IsoVolid(v string) predicate.Server {
 	return predicate.Server(sql.FieldEQ(FieldIsoVolid, v))
@@ -843,6 +848,81 @@ func MACEqualFold(v string) predicate.Server {
 // MACContainsFold applies the ContainsFold predicate on the "mac" field.
 func MACContainsFold(v string) predicate.Server {
 	return predicate.Server(sql.FieldContainsFold(FieldMAC, v))
+}
+
+// RescueStateEQ applies the EQ predicate on the "rescue_state" field.
+func RescueStateEQ(v string) predicate.Server {
+	return predicate.Server(sql.FieldEQ(FieldRescueState, v))
+}
+
+// RescueStateNEQ applies the NEQ predicate on the "rescue_state" field.
+func RescueStateNEQ(v string) predicate.Server {
+	return predicate.Server(sql.FieldNEQ(FieldRescueState, v))
+}
+
+// RescueStateIn applies the In predicate on the "rescue_state" field.
+func RescueStateIn(vs ...string) predicate.Server {
+	return predicate.Server(sql.FieldIn(FieldRescueState, vs...))
+}
+
+// RescueStateNotIn applies the NotIn predicate on the "rescue_state" field.
+func RescueStateNotIn(vs ...string) predicate.Server {
+	return predicate.Server(sql.FieldNotIn(FieldRescueState, vs...))
+}
+
+// RescueStateGT applies the GT predicate on the "rescue_state" field.
+func RescueStateGT(v string) predicate.Server {
+	return predicate.Server(sql.FieldGT(FieldRescueState, v))
+}
+
+// RescueStateGTE applies the GTE predicate on the "rescue_state" field.
+func RescueStateGTE(v string) predicate.Server {
+	return predicate.Server(sql.FieldGTE(FieldRescueState, v))
+}
+
+// RescueStateLT applies the LT predicate on the "rescue_state" field.
+func RescueStateLT(v string) predicate.Server {
+	return predicate.Server(sql.FieldLT(FieldRescueState, v))
+}
+
+// RescueStateLTE applies the LTE predicate on the "rescue_state" field.
+func RescueStateLTE(v string) predicate.Server {
+	return predicate.Server(sql.FieldLTE(FieldRescueState, v))
+}
+
+// RescueStateContains applies the Contains predicate on the "rescue_state" field.
+func RescueStateContains(v string) predicate.Server {
+	return predicate.Server(sql.FieldContains(FieldRescueState, v))
+}
+
+// RescueStateHasPrefix applies the HasPrefix predicate on the "rescue_state" field.
+func RescueStateHasPrefix(v string) predicate.Server {
+	return predicate.Server(sql.FieldHasPrefix(FieldRescueState, v))
+}
+
+// RescueStateHasSuffix applies the HasSuffix predicate on the "rescue_state" field.
+func RescueStateHasSuffix(v string) predicate.Server {
+	return predicate.Server(sql.FieldHasSuffix(FieldRescueState, v))
+}
+
+// RescueStateEqualFold applies the EqualFold predicate on the "rescue_state" field.
+func RescueStateEqualFold(v string) predicate.Server {
+	return predicate.Server(sql.FieldEqualFold(FieldRescueState, v))
+}
+
+// RescueStateContainsFold applies the ContainsFold predicate on the "rescue_state" field.
+func RescueStateContainsFold(v string) predicate.Server {
+	return predicate.Server(sql.FieldContainsFold(FieldRescueState, v))
+}
+
+// RescueSessionIsNil applies the IsNil predicate on the "rescue_session" field.
+func RescueSessionIsNil() predicate.Server {
+	return predicate.Server(sql.FieldIsNull(FieldRescueSession))
+}
+
+// RescueSessionNotNil applies the NotNil predicate on the "rescue_session" field.
+func RescueSessionNotNil() predicate.Server {
+	return predicate.Server(sql.FieldNotNull(FieldRescueSession))
 }
 
 // IsoVolidEQ applies the EQ predicate on the "iso_volid" field.

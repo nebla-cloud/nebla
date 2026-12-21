@@ -36,6 +36,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/predicate"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
 	"github.com/nebla-cloud/nebla/internal/ent/projectmember"
+	"github.com/nebla-cloud/nebla/internal/ent/rescuemedia"
 	"github.com/nebla-cloud/nebla/internal/ent/schema"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
@@ -49,6 +50,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/volume"
 	"github.com/nebla-cloud/nebla/internal/ent/webauthnchallenge"
 	"github.com/nebla-cloud/nebla/internal/ent/webauthncredential"
+	"github.com/nebla-cloud/nebla/internal/rescuemode"
 )
 
 const (
@@ -83,6 +85,7 @@ const (
 	TypePasswordReset      = "PasswordReset"
 	TypeProject            = "Project"
 	TypeProjectMember      = "ProjectMember"
+	TypeRescueMedia        = "RescueMedia"
 	TypeSSHKey             = "SSHKey"
 	TypeServer             = "Server"
 	TypeServerNetwork      = "ServerNetwork"
@@ -22735,6 +22738,839 @@ func (m *ProjectMemberMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown ProjectMember edge %s", name)
 }
 
+// RescueMediaMutation represents an operation that mutates the RescueMedia nodes in the graph.
+type RescueMediaMutation struct {
+	config
+	op             Op
+	typ            string
+	id             *int64
+	location_id    *int64
+	addlocation_id *int64
+	node           *string
+	storage        *string
+	volid          *string
+	size           *int64
+	addsize        *int64
+	digest         *string
+	state          *string
+	upid           *string
+	created_at     *time.Time
+	clearedFields  map[string]struct{}
+	done           bool
+	oldValue       func(context.Context) (*RescueMedia, error)
+	predicates     []predicate.RescueMedia
+}
+
+var _ ent.Mutation = (*RescueMediaMutation)(nil)
+
+// rescuemediaOption allows management of the mutation configuration using functional options.
+type rescuemediaOption func(*RescueMediaMutation)
+
+// newRescueMediaMutation creates new mutation for the RescueMedia entity.
+func newRescueMediaMutation(c config, op Op, opts ...rescuemediaOption) *RescueMediaMutation {
+	m := &RescueMediaMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeRescueMedia,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withRescueMediaID sets the ID field of the mutation.
+func withRescueMediaID(id int64) rescuemediaOption {
+	return func(m *RescueMediaMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *RescueMedia
+		)
+		m.oldValue = func(ctx context.Context) (*RescueMedia, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().RescueMedia.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withRescueMedia sets the old RescueMedia of the mutation.
+func withRescueMedia(node *RescueMedia) rescuemediaOption {
+	return func(m *RescueMediaMutation) {
+		m.oldValue = func(context.Context) (*RescueMedia, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m RescueMediaMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m RescueMediaMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of RescueMedia entities.
+func (m *RescueMediaMutation) SetID(id int64) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *RescueMediaMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *RescueMediaMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().RescueMedia.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetLocationID sets the "location_id" field.
+func (m *RescueMediaMutation) SetLocationID(i int64) {
+	m.location_id = &i
+	m.addlocation_id = nil
+}
+
+// LocationID returns the value of the "location_id" field in the mutation.
+func (m *RescueMediaMutation) LocationID() (r int64, exists bool) {
+	v := m.location_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLocationID returns the old "location_id" field's value of the RescueMedia entity.
+// If the RescueMedia object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RescueMediaMutation) OldLocationID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLocationID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLocationID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLocationID: %w", err)
+	}
+	return oldValue.LocationID, nil
+}
+
+// AddLocationID adds i to the "location_id" field.
+func (m *RescueMediaMutation) AddLocationID(i int64) {
+	if m.addlocation_id != nil {
+		*m.addlocation_id += i
+	} else {
+		m.addlocation_id = &i
+	}
+}
+
+// AddedLocationID returns the value that was added to the "location_id" field in this mutation.
+func (m *RescueMediaMutation) AddedLocationID() (r int64, exists bool) {
+	v := m.addlocation_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetLocationID resets all changes to the "location_id" field.
+func (m *RescueMediaMutation) ResetLocationID() {
+	m.location_id = nil
+	m.addlocation_id = nil
+}
+
+// SetNode sets the "node" field.
+func (m *RescueMediaMutation) SetNode(s string) {
+	m.node = &s
+}
+
+// Node returns the value of the "node" field in the mutation.
+func (m *RescueMediaMutation) Node() (r string, exists bool) {
+	v := m.node
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldNode returns the old "node" field's value of the RescueMedia entity.
+// If the RescueMedia object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RescueMediaMutation) OldNode(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldNode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldNode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldNode: %w", err)
+	}
+	return oldValue.Node, nil
+}
+
+// ResetNode resets all changes to the "node" field.
+func (m *RescueMediaMutation) ResetNode() {
+	m.node = nil
+}
+
+// SetStorage sets the "storage" field.
+func (m *RescueMediaMutation) SetStorage(s string) {
+	m.storage = &s
+}
+
+// Storage returns the value of the "storage" field in the mutation.
+func (m *RescueMediaMutation) Storage() (r string, exists bool) {
+	v := m.storage
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStorage returns the old "storage" field's value of the RescueMedia entity.
+// If the RescueMedia object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RescueMediaMutation) OldStorage(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStorage is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStorage requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStorage: %w", err)
+	}
+	return oldValue.Storage, nil
+}
+
+// ResetStorage resets all changes to the "storage" field.
+func (m *RescueMediaMutation) ResetStorage() {
+	m.storage = nil
+}
+
+// SetVolid sets the "volid" field.
+func (m *RescueMediaMutation) SetVolid(s string) {
+	m.volid = &s
+}
+
+// Volid returns the value of the "volid" field in the mutation.
+func (m *RescueMediaMutation) Volid() (r string, exists bool) {
+	v := m.volid
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVolid returns the old "volid" field's value of the RescueMedia entity.
+// If the RescueMedia object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RescueMediaMutation) OldVolid(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVolid is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVolid requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVolid: %w", err)
+	}
+	return oldValue.Volid, nil
+}
+
+// ResetVolid resets all changes to the "volid" field.
+func (m *RescueMediaMutation) ResetVolid() {
+	m.volid = nil
+}
+
+// SetSize sets the "size" field.
+func (m *RescueMediaMutation) SetSize(i int64) {
+	m.size = &i
+	m.addsize = nil
+}
+
+// Size returns the value of the "size" field in the mutation.
+func (m *RescueMediaMutation) Size() (r int64, exists bool) {
+	v := m.size
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSize returns the old "size" field's value of the RescueMedia entity.
+// If the RescueMedia object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RescueMediaMutation) OldSize(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSize is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSize requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSize: %w", err)
+	}
+	return oldValue.Size, nil
+}
+
+// AddSize adds i to the "size" field.
+func (m *RescueMediaMutation) AddSize(i int64) {
+	if m.addsize != nil {
+		*m.addsize += i
+	} else {
+		m.addsize = &i
+	}
+}
+
+// AddedSize returns the value that was added to the "size" field in this mutation.
+func (m *RescueMediaMutation) AddedSize() (r int64, exists bool) {
+	v := m.addsize
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSize resets all changes to the "size" field.
+func (m *RescueMediaMutation) ResetSize() {
+	m.size = nil
+	m.addsize = nil
+}
+
+// SetDigest sets the "digest" field.
+func (m *RescueMediaMutation) SetDigest(s string) {
+	m.digest = &s
+}
+
+// Digest returns the value of the "digest" field in the mutation.
+func (m *RescueMediaMutation) Digest() (r string, exists bool) {
+	v := m.digest
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDigest returns the old "digest" field's value of the RescueMedia entity.
+// If the RescueMedia object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RescueMediaMutation) OldDigest(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDigest is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDigest requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDigest: %w", err)
+	}
+	return oldValue.Digest, nil
+}
+
+// ResetDigest resets all changes to the "digest" field.
+func (m *RescueMediaMutation) ResetDigest() {
+	m.digest = nil
+}
+
+// SetState sets the "state" field.
+func (m *RescueMediaMutation) SetState(s string) {
+	m.state = &s
+}
+
+// State returns the value of the "state" field in the mutation.
+func (m *RescueMediaMutation) State() (r string, exists bool) {
+	v := m.state
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldState returns the old "state" field's value of the RescueMedia entity.
+// If the RescueMedia object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RescueMediaMutation) OldState(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldState is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldState requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldState: %w", err)
+	}
+	return oldValue.State, nil
+}
+
+// ResetState resets all changes to the "state" field.
+func (m *RescueMediaMutation) ResetState() {
+	m.state = nil
+}
+
+// SetUpid sets the "upid" field.
+func (m *RescueMediaMutation) SetUpid(s string) {
+	m.upid = &s
+}
+
+// Upid returns the value of the "upid" field in the mutation.
+func (m *RescueMediaMutation) Upid() (r string, exists bool) {
+	v := m.upid
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpid returns the old "upid" field's value of the RescueMedia entity.
+// If the RescueMedia object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RescueMediaMutation) OldUpid(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpid is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpid requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpid: %w", err)
+	}
+	return oldValue.Upid, nil
+}
+
+// ResetUpid resets all changes to the "upid" field.
+func (m *RescueMediaMutation) ResetUpid() {
+	m.upid = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *RescueMediaMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *RescueMediaMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the RescueMedia entity.
+// If the RescueMedia object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RescueMediaMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *RescueMediaMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// Where appends a list predicates to the RescueMediaMutation builder.
+func (m *RescueMediaMutation) Where(ps ...predicate.RescueMedia) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the RescueMediaMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *RescueMediaMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.RescueMedia, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *RescueMediaMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *RescueMediaMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (RescueMedia).
+func (m *RescueMediaMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *RescueMediaMutation) Fields() []string {
+	fields := make([]string, 0, 9)
+	if m.location_id != nil {
+		fields = append(fields, rescuemedia.FieldLocationID)
+	}
+	if m.node != nil {
+		fields = append(fields, rescuemedia.FieldNode)
+	}
+	if m.storage != nil {
+		fields = append(fields, rescuemedia.FieldStorage)
+	}
+	if m.volid != nil {
+		fields = append(fields, rescuemedia.FieldVolid)
+	}
+	if m.size != nil {
+		fields = append(fields, rescuemedia.FieldSize)
+	}
+	if m.digest != nil {
+		fields = append(fields, rescuemedia.FieldDigest)
+	}
+	if m.state != nil {
+		fields = append(fields, rescuemedia.FieldState)
+	}
+	if m.upid != nil {
+		fields = append(fields, rescuemedia.FieldUpid)
+	}
+	if m.created_at != nil {
+		fields = append(fields, rescuemedia.FieldCreatedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *RescueMediaMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case rescuemedia.FieldLocationID:
+		return m.LocationID()
+	case rescuemedia.FieldNode:
+		return m.Node()
+	case rescuemedia.FieldStorage:
+		return m.Storage()
+	case rescuemedia.FieldVolid:
+		return m.Volid()
+	case rescuemedia.FieldSize:
+		return m.Size()
+	case rescuemedia.FieldDigest:
+		return m.Digest()
+	case rescuemedia.FieldState:
+		return m.State()
+	case rescuemedia.FieldUpid:
+		return m.Upid()
+	case rescuemedia.FieldCreatedAt:
+		return m.CreatedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *RescueMediaMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case rescuemedia.FieldLocationID:
+		return m.OldLocationID(ctx)
+	case rescuemedia.FieldNode:
+		return m.OldNode(ctx)
+	case rescuemedia.FieldStorage:
+		return m.OldStorage(ctx)
+	case rescuemedia.FieldVolid:
+		return m.OldVolid(ctx)
+	case rescuemedia.FieldSize:
+		return m.OldSize(ctx)
+	case rescuemedia.FieldDigest:
+		return m.OldDigest(ctx)
+	case rescuemedia.FieldState:
+		return m.OldState(ctx)
+	case rescuemedia.FieldUpid:
+		return m.OldUpid(ctx)
+	case rescuemedia.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown RescueMedia field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *RescueMediaMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case rescuemedia.FieldLocationID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLocationID(v)
+		return nil
+	case rescuemedia.FieldNode:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetNode(v)
+		return nil
+	case rescuemedia.FieldStorage:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStorage(v)
+		return nil
+	case rescuemedia.FieldVolid:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVolid(v)
+		return nil
+	case rescuemedia.FieldSize:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSize(v)
+		return nil
+	case rescuemedia.FieldDigest:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDigest(v)
+		return nil
+	case rescuemedia.FieldState:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetState(v)
+		return nil
+	case rescuemedia.FieldUpid:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpid(v)
+		return nil
+	case rescuemedia.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown RescueMedia field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *RescueMediaMutation) AddedFields() []string {
+	var fields []string
+	if m.addlocation_id != nil {
+		fields = append(fields, rescuemedia.FieldLocationID)
+	}
+	if m.addsize != nil {
+		fields = append(fields, rescuemedia.FieldSize)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *RescueMediaMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case rescuemedia.FieldLocationID:
+		return m.AddedLocationID()
+	case rescuemedia.FieldSize:
+		return m.AddedSize()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *RescueMediaMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case rescuemedia.FieldLocationID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddLocationID(v)
+		return nil
+	case rescuemedia.FieldSize:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSize(v)
+		return nil
+	}
+	return fmt.Errorf("unknown RescueMedia numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *RescueMediaMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *RescueMediaMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *RescueMediaMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown RescueMedia nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *RescueMediaMutation) ResetField(name string) error {
+	switch name {
+	case rescuemedia.FieldLocationID:
+		m.ResetLocationID()
+		return nil
+	case rescuemedia.FieldNode:
+		m.ResetNode()
+		return nil
+	case rescuemedia.FieldStorage:
+		m.ResetStorage()
+		return nil
+	case rescuemedia.FieldVolid:
+		m.ResetVolid()
+		return nil
+	case rescuemedia.FieldSize:
+		m.ResetSize()
+		return nil
+	case rescuemedia.FieldDigest:
+		m.ResetDigest()
+		return nil
+	case rescuemedia.FieldState:
+		m.ResetState()
+		return nil
+	case rescuemedia.FieldUpid:
+		m.ResetUpid()
+		return nil
+	case rescuemedia.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown RescueMedia field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *RescueMediaMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *RescueMediaMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *RescueMediaMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *RescueMediaMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *RescueMediaMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *RescueMediaMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *RescueMediaMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown RescueMedia unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *RescueMediaMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown RescueMedia edge %s", name)
+}
+
 // SSHKeyMutation represents an operation that mutates the SSHKey nodes in the graph.
 type SSHKeyMutation struct {
 	config
@@ -23356,6 +24192,8 @@ type ServerMutation struct {
 	os_version              *string
 	status                  *server.Status
 	mac                     *string
+	rescue_state            *string
+	rescue_session          **rescuemode.Session
 	labels                  *map[string]string
 	iso_volid               *string
 	iso_generation          *int
@@ -24116,6 +24954,91 @@ func (m *ServerMutation) OldMAC(ctx context.Context) (v string, err error) {
 // ResetMAC resets all changes to the "mac" field.
 func (m *ServerMutation) ResetMAC() {
 	m.mac = nil
+}
+
+// SetRescueState sets the "rescue_state" field.
+func (m *ServerMutation) SetRescueState(s string) {
+	m.rescue_state = &s
+}
+
+// RescueState returns the value of the "rescue_state" field in the mutation.
+func (m *ServerMutation) RescueState() (r string, exists bool) {
+	v := m.rescue_state
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRescueState returns the old "rescue_state" field's value of the Server entity.
+// If the Server object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMutation) OldRescueState(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRescueState is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRescueState requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRescueState: %w", err)
+	}
+	return oldValue.RescueState, nil
+}
+
+// ResetRescueState resets all changes to the "rescue_state" field.
+func (m *ServerMutation) ResetRescueState() {
+	m.rescue_state = nil
+}
+
+// SetRescueSession sets the "rescue_session" field.
+func (m *ServerMutation) SetRescueSession(r *rescuemode.Session) {
+	m.rescue_session = &r
+}
+
+// RescueSession returns the value of the "rescue_session" field in the mutation.
+func (m *ServerMutation) RescueSession() (r *rescuemode.Session, exists bool) {
+	v := m.rescue_session
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRescueSession returns the old "rescue_session" field's value of the Server entity.
+// If the Server object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMutation) OldRescueSession(ctx context.Context) (v *rescuemode.Session, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRescueSession is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRescueSession requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRescueSession: %w", err)
+	}
+	return oldValue.RescueSession, nil
+}
+
+// ClearRescueSession clears the value of the "rescue_session" field.
+func (m *ServerMutation) ClearRescueSession() {
+	m.rescue_session = nil
+	m.clearedFields[server.FieldRescueSession] = struct{}{}
+}
+
+// RescueSessionCleared returns if the "rescue_session" field was cleared in this mutation.
+func (m *ServerMutation) RescueSessionCleared() bool {
+	_, ok := m.clearedFields[server.FieldRescueSession]
+	return ok
+}
+
+// ResetRescueSession resets all changes to the "rescue_session" field.
+func (m *ServerMutation) ResetRescueSession() {
+	m.rescue_session = nil
+	delete(m.clearedFields, server.FieldRescueSession)
 }
 
 // SetLabels sets the "labels" field.
@@ -25767,7 +26690,7 @@ func (m *ServerMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ServerMutation) Fields() []string {
-	fields := make([]string, 0, 44)
+	fields := make([]string, 0, 46)
 	if m.project != nil {
 		fields = append(fields, server.FieldProjectID)
 	}
@@ -25809,6 +26732,12 @@ func (m *ServerMutation) Fields() []string {
 	}
 	if m.mac != nil {
 		fields = append(fields, server.FieldMAC)
+	}
+	if m.rescue_state != nil {
+		fields = append(fields, server.FieldRescueState)
+	}
+	if m.rescue_session != nil {
+		fields = append(fields, server.FieldRescueSession)
 	}
 	if m.labels != nil {
 		fields = append(fields, server.FieldLabels)
@@ -25936,6 +26865,10 @@ func (m *ServerMutation) Field(name string) (ent.Value, bool) {
 		return m.Status()
 	case server.FieldMAC:
 		return m.MAC()
+	case server.FieldRescueState:
+		return m.RescueState()
+	case server.FieldRescueSession:
+		return m.RescueSession()
 	case server.FieldLabels:
 		return m.Labels()
 	case server.FieldIsoVolid:
@@ -26033,6 +26966,10 @@ func (m *ServerMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldStatus(ctx)
 	case server.FieldMAC:
 		return m.OldMAC(ctx)
+	case server.FieldRescueState:
+		return m.OldRescueState(ctx)
+	case server.FieldRescueSession:
+		return m.OldRescueSession(ctx)
 	case server.FieldLabels:
 		return m.OldLabels(ctx)
 	case server.FieldIsoVolid:
@@ -26199,6 +27136,20 @@ func (m *ServerMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetMAC(v)
+		return nil
+	case server.FieldRescueState:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRescueState(v)
+		return nil
+	case server.FieldRescueSession:
+		v, ok := value.(*rescuemode.Session)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRescueSession(v)
 		return nil
 	case server.FieldLabels:
 		v, ok := value.(map[string]string)
@@ -26623,6 +27574,9 @@ func (m *ServerMutation) ClearedFields() []string {
 	if m.FieldCleared(server.FieldRebuildSnapshotID) {
 		fields = append(fields, server.FieldRebuildSnapshotID)
 	}
+	if m.FieldCleared(server.FieldRescueSession) {
+		fields = append(fields, server.FieldRescueSession)
+	}
 	if m.FieldCleared(server.FieldIsoVolid) {
 		fields = append(fields, server.FieldIsoVolid)
 	}
@@ -26675,6 +27629,9 @@ func (m *ServerMutation) ClearField(name string) error {
 		return nil
 	case server.FieldRebuildSnapshotID:
 		m.ClearRebuildSnapshotID()
+		return nil
+	case server.FieldRescueSession:
+		m.ClearRescueSession()
 		return nil
 	case server.FieldIsoVolid:
 		m.ClearIsoVolid()
@@ -26752,6 +27709,12 @@ func (m *ServerMutation) ResetField(name string) error {
 		return nil
 	case server.FieldMAC:
 		m.ResetMAC()
+		return nil
+	case server.FieldRescueState:
+		m.ResetRescueState()
+		return nil
+	case server.FieldRescueSession:
+		m.ResetRescueSession()
 		return nil
 	case server.FieldLabels:
 		m.ResetLabels()
