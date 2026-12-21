@@ -55,6 +55,7 @@ const (
 	CodeLocationInUse              ErrorCode = "location_in_use"
 	CodeLocked                     ErrorCode = "locked"
 	CodeLoginRequired              ErrorCode = "login_required"
+	CodeMailFailed                 ErrorCode = "mail_failed"
 	CodeNameTaken                  ErrorCode = "name_taken"
 	CodeNoPrivateNetworksAvailable ErrorCode = "no_private_networks_available"
 	CodeNotFound                   ErrorCode = "not_found"
@@ -62,6 +63,7 @@ const (
 	CodePasskeyFailed              ErrorCode = "passkey_failed"
 	CodePasskeyInvalid             ErrorCode = "passkey_invalid"
 	CodePasskeyLimit               ErrorCode = "passkey_limit"
+	CodePasswordRequired           ErrorCode = "password_required"
 	CodePoolInUse                  ErrorCode = "pool_in_use"
 	CodePoolOverlap                ErrorCode = "pool_overlap"
 	CodeProjectNotEmpty            ErrorCode = "project_not_empty"
@@ -164,6 +166,7 @@ var (
 	ErrLocationInUse              = &Error{Code: CodeLocationInUse}
 	ErrLocked                     = &Error{Code: CodeLocked}
 	ErrLoginRequired              = &Error{Code: CodeLoginRequired}
+	ErrMailFailed                 = &Error{Code: CodeMailFailed}
 	ErrNameTaken                  = &Error{Code: CodeNameTaken}
 	ErrNoPrivateNetworksAvailable = &Error{Code: CodeNoPrivateNetworksAvailable}
 	ErrNotFound                   = &Error{Code: CodeNotFound}
@@ -171,6 +174,7 @@ var (
 	ErrPasskeyFailed              = &Error{Code: CodePasskeyFailed}
 	ErrPasskeyInvalid             = &Error{Code: CodePasskeyInvalid}
 	ErrPasskeyLimit               = &Error{Code: CodePasskeyLimit}
+	ErrPasswordRequired           = &Error{Code: CodePasswordRequired}
 	ErrPoolInUse                  = &Error{Code: CodePoolInUse}
 	ErrPoolOverlap                = &Error{Code: CodePoolOverlap}
 	ErrProjectNotEmpty            = &Error{Code: CodeProjectNotEmpty}
@@ -277,6 +281,7 @@ func KnownCodes() []ErrorCode {
 		CodeLocationInUse,
 		CodeLocked,
 		CodeLoginRequired,
+		CodeMailFailed,
 		CodeNameTaken,
 		CodeNoPrivateNetworksAvailable,
 		CodeNotFound,
@@ -284,6 +289,7 @@ func KnownCodes() []ErrorCode {
 		CodePasskeyFailed,
 		CodePasskeyInvalid,
 		CodePasskeyLimit,
+		CodePasswordRequired,
 		CodePoolInUse,
 		CodePoolOverlap,
 		CodeProjectNotEmpty,

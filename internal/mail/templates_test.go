@@ -79,3 +79,14 @@ func TestWireMessage(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, logo, content)
 }
+
+func TestTestEmail(t *testing.T) {
+	m := TestEmail()
+	html, plain, err := m.render()
+	require.NoError(t, err)
+	require.Equal(t, "Nebla test email", m.Subject)
+	for _, part := range []string{html, plain} {
+		require.Contains(t, part, "Nebla test email")
+		require.Contains(t, part, "Outgoing email from your Nebla panel works.")
+	}
+}

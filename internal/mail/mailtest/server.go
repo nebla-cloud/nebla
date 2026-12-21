@@ -23,6 +23,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"math/big"
 	"net"
 	"net/textproto"
@@ -39,6 +40,8 @@ type Options struct {
 	StartTLS bool
 	// RejectRcpt is the full reply line sent to RCPT, for example "550 no such user".
 	RejectRcpt string
+	// Auth advertises AUTH PLAIN and records the credentials it receives.
+	Auth bool
 }
 
 // Message is one delivered message.
@@ -54,6 +57,7 @@ type Server struct {
 
 	mu       sync.Mutex
 	messages []Message
+	auths    []string
 	conns    int
 }
 
@@ -82,6 +86,13 @@ func (s *Server) Messages() []Message {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]Message(nil), s.messages...)
+}
+
+// Auths returns the "username:password" pairs received through AUTH PLAIN.
+func (s *Server) Auths() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.auths...)
 }
 
 // Conns returns how many connections have been accepted.
@@ -118,12 +129,32 @@ func (s *Server) serve(conn net.Conn) {
 		upper := strings.ToUpper(line)
 		switch {
 		case strings.HasPrefix(upper, "EHLO "):
+			ext := []string{}
 			if s.tlsCfg != nil {
-				_ = tp.PrintfLine("250-mailtest")
-				_ = tp.PrintfLine("250 STARTTLS")
-			} else {
-				_ = tp.PrintfLine("250 mailtest")
+				ext = append(ext, "STARTTLS")
 			}
+			if s.opts.Auth {
+				ext = append(ext, "AUTH PLAIN")
+			}
+			_ = tp.PrintfLine("250%smailtest", map[bool]string{true: "-", false: " "}[len(ext) > 0])
+			for i, e := range ext {
+				sep := "-"
+				if i == len(ext)-1 {
+					sep = " "
+				}
+				_ = tp.PrintfLine("250%s%s", sep, e)
+			}
+		case s.opts.Auth && strings.HasPrefix(upper, "AUTH PLAIN "):
+			raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(line[len("AUTH PLAIN "):]))
+			parts := strings.Split(string(raw), "\x00")
+			if err != nil || len(parts) != 3 {
+				_ = tp.PrintfLine("501 Bad AUTH PLAIN")
+				continue
+			}
+			s.mu.Lock()
+			s.auths = append(s.auths, parts[1]+":"+parts[2])
+			s.mu.Unlock()
+			_ = tp.PrintfLine("235 Authenticated")
 		case upper == "STARTTLS" && s.tlsCfg != nil:
 			_ = tp.PrintfLine("220 Ready to start TLS")
 			tc := tls.Server(conn, s.tlsCfg)

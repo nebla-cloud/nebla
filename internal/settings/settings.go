@@ -61,6 +61,25 @@ func (s *Store) SetString(ctx context.Context, key, v string) error {
 		OnConflictColumns(setting.FieldID).UpdateValue().Exec(ctx)
 }
 
+// Lookup returns the stored value; ok is false when the key is unset. Only a
+// database failure is an error.
+func (s *Store) Lookup(ctx context.Context, key string) (value string, ok bool, err error) {
+	row, err := s.db.Setting.Get(ctx, key)
+	if ent.IsNotFound(err) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return row.Value, true, nil
+}
+
+// Delete removes key; a key that is not set is not an error.
+func (s *Store) Delete(ctx context.Context, key string) error {
+	_, err := s.db.Setting.Delete().Where(setting.ID(key)).Exec(ctx)
+	return err
+}
+
 // KeyImageImports is the admin setting that controls which URLs image imports may fetch.
 const KeyImageImports = "image_imports"
 

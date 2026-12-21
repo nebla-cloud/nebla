@@ -81,6 +81,15 @@ func Verification(link string, change bool) Message {
 	return m
 }
 
+// TestEmail is sent from the admin settings to prove outgoing email works.
+func TestEmail() Message {
+	return Message{
+		Subject: "Nebla test email",
+		Title:   "Nebla test email",
+		Body:    "Outgoing email from your Nebla panel works.",
+	}
+}
+
 func Welcome(base string) Message {
 	return Message{
 		Subject: "Welcome to Nebla",

@@ -34,6 +34,7 @@ func TestPreviewMessages(t *testing.T) {
 		Verification(base+"/signup#token=example&email=hexy%40example.test", false),
 		Invitation(base+"/invite/sample-invitation", "hexy-lab", "admin", "28 Dec 2026, 09:41 UTC"),
 		Welcome(base),
+		TestEmail(),
 		Verification(base+"/verify-email#token=example&email=hexy%40example.test", true),
 		RoleChanged(base+"/p/12/servers", "hexy-lab", "read_only"),
 		AccessRemoved("hexy-lab"),
