@@ -369,7 +369,7 @@ func (u *Uploads) wait(ctx context.Context, s *uploadSession) (UploadStatus, err
 }
 
 // Status reports where the snapshot's upload stands. Without a session, a row whose volume is already named lost
-// its session to a panel restart and is closed.
+// its session to a panel restart: it is closed, and the import job is told.
 func (u *Uploads) Status(ctx context.Context, projectID, id int64) (UploadStatus, error) {
 	for {
 		if s := u.lookup(id); s != nil {
@@ -398,10 +398,18 @@ func (u *Uploads) Status(ctx context.Context, projectID, id int64) (UploadStatus
 			st.Offset, st.State = st.Size, UploadProcessing
 		case row.ImportVolid == nil:
 			st.State = UploadWaiting
+		default:
+			if !u.addFailed(row, lostSession) {
+				// A PUT began opening the upload after the lookup, and named the volume.
+				continue
+			}
 		}
 		return st, nil
 	}
 }
+
+// lostSession is the outcome of an upload whose session a panel restart lost.
+var lostSession = servers.Failure{Code: actions.CodeUploadInterrupted, Detail: "the panel restarted during the upload"}
 
 // addFailed registers a session that has already failed, which tells the job and refuses later PUTs. It reports false
 // when the snapshot has a session.
@@ -564,9 +572,11 @@ func (u *Uploads) open(ctx context.Context, s *uploadSession) error {
 	case row.Status != snapshot.StatusCreating:
 		return errUploadClosed
 	case row.ImportVolid != nil:
-		// A session named the volume and was lost with a panel restart: the upload can't resume, and the import
-		// job fails it and deletes the volume.
-		return errUploadClosed
+		// A session named the volume and was lost with a panel restart: the upload can't resume, and the failed
+		// session has the import job fail it and delete the volume on its next wake.
+		s.failOpen(*row.ImportUploadSize, lostSession)
+		u.forgetLater(s)
+		return nil
 	case row.ImportNode == nil:
 		return errUploadNotReady
 	}
@@ -580,7 +590,8 @@ func (u *Uploads) open(ctx context.Context, s *uploadSession) error {
 	}
 	log := u.o.Logger.With("snapshot_id", row.ID, "action_id", actionID)
 	j := &importJob{create: create{o: &u.o, row: row, actionID: actionID, log: log, pc: pc}}
-	if err := j.nameVolume(ctx); err != nil {
+	// Once the volume is named the upload must open, or it counts as lost: a client that goes away now doesn't stop it.
+	if err := j.nameVolume(context.WithoutCancel(ctx)); err != nil {
 		return err
 	}
 	row = j.row

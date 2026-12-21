@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
+	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
 	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
 	"github.com/nebla-cloud/nebla/internal/ext"
@@ -718,6 +719,83 @@ func TestImportJobUploadLostSession(t *testing.T) {
 
 	a := e.workUntilDone(t, o, act.ID)
 	e.requireImportFailed(t, a, snap.ID, actions.CodeUploadInterrupted)
+}
+
+// loseSession has a session take 1000 of data's bytes and then replaces its manager, as a panel restart does.
+func loseSession(t *testing.T, idle time.Duration) (*env, *snapshots.Uploads, snapshots.Snapshot, actions.Action, snapshots.WorkerOptions) {
+	t.Helper()
+	ctx := context.Background()
+	e, u, snap, act, o := uploadJobEnv(t, 3000, idle)
+	require.True(t, isSnooze(e.work(ctx, t, o, act.ID, 1)))
+	_, err := u.Put(ctx, e.Project, snap.ID, 0, bytes.NewReader(uploadImage(3000)[:1000]), nil)
+	require.NoError(t, err)
+	u.Close()
+	fresh := snapshots.NewUploads(e.opts(nil), idle)
+	t.Cleanup(fresh.Close)
+	o.Uploads = fresh
+	return e, fresh, snap, act, o
+}
+
+// The row's last byte is seconds old, so only the lost session can fail it.
+func TestImportJobUploadLostSessionFailsAtOnce(t *testing.T) {
+	ctx := context.Background()
+	for name, hit := range map[string]func(t *testing.T, e *env, u *snapshots.Uploads, id int64){
+		"on the job's own wake": func(*testing.T, *env, *snapshots.Uploads, int64) {},
+		"after a PUT": func(t *testing.T, e *env, u *snapshots.Uploads, id int64) {
+			_, err := u.Put(ctx, e.Project, id, 1000, bytes.NewReader(uploadImage(3000)[1000:]), nil)
+			requireAPIErr(t, err, http.StatusGone, "upload_closed")
+			_, f, _ := snapshots.UploadOutcome(u, id)
+			require.NotNil(t, f, "the job is told")
+			require.Equal(t, actions.CodeUploadInterrupted, f.Code)
+		},
+		"after a GET": func(t *testing.T, e *env, u *snapshots.Uploads, id int64) {
+			st, err := u.Status(ctx, e.Project, id)
+			require.NoError(t, err)
+			require.Equal(t, "closed", st.State)
+			_, f, _ := snapshots.UploadOutcome(u, id)
+			require.NotNil(t, f, "the job is told")
+			require.Equal(t, actions.CodeUploadInterrupted, f.Code)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, u, snap, act, o := loseSession(t, snapshots.UploadIdle)
+			hit(t, e, u, snap.ID)
+			require.False(t, isSnooze(e.work(ctx, t, o, act.ID, 1)), "one wake is enough")
+			e.requireImportFailed(t, e.action(t, act.ID), snap.ID, actions.CodeUploadInterrupted)
+		})
+	}
+}
+
+// A job that wakes after the manager named the volume, while the session is still opening, keeps waiting.
+func TestImportJobUploadWaitsWhileOpening(t *testing.T) {
+	ctx := context.Background()
+	e, _, snap, act, o := uploadJobEnv(t, 3000, snapshots.UploadIdle)
+	require.True(t, isSnooze(e.work(ctx, t, o, act.ID, 1)))
+	named, resume := make(chan struct{}), make(chan struct{})
+	e.App.Ent.Snapshot.Use(func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			v, err := next.Mutate(ctx, m)
+			if sm, ok := m.(*ent.SnapshotMutation); ok {
+				if _, set := sm.ImportVolid(); set {
+					close(named)
+					<-resume
+				}
+			}
+			return v, err
+		})
+	})
+	errc := make(chan error, 1)
+	go func() {
+		_, err := o.Uploads.Put(ctx, e.Project, snap.ID, 0, bytes.NewReader(uploadImage(3000)[:1000]), nil)
+		errc <- err
+	}()
+	<-named
+	require.NotNil(t, e.App.Ent.Snapshot.GetX(ctx, snap.ID).ImportVolid)
+	err := e.work(ctx, t, o, act.ID, 1)
+	close(resume)
+	require.True(t, isSnooze(err), "got %v", err)
+	require.NoError(t, <-errc)
+	require.True(t, isSnooze(e.work(ctx, t, o, act.ID, 1)))
 }
 
 func TestImportJobUploadNeverStarted(t *testing.T) {

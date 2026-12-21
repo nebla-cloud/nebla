@@ -317,7 +317,7 @@ const uploadPoll = 5 * time.Second
 
 // uploadWait waits for a member's upload to reach Proxmox. The upload manager streams the file and saves the transfer
 // step itself, so the job only reads its outcome: success returns with the row re-read, a failure goes through the
-// job's compensate like any other, and a quiet upload nobody is feeding any more is interrupted.
+// job's compensate like any other, and an upload that never started or lost its session to a restart is interrupted.
 func (j *importJob) uploadWait(ctx context.Context) error {
 	row, err := j.o.Ent.Snapshot.Get(ctx, j.row.ID)
 	if err != nil {
@@ -342,6 +342,11 @@ func (j *importJob) uploadWait(ctx context.Context) error {
 			return servers.PermanentCode(fail.Code, "%s", fail.Detail)
 		}
 		alive = live
+		if !alive && row.ImportVolid != nil {
+			// A panel restart lost the session. It can't be one that is just opening: the manager registers a session
+			// before it names the volume, and the row was read before the manager was asked.
+			return servers.PermanentCode(lostSession.Code, "%s", lostSession.Detail)
+		}
 	}
 	idle := UploadIdle
 	if j.o.Uploads != nil {
