@@ -1135,6 +1135,9 @@ func dropQueuedBackups(ctx context.Context, etx *ent.Client, serverID int64) err
 
 // Delete marks the server deleting and queues delete_server; a running action on it gives 409 locked.
 func (s *Service) Delete(ctx context.Context, projectID, id int64) (actions.Action, error) {
+	if s.o.Jobs == nil {
+		return actions.Action{}, errNoJobs
+	}
 	// Inventory calls must not hold a server row lock. Bind the result
 	// to this specific session and action before forgetting a missing VM.
 	before, err := s.o.Ent.Server.Query().Where(server.ID(id), server.ProjectID(projectID)).Only(ctx)
