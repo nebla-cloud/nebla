@@ -341,6 +341,16 @@ func TestRescuePowerFaults(t *testing.T) {
 	}
 }
 
+type inventoryProbe struct {
+	pve.Client
+	check func()
+}
+
+func (p inventoryProbe) VMs(ctx context.Context) ([]pve.VM, error) {
+	p.check()
+	return p.Client.VMs(ctx)
+}
+
 func TestRescueLocationAndLoss(t *testing.T) {
 	ctx := context.Background()
 	e := workerEnv(t, nil)
@@ -368,8 +378,23 @@ func TestRescueLocationAndLoss(t *testing.T) {
 	_, err = e.App.Catalog.UpdateLocation(ctx, e.Location, in)
 	require.Error(t, err)
 	e.App.PVE.SetVMConfig(v, "vmgenid", vm.Config["vmgenid"])
+	e.App.PVE.SetVMConfig(v, "net0", "virtio=02:00:00:00:00:01")
+	_, err = e.App.Catalog.UpdateLocation(ctx, e.Location, in)
+	require.Error(t, err)
+	e.App.PVE.SetVMConfig(v, "net0", vm.Config["net0"])
 	_, err = e.App.Catalog.UpdateLocation(ctx, e.Location, in)
 	assert.NoError(t, err)
+	checked := false
+	probe := inventoryProbe{pc, func() {
+		_, err := e.App.SQL.ExecContext(ctx, "select id from servers where id=$1 for update nowait", id)
+		require.NoError(t, err)
+		checked = true
+	}}
+	cat := catalog.New(e.App.SQL, e.App.Ent, catalog.Options{SecretKey: []byte(testutil.SecretKey), NewClient: func(pve.Conn) pve.Client { return probe }})
+	svc := servers.New(servers.Options{Ent: e.App.Ent, SQL: e.App.SQL, Catalog: cat, Jobs: e.App.Jobs})
+	_, err = svc.Delete(ctx, e.Project, id)
+	require.Error(t, err)
+	require.True(t, checked)
 	e.App.PVE.HideVM(v, true)
 	filtered := e.C.Send("DELETE", spath(id), nil)
 	filtered.Body.Close()
