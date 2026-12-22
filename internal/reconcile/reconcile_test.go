@@ -1519,6 +1519,11 @@ func TestRescueWorkerLease(t *testing.T) {
 	require.True(t, ok)
 	func() { defer release(); check("running") }()
 
+	_, err = e.App.SQL.ExecContext(ctx, "insert into river_job(kind,state,args,attempt,attempted_at,max_attempts) values('reconcile_location','running',jsonb_build_object('location_id',$1::bigint),1,now()-interval '2 minutes',3)", e.Location)
+	require.NoError(t, err)
+	run, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go r.RunBootRecovery(run, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return get(t, e, id).RescueSession.Attempt == 2 }, time.Second, 20*time.Millisecond)
 	check("available")
-	require.Equal(t, 2, get(t, e, id).RescueSession.Attempt)
 }

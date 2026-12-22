@@ -77,7 +77,7 @@ func run() error {
 	if len(os.Args) > 1 && os.Args[1] == "rescue" {
 		conn := db.SQL(pool)
 		defer conn.Close()
-		return rescueMaintenance(ctx, conn, os.Args[2:], os.Stdout)
+		return rescueMaintenance(ctx, conn, os.Args[2:], os.Stdout, catalog.New(conn, db.EntFromSQL(conn), catalog.Options{SecretKey: cfg.SecretKey}))
 	}
 	if err := db.Migrate(ctx, pool); err != nil {
 		return err
@@ -99,7 +99,11 @@ func run() error {
 	var runner *jobs.Jobs
 	// Each power or rescue worker can hold one session lock, plus a second
 	// during media staging. Leave the application pool free for transactions.
-	locks := stdlib.OpenDB(*pool.Config().ConnConfig)
+	lockConfig := pool.Config().ConnConfig.Copy()
+	lockConfig.RuntimeParams["tcp_keepalives_idle"] = "20"
+	lockConfig.RuntimeParams["tcp_keepalives_interval"] = "5"
+	lockConfig.RuntimeParams["tcp_keepalives_count"] = "3"
+	locks := stdlib.OpenDB(*lockConfig)
 	locks.SetMaxOpenConns(2 * jobs.MaxWorkers)
 	defer locks.Close()
 	servers.RegisterWorkers(workers, servers.WorkerOptions{SQL: sqlDB, BootLocks: locks, Ent: client, Catalog: cat, Bus: bus, Logger: log,
@@ -162,6 +166,7 @@ func run() error {
 	nets = networks.New(networks.Options{SQL: sqlDB, Ent: client, Catalog: cat, Projects: netProjects, Jobs: runner, Logger: log, Bus: bus})
 	pips = primaryips.New(primaryips.Options{SQL: sqlDB, Ent: client, Catalog: cat, Jobs: runner, Bus: bus})
 	// Server actions get the DB-only rescue so their rows are repaired; the sweep catches the rest.
+	go rec.RunBootRecovery(ctx, reconcile.Interval)
 	if err := rec.RescueAll(ctx); err != nil {
 		return err
 	}

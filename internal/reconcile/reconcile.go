@@ -717,29 +717,8 @@ type revert struct {
 // rescue fails orphaned actions on this location's servers from the DB alone; err is set only if they cannot be listed.
 // Volume and snapshot commands are skipped: volumes.RescueOrphaned and snapshots.RescueOrphaned settle them and their rows.
 func (r *Reconciler) rescue(ctx context.Context, log *slog.Logger, locationID int64) (reverts []revert, rowErrs []error, err error) {
-	// River's general abandoned-job timeout exceeds the longest worker timeout.
-	// For rescue the advisory lock proves liveness. Fence the old attempt in
-	// the same transaction that releases its job for another worker.
-	_, err = r.o.SQL.ExecContext(ctx, `
-		with candidates as materialized (
-			select s.id, j.id job_id, j.attempt from river_job j
-			join actions a on a.river_job_id = j.id and a.status = 'running'
-			join servers s on s.id = (j.args->>'server_id')::bigint
-			where j.kind = 'server_rescue_mode' and j.state = 'running'
-			  and j.attempted_at < now() - interval '1 minute' and s.location_id = $1
-			  and s.rescue_session->>'ID' = j.args->>'session_id'
-			  and s.rescue_session->>'ActionID' = a.id::text
-			for update of s, j skip locked
-		), fenced as (
-			update servers s set rescue_session = jsonb_set(s.rescue_session, '{Attempt}', to_jsonb(c.attempt + 1))
-			from candidates c where s.id = c.id
-			  and pg_try_advisory_xact_lock(hashtext('rescue-server'), hashtext(c.id::text))
-			returning c.job_id
-		)
-		update river_job j set state = 'available', scheduled_at = now(), max_attempts = greatest(max_attempts, attempt + 1)
-		from fenced where j.id = fenced.job_id`, locationID)
-	if err != nil {
-		return nil, nil, fmt.Errorf("resume interrupted rescue jobs: %w", err)
+	if err = r.recoverBootJobs(ctx, locationID); err != nil {
+		return nil, nil, err
 	}
 	q, err := r.o.SQL.QueryContext(ctx, `
 		select a.id, s.id from actions a join servers s
@@ -914,4 +893,45 @@ func powerFrom(args []byte, cur server.Status) server.Status {
 		return server.StatusOff
 	}
 	return server.StatusRunning
+}
+
+// RunBootRecovery is independent of River's unique location jobs. An abandoned
+// location pass must not block recovery of a simultaneous boot transition.
+func (r *Reconciler) RunBootRecovery(ctx context.Context, interval time.Duration) {
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if err := r.recoverBootJobs(ctx, 0); err != nil && ctx.Err() == nil {
+				r.o.Logger.Error("recover interrupted boot jobs", "err", err)
+			}
+		}
+	}
+}
+func (r *Reconciler) recoverBootJobs(ctx context.Context, locationID int64) error {
+	// River's general abandoned-job timeout exceeds the longest worker timeout.
+	// For rescue the advisory lock proves liveness. Fence the old attempt in
+	// the same transaction that releases its job for another worker.
+	_, err := r.o.SQL.ExecContext(ctx, `
+		with candidates as materialized (
+			select s.id, j.id job_id, j.attempt from river_job j
+			join actions a on a.river_job_id = j.id and a.status = 'running'
+			join servers s on s.id = (j.args->>'server_id')::bigint
+			where j.kind = 'server_rescue_mode' and j.state = 'running'
+			  and j.attempted_at < now() - interval '1 minute' and ($1::bigint = 0 or s.location_id = $1)
+			  and s.rescue_session->>'ID' = j.args->>'session_id'
+			  and s.rescue_session->>'ActionID' = a.id::text
+			for update of s, j skip locked
+		), fenced as (
+			update servers s set rescue_session = jsonb_set(s.rescue_session, '{Attempt}', to_jsonb(c.attempt + 1))
+			from candidates c where s.id = c.id
+			  and pg_try_advisory_xact_lock(hashtext('rescue-server'), hashtext(c.id::text))
+			returning c.job_id
+		)
+		update river_job j set state = 'available', scheduled_at = now(), max_attempts = greatest(max_attempts, attempt + 1)
+		from fenced where j.id = fenced.job_id`, locationID)
+	return err
 }

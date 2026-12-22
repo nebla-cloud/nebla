@@ -34,7 +34,7 @@ func TestRescueMaintenance(t *testing.T) {
 	require.NoError(t, e.App.Ent.Server.UpdateOneID(id).SetRescueState(rm.Recovery).SetRescueSession(j).Exec(ctx))
 	args := []string{"--server", fmt.Sprint(id)}
 	var out bytes.Buffer
-	run := func() error { return rescueMaintenance(ctx, e.App.SQL, args, &out) }
+	run := func() error { return rescueMaintenance(ctx, e.App.SQL, args, &out, e.App.Catalog) }
 	require.NoError(t, run())
 	require.NotContains(t, out.String(), "never-print")
 	args = append(args, "--ack", "--session", "matching", "--intent", "start", "--action", "12", "--actor", "operator", "--reason", "lost reply")
@@ -45,9 +45,17 @@ func TestRescueMaintenance(t *testing.T) {
 	row := e.App.Ent.Server.GetX(ctx, id)
 	require.Equal(t, rm.Recovery, row.RescueState)
 	require.Empty(t, row.RescueSession.Intent)
+	row.RescueSession.Intent = "start"
+	row.RescueSession.UPID = "task-42"
+	row.Update().SetRescueSession(row.RescueSession).ExecX(ctx)
+	require.Error(t, run())
+	args = append(args, "--upid", "task-42")
+	require.NoError(t, run())
 	args = []string{"--abandon", "--server", fmt.Sprint(id), "--session", "matching", "--action", "12", "--actor", "operator", "--reason", "node lost"}
 	require.Error(t, run())
 	args = append(args, "--evidence", "inventory 42")
+	require.Error(t, run())
+	e.App.PVE.DeleteVM(*row.Vmid)
 	require.NoError(t, run())
 	row = e.App.Ent.Server.GetX(ctx, id)
 	require.Nil(t, row.Vmid)
