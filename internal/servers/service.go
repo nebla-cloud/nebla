@@ -1135,6 +1135,21 @@ func dropQueuedBackups(ctx context.Context, etx *ent.Client, serverID int64) err
 
 // Delete marks the server deleting and queues delete_server; a running action on it gives 409 locked.
 func (s *Service) Delete(ctx context.Context, projectID, id int64) (actions.Action, error) {
+	// Inventory calls must not hold a server row lock. Bind the result
+	// to this specific session and action before forgetting a missing VM.
+	before, err := s.o.Ent.Server.Query().Where(server.ID(id), server.ProjectID(projectID)).Only(ctx)
+	if ent.IsNotFound(err) {
+		return actions.Action{}, errNotFound
+	}
+	if err != nil {
+		return actions.Action{}, err
+	}
+	lost := false
+	if !before.DeleteProtected && (before.RescueState == "active" || before.RescueState == "recovery_required") {
+		if pc, e := s.o.Catalog.ProxmoxFor(ctx, before.LocationID); e == nil {
+			lost = confirmedRescueLoss(ctx, s.o.Ent, pc, before)
+		}
+	}
 	return s.queueAfter(ctx, projectID, id, KindDeleteServer, func(etx *ent.Client) error {
 		r, err := LockServerRow(ctx, etx, projectID, id)
 		if err != nil {
@@ -1147,8 +1162,7 @@ func (s *Service) Delete(ctx context.Context, projectID, id int64) (actions.Acti
 			if err := serverlock.CheckBusy(ctx, etx, projectID, id); err != nil {
 				return err
 			}
-			pc, err := s.o.Catalog.ProxmoxFor(ctx, r.LocationID)
-			if err != nil || !confirmedRescueLoss(ctx, etx, pc, r) {
+			if !lost || r.RescueState != before.RescueState || r.LocationID != before.LocationID || r.Node != before.Node || r.Vmid == nil || *r.Vmid != *before.Vmid || r.RescueSession == nil || r.RescueSession.ID != before.RescueSession.ID || r.RescueSession.ActionID != before.RescueSession.ActionID {
 				return serverlock.CheckMode(r, false)
 			}
 			return ForgetRescueVM(ctx, etx, r, false)

@@ -385,6 +385,9 @@ func (r *rescueRun) run(ctx context.Context) error {
 		target := r.enter && j.RescueReady(cfg) || !r.enter && j.NormalReady(cfg)
 		if target {
 			if r.power == "running" {
+				if !r.enter && j.Intent == "" {
+					return nil
+				}
 				if j.Step != "started" && j.Step != "acknowledged" {
 					return rm.ErrConflict
 				}
@@ -511,7 +514,9 @@ func (r *rescueRun) issue(ctx context.Context, op string) error {
 	if err != nil {
 		var httpErr *pve.Error
 		var opErr *net.OpError
-		rejected := errors.As(err, &httpErr) && (httpErr.Status == 503 || httpErr.Status >= 400 && httpErr.Status < 500 && httpErr.Status != 408)
+		// PVE forwards AnyEvent::HTTP 595 during connection setup.
+		// 596 includes request transmission and remains ambiguous.
+		rejected := errors.As(err, &httpErr) && (httpErr.Status == 503 || httpErr.Status == 595 || httpErr.Status >= 400 && httpErr.Status < 500 && httpErr.Status != 408)
 		if rejected || errors.As(err, &opErr) && opErr.Op == "dial" || errors.Is(err, pve.ErrFingerprint) {
 			j.Intent = ""
 			if e := r.save(send); e != nil {

@@ -28,6 +28,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/pve"
+	rm "github.com/nebla-cloud/nebla/internal/rescuemode"
 	"github.com/nebla-cloud/nebla/internal/servers"
 	"github.com/nebla-cloud/nebla/internal/testutil"
 	"github.com/riverqueue/river/rivertype"
@@ -256,6 +257,8 @@ func (c *powerFault) VMs(ctx context.Context) ([]pve.VM, error) {
 }
 func (c *powerFault) Shutdown(ctx context.Context, n string, v int, d time.Duration) (pve.UPID, error) {
 	switch c.fault {
+	case "595":
+		return "", &pve.Error{Status: 595}
 	case "503":
 		return "", &pve.Error{Status: 503, Message: "service unavailable"}
 	case "dial":
@@ -290,7 +293,7 @@ func (c *powerFault) WaitTask(ctx context.Context, n string, up pve.UPID) error 
 	return err
 }
 func TestRescuePowerFaults(t *testing.T) {
-	for _, fault := range []string{"503", "dial", "cancel", "lost", "lag", "unknown", "stopped"} {
+	for _, fault := range []string{"595", "503", "dial", "cancel", "lost", "lag", "unknown", "stopped"} {
 		t.Run(fault, func(t *testing.T) {
 			e, w := directEnv(t)
 			id := builtServer(t, e, w, "broken").ServerID
@@ -316,7 +319,7 @@ func TestRescuePowerFaults(t *testing.T) {
 			ctx = context.Background()
 			row := e.App.Ent.Server.GetX(ctx, id)
 			switch fault {
-			case "503", "dial":
+			case "595", "503", "dial":
 				require.Equal(t, "inactive", row.RescueState)
 			case "unknown":
 				require.Equal(t, "recovery_required", row.RescueState)
@@ -361,6 +364,10 @@ func TestRescueLocationAndLoss(t *testing.T) {
 	assert.Error(t, servers.RenewISO(ctx, e.App.SQL, id, until))
 	in := testutil.LocationInput(e.App.PVE, "loss")
 	require.NoError(t, e.App.Ent.Location.UpdateOneID(e.Location).SetPveURL("https://old.invalid").Exec(ctx))
+	e.App.PVE.SetVMConfig(v, "vmgenid", "replica")
+	_, err = e.App.Catalog.UpdateLocation(ctx, e.Location, in)
+	require.Error(t, err)
+	e.App.PVE.SetVMConfig(v, "vmgenid", vm.Config["vmgenid"])
 	_, err = e.App.Catalog.UpdateLocation(ctx, e.Location, in)
 	assert.NoError(t, err)
 	e.App.PVE.HideVM(v, true)
@@ -446,4 +453,23 @@ func TestExitAfterStoppedNormalStart(t *testing.T) {
 			require.Empty(t, got.Config["sata0"])
 		})
 	}
+}
+
+func TestExitAlreadyNormal(t *testing.T) {
+	ctx := context.Background()
+	e, w := directEnv(t)
+	id := builtServer(t, e, w, "original").ServerID
+	v := vmidOf(t, e, id)
+	vm, _ := e.App.PVE.VM(v)
+	e.App.PVE.SetNodeVersion(vm.Node, "9.2.32")
+	e.App.PVE.SetVMConfig(v, "onboot", "1")
+	pc, err := e.App.Catalog.ProxmoxFor(ctx, e.Location)
+	require.NoError(t, err)
+	cfg, err := pc.Config(ctx, vm.Node, v)
+	require.NoError(t, err)
+	j := &rm.Session{ID: "test", VMID: v, Node: vm.Node, Step: "stopped", Original: rm.Snapshot(cfg), Before: rm.Snapshot(cfg)}
+	e.App.Ent.Server.UpdateOneID(id).SetRescueState(rm.Recovery).SetRescueSession(j).ExecX(ctx)
+	a := startAction(t, e, id, "exit_rescue", map[string]any{})
+	require.NoError(t, servers.NewRescueWorker(opts(e)).Work(ctx, jobOf(queuedArgs[servers.RescueArgs](t, e, a), 1)))
+	waitOK(t, e, a)
 }

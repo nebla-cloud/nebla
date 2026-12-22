@@ -378,7 +378,8 @@ func (s *Service) UpdateLocation(ctx context.Context, id int64, in LocationInput
 				return err
 			}
 			if len(rows) > 0 {
-				vms, err := s.opts.NewClient(conn).VMs(ctx)
+				pc := s.opts.NewClient(conn)
+				vms, err := pc.VMs(ctx)
 				if err != nil {
 					return err
 				}
@@ -390,6 +391,23 @@ func (s *Service) UpdateLocation(ctx context.Context, id int64, in LocationInput
 					}) {
 						return apierr.New(409, "locked", "Verify each rescue VM and its ownership tags at the new URL.")
 					}
+					cfg, e := pc.Config(ctx, j.Node, j.VMID)
+					if e != nil {
+						return e
+					}
+					if cfg["vmgenid"] != j.Original["vmgenid"] || !strings.Contains(strings.ToLower(cfg["net0"]), strings.ToLower(row.MAC)) || row.MAC == "" {
+						return apierr.New(409, "locked", "Rescue VM identity changed.")
+					}
+					for k, v := range j.Original {
+						if strings.HasPrefix(k, "net") && cfg[k] != v {
+							return apierr.New(409, "locked", "Rescue VM interfaces changed.")
+						}
+					}
+				}
+			} else {
+				// Retain old cleanup evidence when no active VM proves cluster continuity.
+				if _, err := tx.RescueMedia.Update().Where(rescuemedia.LocationID(id), rescuemedia.State("cleanup")).SetState("quarantined").Save(ctx); err != nil {
+					return err
 				}
 			}
 		}

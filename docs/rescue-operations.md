@@ -49,11 +49,13 @@ pending VM configs and running jobs before manually retiring an obsolete image o
 unconfirmed transfer. Check the full volume ID and ownership. Never delete files by
 prefix. Keep all images still in use. Finish cleanup before changing ISO storage.
 A replacement URL must lead to the same cluster. Nebla verifies each rescue VM's
-node, ID and ownership tags there. Pending seed cleanup can continue at the new URL.
+node, ID and ownership tags there. Nebla checks the saved VM generation ID and network interfaces too.
+If no active VM can establish continuity, pending cleanup receipts become
+`quarantined`. Inspect the original cluster and retire the old seed manually.
 
 ## Investigate an interrupted action
 
-At startup and every 30 seconds, Nebla looks for rescue jobs that have run for
+At startup and every 30 seconds on a timer independent of location jobs, Nebla looks for rescue jobs that have run for
 over one minute. A live worker holds the server lock. If the lock is free, Nebla
 requeues the job and fences the previous attempt in one transaction. Allow one
 to two minutes for a replacement worker to pick up the journal. A request with
@@ -84,6 +86,11 @@ nebla-server rescue --server 42 --ack --session SESSION --action 123 --intent sh
   --actor OPERATOR --reason 'Lost task response' --evidence 'Node task log reference'
 ```
 
+If the node has already purged a recorded task, confirm completion independently
+and include `--upid` with the exact task ID shown by inspection. Never acknowledge
+an operation that may still be running. Connection setup failures (595) can retry.
+A 596 response can follow transmission and needs evidence.
+
 The command logs the operator and evidence. It cannot issue a VM command, clear a
 configuration conflict or finish the session. Retry exit for a fresh inspection.
 
@@ -101,6 +108,7 @@ nebla-server rescue --server 42 --abandon --session SESSION --action 123 \
   --actor OPERATOR --reason 'Node permanently lost' --evidence 'Fencing record'
 ```
 
+The command refuses a listed VMID or matching ownership tag.
 This audited operation forgets the VM and marks the server missing. It leaves
 the disk and seed on the lost node. Delete the missing server separately to
 release allocations. Never return the old guest to service. Securely retire
