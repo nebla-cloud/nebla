@@ -1441,7 +1441,7 @@ func TestReconcileQueuesStaleISO(t *testing.T) {
 	require.NoError(t, r.Run(ctx, e.Location))
 	require.Eventually(t, func() bool { return get(t, e, row.ID).IsoGeneration == 2 }, 10*time.Second, 20*time.Millisecond)
 	vm, _ := e.App.PVE.VM(vmid)
-	require.Equal(t, "local:iso/nb-srv-"+strconv.FormatInt(row.ID, 10)+"-2.iso,media=cdrom", vm.Config["ide2"])
+	require.Equal(t, "local:iso/nb-srv-"+strconv.FormatInt(row.ID, 10)+"-2-"+row.IsoKey+".iso,media=cdrom", vm.Config["ide2"])
 }
 
 func TestReconcileRescueGivesInlineActionGrace(t *testing.T) {

@@ -35,7 +35,9 @@ import (
 
 const wantVendorData = "#cloud-config\nupdates:\n  network:\n    when: [boot]\n"
 
-func genVolid(id int64, gen int) string { return fmt.Sprintf("local:iso/nb-srv-%d-%d.iso", id, gen) }
+func genVolid(id int64, gen int) string {
+	return fmt.Sprintf("local:iso/nb-srv-%d-%d-%s.iso", id, gen, servers.TestISOKey)
+}
 
 func instanceID(t *testing.T, files map[string]string) string {
 	t.Helper()

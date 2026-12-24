@@ -488,7 +488,7 @@ func (b *builder) resize(ctx context.Context) error {
 	return b.done(ctx, stepResize)
 }
 
-func (b *builder) volid() string { return isoVolid(b.loc.ISOStorage, b.row.ID, b.isoGen) }
+func (b *builder) volid() string { return isoVolid(b.loc.ISOStorage, b.row, b.isoGen) }
 
 func (b *builder) uploadISO(ctx context.Context) error {
 	sts, err := b.pc.Storages(ctx, b.row.Node)
@@ -523,7 +523,7 @@ func (b *builder) uploadISO(ctx context.Context) error {
 		volid := b.volid()
 		// A retry may find its own earlier upload; errors here surface on the upload.
 		_ = b.pc.DeleteVolume(ctx, b.row.Node, b.loc.ISOStorage, volid)
-		if err := b.pc.UploadISO(ctx, b.row.Node, b.loc.ISOStorage, isoName(b.row.ID, b.isoGen), iso); err != nil {
+		if err := b.pc.UploadISO(ctx, b.row.Node, b.loc.ISOStorage, isoName(b.row, b.isoGen), iso); err != nil {
 			return err
 		}
 		if err := l.renew(ctx); err != nil {

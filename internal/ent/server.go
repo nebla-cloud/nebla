@@ -104,6 +104,8 @@ type Server struct {
 	BackupsEnabledAt *time.Time `json:"backups_enabled_at,omitempty"`
 	// NetRefresh holds the value of the "net_refresh" field.
 	NetRefresh bool `json:"net_refresh,omitempty"`
+	// IsoKey holds the value of the "iso_key" field.
+	IsoKey string `json:"iso_key,omitempty"`
 	// IsoNetHash holds the value of the "iso_net_hash" field.
 	IsoNetHash string `json:"iso_net_hash,omitempty"`
 	// IsoLeaseUntil holds the value of the "iso_lease_until" field.
@@ -218,7 +220,7 @@ func (*Server) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case server.FieldID, server.FieldProjectID, server.FieldLocationID, server.FieldVmid, server.FieldTemplateVmid, server.FieldServerTypeID, server.FieldImageID, server.FieldSnapshotID, server.FieldRebuildSnapshotID, server.FieldIsoGeneration, server.FieldInstanceGeneration, server.FieldCreateStep, server.FieldRebuildVmid, server.FieldRebuildStep, server.FieldCores, server.FieldMemoryMB, server.FieldDiskGB, server.FieldFirewallGenDesired, server.FieldFirewallGenApplied, server.FieldBackupKeep, server.FieldBackupSlot:
 			values[i] = new(sql.NullInt64)
-		case server.FieldName, server.FieldNode, server.FieldOsFlavor, server.FieldOsVersion, server.FieldStatus, server.FieldMAC, server.FieldRescueState, server.FieldIsoVolid, server.FieldCloneUpid, server.FieldCloneNonce, server.FieldRebuildCloneUpid, server.FieldRebuildCloneNonce, server.FieldUserData, server.FieldIsoNetHash:
+		case server.FieldName, server.FieldNode, server.FieldOsFlavor, server.FieldOsVersion, server.FieldStatus, server.FieldMAC, server.FieldRescueState, server.FieldIsoVolid, server.FieldCloneUpid, server.FieldCloneNonce, server.FieldRebuildCloneUpid, server.FieldRebuildCloneNonce, server.FieldUserData, server.FieldIsoKey, server.FieldIsoNetHash:
 			values[i] = new(sql.NullString)
 		case server.FieldFirewallLeaseUntil, server.FieldBackupsEnabledAt, server.FieldIsoLeaseUntil, server.FieldCreatedAt:
 			values[i] = new(sql.NullTime)
@@ -501,6 +503,12 @@ func (_m *Server) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.NetRefresh = value.Bool
 			}
+		case server.FieldIsoKey:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field iso_key", values[i])
+			} else if value.Valid {
+				_m.IsoKey = value.String
+			}
 		case server.FieldIsoNetHash:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field iso_net_hash", values[i])
@@ -744,6 +752,9 @@ func (_m *Server) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("net_refresh=")
 	builder.WriteString(fmt.Sprintf("%v", _m.NetRefresh))
+	builder.WriteString(", ")
+	builder.WriteString("iso_key=")
+	builder.WriteString(_m.IsoKey)
 	builder.WriteString(", ")
 	builder.WriteString("iso_net_hash=")
 	builder.WriteString(_m.IsoNetHash)

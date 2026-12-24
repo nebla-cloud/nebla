@@ -450,7 +450,7 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 			}
 			create := etx.Server.Create().SetProjectID(projectID).SetName(in.Name).SetLocationID(loc.ID).SetNode(nodeName).
 				SetTemplateVmid(vmid).SetServerTypeID(typ.ID).SetNillableImageID(src.imageID).SetNillableSnapshotID(src.snapshotID).
-				SetOsFlavor(src.flavor).SetOsVersion(src.version).SetMAC(mac).SetLabels(labels).
+				SetOsFlavor(src.flavor).SetOsVersion(src.version).SetMAC(mac).SetIsoKey(newISOKey()).SetLabels(labels).
 				SetCores(typ.Cores).SetMemoryMB(typ.MemoryMB).SetDiskGB(typ.DiskGB).SetUserData(in.UserData).SetSSHKeys(keys).
 				SetDeleteProtected(in.DeleteProtected).SetRebuildProtected(in.RebuildProtected)
 			if in.Backups != nil {

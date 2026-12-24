@@ -34,7 +34,7 @@ func TestPowerPaths(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && (d.Name() == "ent" || d.Name() == "web" || d.Name() == ".git" || d.Name() == "sdk") {
+		if d.IsDir() && (d.Name() == "ent" || d.Name() == "web" || d.Name() == ".git" || d.Name() == ".claude" || d.Name() == "sdk") {
 			return filepath.SkipDir
 		}
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {

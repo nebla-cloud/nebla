@@ -25,6 +25,14 @@ import (
 	"github.com/nebla-cloud/nebla/internal/pve"
 )
 
+// TestISOKey is every server's iso_key in tests, so ISO names are predictable.
+const TestISOKey = "testkey"
+
+// NewISOKey is the real key generator.
+var NewISOKey = newISOKey
+
+func init() { newISOKey = func() string { return TestISOKey } }
+
 // SetAfterStep installs a hook called after each create step is persisted.
 func SetAfterStep(w *CreateServerWorker, f func(step int)) { w.afterStep = f }
 

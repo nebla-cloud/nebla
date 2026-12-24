@@ -95,6 +95,8 @@ const (
 	FieldBackupsEnabledAt = "backups_enabled_at"
 	// FieldNetRefresh holds the string denoting the net_refresh field in the database.
 	FieldNetRefresh = "net_refresh"
+	// FieldIsoKey holds the string denoting the iso_key field in the database.
+	FieldIsoKey = "iso_key"
 	// FieldIsoNetHash holds the string denoting the iso_net_hash field in the database.
 	FieldIsoNetHash = "iso_net_hash"
 	// FieldIsoLeaseUntil holds the string denoting the iso_lease_until field in the database.
@@ -208,6 +210,7 @@ var Columns = []string{
 	FieldBackupSlot,
 	FieldBackupsEnabledAt,
 	FieldNetRefresh,
+	FieldIsoKey,
 	FieldIsoNetHash,
 	FieldIsoLeaseUntil,
 	FieldInstanceBumpPending,
@@ -257,6 +260,8 @@ var (
 	DefaultBackupSlot int
 	// DefaultNetRefresh holds the default value on creation for the "net_refresh" field.
 	DefaultNetRefresh bool
+	// DefaultIsoKey holds the default value on creation for the "iso_key" field.
+	DefaultIsoKey string
 	// DefaultIsoNetHash holds the default value on creation for the "iso_net_hash" field.
 	DefaultIsoNetHash string
 	// DefaultInstanceBumpPending holds the default value on creation for the "instance_bump_pending" field.
@@ -493,6 +498,11 @@ func ByBackupsEnabledAt(opts ...sql.OrderTermOption) OrderOption {
 // ByNetRefresh orders the results by the net_refresh field.
 func ByNetRefresh(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldNetRefresh, opts...).ToFunc()
+}
+
+// ByIsoKey orders the results by the iso_key field.
+func ByIsoKey(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldIsoKey, opts...).ToFunc()
 }
 
 // ByIsoNetHash orders the results by the iso_net_hash field.

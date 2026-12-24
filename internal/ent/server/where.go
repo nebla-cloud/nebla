@@ -235,6 +235,11 @@ func NetRefresh(v bool) predicate.Server {
 	return predicate.Server(sql.FieldEQ(FieldNetRefresh, v))
 }
 
+// IsoKey applies equality check predicate on the "iso_key" field. It's identical to IsoKeyEQ.
+func IsoKey(v string) predicate.Server {
+	return predicate.Server(sql.FieldEQ(FieldIsoKey, v))
+}
+
 // IsoNetHash applies equality check predicate on the "iso_net_hash" field. It's identical to IsoNetHashEQ.
 func IsoNetHash(v string) predicate.Server {
 	return predicate.Server(sql.FieldEQ(FieldIsoNetHash, v))
@@ -1973,6 +1978,71 @@ func NetRefreshEQ(v bool) predicate.Server {
 // NetRefreshNEQ applies the NEQ predicate on the "net_refresh" field.
 func NetRefreshNEQ(v bool) predicate.Server {
 	return predicate.Server(sql.FieldNEQ(FieldNetRefresh, v))
+}
+
+// IsoKeyEQ applies the EQ predicate on the "iso_key" field.
+func IsoKeyEQ(v string) predicate.Server {
+	return predicate.Server(sql.FieldEQ(FieldIsoKey, v))
+}
+
+// IsoKeyNEQ applies the NEQ predicate on the "iso_key" field.
+func IsoKeyNEQ(v string) predicate.Server {
+	return predicate.Server(sql.FieldNEQ(FieldIsoKey, v))
+}
+
+// IsoKeyIn applies the In predicate on the "iso_key" field.
+func IsoKeyIn(vs ...string) predicate.Server {
+	return predicate.Server(sql.FieldIn(FieldIsoKey, vs...))
+}
+
+// IsoKeyNotIn applies the NotIn predicate on the "iso_key" field.
+func IsoKeyNotIn(vs ...string) predicate.Server {
+	return predicate.Server(sql.FieldNotIn(FieldIsoKey, vs...))
+}
+
+// IsoKeyGT applies the GT predicate on the "iso_key" field.
+func IsoKeyGT(v string) predicate.Server {
+	return predicate.Server(sql.FieldGT(FieldIsoKey, v))
+}
+
+// IsoKeyGTE applies the GTE predicate on the "iso_key" field.
+func IsoKeyGTE(v string) predicate.Server {
+	return predicate.Server(sql.FieldGTE(FieldIsoKey, v))
+}
+
+// IsoKeyLT applies the LT predicate on the "iso_key" field.
+func IsoKeyLT(v string) predicate.Server {
+	return predicate.Server(sql.FieldLT(FieldIsoKey, v))
+}
+
+// IsoKeyLTE applies the LTE predicate on the "iso_key" field.
+func IsoKeyLTE(v string) predicate.Server {
+	return predicate.Server(sql.FieldLTE(FieldIsoKey, v))
+}
+
+// IsoKeyContains applies the Contains predicate on the "iso_key" field.
+func IsoKeyContains(v string) predicate.Server {
+	return predicate.Server(sql.FieldContains(FieldIsoKey, v))
+}
+
+// IsoKeyHasPrefix applies the HasPrefix predicate on the "iso_key" field.
+func IsoKeyHasPrefix(v string) predicate.Server {
+	return predicate.Server(sql.FieldHasPrefix(FieldIsoKey, v))
+}
+
+// IsoKeyHasSuffix applies the HasSuffix predicate on the "iso_key" field.
+func IsoKeyHasSuffix(v string) predicate.Server {
+	return predicate.Server(sql.FieldHasSuffix(FieldIsoKey, v))
+}
+
+// IsoKeyEqualFold applies the EqualFold predicate on the "iso_key" field.
+func IsoKeyEqualFold(v string) predicate.Server {
+	return predicate.Server(sql.FieldEqualFold(FieldIsoKey, v))
+}
+
+// IsoKeyContainsFold applies the ContainsFold predicate on the "iso_key" field.
+func IsoKeyContainsFold(v string) predicate.Server {
+	return predicate.Server(sql.FieldContainsFold(FieldIsoKey, v))
 }
 
 // IsoNetHashEQ applies the EQ predicate on the "iso_net_hash" field.

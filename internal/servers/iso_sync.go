@@ -231,10 +231,10 @@ func (o *WorkerOptions) syncISO(ctx context.Context, pc pve.Client, row *ent.Ser
 		if err != nil {
 			return err
 		}
-		volid := isoVolid(loc.ISOStorage, cur.ID, gen)
+		volid := isoVolid(loc.ISOStorage, cur, gen)
 		// A retry may find its own earlier upload; errors here surface on the upload.
 		_ = pc.DeleteVolume(ctx, cur.Node, loc.ISOStorage, volid)
-		if err := pc.UploadISO(ctx, cur.Node, loc.ISOStorage, isoName(cur.ID, gen), iso); err != nil {
+		if err := pc.UploadISO(ctx, cur.Node, loc.ISOStorage, isoName(cur, gen), iso); err != nil {
 			return err
 		}
 		if err := l.renew(ctx); err != nil {
@@ -261,7 +261,7 @@ func (o *WorkerOptions) syncISO(ctx context.Context, pc pve.Client, row *ent.Ser
 			return transient("server %d changed during its iso sync", cur.ID)
 		}
 		changed = true
-		prev := isoVolid(loc.ISOStorage, cur.ID, cur.IsoGeneration)
+		prev := isoVolid(loc.ISOStorage, cur, cur.IsoGeneration)
 		if cur.IsoVolid != nil {
 			prev = *cur.IsoVolid
 		}

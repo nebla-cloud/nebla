@@ -119,7 +119,7 @@ func (w *DeleteServerWorker) run(ctx context.Context, pc pve.Client, row *ent.Se
 			return err
 		}
 		for gen := max(cur.IsoGeneration-1, 1); gen <= cur.IsoGeneration+1; gen++ {
-			if err := deleteISO(ctx, pc, row.Node, loc.ISOStorage, isoVolid(loc.ISOStorage, row.ID, gen)); err != nil {
+			if err := deleteISO(ctx, pc, row.Node, loc.ISOStorage, isoVolid(loc.ISOStorage, row, gen)); err != nil {
 				return err
 			}
 		}

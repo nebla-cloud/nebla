@@ -24231,6 +24231,7 @@ type ServerMutation struct {
 	addbackup_slot          *int
 	backups_enabled_at      *time.Time
 	net_refresh             *bool
+	iso_key                 *string
 	iso_net_hash            *string
 	iso_lease_until         *time.Time
 	instance_bump_pending   *bool
@@ -26265,6 +26266,42 @@ func (m *ServerMutation) ResetNetRefresh() {
 	m.net_refresh = nil
 }
 
+// SetIsoKey sets the "iso_key" field.
+func (m *ServerMutation) SetIsoKey(s string) {
+	m.iso_key = &s
+}
+
+// IsoKey returns the value of the "iso_key" field in the mutation.
+func (m *ServerMutation) IsoKey() (r string, exists bool) {
+	v := m.iso_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIsoKey returns the old "iso_key" field's value of the Server entity.
+// If the Server object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMutation) OldIsoKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIsoKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIsoKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIsoKey: %w", err)
+	}
+	return oldValue.IsoKey, nil
+}
+
+// ResetIsoKey resets all changes to the "iso_key" field.
+func (m *ServerMutation) ResetIsoKey() {
+	m.iso_key = nil
+}
+
 // SetIsoNetHash sets the "iso_net_hash" field.
 func (m *ServerMutation) SetIsoNetHash(s string) {
 	m.iso_net_hash = &s
@@ -26690,7 +26727,7 @@ func (m *ServerMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ServerMutation) Fields() []string {
-	fields := make([]string, 0, 46)
+	fields := make([]string, 0, 47)
 	if m.project != nil {
 		fields = append(fields, server.FieldProjectID)
 	}
@@ -26811,6 +26848,9 @@ func (m *ServerMutation) Fields() []string {
 	if m.net_refresh != nil {
 		fields = append(fields, server.FieldNetRefresh)
 	}
+	if m.iso_key != nil {
+		fields = append(fields, server.FieldIsoKey)
+	}
 	if m.iso_net_hash != nil {
 		fields = append(fields, server.FieldIsoNetHash)
 	}
@@ -26917,6 +26957,8 @@ func (m *ServerMutation) Field(name string) (ent.Value, bool) {
 		return m.BackupsEnabledAt()
 	case server.FieldNetRefresh:
 		return m.NetRefresh()
+	case server.FieldIsoKey:
+		return m.IsoKey()
 	case server.FieldIsoNetHash:
 		return m.IsoNetHash()
 	case server.FieldIsoLeaseUntil:
@@ -27018,6 +27060,8 @@ func (m *ServerMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldBackupsEnabledAt(ctx)
 	case server.FieldNetRefresh:
 		return m.OldNetRefresh(ctx)
+	case server.FieldIsoKey:
+		return m.OldIsoKey(ctx)
 	case server.FieldIsoNetHash:
 		return m.OldIsoNetHash(ctx)
 	case server.FieldIsoLeaseUntil:
@@ -27318,6 +27362,13 @@ func (m *ServerMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetNetRefresh(v)
+		return nil
+	case server.FieldIsoKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIsoKey(v)
 		return nil
 	case server.FieldIsoNetHash:
 		v, ok := value.(string)
@@ -27787,6 +27838,9 @@ func (m *ServerMutation) ResetField(name string) error {
 		return nil
 	case server.FieldNetRefresh:
 		m.ResetNetRefresh()
+		return nil
+	case server.FieldIsoKey:
+		m.ResetIsoKey()
 		return nil
 	case server.FieldIsoNetHash:
 		m.ResetIsoNetHash()

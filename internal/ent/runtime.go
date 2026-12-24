@@ -469,24 +469,28 @@ func init() {
 	serverDescNetRefresh := serverFields[40].Descriptor()
 	// server.DefaultNetRefresh holds the default value on creation for the net_refresh field.
 	server.DefaultNetRefresh = serverDescNetRefresh.Default.(bool)
+	// serverDescIsoKey is the schema descriptor for iso_key field.
+	serverDescIsoKey := serverFields[41].Descriptor()
+	// server.DefaultIsoKey holds the default value on creation for the iso_key field.
+	server.DefaultIsoKey = serverDescIsoKey.Default.(string)
 	// serverDescIsoNetHash is the schema descriptor for iso_net_hash field.
-	serverDescIsoNetHash := serverFields[41].Descriptor()
+	serverDescIsoNetHash := serverFields[42].Descriptor()
 	// server.DefaultIsoNetHash holds the default value on creation for the iso_net_hash field.
 	server.DefaultIsoNetHash = serverDescIsoNetHash.Default.(string)
 	// serverDescInstanceBumpPending is the schema descriptor for instance_bump_pending field.
-	serverDescInstanceBumpPending := serverFields[43].Descriptor()
+	serverDescInstanceBumpPending := serverFields[44].Descriptor()
 	// server.DefaultInstanceBumpPending holds the default value on creation for the instance_bump_pending field.
 	server.DefaultInstanceBumpPending = serverDescInstanceBumpPending.Default.(bool)
 	// serverDescDeleteProtected is the schema descriptor for delete_protected field.
-	serverDescDeleteProtected := serverFields[44].Descriptor()
+	serverDescDeleteProtected := serverFields[45].Descriptor()
 	// server.DefaultDeleteProtected holds the default value on creation for the delete_protected field.
 	server.DefaultDeleteProtected = serverDescDeleteProtected.Default.(bool)
 	// serverDescRebuildProtected is the schema descriptor for rebuild_protected field.
-	serverDescRebuildProtected := serverFields[45].Descriptor()
+	serverDescRebuildProtected := serverFields[46].Descriptor()
 	// server.DefaultRebuildProtected holds the default value on creation for the rebuild_protected field.
 	server.DefaultRebuildProtected = serverDescRebuildProtected.Default.(bool)
 	// serverDescCreatedAt is the schema descriptor for created_at field.
-	serverDescCreatedAt := serverFields[46].Descriptor()
+	serverDescCreatedAt := serverFields[47].Descriptor()
 	// server.DefaultCreatedAt holds the default value on creation for the created_at field.
 	server.DefaultCreatedAt = serverDescCreatedAt.Default.(func() time.Time)
 	servernetworkFields := schema.ServerNetwork{}.Fields()

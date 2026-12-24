@@ -377,7 +377,7 @@ func (r *rebuildRun) retire(ctx context.Context) error {
 		}
 	}
 	if gen := r.row.IsoGeneration - 1; gen >= 1 {
-		if err := deleteISO(ctx, r.b.pc, r.row.Node, r.b.loc.ISOStorage, isoVolid(r.b.loc.ISOStorage, r.row.ID, gen)); err != nil {
+		if err := deleteISO(ctx, r.b.pc, r.row.Node, r.b.loc.ISOStorage, isoVolid(r.b.loc.ISOStorage, r.row, gen)); err != nil {
 			return err
 		}
 	}
@@ -452,7 +452,7 @@ func (r *rebuildRun) cleanup(ctx context.Context, f failure) error {
 	swapped := cur.RebuildStep >= stepSwap
 	if !swapped && r.b != nil {
 		gen := cur.IsoGeneration + 1
-		if err := deleteISO(ctx, r.b.pc, cur.Node, r.b.loc.ISOStorage, isoVolid(r.b.loc.ISOStorage, cur.ID, gen)); err != nil {
+		if err := deleteISO(ctx, r.b.pc, cur.Node, r.b.loc.ISOStorage, isoVolid(r.b.loc.ISOStorage, cur, gen)); err != nil {
 			log.Error(r.name+" cleanup: delete iso", "err", err)
 		}
 	}

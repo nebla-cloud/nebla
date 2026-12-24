@@ -343,7 +343,7 @@ func TestRestoreFailureKeepsOldVM(t *testing.T) {
 			require.Equal(t, *before.Vmid, *after.Vmid)
 			require.Equal(t, 1, after.IsoGeneration)
 			require.Nil(t, after.RebuildVmid)
-			_, ok = e.App.PVE.Volume("local:iso/nb-srv-" + sid(e.s.ServerID) + "-2.iso")
+			_, ok = e.App.PVE.Volume(genVolid(e.s.ServerID, 2))
 			require.False(t, ok)
 			require.Equal(t, entbackup.StatusAvailable, e.backupStatus(t, b.ID))
 			require.Empty(t, e.bus.of(ext.BackupRestored))

@@ -205,7 +205,7 @@ func TestRebuildKeepsNICs(t *testing.T) {
 		require.True(t, ok)
 		require.Equal(t, "stopped", vm.Status)
 		cfg, sets = vm.Config, vm.IPSets
-		iso, _ = p.App.PVE.Volume("local:iso/nb-srv-" + sid(s.ServerID) + "-2.iso")
+		iso, _ = p.App.PVE.Volume(genVolid(s.ServerID, 2))
 	})
 	require.NoError(t, rw.Work(ctx, jobOf(queuedArgs[servers.RebuildServerArgs](t, p.ServerEnv, id), 1)))
 

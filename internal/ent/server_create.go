@@ -492,6 +492,20 @@ func (_c *ServerCreate) SetNillableNetRefresh(v *bool) *ServerCreate {
 	return _c
 }
 
+// SetIsoKey sets the "iso_key" field.
+func (_c *ServerCreate) SetIsoKey(v string) *ServerCreate {
+	_c.mutation.SetIsoKey(v)
+	return _c
+}
+
+// SetNillableIsoKey sets the "iso_key" field if the given value is not nil.
+func (_c *ServerCreate) SetNillableIsoKey(v *string) *ServerCreate {
+	if v != nil {
+		_c.SetIsoKey(*v)
+	}
+	return _c
+}
+
 // SetIsoNetHash sets the "iso_net_hash" field.
 func (_c *ServerCreate) SetIsoNetHash(v string) *ServerCreate {
 	_c.mutation.SetIsoNetHash(v)
@@ -711,6 +725,10 @@ func (_c *ServerCreate) defaults() {
 		v := server.DefaultNetRefresh
 		_c.mutation.SetNetRefresh(v)
 	}
+	if _, ok := _c.mutation.IsoKey(); !ok {
+		v := server.DefaultIsoKey
+		_c.mutation.SetIsoKey(v)
+	}
 	if _, ok := _c.mutation.IsoNetHash(); !ok {
 		v := server.DefaultIsoNetHash
 		_c.mutation.SetIsoNetHash(v)
@@ -817,6 +835,9 @@ func (_c *ServerCreate) check() error {
 	}
 	if _, ok := _c.mutation.NetRefresh(); !ok {
 		return &ValidationError{Name: "net_refresh", err: errors.New(`ent: missing required field "Server.net_refresh"`)}
+	}
+	if _, ok := _c.mutation.IsoKey(); !ok {
+		return &ValidationError{Name: "iso_key", err: errors.New(`ent: missing required field "Server.iso_key"`)}
 	}
 	if _, ok := _c.mutation.IsoNetHash(); !ok {
 		return &ValidationError{Name: "iso_net_hash", err: errors.New(`ent: missing required field "Server.iso_net_hash"`)}
@@ -1001,6 +1022,10 @@ func (_c *ServerCreate) createSpec() (*Server, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.NetRefresh(); ok {
 		_spec.SetField(server.FieldNetRefresh, field.TypeBool, value)
 		_node.NetRefresh = value
+	}
+	if value, ok := _c.mutation.IsoKey(); ok {
+		_spec.SetField(server.FieldIsoKey, field.TypeString, value)
+		_node.IsoKey = value
 	}
 	if value, ok := _c.mutation.IsoNetHash(); ok {
 		_spec.SetField(server.FieldIsoNetHash, field.TypeString, value)
@@ -1877,6 +1902,9 @@ func (u *ServerUpsertOne) UpdateNewValues() *ServerUpsertOne {
 		}
 		if _, exists := u.create.mutation.MAC(); exists {
 			s.SetIgnore(server.FieldMAC)
+		}
+		if _, exists := u.create.mutation.IsoKey(); exists {
+			s.SetIgnore(server.FieldIsoKey)
 		}
 		if _, exists := u.create.mutation.CreatedAt(); exists {
 			s.SetIgnore(server.FieldCreatedAt)
@@ -2886,6 +2914,9 @@ func (u *ServerUpsertBulk) UpdateNewValues() *ServerUpsertBulk {
 			}
 			if _, exists := b.mutation.MAC(); exists {
 				s.SetIgnore(server.FieldMAC)
+			}
+			if _, exists := b.mutation.IsoKey(); exists {
+				s.SetIgnore(server.FieldIsoKey)
 			}
 			if _, exists := b.mutation.CreatedAt(); exists {
 				s.SetIgnore(server.FieldCreatedAt)

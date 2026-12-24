@@ -86,6 +86,8 @@ func (Server) Fields() []ent.Field {
 		field.Time("backups_enabled_at").Optional().Nillable(),
 		// net_refresh marks VMs whose cloud-init re-applies network config on boot.
 		field.Bool("net_refresh").Default(false),
+		// iso_key is random and part of the seed ISO file names, so panels sharing a storage never collide; empty on older servers.
+		field.Text("iso_key").Default("").Immutable(),
 		// iso_net_hash is the network config baked into the current ISO.
 		field.Text("iso_net_hash").Default(""),
 		// iso_lease_until is held by the one seed ISO writer working on the server.

@@ -127,7 +127,7 @@ func taskPolls(e *testutil.ServerEnv) int {
 	return n
 }
 
-func isoVolid(id int64) string { return fmt.Sprintf("local:iso/nb-srv-%d-1.iso", id) }
+func isoVolid(id int64) string { return genVolid(id, 1) }
 
 func TestCreateServerHappyPath(t *testing.T) {
 	ctx := context.Background()

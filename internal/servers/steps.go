@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
+	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/pve"
 )
 
@@ -47,11 +48,19 @@ func SplitTags(tags string) []string {
 
 func hasTag(tags, want string) bool { return slices.Contains(SplitTags(tags), want) }
 
-// isoName is the cloud-init ISO file name for a server and generation.
-func isoName(serverID int64, gen int) string { return fmt.Sprintf("nb-srv-%d-%d.iso", serverID, gen) }
+// newISOKey makes a new server's iso_key.
+var newISOKey = func() string { return strings.ToLower(rand.Text()[:12]) }
 
-func isoVolid(storage string, serverID int64, gen int) string {
-	return storage + ":iso/" + isoName(serverID, gen)
+// isoName is the cloud-init ISO file name for a server and generation.
+func isoName(row *ent.Server, gen int) string {
+	if row.IsoKey == "" {
+		return fmt.Sprintf("nb-srv-%d-%d.iso", row.ID, gen)
+	}
+	return fmt.Sprintf("nb-srv-%d-%d-%s.iso", row.ID, gen, row.IsoKey)
+}
+
+func isoVolid(storage string, row *ent.Server, gen int) string {
+	return storage + ":iso/" + isoName(row, gen)
 }
 
 // permanentError fails the job without retry with an actions.Code* kind.

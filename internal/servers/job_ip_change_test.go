@@ -585,7 +585,7 @@ func TestRebuildKeepsFloatingIPs(t *testing.T) {
 	rebuilt, _ := f.App.PVE.VM(nu)
 	require.Equal(t, "1", rebuilt.Config["agent"])
 	require.Equal(t, []int{nu}, f.holders(ip))
-	require.Contains(t, netConfig(t, f.ServerEnv, fmt.Sprintf("local:iso/nb-srv-%d-2.iso", f.a)), "- "+ip+"/32\n")
+	require.Contains(t, netConfig(t, f.ServerEnv, genVolid(f.a, 2)), "- "+ip+"/32\n")
 }
 
 func TestServerDeleteKeepsFloatingIPs(t *testing.T) {
@@ -832,7 +832,7 @@ func TestRebuildISOHasAddressStillReleasingToIt(t *testing.T) {
 	require.NoError(t, w.Work(ctx, jobOf(queuedArgs[servers.RebuildServerArgs](t, f.ServerEnv, rid), 1)))
 	require.Equal(t, actions.StatusSuccess, f.action(t, rid).Status)
 
-	require.Contains(t, netConfig(t, f.ServerEnv, fmt.Sprintf("local:iso/nb-srv-%d-2.iso", f.b)), "- "+ip+"/32\n")
+	require.Contains(t, netConfig(t, f.ServerEnv, genVolid(f.b, 2)), "- "+ip+"/32\n")
 	require.Equal(t, []int{f.va}, f.holders(ip), "b's new VM is not allowed the address until the release finishes")
 	require.Equal(t, &f.a, f.row(t, id).ReleasingFromID)
 }

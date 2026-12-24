@@ -489,7 +489,7 @@ func TestRebuildKeepsIPAndMAC(t *testing.T) {
 	require.Equal(t, debian, *after.ImageID)
 	require.Equal(t, 9001, after.TemplateVmid)
 	require.Equal(t, 2, after.IsoGeneration)
-	require.Equal(t, "local:iso/nb-srv-"+sid(s.ServerID)+"-2.iso", *after.IsoVolid)
+	require.Equal(t, genVolid(s.ServerID, 2), *after.IsoVolid)
 	require.Equal(t, *after.IsoVolid+",media=cdrom", vm.Config["ide2"])
 	_, ok = e.App.PVE.Volume(isoVolid(s.ServerID))
 	require.False(t, ok, "old ISO deleted")
@@ -621,7 +621,7 @@ func TestRebuildFailureKeepsOldVM(t *testing.T) {
 	require.Equal(t, *before.ImageID, *after.ImageID)
 	require.Equal(t, 1, after.IsoGeneration)
 	require.Nil(t, after.RebuildVmid)
-	_, ok = e.App.PVE.Volume("local:iso/nb-srv-" + sid(s.ServerID) + "-2.iso")
+	_, ok = e.App.PVE.Volume(genVolid(s.ServerID, 2))
 	require.False(t, ok)
 	_, ok = e.App.PVE.Volume(isoVolid(s.ServerID))
 	require.True(t, ok, "old ISO kept")
@@ -979,7 +979,7 @@ func TestRebuildKeepsInstanceID(t *testing.T) {
 	row := rebuildWith(t, e, s, w, 1)
 	require.Equal(t, 2, row.IsoGeneration)
 	require.Equal(t, 1, row.InstanceGeneration)
-	require.Equal(t, "local:iso/nb-srv-"+sid(s.ServerID)+"-2.iso", *row.IsoVolid)
+	require.Equal(t, genVolid(s.ServerID, 2), *row.IsoVolid)
 	require.Contains(t, isoFiles(t, e, *row.IsoVolid)["meta-data"], "instance-id: nb-srv-"+sid(s.ServerID)+"-1\n")
 }
 
