@@ -29,7 +29,11 @@ import (
 )
 
 func apiUser(u auth.User) apigen.User {
-	return apigen.User{Id: u.ID, Email: u.Email, Name: u.Name, IsAdmin: u.IsAdmin, TotpEnabled: u.TOTPEnabled}
+	out := apigen.User{Id: u.ID, Email: u.Email, Name: u.Name, IsAdmin: u.IsAdmin, TotpEnabled: u.TOTPEnabled}
+	if u.SetupRequired {
+		out.TwoFactorSetupRequired = new(true)
+	}
+	return out
 }
 
 func (s *server) sessionCookie(token string) *http.Cookie {
@@ -62,6 +66,9 @@ func (s *server) PostSignup(ctx context.Context, req apigen.PostSignupRequestObj
 	}
 	tok, err := s.auth.NewSession(ctx, u.ID)
 	if err != nil {
+		return nil, err
+	}
+	if u, err = s.auth.UserFromSession(ctx, tok); err != nil {
 		return nil, err
 	}
 	return apigen.PostSignup201JSONResponse{
@@ -192,29 +199,75 @@ func (s *server) PostAuthTotpDisable(ctx context.Context, req apigen.PostAuthTot
 	return apigen.PostAuthTotpDisable204Response{}, nil
 }
 
-func (s *server) adminSettings(ctx context.Context) apigen.AdminSettings {
-	return apigen.AdminSettings{
-		SelfSignup:   s.settings.Bool(ctx, "self_signup", false),
-		ImageImports: apigen.AdminSettingsImageImports(settings.ImageImports(ctx, s.settings)),
+func adminSettings(ctx context.Context, st *settings.Store) (apigen.AdminSettings, error) {
+	rule, err := settings.RequireTwoFactor(ctx, st)
+	if err != nil {
+		return apigen.AdminSettings{}, err
 	}
+	domains, err := settings.SignupDomains(ctx, st)
+	if err != nil {
+		return apigen.AdminSettings{}, err
+	}
+	return apigen.AdminSettings{
+		SelfSignup:       st.Bool(ctx, "self_signup", false),
+		ImageImports:     apigen.AdminSettingsImageImports(settings.ImageImports(ctx, st)),
+		RequireTwoFactor: apigen.AdminSettingsRequireTwoFactor(rule),
+		SignupDomains:    domains,
+	}, nil
 }
 
 func (s *server) GetAdminSettings(ctx context.Context, _ apigen.GetAdminSettingsRequestObject) (apigen.GetAdminSettingsResponseObject, error) {
-	return apigen.GetAdminSettings200JSONResponse(s.adminSettings(ctx)), nil
+	out, err := adminSettings(ctx, s.settings)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetAdminSettings200JSONResponse(out), nil
 }
 
 func (s *server) PutAdminSettings(ctx context.Context, req apigen.PutAdminSettingsRequestObject) (apigen.PutAdminSettingsResponseObject, error) {
-	if req.Body.ImageImports != nil {
-		m, ok := fetch.ParseMode(string(*req.Body.ImageImports))
+	b := req.Body
+	tx, err := s.deps.Ent.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	st := settings.New(tx.Client())
+	if b.ImageImports != nil {
+		m, ok := fetch.ParseMode(string(*b.ImageImports))
 		if !ok {
 			return nil, invalidInput("image_imports must be off, public or any")
 		}
-		if err := s.settings.SetString(ctx, settings.KeyImageImports, string(m)); err != nil {
+		if err := st.SetString(ctx, settings.KeyImageImports, string(m)); err != nil {
 			return nil, err
 		}
 	}
-	if err := s.settings.SetBool(ctx, "self_signup", req.Body.SelfSignup); err != nil {
+	if b.RequireTwoFactor != nil {
+		r, ok := settings.ParseTwoFactorRule(string(*b.RequireTwoFactor))
+		if !ok {
+			return nil, invalidInput("require_two_factor must be off, admins or everyone")
+		}
+		if err := st.SetString(ctx, settings.KeyRequireTwoFactor, string(r)); err != nil {
+			return nil, err
+		}
+	}
+	if b.SignupDomains != nil {
+		domains, err := settings.ParseDomains(*b.SignupDomains)
+		if err != nil {
+			return nil, invalidInput(err.Error())
+		}
+		if err := settings.SetSignupDomains(ctx, st, domains); err != nil {
+			return nil, err
+		}
+	}
+	if err := st.SetBool(ctx, "self_signup", b.SelfSignup); err != nil {
 		return nil, err
 	}
-	return apigen.PutAdminSettings200JSONResponse(s.adminSettings(ctx)), nil
+	out, err := adminSettings(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return apigen.PutAdminSettings200JSONResponse(out), nil
 }

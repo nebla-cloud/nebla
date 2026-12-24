@@ -40,8 +40,9 @@ export function useSaveSettings() {
     onSuccess: (data, input) => {
       qc.setQueryData(key, data)
       if (input.image_imports) void qc.invalidateQueries({ queryKey: ['locations'] })
-      // The login page reads signup_enabled from the manifest; the save already worked.
-      void session.refresh().catch(() => {})
+      // The login page reads signup_enabled from the manifest, and a new two-factor rule can hold
+      // this session; the save already worked.
+      return session.refresh().catch(() => {})
     },
   })
 }

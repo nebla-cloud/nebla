@@ -157,10 +157,14 @@ func (s *server) GetInvite(ctx context.Context, req apigen.GetInviteRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	return apigen.GetInvite200JSONResponse{
+	out := apigen.GetInvite200JSONResponse{
 		ProjectName: pv.ProjectName, Email: pv.Email, Role: apigen.Role(pv.Role), InviterName: pv.InviterName,
 		Expires: pv.ExpiresAt, AccountExists: pv.AccountExists, CanCreateAccount: pv.CanCreateAccount,
-	}, nil
+	}
+	if pv.EmailDomainBlocked {
+		out.EmailDomainBlocked = new(true)
+	}
+	return out, nil
 }
 
 func (s *server) PostInviteAccept(ctx context.Context, req apigen.PostInviteAcceptRequestObject) (apigen.PostInviteAcceptResponseObject, error) {
@@ -168,6 +172,9 @@ func (s *server) PostInviteAccept(ctx context.Context, req apigen.PostInviteAcce
 	if r := requestFrom(ctx); r != nil {
 		if c, err := r.Cookie(sessionCookie); err == nil {
 			if u, err := s.auth.UserFromSession(ctx, c.Value); err == nil {
+				if u.SetupRequired {
+					return nil, errSetupRequired
+				}
 				me = &u
 			}
 		}

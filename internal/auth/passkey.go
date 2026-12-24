@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/ent"
+	entsession "github.com/nebla-cloud/nebla/internal/ent/session"
 	"github.com/nebla-cloud/nebla/internal/ent/user"
 	"github.com/nebla-cloud/nebla/internal/ent/webauthnchallenge"
 	"github.com/nebla-cloud/nebla/internal/ent/webauthncredential"
@@ -368,7 +369,7 @@ func (p *Passkeys) FinishLogin(ctx context.Context, challengeID string, credenti
 		if err := p.svc.checkActivation(ctx, tx, owner.ID); err != nil {
 			return err
 		}
-		tok, err = createSession(ctx, tx, owner.ID)
+		tok, err = createSession(ctx, tx, owner.ID, entsession.MethodPasskey)
 		return err
 	})
 	if err != nil {

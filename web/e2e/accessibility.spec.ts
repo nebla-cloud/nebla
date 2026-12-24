@@ -90,6 +90,7 @@ test('core pages have no serious or critical accessibility violations', async ({
     { path: `${servers}/new`, heading: 'Create server', ready: 'Cloud-init' },
     { path: '/admin/locations', heading: 'Locations', ready: 'home' },
     { path: '/admin/settings/email', heading: 'Settings', ready: 'Host' },
+    { path: '/admin/settings/sign-in', heading: 'Settings', ready: 'Allowed email domains' },
   ]
 
   for (const colorScheme of ['light', 'dark'] as const) {

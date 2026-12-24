@@ -16,81 +16,23 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -->
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UFormField from '@nuxt/ui/components/FormField.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
 import { api } from '@/api/client'
-import { ApiError, unwrap } from '@/api/errors'
+import { unwrap } from '@/api/errors'
 import CopyField from '@/components/CopyField.vue'
 import Panel from '@/components/Panel.vue'
-import { setMe, useSession } from '@/lib/session'
-import { inlineError } from './authError'
+import { useSession } from '@/lib/session'
 import QrCode from './QrCode.vue'
+import { useTotpEnrollment } from './totpEnrollment'
 
 const { me } = useSession()
 const enabled = computed(() => me.value?.totp_enabled === true)
-
-const enrollment = ref<{ secret: string; otpauth_url: string } | null>(null)
-const password = ref('')
-const code = ref('')
-const busy = ref(false)
-const error = ref<string | null>(null)
-
-const grouped = computed(() => enrollment.value?.secret.replace(/(.{4})(?=.)/g, '$1 ') ?? '')
-
-function setEnabled(on: boolean) {
-  if (me.value) setMe({ ...me.value, totp_enabled: on })
-}
-
-function reset() {
-  enrollment.value = null
-  password.value = ''
-  code.value = ''
-  error.value = null
-}
-
-async function run(fn: () => Promise<void>) {
-  if (busy.value) return
-  busy.value = true
-  error.value = null
-  try {
-    await fn()
-  } catch (e) {
-    error.value = inlineError(e)
-  } finally {
-    busy.value = false
-  }
-}
-
-function enroll() {
-  if (!password.value) return
-  return run(async () => {
-    try {
-      enrollment.value = unwrap(
-        await api.POST('/auth/totp/enroll', { body: { password: password.value } }),
-      )
-      password.value = ''
-    } catch (e) {
-      if (e instanceof ApiError && e.code === 'totp_already_enabled') {
-        setMe(unwrap(await api.GET('/me')))
-        reset()
-        return
-      }
-      throw e
-    }
-  })
-}
-
-function verify() {
-  if (!code.value.trim()) return
-  return run(async () => {
-    unwrap(await api.POST('/auth/totp/verify', { body: { code: code.value.trim() } }))
-    setEnabled(true)
-    reset()
-  })
-}
+const { enrollment, password, code, busy, error, grouped, setEnabled, reset, run, enroll, verify } =
+  useTotpEnrollment()
 
 function disable() {
   if (!code.value.trim() || !password.value) return

@@ -21,6 +21,7 @@ import type { paths } from './schema'
 let projectSource: (() => number | null) | null = null
 let unauthorized: (() => void) | null = null
 let forbidden: ((projectId: number) => void) | null = null
+let setupRequired: (() => void) | null = null
 let loginRedirect = false
 
 // Read on every request for callers that use the current project's scope.
@@ -39,6 +40,28 @@ export function onUnauthorized(fn: () => void): void {
 
 export function onForbidden(fn: (projectId: number) => void): void {
   forbidden = fn
+}
+
+export function onSetupRequired(fn: () => void): void {
+  setupRequired = fn
+}
+
+/** Sends an open page to the two-factor setup screen once the panel starts requiring it. */
+export function redirectOnSetupRequired(router: Router, hold: () => void): void {
+  onSetupRequired(() => {
+    hold()
+    const current = router.currentRoute.value
+    if (current.name === 'two-factor-setup') return
+    void router.replace({ name: 'two-factor-setup', query: { next: current.fullPath } })
+  })
+}
+
+async function isSetupRequired(response: Response): Promise<boolean> {
+  const body = (await response
+    .clone()
+    .json()
+    .catch(() => null)) as { error?: { code?: string } } | null
+  return body?.error?.code === 'two_factor_setup_required'
 }
 
 // Sends the first 401 to login with the current path; later ones are ignored until you leave login.
@@ -95,9 +118,13 @@ const middleware: Middleware = {
       request.headers.set('Project-ID', String(projectId))
     return request
   },
-  onResponse({ request, response, schemaPath }) {
+  async onResponse({ request, response, schemaPath }) {
     if (response.status === 401 && !quiet401.has(schemaPath)) unauthorized?.()
     if (response.status === 403) {
+      if (await isSetupRequired(response)) {
+        setupRequired?.()
+        return response
+      }
       const header = parseProjectId(request.headers.get('Project-ID'))
       // The project query itself answers 403 for a lost project; refetching it would loop.
       const isProjectGet = schemaPath === '/projects/{id}' && request.method === 'GET'

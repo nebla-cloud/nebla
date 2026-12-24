@@ -82,6 +82,27 @@ func (e AdminSettingsImageImports) Valid() bool {
 	}
 }
 
+// Defines values for AdminSettingsRequireTwoFactor.
+const (
+	AdminSettingsRequireTwoFactorAdmins   AdminSettingsRequireTwoFactor = "admins"
+	AdminSettingsRequireTwoFactorEveryone AdminSettingsRequireTwoFactor = "everyone"
+	AdminSettingsRequireTwoFactorOff      AdminSettingsRequireTwoFactor = "off"
+)
+
+// Valid indicates whether the value is a known member of the AdminSettingsRequireTwoFactor enum.
+func (e AdminSettingsRequireTwoFactor) Valid() bool {
+	switch e {
+	case AdminSettingsRequireTwoFactorAdmins:
+		return true
+	case AdminSettingsRequireTwoFactorEveryone:
+		return true
+	case AdminSettingsRequireTwoFactorOff:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminSettingsInputImageImports.
 const (
 	AdminSettingsInputImageImportsAny    AdminSettingsInputImageImports = "any"
@@ -97,6 +118,27 @@ func (e AdminSettingsInputImageImports) Valid() bool {
 	case AdminSettingsInputImageImportsOff:
 		return true
 	case AdminSettingsInputImageImportsPublic:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminSettingsInputRequireTwoFactor.
+const (
+	AdminSettingsInputRequireTwoFactorAdmins   AdminSettingsInputRequireTwoFactor = "admins"
+	AdminSettingsInputRequireTwoFactorEveryone AdminSettingsInputRequireTwoFactor = "everyone"
+	AdminSettingsInputRequireTwoFactorOff      AdminSettingsInputRequireTwoFactor = "off"
+)
+
+// Valid indicates whether the value is a known member of the AdminSettingsInputRequireTwoFactor enum.
+func (e AdminSettingsInputRequireTwoFactor) Valid() bool {
+	switch e {
+	case AdminSettingsInputRequireTwoFactorAdmins:
+		return true
+	case AdminSettingsInputRequireTwoFactorEveryone:
+		return true
+	case AdminSettingsInputRequireTwoFactorOff:
 		return true
 	default:
 		return false
@@ -935,20 +977,34 @@ type AdminProjectDetail struct {
 // AdminSettings defines model for AdminSettings.
 type AdminSettings struct {
 	ImageImports AdminSettingsImageImports `json:"image_imports"`
-	SelfSignup   bool                      `json:"self_signup"`
+
+	// RequireTwoFactor Who must use two-factor. Signing in with a passkey counts.
+	RequireTwoFactor AdminSettingsRequireTwoFactor `json:"require_two_factor"`
+	SelfSignup       bool                          `json:"self_signup"`
+
+	// SignupDomains Email domains new accounts may use, matched exactly. Empty allows any.
+	SignupDomains []string `json:"signup_domains"`
 }
 
 // AdminSettingsImageImports defines model for AdminSettings.ImageImports.
 type AdminSettingsImageImports string
 
-// AdminSettingsInput defines model for AdminSettingsInput.
+// AdminSettingsRequireTwoFactor Who must use two-factor. Signing in with a passkey counts.
+type AdminSettingsRequireTwoFactor string
+
+// AdminSettingsInput Optional fields keep their value when left out.
 type AdminSettingsInput struct {
-	ImageImports *AdminSettingsInputImageImports `json:"image_imports,omitempty"`
-	SelfSignup   bool                            `json:"self_signup"`
+	ImageImports     *AdminSettingsInputImageImports     `json:"image_imports,omitempty"`
+	RequireTwoFactor *AdminSettingsInputRequireTwoFactor `json:"require_two_factor,omitempty"`
+	SelfSignup       bool                                `json:"self_signup"`
+	SignupDomains    *[]string                           `json:"signup_domains,omitempty"`
 }
 
 // AdminSettingsInputImageImports defines model for AdminSettingsInput.ImageImports.
 type AdminSettingsInputImageImports string
+
+// AdminSettingsInputRequireTwoFactor defines model for AdminSettingsInput.RequireTwoFactor.
+type AdminSettingsInputRequireTwoFactor string
 
 // AdminUser defines model for AdminUser.
 type AdminUser struct {
@@ -1386,13 +1442,16 @@ type Invite struct {
 
 // InvitePreview defines model for InvitePreview.
 type InvitePreview struct {
-	AccountExists    bool      `json:"account_exists"`
-	CanCreateAccount bool      `json:"can_create_account"`
-	Email            string    `json:"email"`
-	Expires          time.Time `json:"expires"`
-	InviterName      string    `json:"inviter_name"`
-	ProjectName      string    `json:"project_name"`
-	Role             Role      `json:"role"`
+	AccountExists    bool   `json:"account_exists"`
+	CanCreateAccount bool   `json:"can_create_account"`
+	Email            string `json:"email"`
+
+	// EmailDomainBlocked The invited address has no account and its domain isn't allowed for new accounts.
+	EmailDomainBlocked *bool     `json:"email_domain_blocked,omitempty"`
+	Expires            time.Time `json:"expires"`
+	InviterName        string    `json:"inviter_name"`
+	ProjectName        string    `json:"project_name"`
+	Role               Role      `json:"role"`
 }
 
 // IpPool defines model for IpPool.
@@ -2381,6 +2440,9 @@ type User struct {
 	IsAdmin     bool   `json:"is_admin"`
 	Name        string `json:"name"`
 	TotpEnabled bool   `json:"totp_enabled"`
+
+	// TwoFactorSetupRequired The panel requires two-factor and this session doesn't have it. Until the user sets it up, other calls return two_factor_setup_required (403).
+	TwoFactorSetupRequired *bool `json:"two_factor_setup_required,omitempty"`
 }
 
 // Volume defines model for Volume.

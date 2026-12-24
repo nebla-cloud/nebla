@@ -27,6 +27,7 @@ const (
 	CodeConflict                   ErrorCode = "conflict"
 	CodeDiskShrinkNotAllowed       ErrorCode = "disk_shrink_not_allowed"
 	CodeDownloadFailed             ErrorCode = "download_failed"
+	CodeEmailDomainNotAllowed      ErrorCode = "email_domain_not_allowed"
 	CodeEmailTaken                 ErrorCode = "email_taken"
 	CodeEmailVerificationRequired  ErrorCode = "email_verification_required"
 	CodeEnrollmentExpired          ErrorCode = "enrollment_expired"
@@ -101,6 +102,8 @@ const (
 	CodeTOTPAlreadyEnabled         ErrorCode = "totp_already_enabled"
 	CodeTOTPNotEnrolled            ErrorCode = "totp_not_enrolled"
 	CodeTOTPRequired               ErrorCode = "totp_required"
+	CodeTwoFactorRequired          ErrorCode = "two_factor_required"
+	CodeTwoFactorSetupRequired     ErrorCode = "two_factor_setup_required"
 	CodeUnauthorized               ErrorCode = "unauthorized"
 	CodeUniquenessError            ErrorCode = "uniqueness_error"
 	CodeVolumeAttached             ErrorCode = "volume_attached"
@@ -151,6 +154,7 @@ var (
 	ErrCatalogUnavailable         = &Error{Code: CodeCatalogUnavailable}
 	ErrConflict                   = &Error{Code: CodeConflict}
 	ErrDiskShrinkNotAllowed       = &Error{Code: CodeDiskShrinkNotAllowed}
+	ErrEmailDomainNotAllowed      = &Error{Code: CodeEmailDomainNotAllowed}
 	ErrEmailTaken                 = &Error{Code: CodeEmailTaken}
 	ErrEmailVerificationRequired  = &Error{Code: CodeEmailVerificationRequired}
 	ErrEnrollmentExpired          = &Error{Code: CodeEnrollmentExpired}
@@ -220,6 +224,8 @@ var (
 	ErrTOTPAlreadyEnabled         = &Error{Code: CodeTOTPAlreadyEnabled}
 	ErrTOTPNotEnrolled            = &Error{Code: CodeTOTPNotEnrolled}
 	ErrTOTPRequired               = &Error{Code: CodeTOTPRequired}
+	ErrTwoFactorRequired          = &Error{Code: CodeTwoFactorRequired}
+	ErrTwoFactorSetupRequired     = &Error{Code: CodeTwoFactorSetupRequired}
 	ErrUnauthorized               = &Error{Code: CodeUnauthorized}
 	ErrUniquenessError            = &Error{Code: CodeUniquenessError}
 	ErrVolumeAttached             = &Error{Code: CodeVolumeAttached}
@@ -269,7 +275,7 @@ func KnownCodes() []ErrorCode {
 		CodeConflict,
 		CodeDiskShrinkNotAllowed,
 		CodeDownloadFailed,
-		CodeEmailTaken,
+		CodeEmailDomainNotAllowed, CodeEmailTaken,
 		CodeEmailVerificationRequired,
 		CodeEnrollmentExpired,
 		CodeEnrollmentInvalid,
@@ -343,7 +349,7 @@ func KnownCodes() []ErrorCode {
 		CodeTOTPAlreadyEnabled,
 		CodeTOTPNotEnrolled,
 		CodeTOTPRequired,
-		CodeUnauthorized,
+		CodeTwoFactorRequired, CodeTwoFactorSetupRequired, CodeUnauthorized,
 		CodeUniquenessError,
 		CodeVolumeAttached,
 		CodeVolumeLimit,

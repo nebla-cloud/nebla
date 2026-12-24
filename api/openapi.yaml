@@ -4110,6 +4110,7 @@ components:
         name: { type: string }
         is_admin: { type: boolean }
         totp_enabled: { type: boolean }
+        two_factor_setup_required: { type: boolean, description: "The panel requires two-factor and this session doesn't have it. Until the user sets it up, other calls return two_factor_setup_required (403)." }
     AdminUser:
       type: object
       required: [id, email, name, is_admin, totp_enabled, passkey_count]
@@ -4151,6 +4152,7 @@ components:
         expires: { type: string, format: date-time }
         account_exists: { type: boolean }
         can_create_account: { type: boolean }
+        email_domain_blocked: { type: boolean, description: "The invited address has no account and its domain isn't allowed for new accounts." }
     MeInput:
       type: object
       required: [name]
@@ -4175,16 +4177,27 @@ components:
         password: { type: string }
     AdminSettings:
       type: object
-      required: [self_signup, image_imports]
+      required: [self_signup, image_imports, require_two_factor, signup_domains]
       properties:
         self_signup: { type: boolean }
         image_imports: { type: string, enum: [off, public, any] }
+        require_two_factor: { type: string, enum: [off, admins, everyone], description: Who must use two-factor. Signing in with a passkey counts. }
+        signup_domains:
+          type: array
+          items: { type: string }
+          description: Email domains new accounts may use, matched exactly. Empty allows any.
     AdminSettingsInput:
       type: object
       required: [self_signup]
+      description: Optional fields keep their value when left out.
       properties:
         self_signup: { type: boolean }
         image_imports: { type: string, enum: [off, public, any] }
+        require_two_factor: { type: string, enum: [off, admins, everyone] }
+        signup_domains:
+          type: array
+          maxItems: 100
+          items: { type: string }
     EmailSettings:
       type: object
       required: [source, host, port, security, username, from, password_set, env_available, needs_password]

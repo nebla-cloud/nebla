@@ -21,11 +21,11 @@ import {
   type Router,
   type RouterHistory,
 } from 'vue-router'
-import { redirectOnUnauthorized, setProjectSource } from '@/api/client'
+import { redirectOnSetupRequired, redirectOnUnauthorized, setProjectSource } from '@/api/client'
 import { panelReady } from '@/features/admin/getready/checklist'
 import { parseProjectId, refreshOnForbidden } from '@/lib/project'
 import { queryClient } from '@/lib/queryClient'
-import { setMe } from '@/lib/session'
+import { setMe, useSession } from '@/lib/session'
 import { installGuards } from './guards'
 import { handleLoadErrors } from './loadError'
 import type { Side } from './nav'
@@ -97,6 +97,10 @@ export function createAppRouter(
   redirectOnUnauthorized(router, () => {
     setMe(null)
     queryClient.clear()
+  })
+  redirectOnSetupRequired(router, () => {
+    const { me } = useSession()
+    if (me.value) setMe({ ...me.value, two_factor_setup_required: true })
   })
   return router
 }

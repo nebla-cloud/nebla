@@ -60,6 +60,12 @@ export default [
     meta: { side: 'root', public: true },
   },
   {
+    path: '/two-factor',
+    name: 'two-factor-setup',
+    component: () => import('./TwoFactorSetupPage.vue'),
+    meta: { side: 'root' },
+  },
+  {
     path: '/setup',
     name: 'setup',
     component: () => import('./SetupPage.vue'),

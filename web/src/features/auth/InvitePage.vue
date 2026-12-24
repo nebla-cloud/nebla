@@ -205,6 +205,10 @@ function create() {
         </UFormField>
         <UButton type="submit" block size="lg" :loading="busy">Create account and join</UButton>
       </form>
+      <p v-else-if="invite.email_domain_blocked" class="text-sm text-muted">
+        New accounts are limited to certain email domains, and {{ invite.email }} isn't in one of
+        them. Ask the person who invited you to use a different address.
+      </p>
       <p v-else class="text-sm text-muted">
         Ask the person who invited you to have an admin create your account.
       </p>

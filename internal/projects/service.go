@@ -638,6 +638,8 @@ type InvitePreview struct {
 	ProjectName, Email, Role, InviterName string
 	ExpiresAt                             time.Time
 	AccountExists, CanCreateAccount       bool
+	// EmailDomainBlocked means Email has no account and isn't in an allowed domain.
+	EmailDomainBlocked bool
 }
 
 // PreviewInvite applies AcceptInvite's validity rule without accepting.
@@ -661,13 +663,21 @@ func (s *Service) PreviewInvite(ctx context.Context, token string, selfSignup bo
 	if err != nil {
 		return InvitePreview{}, err
 	}
+	blocked := false
+	if !exists {
+		if err := auth.CheckEmailDomain(ctx, s.db, inv.Email); errors.Is(err, auth.ErrEmailDomain) {
+			blocked = true
+		} else if err != nil {
+			return InvitePreview{}, err
+		}
+	}
 	name := creator.Name
 	if strings.TrimSpace(name) == "" {
 		name = creator.Email
 	}
 	return InvitePreview{
 		ProjectName: p.Name, Email: inv.Email, Role: inv.Role, InviterName: name, ExpiresAt: inv.ExpiresAt,
-		AccountExists: exists, CanCreateAccount: selfSignup || creator.IsAdmin,
+		AccountExists: exists, CanCreateAccount: !blocked && (selfSignup || creator.IsAdmin), EmailDomainBlocked: blocked,
 	}, nil
 }
 

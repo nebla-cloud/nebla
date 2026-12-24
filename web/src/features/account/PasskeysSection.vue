@@ -167,8 +167,7 @@ function dates(p: Passkey): string {
         <a
           :href="origin"
           class="text-primary underline focus-visible:outline-2 focus-visible:outline-primary"
-          >{{ origin }}</a
-        >.
+          >{{ origin }}</a>.
       </p>
       <p v-else-if="!usable" class="text-sm text-muted">This browser can't use passkeys.</p>
 

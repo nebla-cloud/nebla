@@ -157,6 +157,13 @@ describe('InvitePage', () => {
     expect(wrapper.find('input[name="password"]').exists()).toBe(false)
   })
 
+  it('says when the invited address is outside the allowed domains', async () => {
+    usePreview({ email_domain_blocked: true })
+    const { wrapper } = await open(null)
+    expect(wrapper.text()).toContain("sam@example.com isn't in one of them")
+    expect(wrapper.find('form').exists()).toBe(false)
+  })
+
   it('creates an account and joins', async () => {
     usePreview({ can_create_account: true })
     let body: unknown

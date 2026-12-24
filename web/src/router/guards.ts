@@ -63,6 +63,17 @@ export function installGuards(router: Router): void {
     if (manifest.value?.setup_required) return to.name === 'setup' ? true : { name: 'setup' }
     if (to.name === 'setup') return { name: 'root' }
 
+    // Held until two-factor is set up; links from emails still open.
+    const held = me.value?.two_factor_setup_required === true
+    if (to.name === 'two-factor-setup' && me.value && !held)
+      return safeNext(to.query.next) ?? { name: 'root' }
+    if (held && to.name !== 'two-factor-setup') {
+      if (to.name === 'login')
+        return { name: 'two-factor-setup', query: { next: safeNext(to.query.next) ?? undefined } }
+      if (!to.meta.public || to.meta.guestOnly || to.name === 'invite')
+        return { name: 'two-factor-setup', query: { next: to.fullPath } }
+    }
+
     if (to.meta.guestOnly && me.value) return { name: 'root' }
 
     if (to.meta.public) {

@@ -149,6 +149,54 @@ describe('router guards', () => {
     expect(router.currentRoute.value.fullPath).toBe('/login?next=/p/1/servers')
   })
 
+  describe('two-factor setup', () => {
+    const held = user({ two_factor_setup_required: true })
+
+    it('a held session is sent to the setup screen and keeps where it was going', async () => {
+      api_({ me: held, projects: [project(1)] })
+      const router = appRouter()
+      await router.push('/p/1/servers')
+      expect(router.currentRoute.value.fullPath).toBe('/two-factor?next=/p/1/servers')
+      await router.push('/invite/abc')
+      expect(router.currentRoute.value.fullPath).toBe('/two-factor?next=/invite/abc')
+      await router.push('/login?next=/projects')
+      expect(router.currentRoute.value.fullPath).toBe('/two-factor?next=/projects')
+      await router.push('/reset-password')
+      expect(router.currentRoute.value.name).toBe('reset-password')
+    })
+
+    it('anyone else is sent away from it', async () => {
+      api_({ projects: [project(1)] })
+      const router = appRouter()
+      await router.push('/two-factor')
+      expect(router.currentRoute.value.path).toBe('/p/1/servers')
+    })
+
+    it('needs a session', async () => {
+      api_({ me: null })
+      const router = appRouter()
+      await router.push('/two-factor')
+      expect(router.currentRoute.value.name).toBe('login')
+    })
+
+    it('an open page moves there when the rule turns on', async () => {
+      api_({ projects: [project(1)] })
+      const router = appRouter()
+      await router.push('/p/1/servers')
+      server.use(
+        http.get('*/v1/servers', () =>
+          json(403, {
+            error: { code: 'two_factor_setup_required', message: 'Set up two-factor.' },
+          }),
+        ),
+      )
+      await api.GET('/servers')
+      await vi.waitFor(() =>
+        expect(router.currentRoute.value.fullPath).toBe('/two-factor?next=/p/1/servers'),
+      )
+    })
+  })
+
   it('root picks last project', async () => {
     api_({ projects: [project(2), project(3)] })
     localStorage.setItem('nebla.lastProject', '3')

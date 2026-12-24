@@ -36,6 +36,7 @@ const (
 	requestKey
 	scopeKey
 	abortReadKey
+	opKey
 )
 
 var errUnauthorized = apierr.New(http.StatusUnauthorized, "unauthorized", "authentication required")
@@ -59,6 +60,16 @@ var publicOps = map[string]bool{
 	"GetEnrollCheck":          true,
 	"PostEnrollReport":        true,
 }
+
+// heldOps are what a session held by the two-factor rule may still do.
+var heldOps = map[string]bool{
+	"GetMe":              true,
+	"PostAuthLogout":     true,
+	"PostAuthTotpEnroll": true,
+	"PostAuthTotpVerify": true,
+}
+
+var errSetupRequired = apierr.New(http.StatusForbidden, "two_factor_setup_required", "Set up two-factor to continue.")
 
 // adminOps need a panel admin; TestAdminOpsMatchSpec keeps it equal to the spec's /admin/ paths.
 var adminOps = map[string]bool{
@@ -160,6 +171,10 @@ func (s *server) authenticate(ctx context.Context, r *http.Request) (principal, 
 	if err := st.consume(key); err != nil {
 		return principal{}, err
 	}
+	// A route without an operation name is refused too.
+	if op, _ := ctx.Value(opKey).(string); p.user != nil && p.user.SetupRequired && !heldOps[op] {
+		return principal{}, errSetupRequired
+	}
 	return p, nil
 }
 
@@ -239,6 +254,6 @@ func (s *server) authMiddleware(next apigen.StrictHandlerFunc, op string) apigen
 		h = s.RequireUser(h)
 	}
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
-		return h(context.WithValue(ctx, requestKey, r), w, r, req)
+		return h(context.WithValue(context.WithValue(ctx, requestKey, r), opKey, op), w, r, req)
 	}
 }

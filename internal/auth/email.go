@@ -100,6 +100,9 @@ func issue(ctx context.Context, db *ent.Client, email string, purpose ev.Purpose
 
 // RequestRegistration sends proof only to the address that will own the account.
 func (s *Service) RequestRegistration(ctx context.Context, email, invite string) error {
+	if err := CheckEmailDomain(ctx, s.db, email); err != nil {
+		return err
+	}
 	exists, err := s.db.User.Query().Where(user.Email(email)).Exist(ctx)
 	if err != nil {
 		return err

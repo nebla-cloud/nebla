@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { expect, test, type Page } from '@playwright/test'
-import { adminPage, expectNoLeaks, totpCode } from './helpers'
+import { adminPage, expectNoLeaks, login, totpCode } from './helpers'
 
 const PASSWORD = 'correct-horse-battery'
 
@@ -169,6 +169,53 @@ test('totp: turn on, log in with a code, turn off', async ({ browser }) => {
     await page.getByRole('button', { name: 'Turn off' }).click()
     await expect(page.getByRole('button', { name: 'Turn on' })).toBeVisible()
   } finally {
+    await ctx.close()
+    await admin.context().close()
+  }
+})
+
+test('sign-in rules: require two-factor, set it up, limit domains', async ({ browser }) => {
+  const admin = await adminPage(browser)
+  const ctx = await browser.newContext()
+  const email = 'rules-admin@example.test'
+  const page = await ctx.newPage()
+  try {
+    const made = await admin.request.post('/v1/admin/users', {
+      data: { email, password: PASSWORD, name: 'Rules Admin', is_admin: true },
+    })
+    expect(made.status()).toBe(201)
+    await login(page, email)
+    await page.goto('/admin/settings/sign-in')
+
+    const domains = page.getByPlaceholder('example.com')
+    await domains.fill('example.test')
+    await domains.press('Enter')
+    await page.getByRole('button', { name: 'Save domains' }).click()
+    await expect(page.getByText('Allowed email domains saved', { exact: true })).toBeVisible()
+    const blocked = await admin.request.post('/v1/admin/users', {
+      data: { email: 'x@other.example', password: PASSWORD, name: 'X' },
+    })
+    expect(blocked.status()).toBe(422)
+
+    await page.getByRole('radio', { name: /^Admins/ }).check()
+    await expect(page.getByText("You don't have an authenticator app yet.")).toBeVisible()
+    await page.getByRole('button', { name: 'Save rule' }).click()
+    await expect(page.getByRole('heading', { name: 'Set up two-factor' })).toBeVisible()
+    await page.goto('/projects')
+    await expect(page).toHaveURL(/\/two-factor\?next=/)
+
+    await page.locator('input[name=password]').fill(PASSWORD)
+    await page.getByRole('button', { name: 'Continue' }).click()
+    const key = await page.getByLabel('Key', { exact: true }).inputValue()
+    await page.locator('input[name=code]').fill(totpCode(key.replace(/\s/g, '')))
+    await page.getByRole('button', { name: 'Verify and continue' }).click()
+    await expect(page).toHaveURL(/\/projects$/)
+  } finally {
+    // The shared admin session is held too, so this admin has to lift the rule.
+    const off = await page.request.put('/v1/admin/settings', {
+      data: { self_signup: false, require_two_factor: 'off', signup_domains: [] },
+    })
+    expect(off.ok()).toBeTruthy()
     await ctx.close()
     await admin.context().close()
   }

@@ -1245,6 +1245,7 @@ var (
 	SessionsColumns = []*schema.Column{
 		{Name: "token_hash", Type: field.TypeBytes},
 		{Name: "expires_at", Type: field.TypeTime},
+		{Name: "method", Type: field.TypeEnum, Enums: []string{"password", "passkey"}, Default: "password"},
 		{Name: "created_at", Type: field.TypeTime, Default: schema.Expr("now()")},
 		{Name: "user_id", Type: field.TypeInt64},
 	}
@@ -1256,7 +1257,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "sessions_users_user",
-				Columns:    []*schema.Column{SessionsColumns[3]},
+				Columns:    []*schema.Column{SessionsColumns[4]},
 				RefColumns: []*schema.Column{UsersColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -1265,7 +1266,7 @@ var (
 			{
 				Name:    "sessions_user_id_idx",
 				Unique:  false,
-				Columns: []*schema.Column{SessionsColumns[3]},
+				Columns: []*schema.Column{SessionsColumns[4]},
 			},
 		},
 	}

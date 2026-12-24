@@ -68,6 +68,9 @@ func (s *server) PostRequestVerification(ctx context.Context, req apigen.PostReq
 			if err != nil {
 				return nil, err
 			}
+			if pv.EmailDomainBlocked && pv.Email == email {
+				return nil, auth.ErrEmailDomain
+			}
 			if !pv.CanCreateAccount || pv.Email != email {
 				return nil, invalidInput("This invitation can’t be used for this email address.")
 			}

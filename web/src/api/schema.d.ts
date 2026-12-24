@@ -2530,6 +2530,8 @@ export interface components {
             name: string;
             is_admin: boolean;
             totp_enabled: boolean;
+            /** @description The panel requires two-factor and this session doesn't have it. Until the user sets it up, other calls return two_factor_setup_required (403). */
+            two_factor_setup_required?: boolean;
         };
         AdminUser: {
             /** Format: int64 */
@@ -2564,6 +2566,8 @@ export interface components {
             expires: string;
             account_exists: boolean;
             can_create_account: boolean;
+            /** @description The invited address has no account and its domain isn't allowed for new accounts. */
+            email_domain_blocked?: boolean;
         };
         MeInput: {
             name: string;
@@ -2583,11 +2587,22 @@ export interface components {
             self_signup: boolean;
             /** @enum {string} */
             image_imports: "off" | "public" | "any";
+            /**
+             * @description Who must use two-factor. Signing in with a passkey counts.
+             * @enum {string}
+             */
+            require_two_factor: "off" | "admins" | "everyone";
+            /** @description Email domains new accounts may use, matched exactly. Empty allows any. */
+            signup_domains: string[];
         };
+        /** @description Optional fields keep their value when left out. */
         AdminSettingsInput: {
             self_signup: boolean;
             /** @enum {string} */
             image_imports?: "off" | "public" | "any";
+            /** @enum {string} */
+            require_two_factor?: "off" | "admins" | "everyone";
+            signup_domains?: string[];
         };
         EmailSettings: {
             /**

@@ -180,6 +180,17 @@ To preview every HTML and plain-text message locally with sample data, run
 `NEBLA_MAIL_PREVIEW=/tmp/nebla-emails.html go test -count=1 ./internal/mail -run TestPreviewMessages`
 and open the generated file. This sends no mail.
 
+### Sign-in rules
+
+Admins set these under **Admin → Settings → Sign-in**. Both start off.
+
+- **Two-factor authentication** can be required for admins or for everyone. A password sign-in then needs an
+  authenticator app, and signing in with a passkey counts on its own. Anyone without an app is asked to set one up
+  the next time they load a page. API tokens keep working.
+- **Allowed email domains** limits new accounts to the domains you list, including invitations and accounts an admin
+  creates. Subdomains aren't included, and existing accounts keep access. Without email set up, addresses aren't
+  verified, so set up email first if you rely on this.
+
 ### Backup storage
 
 Backups need no environment variable either. Each location has a `backup_storage` setting (Backup storage on the admin

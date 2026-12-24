@@ -39,6 +39,8 @@ type User struct {
 	Name        string
 	IsAdmin     bool
 	TOTPEnabled bool
+	// SetupRequired holds the session until the user sets up two-factor; only UserFromSession fills it in.
+	SetupRequired bool
 }
 
 func toUser(u *ent.User) User {
@@ -165,6 +167,9 @@ func (s *Service) CreateUserTx(ctx context.Context, db *ent.Client, email, pw, n
 	if err != nil {
 		return User{}, err
 	}
+	if err := CheckEmailDomain(ctx, db, email); err != nil {
+		return User{}, err
+	}
 	hash, err := HashPassword(ctx, pw)
 	if err != nil {
 		return User{}, err
@@ -243,7 +248,7 @@ func (s *Service) Login(ctx context.Context, email, pw, code string) (string, er
 		if err := s.checkActivation(ctx, tx, u.ID); err != nil {
 			return err
 		}
-		tok, err = createSession(ctx, tx, u.ID)
+		tok, err = createSession(ctx, tx, u.ID, session.MethodPassword)
 		return err
 	})
 	return tok, err
@@ -253,22 +258,22 @@ func sameSecret(a, b *string) bool {
 	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
 }
 
-// NewSession starts a session for an existing user.
+// NewSession starts a password session for an existing user.
 func (s *Service) NewSession(ctx context.Context, userID int64) (string, error) {
 	return s.newSession(ctx, userID)
 }
 
 func (s *Service) newSession(ctx context.Context, userID int64) (string, error) {
-	return createSession(ctx, s.db, userID)
+	return createSession(ctx, s.db, userID, session.MethodPassword)
 }
 
 // createSession inserts a session through db, which may be a transaction client.
-func createSession(ctx context.Context, db *ent.Client, userID int64) (string, error) {
+func createSession(ctx context.Context, db *ent.Client, userID int64, method session.Method) (string, error) {
 	tok, hash, err := newToken()
 	if err != nil {
 		return "", err
 	}
-	err = db.Session.Create().SetID(hash).SetUserID(userID).SetExpiresAt(time.Now().Add(SessionTTL)).Exec(ctx)
+	err = db.Session.Create().SetID(hash).SetUserID(userID).SetMethod(method).SetExpiresAt(time.Now().Add(SessionTTL)).Exec(ctx)
 	return tok, err
 }
 
@@ -281,14 +286,20 @@ func (s *Service) UserFromSession(ctx context.Context, token string) (User, erro
 	if token == "" {
 		return User{}, errUnauthorized
 	}
-	u, err := s.db.Session.Query().Where(session.ID(hashToken(token)), sessionLive).QueryUser().Only(ctx)
+	row, err := s.db.Session.Query().Where(session.ID(hashToken(token)), sessionLive).WithUser().Only(ctx)
 	if ent.IsNotFound(err) {
 		return User{}, errUnauthorized
 	}
 	if err != nil {
 		return User{}, err
 	}
-	return toUser(u), nil
+	u := toUser(row.Edges.User)
+	if !u.TOTPEnabled && row.Method != session.MethodPasskey {
+		if u.SetupRequired, err = twoFactorRequired(ctx, s.db, u.IsAdmin); err != nil {
+			return User{}, err
+		}
+	}
+	return u, nil
 }
 
 // sessionLive checks expiry against the database clock.
@@ -421,6 +432,11 @@ func (s *Service) DisableTOTP(ctx context.Context, userID int64, code, password,
 		}
 		if !u.TotpEnabled || u.TotpSecret == nil || !validTOTP(*u.TotpSecret, code) {
 			return errInvalidCode
+		}
+		if on, err := twoFactorRequired(ctx, tx, u.IsAdmin); err != nil {
+			return err
+		} else if on {
+			return errTwoFactorRequired
 		}
 		if err := tx.User.UpdateOneID(userID).ClearTotpSecret().ClearTotpPendingSecret().SetTotpEnabled(false).Exec(ctx); err != nil {
 			return err

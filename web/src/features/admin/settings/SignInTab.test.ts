@@ -19,10 +19,12 @@ import type { VueWrapper } from '@vue/test-utils'
 import { useToast } from '@nuxt/ui/composables/useToast'
 import { json, server } from '@/test/server'
 import { mountApp as mountRaw } from '@/test/mount'
-import { resetSession } from '@/lib/session'
+import { resetSession, setMe } from '@/lib/session'
 import SignInTab from './SignInTab.vue'
 
 let puts: unknown[] = []
+let saved: Record<string, unknown> = {}
+let me: Record<string, unknown> = {}
 let manifestCalls = 0
 let wrappers: VueWrapper[] = []
 
@@ -34,14 +36,12 @@ function mountApp(c: typeof SignInTab) {
 
 function serve(selfSignup: boolean, putStatus = 200, manifestStatus = 200) {
   server.use(
-    http.get('*/v1/admin/settings', () =>
-      json(200, { self_signup: selfSignup, image_imports: 'public' }),
-    ),
+    http.get('*/v1/admin/settings', () => json(200, { ...saved, self_signup: selfSignup })),
     http.put('*/v1/admin/settings', async ({ request }) => {
       const body = await request.json()
       puts.push(body)
       return putStatus === 200
-        ? json(200, { image_imports: 'public', ...(body as object) })
+        ? json(200, { ...saved, ...(body as object) })
         : json(500, { error: { code: 'internal', message: 'Could not save the setting.' } })
     }),
     http.get('*/v1/ui/manifest', () => {
@@ -56,9 +56,7 @@ function serve(selfSignup: boolean, putStatus = 200, manifestStatus = 200) {
         admin_sections: [],
       })
     }),
-    http.get('*/v1/me', () =>
-      json(200, { id: 1, name: 'Ada', email: 'ada@example.com', is_admin: true }),
-    ),
+    http.get('*/v1/me', () => json(200, me)),
   )
 }
 
@@ -77,6 +75,8 @@ afterEach(() => {
 
 beforeEach(() => {
   puts = []
+  saved = { image_imports: 'public', require_two_factor: 'off', signup_domains: ['example.com'] }
+  me = { id: 1, name: 'Ada', email: 'ada@example.com', is_admin: true, totp_enabled: false }
   manifestCalls = 0
   resetSession()
 })
@@ -122,5 +122,57 @@ describe('SignInTab', () => {
     )
     expect(manifestCalls).toBe(0)
     expect(toggle(wrapper).attributes('aria-checked')).toBe('false')
+  })
+
+  const save = (w: VueWrapper, label: string) =>
+    w.findAll('button').find((b) => b.text() === label)!
+
+  it('adds a domain, saves it and warns while email is off', async () => {
+    serve(false)
+    const { wrapper } = mountApp(SignInTab)
+    await ready(wrapper)
+    expect(wrapper.text()).toContain('example.com')
+    expect(wrapper.text()).toContain("addresses aren't verified")
+    expect(save(wrapper, 'Save domains').attributes('disabled')).toBeDefined()
+    const input = wrapper.find('input[placeholder="example.com"]')
+    await input.setValue('example.org')
+    await input.trigger('keydown', { key: 'Enter' })
+    await save(wrapper, 'Save domains').trigger('submit')
+    await vi.waitFor(() =>
+      expect(puts).toEqual([
+        { self_signup: false, signup_domains: ['example.com', 'example.org'] },
+      ]),
+    )
+  })
+
+  it('a refused domain shows its message by the field', async () => {
+    serve(false, 500)
+    const { wrapper } = mountApp(SignInTab)
+    await ready(wrapper)
+    const input = wrapper.find('input[placeholder="example.com"]')
+    await input.setValue('nope')
+    await input.trigger('keydown', { key: 'Enter' })
+    await save(wrapper, 'Save domains').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Could not save the setting.'))
+    expect(wrapper.text()).toContain('nope')
+  })
+
+  it('warns before the rule covers you, then opens the setup screen', async () => {
+    serve(false)
+    setMe(me as never)
+    const { wrapper, router } = mountApp(SignInTab)
+    router.addRoute({
+      path: '/two-factor',
+      name: 'two-factor-setup',
+      component: { render: () => null },
+    })
+    await ready(wrapper)
+    expect(wrapper.text()).not.toContain("You don't have an authenticator app yet")
+    await wrapper.find('input[value="admins"]').setValue(true)
+    expect(wrapper.text()).toContain("You don't have an authenticator app yet")
+    me = { ...me, two_factor_setup_required: true }
+    await save(wrapper, 'Save rule').trigger('submit')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('two-factor-setup'))
+    expect(puts).toEqual([{ self_signup: false, require_two_factor: 'admins' }])
   })
 })
