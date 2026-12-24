@@ -34,6 +34,9 @@ README lists the variables it needs.
   migrations by hand.
 - Data-only migrations may be created with `atlas migrate new <name>` and written by hand; run `make migrate-hash` after.
 - Add or update tests with every behaviour change.
+- Guides live in [nebla-site](https://github.com/nebla-cloud/nebla-site) and are published at
+  [nebla.dev/docs](https://nebla.dev/docs), not in this repository. When a change needs a new or changed guide, open a
+  pull request there too. It is merged once the release with your change is out.
 - Keep code comments short: one line, or none when the code says it.
 
 ## Commits and pull requests
@@ -42,6 +45,11 @@ README lists the variables it needs.
   `fix: free the IP when a create fails`. The pull request title follows the same format.
 - Keep each pull request to one change. CI runs the Go checks, the web checks and the Playwright tests, and all of them must pass.
 - Describe what changed and how you tested it.
+
+## Releases
+
+Before tagging a release, check that the guides for its new features, settings and commands are ready in nebla-site. A
+daily job there compares the docs with the latest release and opens a pull request for anything missing.
 
 ## Contributor licence agreement
 

@@ -1,6 +1,6 @@
 # Nebla rescue image
 
-Use the [release process](../docs/rescue-operations.md#image-security-releases) for amd64 SeaBIOS.
+Use the [release process](#image-security-releases) for amd64 SeaBIOS.
 An absent boot device can leave SeaBIOS free to start the installed OS.
 The probe below demonstrates this. The image proof passed on PVE 9.2.32
 with the optical drive present and verified. PVE 8 remains untested.
@@ -83,3 +83,30 @@ any floating aliases. Supply at most one default gateway per family across
 all interfaces. Private NICs use an empty gateways list. A missing interface
 does not prevent local login. Missing, ambiguous or invalid seed leaves root
 locked. Console passwords remain usable until the rescue session ends.
+
+## Image security releases
+
+Monitor Debian advisories, especially kernel, SSH, filesystem and authentication fixes.
+For a security update, review the pinned base image and packages, refresh the complete
+package lock from signed indexes, review the diff and archive matching sources. Keep
+a snapshot of the package mirror. An unavailable package version must fail the build.
+Review changes to seed parsing and optical-only boot separately. Bump the seed protocol
+for incompatible changes. Existing sessions retain their original images. Notify
+affected operators to arrange a safe exit and fresh entry for security fixes.
+
+1. Run `./rescue/build` twice, compare the outputs, and run `python3 rescue/smoke.py`
+   and `python3 rescue/boot_probe.py`. See [Build and test](#build-and-test) for the
+   expected negative controls. Repeat the real disposable-VM boot, interrupted transition
+   and repair tests before approving a release.
+2. Choose a new immutable `rescue-vMAJOR.MINOR.PATCH` tag. Update the embedded URL,
+   SHA-256, size, protocol and minimum memory, then review and merge the change. The
+   initial tag is `rescue-v1.0.0`. Never replace an existing asset.
+3. On the reviewed main commit, create and push just that annotated tag. For example,
+   `git tag -a rescue-v1.0.0 REVIEWED_SHA -m "Nebla Rescue 1.0.0"`, then
+   `git push origin refs/tags/rescue-v1.0.0`. The separate rescue workflow verifies
+   the pin, repeatability, smoke boot and disk probes. It publishes the ISO, manifest,
+   package list, recipe, Debian source archives, licenses and SHA256SUMS with Latest
+   disabled. It does not build a panel image or CLI.
+4. Download the published assets to an empty directory, run `sha256sum -c SHA256SUMS`,
+   compare the ISO hash and byte count with the reviewed manifest, verify Latest still
+   points at a panel release and test cold staging before deploying that panel version.

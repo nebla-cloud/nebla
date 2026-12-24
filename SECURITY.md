@@ -24,4 +24,4 @@ Security fixes go into the latest release. Upgrade to it before reporting, if yo
 In scope: the Nebla server, its API, the web panel, the CLI, and the container image built from this repository.
 
 Out of scope: Proxmox VE itself, and installs where the Proxmox API token has more privileges than
-[docs/proxmox-setup.md](docs/proxmox-setup.md) describes.
+[the Proxmox reference](https://nebla.dev/docs/proxmox-reference#privileges) describes.

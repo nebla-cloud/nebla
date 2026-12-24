@@ -134,7 +134,7 @@ setup_sdn() {
         say "VXLAN needs these two host firewall rules on every node, in this order (datacenter firewall on):"
         say "  IN ACCEPT -source $ips -p udp -dport 4789"
         say "  IN DROP -p udp -dport 4789"
-        say "No earlier rule may accept UDP 4789 (for example a broad LAN allow); see docs/proxmox-setup.md"
+        say "No earlier rule may accept UDP 4789 (for example a broad LAN allow); see https://nebla.dev/docs/proxmox#vxlan-host-firewall"
     fi
 }
 

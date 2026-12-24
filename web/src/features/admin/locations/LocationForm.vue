@@ -154,7 +154,7 @@ async function submit() {
       <UFormField
         label="API token ID"
         name="token_id"
-        help="Create it under Datacenter › Permissions › API tokens. See docs/proxmox-setup.md for the role."
+        help="Create it under Datacenter › Permissions › API tokens. See nebla.dev/docs/proxmox-reference for the role."
         :error="errors.token_id"
       >
         <UInput
