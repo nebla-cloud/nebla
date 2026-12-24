@@ -51,6 +51,7 @@ func TestWireMessage(t *testing.T) {
 	subj, err := new(mime.WordDecoder).DecodeHeader(env.Header.Get("Subject"))
 	require.NoError(t, err)
 	require.Equal(t, msg.Subject, subj)
+	require.Regexp(t, `^<[A-Z2-7]{26}@example\.test>$`, env.Header.Get("Message-ID"))
 	parts := func(h string, r io.Reader, want string) *multipart.Reader {
 		typ, params, err := mime.ParseMediaType(h)
 		require.NoError(t, err)

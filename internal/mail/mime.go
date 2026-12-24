@@ -17,6 +17,7 @@ package mail
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -47,11 +48,13 @@ func encodeMessage(from, to string, m Message) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Gmail and others distrust mail without a Message-ID, and not every mail server adds one.
+	id := rand.Text() + from[strings.LastIndexByte(from, '@'):]
 	var buf bytes.Buffer
 	alt := multipart.NewWriter(&buf)
-	fmt.Fprintf(&buf, "From: Nebla <%s>\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\n"+
+	fmt.Fprintf(&buf, "From: Nebla <%s>\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s>\r\n"+
 		"MIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=%q\r\n\r\n",
-		from, to, mime.QEncoding.Encode("UTF-8", m.Subject), time.Now().UTC().Format(time.RFC1123Z), alt.Boundary())
+		from, to, mime.QEncoding.Encode("UTF-8", m.Subject), time.Now().UTC().Format(time.RFC1123Z), id, alt.Boundary())
 	if err := writeText(alt, "text/plain", plain); err != nil {
 		return nil, err
 	}
