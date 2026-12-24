@@ -21,6 +21,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -36,6 +37,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// enterRescue asks for rescue mode with workers running. A finished build still has its seed ISO sync to do, and
+// Nebla answers locked for the moment that takes.
+func enterRescue(t *testing.T, e *testutil.ServerEnv, id int64) *http.Response {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		res := act(e, id, "enter_rescue", map[string]any{})
+		if res.StatusCode != http.StatusConflict {
+			return res
+		}
+		raw := body(t, res)
+		if !strings.Contains(raw, `"locked"`) || time.Now().After(deadline) {
+			require.Fail(t, "enter_rescue refused", raw)
+		}
+	}
+}
+
+func startRescue(t *testing.T, e *testutil.ServerEnv, id int64) int64 {
+	t.Helper()
+	out, _ := expect[actionBody](t, enterRescue(t, e, id), http.StatusCreated)
+	return out.Action.ID
+}
+
 func TestRescueLifecycle(t *testing.T) {
 	e := workerEnv(t, nil)
 	s := e.CreateServer("broken", nil)
@@ -46,7 +69,7 @@ func TestRescueLifecycle(t *testing.T) {
 	e.App.PVE.SetNodeVersion(vm.Node, "9.2.32")
 	e.App.PVE.SetVMConfig(vmid, "onboot", "1")
 	e.App.PVE.SetVMConfig(vmid, "boot", "order=scsi0;net0")
-	res := act(e, id, "enter_rescue", map[string]any{})
+	res := enterRescue(t, e, id)
 	require.Equal(t, "no-store", res.Header.Get("Cache-Control"))
 	out, _ := expect[struct {
 		actionBody
@@ -147,7 +170,7 @@ func TestRescueRefusesChangedBoot(t *testing.T) {
 			vmid := vmidOf(t, e, id)
 			vm, _ := e.App.PVE.VM(vmid)
 			e.App.PVE.SetNodeVersion(vm.Node, "9.2.32")
-			waitOK(t, e, startAction(t, e, id, "enter_rescue", map[string]any{}))
+			waitOK(t, e, startRescue(t, e, id))
 			waitOK(t, e, startAction(t, e, id, "poweroff", nil))
 			pc, err := e.App.Catalog.ProxmoxFor(context.Background(), e.Location)
 			require.NoError(t, err)
@@ -183,7 +206,7 @@ func TestRescuePreflight(t *testing.T) {
 	expectErr(t, act(e, id, "exit_rescue", map[string]any{}), 409, "rescue_inactive")
 	failed := func(code string) {
 		t.Helper()
-		a := testutil.WaitAction(t, e.App.Ent, startAction(t, e, id, "enter_rescue", map[string]any{}))
+		a := testutil.WaitAction(t, e.App.Ent, startRescue(t, e, id))
 		require.NotNil(t, a.Error)
 		require.Equal(t, code, a.Error.Code)
 		actual, _ := e.App.PVE.VM(v)
@@ -223,7 +246,7 @@ func TestRescueSeedCleanupAndCache(t *testing.T) {
 	require.NoError(t, err)
 	var live, seed string
 	for range 2 {
-		waitOK(t, e, startAction(t, e, id, "enter_rescue", map[string]any{}))
+		waitOK(t, e, startRescue(t, e, id))
 		row := e.App.Ent.Server.GetX(ctx, id)
 		if live != "" {
 			require.Equal(t, live, row.RescueSession.Live)
@@ -360,7 +383,7 @@ func TestRescueLocationAndLoss(t *testing.T) {
 	v := vmidOf(t, e, id)
 	vm, _ := e.App.PVE.VM(v)
 	e.App.PVE.SetNodeVersion(vm.Node, "9.2.32")
-	waitOK(t, e, startAction(t, e, id, "enter_rescue", map[string]any{}))
+	waitOK(t, e, startRescue(t, e, id))
 	row := e.App.Ent.Server.GetX(ctx, id)
 	pc, err := e.App.Catalog.ProxmoxFor(ctx, e.Location)
 	require.NoError(t, err)
