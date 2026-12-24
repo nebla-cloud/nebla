@@ -66,7 +66,7 @@ func TestRescueLifecycle(t *testing.T) {
 	id := s.ServerID
 	vmid := vmidOf(t, e, id)
 	vm, _ := e.App.PVE.VM(vmid)
-	e.App.PVE.SetNodeVersion(vm.Node, "9.2.32")
+	e.App.PVE.SetNodeVersion(vm.Node, "9.3.1")
 	e.App.PVE.SetVMConfig(vmid, "onboot", "1")
 	e.App.PVE.SetVMConfig(vmid, "boot", "order=scsi0;net0")
 	res := enterRescue(t, e, id)
@@ -217,8 +217,10 @@ func TestRescuePreflight(t *testing.T) {
 		require.Nil(t, row.RescueSession)
 		require.Equal(t, "inactive", row.RescueState)
 	}
-	e.App.PVE.SetNodeVersion(vm.Node, "8.4.1")
-	failed("rescue_unsupported")
+	for _, version := range []string{"8.4.1", "9.4.0"} {
+		e.App.PVE.SetNodeVersion(vm.Node, version)
+		failed("rescue_unsupported")
+	}
 	e.App.PVE.SetNodeVersion(vm.Node, "9.2.32")
 	e.App.PVE.SetHAManaged(v, true)
 	failed("rescue_unsupported")

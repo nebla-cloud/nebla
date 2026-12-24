@@ -120,3 +120,12 @@ func TestBootReplay(t *testing.T) {
 		}
 	}
 }
+
+func TestSupportedPVE(t *testing.T) {
+	for v, want := range map[string]bool{"9.2.32": true, "9.3.1": true, "8.4.1": false, "9.1.9": false, "9.4.0": false,
+		"9.30.1": false, "19.2.1": false, "": false} {
+		if got := SupportedPVE(v); got != want {
+			t.Errorf("SupportedPVE(%q) = %v", v, got)
+		}
+	}
+}

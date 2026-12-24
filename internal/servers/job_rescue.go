@@ -330,7 +330,7 @@ func (r *rescueRun) run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if !strings.HasPrefix(version, "9.2.") {
+		if !rm.SupportedPVE(version) {
 			return errUnsupported
 		}
 		if err := checkRescueHardware(cfg, r.row); err != nil {

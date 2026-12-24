@@ -1,7 +1,7 @@
 # Repair a server in rescue mode
 
 Use rescue mode if the installed operating system won't boot or you can no longer sign in.
-Rescue requires Proxmox VE 9.2.x. You need write access to the project. Entry restarts the server, including one that was off.
+Rescue requires Proxmox VE 9.2 or 9.3. You need write access to the project. Entry restarts the server, including one that was off.
 If possible, take a backup before starting. The temporary Linux system gives root **write
 access to every attached disk**. Delete and rebuild protection stay enabled but cannot
 prevent writes from inside the guest. Nebla leaves filesystems unmounted.
@@ -33,8 +33,8 @@ changes take effect on the next fresh entry.
 
 ## Inspect and repair
 
-Run `lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE,UUID,MOUNTPOINTS` and `blkid`. Match the size,
-serial and filesystem identifiers to the disk you intend to repair. Device names can change.
+Run `lsblk -o NAME,SIZE,MODEL,SERIAL,MOUNTPOINTS` for the disks and `blkid` for their filesystem
+types and UUIDs, which `lsblk` can't show here. Match them to the disk you intend to repair. Device names can change.
 Encrypted disks require your own unlock key. Assemble RAID and activate LVM manually only
 after identifying the members. Rescue does not automatically activate swap or storage groups.
 

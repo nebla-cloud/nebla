@@ -192,3 +192,9 @@ func (s Session) Recognized(cfg map[string]string) bool {
 	}
 	return maps.Equal(actual, want)
 }
+
+// SupportedPVE reports whether rescue was proven on this Proxmox release. Boot order handling can change between
+// releases, so a new one stays refused until it has been tested.
+func SupportedPVE(version string) bool {
+	return strings.HasPrefix(version, "9.2.") || strings.HasPrefix(version, "9.3.")
+}

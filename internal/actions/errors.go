@@ -92,7 +92,7 @@ var templates = map[string]string{
 	"rescue_media_unavailable": "Rescue media is unavailable. Ask your administrator to check the ISO storage and download permissions.",
 	"rescue_recovery_required": "The rescue operation was interrupted. Exit rescue mode to restore boot settings.",
 	"rescue_config_conflict":   "The boot configuration changed. Ask your administrator to inspect the server before retrying.",
-	"rescue_unsupported":       "Rescue requires Proxmox VE 9.2.x, a SeaBIOS server with free SATA slots, sufficient memory and no high availability management.",
+	"rescue_unsupported":       "Rescue requires Proxmox VE 9.2 or 9.3, a SeaBIOS server with free SATA slots, sufficient memory and no high availability management.",
 	CodeFailed:                 "Couldn't %s. Try again, or contact your admin.",
 	CodeTimedOut:               "Couldn't %s because it took too long. Try again, or contact your admin.",
 	CodeUnreachable:            "Couldn't %s because the server's location can't be reached right now. Try again later.",

@@ -8,7 +8,7 @@ storage and console. Disable proxy request and response body capture for API act
 
 - The initial image targets amd64 SeaBIOS with the default PC/i440fx machine, 256 MiB of
   RAM or more, a recognized boot disk and empty `sata0` and `sata1` slots. Nebla checks
-  for PVE 9.2.x. The tested host ran 9.2.32. HA, UEFI, external boot overrides and
+  for PVE 9.2 or 9.3. The tested hosts ran 9.2.32 and 9.3.1. HA, UEFI, external boot overrides and
   concurrent out-of-band changes are unsupported. Keep the VM on its original node.
 - Configure ISO storage on every eligible node. Reserve at least 100 MiB per cached
   release plus room for concurrent session seeds. Use the normal enrollment permissions.
