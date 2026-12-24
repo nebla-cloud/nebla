@@ -143,14 +143,14 @@ func TestSnapshotActions(t *testing.T) {
 
 // uploadFake serves POST /v1/snapshots and the upload endpoints for size bytes.
 type uploadFake struct {
-	mu      sync.Mutex
-	data    []byte
-	size    int64
-	puts    []int64
-	gets    int
+	mu   sync.Mutex
+	data []byte
+	size int64
+	puts []int64
+	gets int
 	// getState overrides the state GET reports.
 	getState string
-	putFunc func(w http.ResponseWriter, r *http.Request, off int64, body []byte, u *uploadFake) bool
+	putFunc  func(w http.ResponseWriter, r *http.Request, off int64, body []byte, u *uploadFake) bool
 }
 
 func (u *uploadFake) install(f *fake, chunkMax int64) {

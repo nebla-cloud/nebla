@@ -75,7 +75,11 @@ func (f *fake) count() int {
 }
 
 func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	body, _ := io.ReadAll(r.Body)
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		// The client gave up mid-body. No handler may take a cut-off body for a whole one.
+		return
+	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	f.mu.Lock()
 	f.reqs = append(f.reqs, fakeReq{r, body})
