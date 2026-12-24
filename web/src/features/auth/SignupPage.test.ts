@@ -147,3 +147,24 @@ it('submits the proof from the verification link with the chosen password', asyn
     verification_token: 'proof',
   })
 })
+
+it('another link pasted into the tab starts over', async () => {
+  await requireVerification()
+  server.use(
+    http.post('*/v1/signup', () =>
+      json(409, { error: { code: 'email_taken', message: 'That email is already registered.' } }),
+    ),
+  )
+  const { wrapper, router } = setup()
+  await router.push('/signup#token=one&email=one%40example.com')
+  await wrapper.get('[name="name"]').setValue('New')
+  await wrapper.get('[name="password"]').setValue('new-password')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).toContain('already registered')
+  await router.push('/signup#token=two&email=two%40example.com')
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('already registered')
+  expect(wrapper.get<HTMLInputElement>('[name="password"]').element.value).toBe('')
+  expect(wrapper.get<HTMLInputElement>('[name="email"]').element.value).toBe('two@example.com')
+})

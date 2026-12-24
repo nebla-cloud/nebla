@@ -15,6 +15,7 @@
 
 import createClient, { type Client, type Middleware } from 'openapi-fetch'
 import type { Router } from 'vue-router'
+import { nextPath } from '@/lib/nextPath'
 import { parseProjectId } from '@/lib/projectId'
 import type { paths } from './schema'
 
@@ -52,7 +53,7 @@ export function redirectOnSetupRequired(router: Router, hold: () => void): void 
     hold()
     const current = router.currentRoute.value
     if (current.name === 'two-factor-setup') return
-    void router.replace({ name: 'two-factor-setup', query: { next: current.fullPath } })
+    void router.replace({ name: 'two-factor-setup', query: { next: nextPath(current) } })
   })
 }
 
@@ -77,7 +78,7 @@ export function redirectOnUnauthorized(router: Router, onRedirect?: () => void):
     loginRedirect = true
     onRedirect?.()
     void router
-      .replace({ name: 'login', query: { next: current.fullPath } })
+      .replace({ name: 'login', query: { next: nextPath(current) } })
       .finally(() => (loginRedirect = false))
   })
 }
@@ -100,6 +101,7 @@ const quiet401 = new Set<string>([
   '/auth/password/reset',
   '/auth/request-verification',
   '/auth/verify-email',
+  '/signup',
   '/auth/passkey/finish',
   '/me/passkeys/begin',
   '/invites/{token}',

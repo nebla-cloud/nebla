@@ -45,6 +45,17 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 const emailTaken = ref(false)
 
+// Pasting another link into this tab changes only the fragment, so what was typed for the old one goes.
+watch(
+  () => link.value.token,
+  (next) => {
+    if (!next) return
+    form.password = ''
+    error.value = null
+    emailTaken.value = false
+  },
+)
+
 async function submit() {
   if (busy.value) return
   error.value = null
@@ -54,6 +65,7 @@ async function submit() {
     return
   }
   busy.value = true
+  const sent = link.value.token
   try {
     const user = unwrap(
       await api.POST('/signup', {
@@ -61,13 +73,15 @@ async function submit() {
           name: form.name.trim(),
           email: form.email.trim(),
           password: form.password,
-          verification_token: link.value.token,
+          verification_token: sent,
         },
       }),
     )
     setMe(user)
     await router.replace('/')
   } catch (e) {
+    // This answer is about a link that has been replaced since.
+    if (sent !== link.value.token) return
     if (e instanceof ApiError && e.code === 'email_taken') emailTaken.value = true
     error.value = errorMessage(e)
   } finally {

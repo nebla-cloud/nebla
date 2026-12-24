@@ -161,6 +161,8 @@ describe('router guards', () => {
       expect(router.currentRoute.value.fullPath).toBe('/two-factor?next=/invite/abc')
       await router.push('/login?next=/projects')
       expect(router.currentRoute.value.fullPath).toBe('/two-factor?next=/projects')
+      await router.push('/signup#token=secret&email=a%40example.test')
+      expect(router.currentRoute.value.fullPath).toBe('/two-factor?next=/signup')
       await router.push('/reset-password')
       expect(router.currentRoute.value.name).toBe('reset-password')
     })

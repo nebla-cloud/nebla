@@ -18,6 +18,7 @@ import { ApiError } from '@/api/errors'
 import type { Project, User } from '@/api/types'
 import { panelReady } from '@/features/admin/getready/checklist'
 import { projectQuery, projectsQuery } from '@/features/projects/queries'
+import { nextPath } from '@/lib/nextPath'
 import { parseProjectId, readLastProject } from '@/lib/project'
 import { queryClient } from '@/lib/queryClient'
 import { ensureSession, useSession } from '@/lib/session'
@@ -71,7 +72,7 @@ export function installGuards(router: Router): void {
       if (to.name === 'login')
         return { name: 'two-factor-setup', query: { next: safeNext(to.query.next) ?? undefined } }
       if (!to.meta.public || to.meta.guestOnly || to.name === 'invite')
-        return { name: 'two-factor-setup', query: { next: to.fullPath } }
+        return { name: 'two-factor-setup', query: { next: nextPath(to) } }
     }
 
     if (to.meta.guestOnly && me.value) return { name: 'root' }
@@ -80,7 +81,7 @@ export function installGuards(router: Router): void {
       if (to.name === 'login' && me.value) return safeNext(to.query.next) ?? { name: 'root' }
       return true
     }
-    if (!me.value) return { name: 'login', query: { next: to.fullPath } }
+    if (!me.value) return { name: 'login', query: { next: nextPath(to) } }
 
     if (to.meta.side === 'admin' && !me.value.is_admin) return notFound(to)
     if (to.name === 'root') return resolveRoot(me.value)

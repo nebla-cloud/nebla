@@ -153,6 +153,7 @@ describe('api client', () => {
       http.post('*/v1/auth/password/*', () =>
         json(401, { error: { code: 'unauthorized', message: 'no' } }),
       ),
+      http.post('*/v1/signup', () => json(401, { error: { code: 'unauthorized', message: 'no' } })),
     )
     const email = 'a@example.test'
     for (const call of [
@@ -161,11 +162,29 @@ describe('api client', () => {
       () => api.POST('/auth/password/forgot', { body: { email } }),
       () => api.POST('/auth/verify-email', { body: { token: 'secret', email } }),
       () => api.POST('/auth/request-verification', { body: { email } }),
+      () =>
+        api.POST('/signup', {
+          body: { name: 'A', email, password: 'long-enough', verification_token: 'secret' },
+        }),
     ]) {
       expect((await call()).response.status).toBe(401)
       await new Promise((r) => setTimeout(r))
       expect(router.currentRoute.value.fullPath).toBe('/reset-password#token=secret')
     }
+  })
+
+  it('a 401 from anything else on a mailed-link page leaves the token out of next', async () => {
+    const router = testRouter([
+      { path: '/login', name: 'login', component: { render: () => null } },
+      { path: '/signup', name: 'signup', component: { render: () => null } },
+    ])
+    await router.push('/signup#token=secret&email=a%40example.test')
+    redirectOnUnauthorized(router)
+    server.use(
+      http.get('*/v1/servers', () => json(401, { error: { code: 'unauthorized', message: 'no' } })),
+    )
+    await api.GET('/servers')
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/login?next=/signup'))
   })
 
   it('reportUnauthorized calls the handler', () => {
