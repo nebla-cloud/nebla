@@ -187,7 +187,7 @@ test('sign-in rules: require two-factor, set it up, limit domains', async ({ bro
     await login(page, email)
     await page.goto('/admin/settings/sign-in')
 
-    const domains = page.getByPlaceholder('example.com')
+    const domains = page.getByPlaceholder('example.com', { exact: true })
     await domains.fill('example.test')
     await domains.press('Enter')
     await page.getByRole('button', { name: 'Save domains' }).click()

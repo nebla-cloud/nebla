@@ -19,6 +19,7 @@ import (
 	"context"
 
 	"github.com/nebla-cloud/nebla/internal/apigen"
+	"github.com/nebla-cloud/nebla/internal/settings"
 )
 
 func (s *server) GetUiManifest(ctx context.Context, _ apigen.GetUiManifestRequestObject) (apigen.GetUiManifestResponseObject, error) {
@@ -47,6 +48,17 @@ func (s *server) GetUiManifest(ctx context.Context, _ apigen.GetUiManifestReques
 		return nil, err
 	}
 	out.SignupEnabled = s.deps.Ext.SelfSignupEnabled(ctx)
+	single, err := settings.GetSSO(ctx, s.settings)
+	if err != nil {
+		// Admins need the login page to repair this.
+		s.log.Error("sso: the saved settings can't be read; save them again", "err", err)
+	} else if single != nil {
+		out.Sso = &struct {
+			Name string `json:"name"`
+			Only bool   `json:"only"`
+		}{single.Name, single.Only}
+		out.SignupEnabled = out.SignupEnabled && !single.Only
+	}
 	out.Branding.ProductName = b.ProductName
 	out.Branding.LogoUrl = b.LogoURL
 	out.Branding.PrimaryColor = b.PrimaryColor

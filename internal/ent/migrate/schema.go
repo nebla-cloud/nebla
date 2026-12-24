@@ -1245,7 +1245,7 @@ var (
 	SessionsColumns = []*schema.Column{
 		{Name: "token_hash", Type: field.TypeBytes},
 		{Name: "expires_at", Type: field.TypeTime},
-		{Name: "method", Type: field.TypeEnum, Enums: []string{"password", "passkey"}, Default: "password"},
+		{Name: "method", Type: field.TypeEnum, Enums: []string{"password", "passkey", "sso"}, Default: "password"},
 		{Name: "created_at", Type: field.TypeTime, Default: schema.Expr("now()")},
 		{Name: "user_id", Type: field.TypeInt64},
 	}
@@ -1387,6 +1387,8 @@ var (
 		{Name: "totp_pending_secret", Type: field.TypeString, Nullable: true, Size: 2147483647},
 		{Name: "totp_enabled", Type: field.TypeBool, Default: false},
 		{Name: "webauthn_handle", Type: field.TypeBytes, Unique: true, Nullable: true},
+		{Name: "sso_issuer", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "sso_subject", Type: field.TypeString, Nullable: true, Size: 2147483647},
 		{Name: "created_at", Type: field.TypeTime, Default: schema.Expr("now()")},
 	}
 	// UsersTable holds the schema information for the "users" table.
@@ -1394,6 +1396,13 @@ var (
 		Name:       "users",
 		Columns:    UsersColumns,
 		PrimaryKey: []*schema.Column{UsersColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "user_sso_issuer_sso_subject",
+				Unique:  true,
+				Columns: []*schema.Column{UsersColumns[9], UsersColumns[10]},
+			},
+		},
 	}
 	// VnetSlotsColumns holds the columns for the "vnet_slots" table.
 	VnetSlotsColumns = []*schema.Column{

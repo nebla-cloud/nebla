@@ -192,4 +192,44 @@ describe('AccountPage', () => {
     await submitFormWith('new_password')
     expect(lost).toHaveBeenCalledTimes(1)
   })
+
+  describe('single sign-on', () => {
+    async function open(me: object, query = '') {
+      useSession().manifest.value = {
+        branding: { product_name: 'Nebla', logo_url: '', primary_color: '' },
+        sso: { name: 'Authentik', only: false },
+      } as never
+      setMe({ ...user, ...me })
+      const router = testRouter([{ path: '/account', name: 'account', component: AccountPage }])
+      await router.push('/account' + query)
+      mounted = mountApp(AccountPage, { router }).wrapper
+      await settle()
+    }
+    const pick = async (name: string) => {
+      Array.from(document.querySelectorAll('button'))
+        .find((b) => b.textContent?.trim() === name)!
+        .click()
+      await flushPromises()
+    }
+    const link = () => document.querySelector('a[href="/v1/auth/sso/start?connect=1"]')
+
+    it('connects an account and shows why it failed', async () => {
+      await open({}, '?sso_error=sso_already_connected')
+      expect(document.body.textContent).toContain('already connected to another Nebla account')
+      expect(link()!.closest('[hidden]')).toBeNull()
+    })
+
+    it('explains an account without a password', async () => {
+      await open({ sso_connected: true, password_missing: true })
+      await pick('Single sign-on')
+      expect(document.body.textContent).toContain('You can log in with Authentik.')
+      expect(link()).toBeNull()
+      expect(document.body.textContent).not.toContain('No password yet')
+      for (const section of ['Password', 'Two-factor', 'Passkeys']) {
+        await pick(section)
+        expect(document.body.textContent).toContain('No password yet')
+        expect(input('current_password').closest('[hidden]')).not.toBeNull()
+      }
+    })
+  })
 })

@@ -18,6 +18,7 @@ package schema
 import (
 	"entgo.io/ent"
 	"entgo.io/ent/schema/field"
+	"entgo.io/ent/schema/index"
 )
 
 type User struct{ ent.Schema }
@@ -33,6 +34,13 @@ func (User) Fields() []ent.Field {
 		field.Text("totp_pending_secret").Optional().Nillable().Sensitive(),
 		field.Bool("totp_enabled").Default(false),
 		field.Bytes("webauthn_handle").Optional().Nillable().Unique().Sensitive(),
+		// The connected single sign-on account, matched by the provider's address and its user ID.
+		field.Text("sso_issuer").Optional().Nillable(),
+		field.Text("sso_subject").Optional().Nillable(),
 		createdAt(),
 	}
+}
+
+func (User) Indexes() []ent.Index {
+	return []ent.Index{index.Fields("sso_issuer", "sso_subject").Unique()}
 }

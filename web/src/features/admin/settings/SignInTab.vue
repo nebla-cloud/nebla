@@ -27,6 +27,7 @@ import { useToast } from '@nuxt/ui/composables/useToast'
 import ChoiceCard from '@/components/ChoiceCard.vue'
 import Panel from '@/components/Panel.vue'
 import { errorMessage } from '@/api/errors'
+import SsoPanel from './SsoPanel.vue'
 import { useSession } from '@/lib/session'
 import {
   type AdminSettings,
@@ -180,7 +181,9 @@ async function saveRule() {
             <template #meta>{{ r.description }}</template>
           </ChoiceCard>
         </fieldset>
-        <p class="text-sm text-muted">Signing in with a passkey counts. API tokens keep working.</p>
+        <p class="text-sm text-muted">
+          Signing in with a passkey or single sign-on counts. API tokens keep working.
+        </p>
         <UAlert
           v-if="holdsMe"
           color="warning"
@@ -190,5 +193,7 @@ async function saveRule() {
         <UButton type="submit" :disabled="!ruleChanged || save.isPending.value">Save rule</UButton>
       </form>
     </Panel>
+
+    <SsoPanel />
   </div>
 </template>

@@ -59,6 +59,8 @@ var publicOps = map[string]bool{
 	"GetEnrollScript":         true,
 	"GetEnrollCheck":          true,
 	"PostEnrollReport":        true,
+	"GetAuthSsoConnect":       true,
+	"PostAuthSsoConnect":      true,
 }
 
 // heldOps are what a session held by the two-factor rule may still do.
@@ -81,6 +83,10 @@ var adminOps = map[string]bool{
 	"DeleteAdminSettingsEmail":   true,
 	"PostAdminSettingsEmailTest": true,
 
+	"GetAdminSettingsSso":    true,
+	"PutAdminSettingsSso":    true,
+	"DeleteAdminSettingsSso": true,
+
 	"GetAdminUsers":        true,
 	"PostAdminUsers":       true,
 	"PutAdminProjectQuota": true,
@@ -93,6 +99,7 @@ var adminOps = map[string]bool{
 	"PostAdminUserPassword":   true,
 	"DeleteAdminUserTotp":     true,
 	"DeleteAdminUserPasskeys": true,
+	"DeleteAdminUserSso":      true,
 	"GetAdminProject":         true,
 	"DeleteAdminProject":      true,
 

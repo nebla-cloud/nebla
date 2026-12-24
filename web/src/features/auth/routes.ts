@@ -66,6 +66,12 @@ export default [
     meta: { side: 'root' },
   },
   {
+    path: '/sso/connect',
+    name: 'sso-connect',
+    component: () => import('./SsoConnectPage.vue'),
+    meta: { public: true },
+  },
+  {
     path: '/setup',
     name: 'setup',
     component: () => import('./SetupPage.vue'),

@@ -121,3 +121,51 @@ test('core pages have no serious or critical accessibility violations', async ({
     }
   }
 })
+
+test('single sign-on pages are accessible on desktop and mobile', async ({ browser }) => {
+  const { sso, sso_user } = JSON.parse(process.env.NEBLA_E2E_HARNESS!) as {
+    sso: { issuer: string; client_id: string; secret: string }
+    sso_user: string
+  }
+  const admin = await adminPage(browser)
+  try {
+    const settings = {
+      name: 'Test ID',
+      issuer: sso.issuer,
+      client_id: sso.client_id,
+      client_secret: sso.secret,
+      create_accounts: true,
+      trust_email: false,
+      only: false,
+    }
+    const saved = await admin.request.put('/v1/admin/settings/sso', { data: settings })
+    expect(saved.ok()).toBeTruthy()
+    const me = (await (await admin.request.get('/v1/me')).json()) as { email: string }
+    const as = { sub: 'a11y', email: me.email, name: 'A', email_verified: true }
+    expect((await admin.request.post(sso_user, { data: as })).ok()).toBeTruthy()
+    for (const colorScheme of ['light', 'dark'] as const) {
+      const context = await browser.newContext({ colorScheme })
+      try {
+        const page = await context.newPage()
+        // Leaves the page that asks to connect the existing account.
+        await page.goto('/v1/auth/sso/start')
+        for (const { path, heading } of [
+          { path: '/sso/connect', heading: 'Connect your account' },
+          { path: '/login?sso_error=sso_failed', heading: 'Welcome back' },
+        ]) {
+          await page.goto(path)
+          await expect(page.getByRole('heading', { name: heading })).toBeVisible()
+          for (const width of [1440, 390]) {
+            await page.setViewportSize({ width, height: 844 })
+            await checkAccessibility(page)
+          }
+        }
+      } finally {
+        await context.close()
+      }
+    }
+  } finally {
+    expect((await admin.request.delete('/v1/admin/settings/sso')).ok()).toBeTruthy()
+    await admin.context().close()
+  }
+})

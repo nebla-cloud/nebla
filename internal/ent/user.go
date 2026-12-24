@@ -33,6 +33,10 @@ type User struct {
 	TotpEnabled bool `json:"totp_enabled,omitempty"`
 	// WebauthnHandle holds the value of the "webauthn_handle" field.
 	WebauthnHandle *[]byte `json:"-"`
+	// SSOIssuer holds the value of the "sso_issuer" field.
+	SSOIssuer *string `json:"sso_issuer,omitempty"`
+	// SSOSubject holds the value of the "sso_subject" field.
+	SSOSubject *string `json:"sso_subject,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
 	CreatedAt    time.Time `json:"created_at,omitempty"`
 	selectValues sql.SelectValues
@@ -49,7 +53,7 @@ func (*User) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case user.FieldID:
 			values[i] = new(sql.NullInt64)
-		case user.FieldEmail, user.FieldName, user.FieldPasswordHash, user.FieldTotpSecret, user.FieldTotpPendingSecret:
+		case user.FieldEmail, user.FieldName, user.FieldPasswordHash, user.FieldTotpSecret, user.FieldTotpPendingSecret, user.FieldSSOIssuer, user.FieldSSOSubject:
 			values[i] = new(sql.NullString)
 		case user.FieldCreatedAt:
 			values[i] = new(sql.NullTime)
@@ -124,6 +128,20 @@ func (_m *User) assignValues(columns []string, values []any) error {
 			} else if value != nil {
 				_m.WebauthnHandle = value
 			}
+		case user.FieldSSOIssuer:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field sso_issuer", values[i])
+			} else if value.Valid {
+				_m.SSOIssuer = new(string)
+				*_m.SSOIssuer = value.String
+			}
+		case user.FieldSSOSubject:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field sso_subject", values[i])
+			} else if value.Valid {
+				_m.SSOSubject = new(string)
+				*_m.SSOSubject = value.String
+			}
 		case user.FieldCreatedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field created_at", values[i])
@@ -185,6 +203,16 @@ func (_m *User) String() string {
 	builder.WriteString(fmt.Sprintf("%v", _m.TotpEnabled))
 	builder.WriteString(", ")
 	builder.WriteString("webauthn_handle=<sensitive>")
+	builder.WriteString(", ")
+	if v := _m.SSOIssuer; v != nil {
+		builder.WriteString("sso_issuer=")
+		builder.WriteString(*v)
+	}
+	builder.WriteString(", ")
+	if v := _m.SSOSubject; v != nil {
+		builder.WriteString("sso_subject=")
+		builder.WriteString(*v)
+	}
 	builder.WriteString(", ")
 	builder.WriteString("created_at=")
 	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))

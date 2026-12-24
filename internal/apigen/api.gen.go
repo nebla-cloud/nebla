@@ -1013,7 +1013,10 @@ type AdminUser struct {
 	IsAdmin      bool   `json:"is_admin"`
 	Name         string `json:"name"`
 	PasskeyCount int    `json:"passkey_count"`
-	TotpEnabled  bool   `json:"totp_enabled"`
+
+	// SsoConnected The account is connected to single sign-on.
+	SsoConnected *bool `json:"sso_connected,omitempty"`
+	TotpEnabled  bool  `json:"totp_enabled"`
 }
 
 // AdminUserInput defines model for AdminUserInput.
@@ -2391,6 +2394,69 @@ type SshKey struct {
 	PublicKey   string `json:"public_key"`
 }
 
+// SsoConnect defines model for SsoConnect.
+type SsoConnect struct {
+	Email       string `json:"email"`
+	HasPasskeys bool   `json:"has_passkeys"`
+	HasPassword bool   `json:"has_password"`
+
+	// Next Where in the panel to go afterwards.
+	Next string `json:"next"`
+}
+
+// SsoConnectInput defines model for SsoConnectInput.
+type SsoConnectInput struct {
+	ChallengeId *string                 `json:"challenge_id,omitempty"`
+	Credential  *map[string]interface{} `json:"credential,omitempty"`
+	Password    *string                 `json:"password,omitempty"`
+	TotpCode    *string                 `json:"totp_code,omitempty"`
+}
+
+// SsoSettings defines model for SsoSettings.
+type SsoSettings struct {
+	// CallbackUrl The address to register with the provider.
+	CallbackUrl string `json:"callback_url"`
+	ClientId    string `json:"client_id"`
+	Configured  bool   `json:"configured"`
+
+	// CreateAccounts People without an account get one on their first sign-in.
+	CreateAccounts bool `json:"create_accounts"`
+
+	// Issuer The provider's address.
+	Issuer string `json:"issuer"`
+
+	// Name Shown on the login button.
+	Name string `json:"name"`
+
+	// NeedsSecret The saved client secret can't be read, so it has to be entered again.
+	NeedsSecret bool `json:"needs_secret"`
+
+	// Only Members can only sign in with single sign-on. Admins can still use a password or passkey.
+	Only      bool `json:"only"`
+	SecretSet bool `json:"secret_set"`
+
+	// Tested Someone has signed in with this address and client ID, so only can be turned on.
+	Tested bool `json:"tested"`
+
+	// TrustEmail Accept email addresses the provider doesn't mark as verified.
+	TrustEmail bool `json:"trust_email"`
+}
+
+// SsoSettingsInput defines model for SsoSettingsInput.
+type SsoSettingsInput struct {
+	ClientId string `json:"client_id"`
+
+	// ClientSecret Leave out to keep the saved one. Required when the address changes.
+	ClientSecret   *string `json:"client_secret,omitempty"`
+	CreateAccounts bool    `json:"create_accounts"`
+	Issuer         string  `json:"issuer"`
+	Name           string  `json:"name"`
+
+	// Only Turned off when the address or client ID changes.
+	Only       bool `json:"only"`
+	TrustEmail bool `json:"trust_email"`
+}
+
 // TokenPermission defines model for TokenPermission.
 type TokenPermission string
 
@@ -2431,15 +2497,29 @@ type UiManifest struct {
 	PasswordResetEnabled bool `json:"password_reset_enabled"`
 	SetupRequired        bool `json:"setup_required"`
 	SignupEnabled        bool `json:"signup_enabled"`
+
+	// Sso Present when single sign-on is set up.
+	Sso *struct {
+		Name string `json:"name"`
+
+		// Only Members can only sign in this way.
+		Only bool `json:"only"`
+	} `json:"sso,omitempty"`
 }
 
 // User defines model for User.
 type User struct {
-	Email       string `json:"email"`
-	Id          int64  `json:"id"`
-	IsAdmin     bool   `json:"is_admin"`
-	Name        string `json:"name"`
-	TotpEnabled bool   `json:"totp_enabled"`
+	Email   string `json:"email"`
+	Id      int64  `json:"id"`
+	IsAdmin bool   `json:"is_admin"`
+	Name    string `json:"name"`
+
+	// PasswordMissing The account has no password, because single sign-on created it.
+	PasswordMissing *bool `json:"password_missing,omitempty"`
+
+	// SsoConnected The account is connected to single sign-on.
+	SsoConnected *bool `json:"sso_connected,omitempty"`
+	TotpEnabled  bool  `json:"totp_enabled"`
 
 	// TwoFactorSetupRequired The panel requires two-factor and this session doesn't have it. Until the user sets it up, other calls return two_factor_setup_required (403).
 	TwoFactorSetupRequired *bool `json:"two_factor_setup_required,omitempty"`
@@ -3055,6 +3135,9 @@ type PutAdminSettingsEmailJSONRequestBody = EmailSettingsInput
 // PostAdminSettingsEmailTestJSONRequestBody defines body for PostAdminSettingsEmailTest for application/json ContentType.
 type PostAdminSettingsEmailTestJSONRequestBody = EmailSettingsInput
 
+// PutAdminSettingsSsoJSONRequestBody defines body for PutAdminSettingsSso for application/json ContentType.
+type PutAdminSettingsSsoJSONRequestBody = SsoSettingsInput
+
 // PostAdminUsersJSONRequestBody defines body for PostAdminUsers for application/json ContentType.
 type PostAdminUsersJSONRequestBody PostAdminUsersJSONBody
 
@@ -3078,6 +3161,9 @@ type PostAuthPasswordResetJSONRequestBody PostAuthPasswordResetJSONBody
 
 // PostRequestVerificationJSONRequestBody defines body for PostRequestVerification for application/json ContentType.
 type PostRequestVerificationJSONRequestBody PostRequestVerificationJSONBody
+
+// PostAuthSsoConnectJSONRequestBody defines body for PostAuthSsoConnect for application/json ContentType.
+type PostAuthSsoConnectJSONRequestBody = SsoConnectInput
 
 // PostAuthTotpDisableJSONRequestBody defines body for PostAuthTotpDisable for application/json ContentType.
 type PostAuthTotpDisableJSONRequestBody = TotpDisable
@@ -3490,6 +3576,15 @@ type ServerInterface interface {
 	// PostAdminSettingsEmailTest Send a test email to the signed-in admin using the given settings, without saving them
 	// (POST /admin/settings/email/test)
 	PostAdminSettingsEmailTest(w http.ResponseWriter, r *http.Request)
+	// DeleteAdminSettingsSso Turn single sign-on off and forget its settings
+	// (DELETE /admin/settings/sso)
+	DeleteAdminSettingsSso(w http.ResponseWriter, r *http.Request)
+	// GetAdminSettingsSso Read the single sign-on settings
+	// (GET /admin/settings/sso)
+	GetAdminSettingsSso(w http.ResponseWriter, r *http.Request)
+	// PutAdminSettingsSso Save the single sign-on settings
+	// (PUT /admin/settings/sso)
+	PutAdminSettingsSso(w http.ResponseWriter, r *http.Request)
 	// GetAdminUsers List all users
 	// (GET /admin/users)
 	GetAdminUsers(w http.ResponseWriter, r *http.Request, params GetAdminUsersParams)
@@ -3508,6 +3603,9 @@ type ServerInterface interface {
 	// PostAdminUserPassword Set a user's password and sign them out
 	// (POST /admin/users/{id}/password)
 	PostAdminUserPassword(w http.ResponseWriter, r *http.Request, id ID)
+	// DeleteAdminUserSso Disconnect a user's single sign-on and sign them out
+	// (DELETE /admin/users/{id}/sso)
+	DeleteAdminUserSso(w http.ResponseWriter, r *http.Request, id ID)
 	// DeleteAdminUserTotp Turn off a user's two-factor and sign them out
 	// (DELETE /admin/users/{id}/totp)
 	DeleteAdminUserTotp(w http.ResponseWriter, r *http.Request, id ID)
@@ -3532,6 +3630,12 @@ type ServerInterface interface {
 	// PostRequestVerification Email a single-use link for signup, a new invitee, or a pending address
 	// (POST /auth/request-verification)
 	PostRequestVerification(w http.ResponseWriter, r *http.Request)
+	// GetAuthSsoConnect The account waiting to be connected to the single sign-on that just finished
+	// (GET /auth/sso/connect)
+	GetAuthSsoConnect(w http.ResponseWriter, r *http.Request)
+	// PostAuthSsoConnect Confirm the connection with the account's password or a passkey and set the session cookie
+	// (POST /auth/sso/connect)
+	PostAuthSsoConnect(w http.ResponseWriter, r *http.Request)
 	// PostAuthTotpDisable Disable TOTP
 	// (POST /auth/totp/disable)
 	PostAuthTotpDisable(w http.ResponseWriter, r *http.Request)
@@ -4183,6 +4287,24 @@ func (_ Unimplemented) PostAdminSettingsEmailTest(w http.ResponseWriter, r *http
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// DeleteAdminSettingsSso Turn single sign-on off and forget its settings
+// (DELETE /admin/settings/sso)
+func (_ Unimplemented) DeleteAdminSettingsSso(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAdminSettingsSso Read the single sign-on settings
+// (GET /admin/settings/sso)
+func (_ Unimplemented) GetAdminSettingsSso(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutAdminSettingsSso Save the single sign-on settings
+// (PUT /admin/settings/sso)
+func (_ Unimplemented) PutAdminSettingsSso(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // GetAdminUsers List all users
 // (GET /admin/users)
 func (_ Unimplemented) GetAdminUsers(w http.ResponseWriter, r *http.Request, params GetAdminUsersParams) {
@@ -4216,6 +4338,12 @@ func (_ Unimplemented) DeleteAdminUserPasskeys(w http.ResponseWriter, r *http.Re
 // PostAdminUserPassword Set a user's password and sign them out
 // (POST /admin/users/{id}/password)
 func (_ Unimplemented) PostAdminUserPassword(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteAdminUserSso Disconnect a user's single sign-on and sign them out
+// (DELETE /admin/users/{id}/sso)
+func (_ Unimplemented) DeleteAdminUserSso(w http.ResponseWriter, r *http.Request, id ID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4264,6 +4392,18 @@ func (_ Unimplemented) PostAuthPasswordReset(w http.ResponseWriter, r *http.Requ
 // PostRequestVerification Email a single-use link for signup, a new invitee, or a pending address
 // (POST /auth/request-verification)
 func (_ Unimplemented) PostRequestVerification(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAuthSsoConnect The account waiting to be connected to the single sign-on that just finished
+// (GET /auth/sso/connect)
+func (_ Unimplemented) GetAuthSsoConnect(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostAuthSsoConnect Confirm the connection with the account's password or a passkey and set the session cookie
+// (POST /auth/sso/connect)
+func (_ Unimplemented) PostAuthSsoConnect(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6322,6 +6462,48 @@ func (siw *ServerInterfaceWrapper) PostAdminSettingsEmailTest(w http.ResponseWri
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteAdminSettingsSso operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminSettingsSso(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminSettingsSso(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminSettingsSso operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminSettingsSso(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminSettingsSso(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAdminSettingsSso operation middleware
+func (siw *ServerInterfaceWrapper) PutAdminSettingsSso(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAdminSettingsSso(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetAdminUsers operation middleware
 func (siw *ServerInterfaceWrapper) GetAdminUsers(w http.ResponseWriter, r *http.Request) {
 
@@ -6502,6 +6684,32 @@ func (siw *ServerInterfaceWrapper) PostAdminUserPassword(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteAdminUserSso operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminUserSso(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminUserSso(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteAdminUserTotp operation middleware
 func (siw *ServerInterfaceWrapper) DeleteAdminUserTotp(w http.ResponseWriter, r *http.Request) {
 
@@ -6617,6 +6825,34 @@ func (siw *ServerInterfaceWrapper) PostRequestVerification(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostRequestVerification(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAuthSsoConnect operation middleware
+func (siw *ServerInterfaceWrapper) GetAuthSsoConnect(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAuthSsoConnect(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAuthSsoConnect operation middleware
+func (siw *ServerInterfaceWrapper) PostAuthSsoConnect(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAuthSsoConnect(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10747,6 +10983,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/auth/passkey/finish", wrapper.PostAuthPasskeyFinish)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/auth/sso/connect", wrapper.GetAuthSsoConnect)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/auth/sso/connect", wrapper.PostAuthSsoConnect)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/passkeys", wrapper.GetMePasskeys)
 	})
 	r.Group(func(r chi.Router) {
@@ -10780,6 +11022,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/admin/settings/email/test", wrapper.PostAdminSettingsEmailTest)
 	})
 	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/admin/settings/sso", wrapper.DeleteAdminSettingsSso)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/settings/sso", wrapper.GetAdminSettingsSso)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/admin/settings/sso", wrapper.PutAdminSettingsSso)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/admin/users", wrapper.GetAdminUsers)
 	})
 	r.Group(func(r chi.Router) {
@@ -10799,6 +11050,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/admin/users/{id}/passkeys", wrapper.DeleteAdminUserPasskeys)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/admin/users/{id}/sso", wrapper.DeleteAdminUserSso)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/admin/projects", wrapper.GetAdminProjects)
@@ -15418,6 +15672,213 @@ func (response PostAdminSettingsEmailTestdefaultJSONResponse) VisitPostAdminSett
 	return err
 }
 
+type DeleteAdminSettingsSsoRequestObject struct {
+}
+
+type DeleteAdminSettingsSsoResponseObject interface {
+	VisitDeleteAdminSettingsSsoResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminSettingsSso204Response struct {
+}
+
+func (response DeleteAdminSettingsSso204Response) VisitDeleteAdminSettingsSsoResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminSettingsSso401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteAdminSettingsSso401JSONResponse) VisitDeleteAdminSettingsSsoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminSettingsSso403JSONResponse Error
+
+func (response DeleteAdminSettingsSso403JSONResponse) VisitDeleteAdminSettingsSsoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminSettingsSsodefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteAdminSettingsSsodefaultJSONResponse) VisitDeleteAdminSettingsSsoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminSettingsSsoRequestObject struct {
+}
+
+type GetAdminSettingsSsoResponseObject interface {
+	VisitGetAdminSettingsSsoResponse(w http.ResponseWriter) error
+}
+
+type GetAdminSettingsSso200JSONResponse SsoSettings
+
+func (response GetAdminSettingsSso200JSONResponse) VisitGetAdminSettingsSsoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminSettingsSso401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdminSettingsSso401JSONResponse) VisitGetAdminSettingsSsoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminSettingsSso403JSONResponse Error
+
+func (response GetAdminSettingsSso403JSONResponse) VisitGetAdminSettingsSsoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminSettingsSsodefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAdminSettingsSsodefaultJSONResponse) VisitGetAdminSettingsSsoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminSettingsSsoRequestObject struct {
+	Body *PutAdminSettingsSsoJSONRequestBody
+}
+
+type PutAdminSettingsSsoResponseObject interface {
+	VisitPutAdminSettingsSsoResponse(w http.ResponseWriter) error
+}
+
+type PutAdminSettingsSso200JSONResponse SsoSettings
+
+func (response PutAdminSettingsSso200JSONResponse) VisitPutAdminSettingsSsoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminSettingsSso401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PutAdminSettingsSso401JSONResponse) VisitPutAdminSettingsSsoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminSettingsSso403JSONResponse Error
+
+func (response PutAdminSettingsSso403JSONResponse) VisitPutAdminSettingsSsoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminSettingsSso422JSONResponse Error
+
+func (response PutAdminSettingsSso422JSONResponse) VisitPutAdminSettingsSsoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminSettingsSsodefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PutAdminSettingsSsodefaultJSONResponse) VisitPutAdminSettingsSsoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAdminUsersRequestObject struct {
 	Params GetAdminUsersParams
 }
@@ -15965,6 +16426,95 @@ type PostAdminUserPassworddefaultJSONResponse struct {
 }
 
 func (response PostAdminUserPassworddefaultJSONResponse) VisitPostAdminUserPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminUserSsoRequestObject struct {
+	Id ID `json:"id"`
+}
+
+type DeleteAdminUserSsoResponseObject interface {
+	VisitDeleteAdminUserSsoResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminUserSso204Response struct {
+}
+
+func (response DeleteAdminUserSso204Response) VisitDeleteAdminUserSsoResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminUserSso401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteAdminUserSso401JSONResponse) VisitDeleteAdminUserSsoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminUserSso403JSONResponse Error
+
+func (response DeleteAdminUserSso403JSONResponse) VisitDeleteAdminUserSsoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminUserSso404JSONResponse Error
+
+func (response DeleteAdminUserSso404JSONResponse) VisitDeleteAdminUserSsoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminUserSso422JSONResponse Error
+
+func (response DeleteAdminUserSso422JSONResponse) VisitDeleteAdminUserSsoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminUserSsodefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteAdminUserSsodefaultJSONResponse) VisitDeleteAdminUserSsoResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -16525,6 +17075,191 @@ type PostRequestVerificationdefaultJSONResponse struct {
 }
 
 func (response PostRequestVerificationdefaultJSONResponse) VisitPostRequestVerificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAuthSsoConnectRequestObject struct {
+}
+
+type GetAuthSsoConnectResponseObject interface {
+	VisitGetAuthSsoConnectResponse(w http.ResponseWriter) error
+}
+
+type GetAuthSsoConnect200JSONResponse SsoConnect
+
+func (response GetAuthSsoConnect200JSONResponse) VisitGetAuthSsoConnectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAuthSsoConnect422JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAuthSsoConnect422JSONResponse) VisitGetAuthSsoConnectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAuthSsoConnect429JSONResponse Error
+
+func (response GetAuthSsoConnect429JSONResponse) VisitGetAuthSsoConnectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAuthSsoConnectdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAuthSsoConnectdefaultJSONResponse) VisitGetAuthSsoConnectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAuthSsoConnectRequestObject struct {
+	Body *PostAuthSsoConnectJSONRequestBody
+}
+
+type PostAuthSsoConnectResponseObject interface {
+	VisitPostAuthSsoConnectResponse(w http.ResponseWriter) error
+}
+
+type PostAuthSsoConnect200ResponseHeaders struct {
+	SetCookie *string
+}
+
+type PostAuthSsoConnect200JSONResponse struct {
+	Body    User
+	Headers PostAuthSsoConnect200ResponseHeaders
+}
+
+func (response PostAuthSsoConnect200JSONResponse) VisitPostAuthSsoConnectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAuthSsoConnect401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PostAuthSsoConnect401JSONResponse) VisitPostAuthSsoConnectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAuthSsoConnect403JSONResponse Error
+
+func (response PostAuthSsoConnect403JSONResponse) VisitPostAuthSsoConnectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAuthSsoConnect409JSONResponse Error
+
+func (response PostAuthSsoConnect409JSONResponse) VisitPostAuthSsoConnectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAuthSsoConnect422JSONResponse Error
+
+func (response PostAuthSsoConnect422JSONResponse) VisitPostAuthSsoConnectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAuthSsoConnect429JSONResponse Error
+
+func (response PostAuthSsoConnect429JSONResponse) VisitPostAuthSsoConnectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAuthSsoConnectdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PostAuthSsoConnectdefaultJSONResponse) VisitPostAuthSsoConnectResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -27902,6 +28637,15 @@ type StrictServerInterface interface {
 	// PostAdminSettingsEmailTest Send a test email to the signed-in admin using the given settings, without saving them
 	// (POST /admin/settings/email/test)
 	PostAdminSettingsEmailTest(ctx context.Context, request PostAdminSettingsEmailTestRequestObject) (PostAdminSettingsEmailTestResponseObject, error)
+	// DeleteAdminSettingsSso Turn single sign-on off and forget its settings
+	// (DELETE /admin/settings/sso)
+	DeleteAdminSettingsSso(ctx context.Context, request DeleteAdminSettingsSsoRequestObject) (DeleteAdminSettingsSsoResponseObject, error)
+	// GetAdminSettingsSso Read the single sign-on settings
+	// (GET /admin/settings/sso)
+	GetAdminSettingsSso(ctx context.Context, request GetAdminSettingsSsoRequestObject) (GetAdminSettingsSsoResponseObject, error)
+	// PutAdminSettingsSso Save the single sign-on settings
+	// (PUT /admin/settings/sso)
+	PutAdminSettingsSso(ctx context.Context, request PutAdminSettingsSsoRequestObject) (PutAdminSettingsSsoResponseObject, error)
 	// GetAdminUsers List all users
 	// (GET /admin/users)
 	GetAdminUsers(ctx context.Context, request GetAdminUsersRequestObject) (GetAdminUsersResponseObject, error)
@@ -27920,6 +28664,9 @@ type StrictServerInterface interface {
 	// PostAdminUserPassword Set a user's password and sign them out
 	// (POST /admin/users/{id}/password)
 	PostAdminUserPassword(ctx context.Context, request PostAdminUserPasswordRequestObject) (PostAdminUserPasswordResponseObject, error)
+	// DeleteAdminUserSso Disconnect a user's single sign-on and sign them out
+	// (DELETE /admin/users/{id}/sso)
+	DeleteAdminUserSso(ctx context.Context, request DeleteAdminUserSsoRequestObject) (DeleteAdminUserSsoResponseObject, error)
 	// DeleteAdminUserTotp Turn off a user's two-factor and sign them out
 	// (DELETE /admin/users/{id}/totp)
 	DeleteAdminUserTotp(ctx context.Context, request DeleteAdminUserTotpRequestObject) (DeleteAdminUserTotpResponseObject, error)
@@ -27944,6 +28691,12 @@ type StrictServerInterface interface {
 	// PostRequestVerification Email a single-use link for signup, a new invitee, or a pending address
 	// (POST /auth/request-verification)
 	PostRequestVerification(ctx context.Context, request PostRequestVerificationRequestObject) (PostRequestVerificationResponseObject, error)
+	// GetAuthSsoConnect The account waiting to be connected to the single sign-on that just finished
+	// (GET /auth/sso/connect)
+	GetAuthSsoConnect(ctx context.Context, request GetAuthSsoConnectRequestObject) (GetAuthSsoConnectResponseObject, error)
+	// PostAuthSsoConnect Confirm the connection with the account's password or a passkey and set the session cookie
+	// (POST /auth/sso/connect)
+	PostAuthSsoConnect(ctx context.Context, request PostAuthSsoConnectRequestObject) (PostAuthSsoConnectResponseObject, error)
 	// PostAuthTotpDisable Disable TOTP
 	// (POST /auth/totp/disable)
 	PostAuthTotpDisable(ctx context.Context, request PostAuthTotpDisableRequestObject) (PostAuthTotpDisableResponseObject, error)
@@ -29660,6 +30413,85 @@ func (sh *strictHandler) PostAdminSettingsEmailTest(w http.ResponseWriter, r *ht
 	}
 }
 
+// DeleteAdminSettingsSso operation middleware
+func (sh *strictHandler) DeleteAdminSettingsSso(w http.ResponseWriter, r *http.Request) {
+	var request DeleteAdminSettingsSsoRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminSettingsSso(ctx, request.(DeleteAdminSettingsSsoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminSettingsSso")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminSettingsSsoResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminSettingsSsoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminSettingsSso operation middleware
+func (sh *strictHandler) GetAdminSettingsSso(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminSettingsSsoRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminSettingsSso(ctx, request.(GetAdminSettingsSsoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminSettingsSso")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminSettingsSsoResponseObject); ok {
+		if err := validResponse.VisitGetAdminSettingsSsoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAdminSettingsSso operation middleware
+func (sh *strictHandler) PutAdminSettingsSso(w http.ResponseWriter, r *http.Request) {
+	var request PutAdminSettingsSsoRequestObject
+
+	var body PutAdminSettingsSsoJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAdminSettingsSso(ctx, request.(PutAdminSettingsSsoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAdminSettingsSso")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAdminSettingsSsoResponseObject); ok {
+		if err := validResponse.VisitPutAdminSettingsSsoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetAdminUsers operation middleware
 func (sh *strictHandler) GetAdminUsers(w http.ResponseWriter, r *http.Request, params GetAdminUsersParams) {
 	var request GetAdminUsersRequestObject
@@ -29829,6 +30661,32 @@ func (sh *strictHandler) PostAdminUserPassword(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostAdminUserPasswordResponseObject); ok {
 		if err := validResponse.VisitPostAdminUserPasswordResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminUserSso operation middleware
+func (sh *strictHandler) DeleteAdminUserSso(w http.ResponseWriter, r *http.Request, id ID) {
+	var request DeleteAdminUserSsoRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminUserSso(ctx, request.(DeleteAdminUserSsoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminUserSso")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminUserSsoResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminUserSsoResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -30058,6 +30916,61 @@ func (sh *strictHandler) PostRequestVerification(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostRequestVerificationResponseObject); ok {
 		if err := validResponse.VisitPostRequestVerificationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAuthSsoConnect operation middleware
+func (sh *strictHandler) GetAuthSsoConnect(w http.ResponseWriter, r *http.Request) {
+	var request GetAuthSsoConnectRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAuthSsoConnect(ctx, request.(GetAuthSsoConnectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAuthSsoConnect")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAuthSsoConnectResponseObject); ok {
+		if err := validResponse.VisitGetAuthSsoConnectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAuthSsoConnect operation middleware
+func (sh *strictHandler) PostAuthSsoConnect(w http.ResponseWriter, r *http.Request) {
+	var request PostAuthSsoConnectRequestObject
+
+	var body PostAuthSsoConnectJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAuthSsoConnect(ctx, request.(PostAuthSsoConnectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAuthSsoConnect")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAuthSsoConnectResponseObject); ok {
+		if err := validResponse.VisitPostAuthSsoConnectResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

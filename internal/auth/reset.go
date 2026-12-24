@@ -47,6 +47,10 @@ func (s *Service) CreateReset(ctx context.Context, email string) (token, to stri
 		if err != nil {
 			return err
 		}
+		// A member's password is no use while only SSO is allowed.
+		if only, err := ssoOnly(ctx, tx, u.IsAdmin); err != nil || only {
+			return err
+		}
 		tok, hash, err := newToken()
 		if err != nil {
 			return err

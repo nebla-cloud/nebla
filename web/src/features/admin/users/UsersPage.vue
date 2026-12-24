@@ -39,6 +39,7 @@ import {
   PER_PAGE,
   useAdminUsers,
   useDisableTotp,
+  useDisconnectSso,
   useRemovePasskeys,
   type AdminUser,
 } from './queries'
@@ -61,12 +62,14 @@ usePageClamp(
 
 const disableTotp = useDisableTotp()
 const removePasskeys = useRemovePasskeys()
+const disconnectSso = useDisconnectSso()
 
 const formOpen = ref(false)
 const editing = ref<AdminUser | undefined>()
 const resetOpen = ref(false)
 const totpOpen = ref(false)
 const passkeysOpen = ref(false)
+const ssoOpen = ref(false)
 const deleteOpen = ref(false)
 const target = ref<AdminUser | null>(null)
 
@@ -103,6 +106,13 @@ function menu(u: AdminUser) {
       label: 'Remove passkeys',
       icon: 'i-lucide-fingerprint',
       onSelect: () => act(u, passkeysOpen),
+    })
+  }
+  if (u.sso_connected) {
+    items.push({
+      label: 'Disconnect single sign-on',
+      icon: 'i-lucide-unlink',
+      onSelect: () => act(u, ssoOpen),
     })
   }
   return [
@@ -181,6 +191,9 @@ async function run(
             <td :class="td">
               <UBadge v-if="u.is_admin" color="primary" variant="subtle">Admin</UBadge>
               <span v-else class="text-muted">User</span>
+              <UBadge v-if="u.sso_connected" color="neutral" variant="subtle" class="ms-1.5"
+                >SSO</UBadge
+              >
             </td>
             <td :class="[td, 'text-muted']">
               <span
@@ -228,6 +241,21 @@ async function run(
           (id) => disableTotp.mutateAsync(id),
           () => (totpOpen = false),
           (u) => `Two-factor is off for ${label(u)}`,
+        )
+      "
+    />
+    <ConfirmDialog
+      v-model:open="ssoOpen"
+      :title="`Disconnect single sign-on for ${target ? label(target) : ''}?`"
+      body="They'll be signed out. To connect again they need their Nebla password or a passkey, so set a password first if they don't have one."
+      confirm-label="Disconnect"
+      danger
+      :loading="disconnectSso.isPending.value"
+      @confirm="
+        run(
+          (id) => disconnectSso.mutateAsync(id),
+          () => (ssoOpen = false),
+          (u) => `Disconnected single sign-on for ${label(u)}`,
         )
       "
     />

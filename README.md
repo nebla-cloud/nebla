@@ -185,11 +185,16 @@ and open the generated file. This sends no mail.
 Admins set these under **Admin → Settings → Sign-in**. Both start off.
 
 - **Two-factor authentication** can be required for admins or for everyone. A password sign-in then needs an
-  authenticator app, and signing in with a passkey counts on its own. Anyone without an app is asked to set one up
+  authenticator app, and signing in with a passkey or single sign-on counts on its own. Anyone without an app is asked to set one up
   the next time they load a page. API tokens keep working.
 - **Allowed email domains** limits new accounts to the domains you list, including invitations and accounts an admin
   creates. Subdomains aren't included, and existing accounts keep access. Without email set up, addresses aren't
   verified, so set up email first if you rely on this.
+
+### Single sign-on
+
+People can log in with your own OpenID Connect provider, such as Authentik, Keycloak, Authelia or Pocket ID. Set it up
+under **Admin → Settings → Sign-in**; there are no environment variables. See the [single sign-on guide](docs/sso.md).
 
 ### Backup storage
 
@@ -271,7 +276,7 @@ go test -tags e2e -timeout 60m -v ./internal/e2e/
 
 The API, jobs, reconciler, console proxy and metrics are done, and the web panel covers them:
 
-- first-admin setup, login with passwords, TOTP and passkeys, and account settings
+- first-admin setup, login with passwords, TOTP, passkeys and [single sign-on](docs/sso.md), and account settings
 - projects, members and invites, API tokens and SSH keys
 - servers: create, power actions, rebuild, change type, the web console, metrics graphs and activity
 - volumes: extra disks that attach to servers and keep their data when detached ([guide](docs/volumes.md))

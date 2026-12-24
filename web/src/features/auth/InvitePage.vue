@@ -27,7 +27,10 @@ import { api, reportUnauthorized } from '@/api/client'
 import { ApiError, errorMessage, unwrap } from '@/api/errors'
 import type { InvitePreview } from '@/api/types'
 import AuthLayout from '@/layouts/AuthLayout.vue'
+import OrDivider from './OrDivider.vue'
 import RequestVerification from './RequestVerification.vue'
+import SsoButton from './SsoButton.vue'
+import { ssoErrorText } from './sso'
 import { useVerificationLink } from './verification'
 import { roleLabel } from '@/lib/roles'
 import { useSession } from '@/lib/session'
@@ -57,9 +60,18 @@ const sameEmail = computed(
     me.value.email.toLowerCase() === invite.value.email.toLowerCase(),
 )
 
+const offerSso = computed(
+  () =>
+    !me.value &&
+    !!manifest.value?.sso &&
+    !manifest.value.sso.only &&
+    !invite.value?.account_exists &&
+    !invite.value?.email_domain_blocked,
+)
 const form = reactive({ name: '', password: '' })
 const busy = ref(false)
-const error = ref<string | null>(null)
+const error = ref<string | null>(ssoErrorText(route.query.sso_error))
+const ssoOnly = computed(() => !!manifest.value?.sso?.only)
 
 async function accept(body?: { name: string; password: string; verification_token?: string }) {
   if (busy.value) return
@@ -155,6 +167,11 @@ function create() {
       >
         Log in to accept
       </UButton>
+      <SsoButton
+        v-else-if="ssoOnly && !invite.email_domain_blocked"
+        primary
+        :next="`/invite/${token}`"
+      />
       <RequestVerification
         v-else-if="invite.can_create_account && manifest?.email_verification && !link.token"
         :key="token"
@@ -212,6 +229,10 @@ function create() {
       <p v-else class="text-sm text-muted">
         Ask the person who invited you to have an admin create your account.
       </p>
+      <template v-if="offerSso">
+        <OrDivider />
+        <SsoButton :next="`/invite/${token}`" :disabled="busy" />
+      </template>
     </div>
   </AuthLayout>
 </template>

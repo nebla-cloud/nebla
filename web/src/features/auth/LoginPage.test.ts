@@ -560,3 +560,46 @@ it('only shows the activation screen when login explicitly requires email verifi
   expect(wrapper.text()).toContain('Resend verification email')
   expect(wrapper.text()).toContain('user@example.test')
 })
+
+describe('single sign-on', () => {
+  const ssoLink = (w: {
+    findAll: (s: string) => { text(): string; attributes(k: string): string | undefined }[]
+  }) => w.findAll('a').find((a) => a.text() === 'Continue with Authentik')
+
+  async function open(only: boolean, path = '/login') {
+    await loadSession(true, location.origin, true)
+    useSession().manifest.value!.sso = { name: 'Authentik', only }
+    const stub = { render: () => null }
+    const router = testRouter([
+      { path: '/login', name: 'login', component: LoginPage },
+      { path: '/signup', name: 'signup', component: stub },
+      { path: '/forgot-password', name: 'forgot-password', component: stub },
+    ])
+    await router.push(path)
+    const { wrapper } = mountApp(LoginPage, { router })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('is offered next to the password, keeping next', async () => {
+    const wrapper = await open(false, '/login?next=/p/4/servers')
+    expect(wrapper.find('input[name="password"]').exists()).toBe(true)
+    expect(ssoLink(wrapper)!.attributes('href')).toBe('/v1/auth/sso/start?next=%2Fp%2F4%2Fservers')
+    wrapper.unmount()
+  })
+
+  it('is the only way in when the panel says so, with a way in for admins', async () => {
+    const wrapper = await open(true, '/login?sso_error=sso_cancelled&next=//evil.example')
+    expect(wrapper.text()).toContain('The sign-in was cancelled.')
+    expect(ssoLink(wrapper)!.attributes('href')).toBe('/v1/auth/sso/start')
+    for (const hidden of ['Forgot password?', 'Create an account', 'passkey'])
+      expect(wrapper.text()).not.toContain(hidden)
+    expect(wrapper.find('input').exists()).toBe(false)
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Admin sign-in')!
+      .trigger('click')
+    expect(wrapper.find('input[name="password"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+})

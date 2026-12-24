@@ -33,6 +33,12 @@ func apiUser(u auth.User) apigen.User {
 	if u.SetupRequired {
 		out.TwoFactorSetupRequired = new(true)
 	}
+	if u.SSOConnected {
+		out.SsoConnected = new(true)
+	}
+	if !u.HasPassword {
+		out.PasswordMissing = new(true)
+	}
 	return out
 }
 

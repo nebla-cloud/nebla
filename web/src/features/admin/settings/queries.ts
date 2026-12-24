@@ -98,3 +98,40 @@ export function useTestEmail() {
     },
   })
 }
+
+export type SsoSettings = components['schemas']['SsoSettings']
+export type SsoSettingsInput = components['schemas']['SsoSettingsInput']
+
+const ssoKey = ['admin', 'settings', 'sso']
+
+export function useSsoSettings() {
+  return useQuery({
+    queryKey: ssoKey,
+    queryFn: async (): Promise<SsoSettings> => unwrap(await api.GET('/admin/settings/sso')),
+  })
+}
+
+export function useSaveSso() {
+  const qc = useQueryClient()
+  const session = useSession()
+  return useMutation({
+    mutationFn: async (body: SsoSettingsInput): Promise<SsoSettings> =>
+      unwrap(await api.PUT('/admin/settings/sso', { body })),
+    onSuccess: (data) => {
+      qc.setQueryData(ssoKey, data)
+      refreshSession(session)
+    },
+  })
+}
+
+export function useRemoveSso() {
+  const qc = useQueryClient()
+  const session = useSession()
+  return useMutation({
+    mutationFn: async () => unwrap(await api.DELETE('/admin/settings/sso')),
+    onSuccess: async () => {
+      refreshSession(session)
+      await qc.invalidateQueries({ queryKey: ssoKey })
+    },
+  })
+}

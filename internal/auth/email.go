@@ -100,6 +100,11 @@ func issue(ctx context.Context, db *ent.Client, email string, purpose ev.Purpose
 
 // RequestRegistration sends proof only to the address that will own the account.
 func (s *Service) RequestRegistration(ctx context.Context, email, invite string) error {
+	if only, err := ssoOnly(ctx, s.db, false); err != nil {
+		return err
+	} else if only {
+		return ErrSSORequired
+	}
 	if err := CheckEmailDomain(ctx, s.db, email); err != nil {
 		return err
 	}
@@ -141,6 +146,11 @@ func (e *emailService) sendProof(ctx context.Context, to string, m mail.Message)
 
 // RegisterTx redeems proof in the same transaction as the user and any membership.
 func (s *Service) RegisterTx(ctx context.Context, tx *ent.Client, email, pw, name, invite, proof string) (User, error) {
+	if only, err := ssoOnly(ctx, tx, false); err != nil {
+		return User{}, err
+	} else if only {
+		return User{}, ErrSSORequired
+	}
 	on, err := s.emailOn(ctx, tx)
 	if err != nil {
 		return User{}, err

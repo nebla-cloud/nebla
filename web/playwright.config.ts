@@ -70,7 +70,9 @@ export default defineConfig({
     { name: 'enroll', testMatch: /enroll\.spec\.ts/, dependencies: ['people'] },
     { name: 'passkeys', testMatch: /passkeys\.spec\.ts/, dependencies: ['enroll'] },
     { name: 'admin', testMatch: /admin\.spec\.ts/, dependencies: ['passkeys'] },
+    // Sets up a fake identity provider and removes it again.
+    { name: 'sso', testMatch: /sso\.spec\.ts/, dependencies: ['admin'] },
     // Saves email settings, which turn on verification, so it runs last and removes them again.
-    { name: 'email', testMatch: /email\.spec\.ts/, dependencies: ['admin'] },
+    { name: 'email', testMatch: /email\.spec\.ts/, dependencies: ['sso'] },
   ],
 })

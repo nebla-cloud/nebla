@@ -33237,6 +33237,8 @@ type UserMutation struct {
 	totp_pending_secret *string
 	totp_enabled        *bool
 	webauthn_handle     *[]byte
+	sso_issuer          *string
+	sso_subject         *string
 	created_at          *time.Time
 	clearedFields       map[string]struct{}
 	done                bool
@@ -33675,6 +33677,104 @@ func (m *UserMutation) ResetWebauthnHandle() {
 	delete(m.clearedFields, user.FieldWebauthnHandle)
 }
 
+// SetSSOIssuer sets the "sso_issuer" field.
+func (m *UserMutation) SetSSOIssuer(s string) {
+	m.sso_issuer = &s
+}
+
+// SSOIssuer returns the value of the "sso_issuer" field in the mutation.
+func (m *UserMutation) SSOIssuer() (r string, exists bool) {
+	v := m.sso_issuer
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSSOIssuer returns the old "sso_issuer" field's value of the User entity.
+// If the User object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserMutation) OldSSOIssuer(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSSOIssuer is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSSOIssuer requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSSOIssuer: %w", err)
+	}
+	return oldValue.SSOIssuer, nil
+}
+
+// ClearSSOIssuer clears the value of the "sso_issuer" field.
+func (m *UserMutation) ClearSSOIssuer() {
+	m.sso_issuer = nil
+	m.clearedFields[user.FieldSSOIssuer] = struct{}{}
+}
+
+// SSOIssuerCleared returns if the "sso_issuer" field was cleared in this mutation.
+func (m *UserMutation) SSOIssuerCleared() bool {
+	_, ok := m.clearedFields[user.FieldSSOIssuer]
+	return ok
+}
+
+// ResetSSOIssuer resets all changes to the "sso_issuer" field.
+func (m *UserMutation) ResetSSOIssuer() {
+	m.sso_issuer = nil
+	delete(m.clearedFields, user.FieldSSOIssuer)
+}
+
+// SetSSOSubject sets the "sso_subject" field.
+func (m *UserMutation) SetSSOSubject(s string) {
+	m.sso_subject = &s
+}
+
+// SSOSubject returns the value of the "sso_subject" field in the mutation.
+func (m *UserMutation) SSOSubject() (r string, exists bool) {
+	v := m.sso_subject
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSSOSubject returns the old "sso_subject" field's value of the User entity.
+// If the User object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserMutation) OldSSOSubject(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSSOSubject is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSSOSubject requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSSOSubject: %w", err)
+	}
+	return oldValue.SSOSubject, nil
+}
+
+// ClearSSOSubject clears the value of the "sso_subject" field.
+func (m *UserMutation) ClearSSOSubject() {
+	m.sso_subject = nil
+	m.clearedFields[user.FieldSSOSubject] = struct{}{}
+}
+
+// SSOSubjectCleared returns if the "sso_subject" field was cleared in this mutation.
+func (m *UserMutation) SSOSubjectCleared() bool {
+	_, ok := m.clearedFields[user.FieldSSOSubject]
+	return ok
+}
+
+// ResetSSOSubject resets all changes to the "sso_subject" field.
+func (m *UserMutation) ResetSSOSubject() {
+	m.sso_subject = nil
+	delete(m.clearedFields, user.FieldSSOSubject)
+}
+
 // SetCreatedAt sets the "created_at" field.
 func (m *UserMutation) SetCreatedAt(t time.Time) {
 	m.created_at = &t
@@ -33745,7 +33845,7 @@ func (m *UserMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UserMutation) Fields() []string {
-	fields := make([]string, 0, 9)
+	fields := make([]string, 0, 11)
 	if m.email != nil {
 		fields = append(fields, user.FieldEmail)
 	}
@@ -33769,6 +33869,12 @@ func (m *UserMutation) Fields() []string {
 	}
 	if m.webauthn_handle != nil {
 		fields = append(fields, user.FieldWebauthnHandle)
+	}
+	if m.sso_issuer != nil {
+		fields = append(fields, user.FieldSSOIssuer)
+	}
+	if m.sso_subject != nil {
+		fields = append(fields, user.FieldSSOSubject)
 	}
 	if m.created_at != nil {
 		fields = append(fields, user.FieldCreatedAt)
@@ -33797,6 +33903,10 @@ func (m *UserMutation) Field(name string) (ent.Value, bool) {
 		return m.TotpEnabled()
 	case user.FieldWebauthnHandle:
 		return m.WebauthnHandle()
+	case user.FieldSSOIssuer:
+		return m.SSOIssuer()
+	case user.FieldSSOSubject:
+		return m.SSOSubject()
 	case user.FieldCreatedAt:
 		return m.CreatedAt()
 	}
@@ -33824,6 +33934,10 @@ func (m *UserMutation) OldField(ctx context.Context, name string) (ent.Value, er
 		return m.OldTotpEnabled(ctx)
 	case user.FieldWebauthnHandle:
 		return m.OldWebauthnHandle(ctx)
+	case user.FieldSSOIssuer:
+		return m.OldSSOIssuer(ctx)
+	case user.FieldSSOSubject:
+		return m.OldSSOSubject(ctx)
 	case user.FieldCreatedAt:
 		return m.OldCreatedAt(ctx)
 	}
@@ -33891,6 +34005,20 @@ func (m *UserMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetWebauthnHandle(v)
 		return nil
+	case user.FieldSSOIssuer:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSSOIssuer(v)
+		return nil
+	case user.FieldSSOSubject:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSSOSubject(v)
+		return nil
 	case user.FieldCreatedAt:
 		v, ok := value.(time.Time)
 		if !ok {
@@ -33937,6 +34065,12 @@ func (m *UserMutation) ClearedFields() []string {
 	if m.FieldCleared(user.FieldWebauthnHandle) {
 		fields = append(fields, user.FieldWebauthnHandle)
 	}
+	if m.FieldCleared(user.FieldSSOIssuer) {
+		fields = append(fields, user.FieldSSOIssuer)
+	}
+	if m.FieldCleared(user.FieldSSOSubject) {
+		fields = append(fields, user.FieldSSOSubject)
+	}
 	return fields
 }
 
@@ -33959,6 +34093,12 @@ func (m *UserMutation) ClearField(name string) error {
 		return nil
 	case user.FieldWebauthnHandle:
 		m.ClearWebauthnHandle()
+		return nil
+	case user.FieldSSOIssuer:
+		m.ClearSSOIssuer()
+		return nil
+	case user.FieldSSOSubject:
+		m.ClearSSOSubject()
 		return nil
 	}
 	return fmt.Errorf("unknown User nullable field %s", name)
@@ -33991,6 +34131,12 @@ func (m *UserMutation) ResetField(name string) error {
 		return nil
 	case user.FieldWebauthnHandle:
 		m.ResetWebauthnHandle()
+		return nil
+	case user.FieldSSOIssuer:
+		m.ResetSSOIssuer()
+		return nil
+	case user.FieldSSOSubject:
+		m.ResetSSOSubject()
 		return nil
 	case user.FieldCreatedAt:
 		m.ResetCreatedAt()

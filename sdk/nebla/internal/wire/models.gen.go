@@ -1006,7 +1006,10 @@ type AdminUser struct {
 	IsAdmin      bool   `json:"is_admin"`
 	Name         string `json:"name"`
 	PasskeyCount int    `json:"passkey_count"`
-	TotpEnabled  bool   `json:"totp_enabled"`
+
+	// SsoConnected The account is connected to single sign-on.
+	SsoConnected *bool `json:"sso_connected,omitempty"`
+	TotpEnabled  bool  `json:"totp_enabled"`
 }
 
 // AdminUserInput defines model for AdminUserInput.
@@ -2384,6 +2387,69 @@ type SSHKey struct {
 	PublicKey   string `json:"public_key"`
 }
 
+// SsoConnect defines model for SsoConnect.
+type SsoConnect struct {
+	Email       string `json:"email"`
+	HasPasskeys bool   `json:"has_passkeys"`
+	HasPassword bool   `json:"has_password"`
+
+	// Next Where in the panel to go afterwards.
+	Next string `json:"next"`
+}
+
+// SsoConnectInput defines model for SsoConnectInput.
+type SsoConnectInput struct {
+	ChallengeID *string                 `json:"challenge_id,omitempty"`
+	Credential  *map[string]interface{} `json:"credential,omitempty"`
+	Password    *string                 `json:"password,omitempty"`
+	TotpCode    *string                 `json:"totp_code,omitempty"`
+}
+
+// SsoSettings defines model for SsoSettings.
+type SsoSettings struct {
+	// CallbackURL The address to register with the provider.
+	CallbackURL string `json:"callback_url"`
+	ClientID    string `json:"client_id"`
+	Configured  bool   `json:"configured"`
+
+	// CreateAccounts People without an account get one on their first sign-in.
+	CreateAccounts bool `json:"create_accounts"`
+
+	// Issuer The provider's address.
+	Issuer string `json:"issuer"`
+
+	// Name Shown on the login button.
+	Name string `json:"name"`
+
+	// NeedsSecret The saved client secret can't be read, so it has to be entered again.
+	NeedsSecret bool `json:"needs_secret"`
+
+	// Only Members can only sign in with single sign-on. Admins can still use a password or passkey.
+	Only      bool `json:"only"`
+	SecretSet bool `json:"secret_set"`
+
+	// Tested Someone has signed in with this address and client ID, so only can be turned on.
+	Tested bool `json:"tested"`
+
+	// TrustEmail Accept email addresses the provider doesn't mark as verified.
+	TrustEmail bool `json:"trust_email"`
+}
+
+// SsoSettingsInput defines model for SsoSettingsInput.
+type SsoSettingsInput struct {
+	ClientID string `json:"client_id"`
+
+	// ClientSecret Leave out to keep the saved one. Required when the address changes.
+	ClientSecret   *string `json:"client_secret,omitempty"`
+	CreateAccounts bool    `json:"create_accounts"`
+	Issuer         string  `json:"issuer"`
+	Name           string  `json:"name"`
+
+	// Only Turned off when the address or client ID changes.
+	Only       bool `json:"only"`
+	TrustEmail bool `json:"trust_email"`
+}
+
 // TokenPermission defines model for TokenPermission.
 type TokenPermission string
 
@@ -2424,15 +2490,29 @@ type UIManifest struct {
 	PasswordResetEnabled bool `json:"password_reset_enabled"`
 	SetupRequired        bool `json:"setup_required"`
 	SignupEnabled        bool `json:"signup_enabled"`
+
+	// Sso Present when single sign-on is set up.
+	Sso *struct {
+		Name string `json:"name"`
+
+		// Only Members can only sign in this way.
+		Only bool `json:"only"`
+	} `json:"sso,omitempty"`
 }
 
 // User defines model for User.
 type User struct {
-	Email       string `json:"email"`
-	ID          int64  `json:"id"`
-	IsAdmin     bool   `json:"is_admin"`
-	Name        string `json:"name"`
-	TotpEnabled bool   `json:"totp_enabled"`
+	Email   string `json:"email"`
+	ID      int64  `json:"id"`
+	IsAdmin bool   `json:"is_admin"`
+	Name    string `json:"name"`
+
+	// PasswordMissing The account has no password, because single sign-on created it.
+	PasswordMissing *bool `json:"password_missing,omitempty"`
+
+	// SsoConnected The account is connected to single sign-on.
+	SsoConnected *bool `json:"sso_connected,omitempty"`
+	TotpEnabled  bool  `json:"totp_enabled"`
 
 	// TwoFactorSetupRequired The panel requires two-factor and this session doesn't have it. Until the user sets it up, other calls return two_factor_setup_required (403).
 	TwoFactorSetupRequired *bool `json:"two_factor_setup_required,omitempty"`
@@ -3048,6 +3128,9 @@ type PutAdminSettingsEmailJSONRequestBody = EmailSettingsInput
 // PostAdminSettingsEmailTestJSONRequestBody defines body for PostAdminSettingsEmailTest for application/json ContentType.
 type PostAdminSettingsEmailTestJSONRequestBody = EmailSettingsInput
 
+// PutAdminSettingsSsoJSONRequestBody defines body for PutAdminSettingsSso for application/json ContentType.
+type PutAdminSettingsSsoJSONRequestBody = SsoSettingsInput
+
 // PostAdminUsersJSONRequestBody defines body for PostAdminUsers for application/json ContentType.
 type PostAdminUsersJSONRequestBody PostAdminUsersJSONBody
 
@@ -3071,6 +3154,9 @@ type PostAuthPasswordResetJSONRequestBody PostAuthPasswordResetJSONBody
 
 // PostRequestVerificationJSONRequestBody defines body for PostRequestVerification for application/json ContentType.
 type PostRequestVerificationJSONRequestBody PostRequestVerificationJSONBody
+
+// PostAuthSsoConnectJSONRequestBody defines body for PostAuthSsoConnect for application/json ContentType.
+type PostAuthSsoConnectJSONRequestBody = SsoConnectInput
 
 // PostAuthTotpDisableJSONRequestBody defines body for PostAuthTotpDisable for application/json ContentType.
 type PostAuthTotpDisableJSONRequestBody = TotpDisable

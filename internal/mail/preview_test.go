@@ -40,7 +40,7 @@ func TestPreviewMessages(t *testing.T) {
 		RoleChanged(base+"/p/12/servers", "hexy-lab", "read_only"),
 		AccessRemoved("hexy-lab"),
 	}
-	for _, event := range []Event{PasswordChanged, PasswordReset, EmailChanged, TOTPEnabled, TOTPDisabled, TOTPReset, PasskeyAdded, PasskeyRemoved, PasskeysReset} {
+	for _, event := range []Event{PasswordChanged, PasswordReset, EmailChanged, TOTPEnabled, TOTPDisabled, TOTPReset, PasskeyAdded, PasskeyRemoved, PasskeysReset, SSOConnected, SSODisconnected} {
 		samples = append(samples, Security(event, when))
 	}
 	var previews []map[string]string

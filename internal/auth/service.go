@@ -31,6 +31,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/user"
 	"github.com/nebla-cloud/nebla/internal/ext"
 	"github.com/nebla-cloud/nebla/internal/mail"
+	"github.com/nebla-cloud/nebla/internal/sso"
 )
 
 type User struct {
@@ -41,10 +42,13 @@ type User struct {
 	TOTPEnabled bool
 	// SetupRequired holds the session until the user sets up two-factor; only UserFromSession fills it in.
 	SetupRequired bool
+	HasPassword   bool
+	SSOConnected  bool
 }
 
 func toUser(u *ent.User) User {
-	return User{ID: u.ID, Email: u.Email, Name: u.Name, IsAdmin: u.IsAdmin, TOTPEnabled: u.TotpEnabled}
+	return User{ID: u.ID, Email: u.Email, Name: u.Name, IsAdmin: u.IsAdmin, TOTPEnabled: u.TotpEnabled,
+		HasPassword: u.PasswordHash != "", SSOConnected: u.SSOIssuer != nil}
 }
 
 type Service struct {
@@ -221,6 +225,15 @@ func (s *Service) Login(ctx context.Context, email, pw, code string) (string, er
 	if err != nil {
 		return "", err
 	}
+	return s.passwordSession(ctx, u, pw, code, nil)
+}
+
+// passwordSession checks u's password and code, then starts a session and makes the connection, if any.
+func (s *Service) passwordSession(ctx context.Context, u *ent.User, pw, code string, connect *sso.Pending) (string, error) {
+	if u.PasswordHash == "" {
+		VerifyPassword(ctx, s.dummyHash, pw)
+		return "", errInvalidCreds
+	}
 	if !VerifyPassword(ctx, u.PasswordHash, pw) {
 		return "", errInvalidCreds
 	}
@@ -233,7 +246,7 @@ func (s *Service) Login(ctx context.Context, email, pw, code string) (string, er
 		}
 	}
 	var tok string
-	err = s.inTx(ctx, func(tx *ent.Client) error {
+	err := s.inTx(ctx, func(tx *ent.Client) error {
 		// Re-read under lock so a password or TOTP change that committed meanwhile wins.
 		cur, err := tx.User.Query().Where(user.ID(u.ID)).ForUpdate().Only(ctx)
 		if ent.IsNotFound(err) {
@@ -245,10 +258,7 @@ func (s *Service) Login(ctx context.Context, email, pw, code string) (string, er
 		if cur.Email != u.Email || cur.PasswordHash != u.PasswordHash || cur.TotpEnabled != u.TotpEnabled || !sameSecret(cur.TotpSecret, u.TotpSecret) {
 			return errInvalidCreds
 		}
-		if err := s.checkActivation(ctx, tx, u.ID); err != nil {
-			return err
-		}
-		tok, err = createSession(ctx, tx, u.ID, session.MethodPassword)
+		tok, err = s.startSession(ctx, tx, cur, session.MethodPassword, connect)
 		return err
 	})
 	return tok, err
@@ -273,7 +283,11 @@ func createSession(ctx context.Context, db *ent.Client, userID int64, method ses
 	if err != nil {
 		return "", err
 	}
-	err = db.Session.Create().SetID(hash).SetUserID(userID).SetMethod(method).SetExpiresAt(time.Now().Add(SessionTTL)).Exec(ctx)
+	ttl := SessionTTL
+	if method == session.MethodSSO {
+		ttl = SSOSessionTTL
+	}
+	err = db.Session.Create().SetID(hash).SetUserID(userID).SetMethod(method).SetExpiresAt(time.Now().Add(ttl)).Exec(ctx)
 	return tok, err
 }
 
@@ -294,7 +308,14 @@ func (s *Service) UserFromSession(ctx context.Context, token string) (User, erro
 		return User{}, err
 	}
 	u := toUser(row.Edges.User)
-	if !u.TOTPEnabled && row.Method != session.MethodPasskey {
+	if row.Method != session.MethodSSO {
+		if only, err := ssoOnly(ctx, s.db, u.IsAdmin); err != nil {
+			return User{}, err
+		} else if only {
+			return User{}, errUnauthorized
+		}
+	}
+	if !u.TOTPEnabled && row.Method == session.MethodPassword {
 		if u.SetupRequired, err = twoFactorRequired(ctx, s.db, u.IsAdmin); err != nil {
 			return User{}, err
 		}

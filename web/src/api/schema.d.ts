@@ -297,6 +297,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/sso/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The account waiting to be connected to the single sign-on that just finished
+         * @description Reads the cookie the sign-in left. Errors: sso_expired (422).
+         */
+        get: operations["getAuthSsoConnect"];
+        put?: never;
+        /**
+         * Confirm the connection with the account's password or a passkey and set the session cookie
+         * @description Send password, and totp_code if the account uses one, or challenge_id and credential from a passkey login. Errors: sso_expired (422), sso_already_connected and sso_account_mismatch (409), and those of the login endpoints.
+         */
+        post: operations["postAuthSsoConnect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/passkeys": {
         parameters: {
             query?: never;
@@ -422,6 +446,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/settings/sso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the single sign-on settings */
+        get: operations["getAdminSettingsSso"];
+        /**
+         * Save the single sign-on settings
+         * @description Contacts the provider first when the address, client ID or secret changed. Errors: sso_provider_failed (422, no provider answered correctly), secret_required (422) and sso_not_tested (422, only can be turned on after someone has signed in with these settings).
+         */
+        put: operations["putAdminSettingsSso"];
+        post?: never;
+        /** Turn single sign-on off and forget its settings */
+        delete: operations["deleteAdminSettingsSso"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/users": {
         parameters: {
             query?: never;
@@ -512,6 +558,25 @@ export interface paths {
         post?: never;
         /** Remove all of a user's passkeys and sign them out */
         delete: operations["deleteAdminUserPasskeys"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{id}/sso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnect a user's single sign-on and sign them out */
+        delete: operations["deleteAdminUserSso"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2532,6 +2597,10 @@ export interface components {
             totp_enabled: boolean;
             /** @description The panel requires two-factor and this session doesn't have it. Until the user sets it up, other calls return two_factor_setup_required (403). */
             two_factor_setup_required?: boolean;
+            /** @description The account is connected to single sign-on. */
+            sso_connected?: boolean;
+            /** @description The account has no password, because single sign-on created it. */
+            password_missing?: boolean;
         };
         AdminUser: {
             /** Format: int64 */
@@ -2541,6 +2610,55 @@ export interface components {
             is_admin: boolean;
             totp_enabled: boolean;
             passkey_count: number;
+            /** @description The account is connected to single sign-on. */
+            sso_connected?: boolean;
+        };
+        SsoSettings: {
+            configured: boolean;
+            /** @description Shown on the login button. */
+            name: string;
+            /** @description The provider's address. */
+            issuer: string;
+            client_id: string;
+            secret_set: boolean;
+            /** @description The saved client secret can't be read, so it has to be entered again. */
+            needs_secret: boolean;
+            /** @description People without an account get one on their first sign-in. */
+            create_accounts: boolean;
+            /** @description Accept email addresses the provider doesn't mark as verified. */
+            trust_email: boolean;
+            /** @description Members can only sign in with single sign-on. Admins can still use a password or passkey. */
+            only: boolean;
+            /** @description Someone has signed in with this address and client ID, so only can be turned on. */
+            tested: boolean;
+            /** @description The address to register with the provider. */
+            callback_url: string;
+        };
+        SsoSettingsInput: {
+            name: string;
+            issuer: string;
+            client_id: string;
+            /** @description Leave out to keep the saved one. Required when the address changes. */
+            client_secret?: string;
+            create_accounts: boolean;
+            trust_email: boolean;
+            /** @description Turned off when the address or client ID changes. */
+            only: boolean;
+        };
+        SsoConnect: {
+            email: string;
+            has_password: boolean;
+            has_passkeys: boolean;
+            /** @description Where in the panel to go afterwards. */
+            next: string;
+        };
+        SsoConnectInput: {
+            password?: string;
+            totp_code?: string;
+            challenge_id?: string;
+            credential?: {
+                [key: string]: unknown;
+            };
         };
         AdminUserInput: {
             name: string;
@@ -2672,6 +2790,12 @@ export interface components {
             email_verification?: boolean;
             /** @description Outgoing email is configured and readable, so people can reset a forgotten password by email. */
             password_reset_enabled: boolean;
+            /** @description Present when single sign-on is set up. */
+            sso?: {
+                name: string;
+                /** @description Members can only sign in this way. */
+                only: boolean;
+            };
             branding: {
                 product_name: string;
                 logo_url: string;
@@ -4309,6 +4433,60 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getAuthSsoConnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoConnect"];
+                };
+            };
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    postAuthSsoConnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SsoConnectInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     getMePasskeys: {
         parameters: {
             query?: never;
@@ -4591,6 +4769,78 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getAdminSettingsSso: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoSettings"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putAdminSettingsSso: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SsoSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoSettings"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteAdminSettingsSso: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     getAdminUsers: {
         parameters: {
             query?: {
@@ -4773,6 +5023,31 @@ export interface operations {
         };
     };
     deleteAdminUserPasskeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteAdminUserSso: {
         parameters: {
             query?: never;
             header?: never;

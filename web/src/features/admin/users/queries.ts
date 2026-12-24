@@ -60,6 +60,7 @@ export function useUpdateUser() {
     onSuccess: async (u) => {
       if (u.id === me.value?.id) {
         setMe({
+          ...me.value,
           id: u.id,
           name: u.name,
           email: u.email,
@@ -91,6 +92,15 @@ export function useDisableTotp() {
   return useMutation({
     mutationFn: async (id: number) =>
       unwrap(await api.DELETE('/admin/users/{id}/totp', { params: { path: { id } } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: key }),
+  })
+}
+
+export function useDisconnectSso() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) =>
+      unwrap(await api.DELETE('/admin/users/{id}/sso', { params: { path: { id } } })),
     onSuccess: () => qc.invalidateQueries({ queryKey: key }),
   })
 }

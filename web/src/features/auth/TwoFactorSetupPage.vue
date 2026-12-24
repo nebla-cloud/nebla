@@ -99,6 +99,9 @@ function logOut() {
       <p v-if="manifest?.passkey_origin" class="mb-2">
         Have a passkey? Log out, then sign in with it.
       </p>
+      <p v-if="manifest?.sso && me?.sso_connected" class="mb-2">
+        Or log out, then continue with {{ manifest.sso.name }}.
+      </p>
       <button
         type="button"
         class="cursor-pointer font-medium text-primary"

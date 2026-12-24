@@ -164,6 +164,8 @@ var (
 	PasskeyAdded    = Event{"Passkey added", "A new passkey can now be used to log in to your Nebla account."}
 	PasskeyRemoved  = Event{"Passkey removed", "The removed passkey can no longer be used to log in to your Nebla account."}
 	PasskeysReset   = Event{"Passkeys removed", "A panel administrator removed all your passkeys and signed you out. Use your password to log in."}
+	SSOConnected    = Event{"Single sign-on connected", "You can now log in to your Nebla account with single sign-on."}
+	SSODisconnected = Event{"Single sign-on disconnected", "A panel administrator disconnected single sign-on from your account and signed you out."}
 )
 
 func Security(event Event, when string) Message {

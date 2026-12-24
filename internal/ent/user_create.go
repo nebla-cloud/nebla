@@ -102,6 +102,34 @@ func (_c *UserCreate) SetWebauthnHandle(v []byte) *UserCreate {
 	return _c
 }
 
+// SetSSOIssuer sets the "sso_issuer" field.
+func (_c *UserCreate) SetSSOIssuer(v string) *UserCreate {
+	_c.mutation.SetSSOIssuer(v)
+	return _c
+}
+
+// SetNillableSSOIssuer sets the "sso_issuer" field if the given value is not nil.
+func (_c *UserCreate) SetNillableSSOIssuer(v *string) *UserCreate {
+	if v != nil {
+		_c.SetSSOIssuer(*v)
+	}
+	return _c
+}
+
+// SetSSOSubject sets the "sso_subject" field.
+func (_c *UserCreate) SetSSOSubject(v string) *UserCreate {
+	_c.mutation.SetSSOSubject(v)
+	return _c
+}
+
+// SetNillableSSOSubject sets the "sso_subject" field if the given value is not nil.
+func (_c *UserCreate) SetNillableSSOSubject(v *string) *UserCreate {
+	if v != nil {
+		_c.SetSSOSubject(*v)
+	}
+	return _c
+}
+
 // SetCreatedAt sets the "created_at" field.
 func (_c *UserCreate) SetCreatedAt(v time.Time) *UserCreate {
 	_c.mutation.SetCreatedAt(v)
@@ -252,6 +280,14 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.WebauthnHandle(); ok {
 		_spec.SetField(user.FieldWebauthnHandle, field.TypeBytes, value)
 		_node.WebauthnHandle = &value
+	}
+	if value, ok := _c.mutation.SSOIssuer(); ok {
+		_spec.SetField(user.FieldSSOIssuer, field.TypeString, value)
+		_node.SSOIssuer = &value
+	}
+	if value, ok := _c.mutation.SSOSubject(); ok {
+		_spec.SetField(user.FieldSSOSubject, field.TypeString, value)
+		_node.SSOSubject = &value
 	}
 	if value, ok := _c.mutation.CreatedAt(); ok {
 		_spec.SetField(user.FieldCreatedAt, field.TypeTime, value)
@@ -420,6 +456,42 @@ func (u *UserUpsert) UpdateWebauthnHandle() *UserUpsert {
 // ClearWebauthnHandle clears the value of the "webauthn_handle" field.
 func (u *UserUpsert) ClearWebauthnHandle() *UserUpsert {
 	u.SetNull(user.FieldWebauthnHandle)
+	return u
+}
+
+// SetSSOIssuer sets the "sso_issuer" field.
+func (u *UserUpsert) SetSSOIssuer(v string) *UserUpsert {
+	u.Set(user.FieldSSOIssuer, v)
+	return u
+}
+
+// UpdateSSOIssuer sets the "sso_issuer" field to the value that was provided on create.
+func (u *UserUpsert) UpdateSSOIssuer() *UserUpsert {
+	u.SetExcluded(user.FieldSSOIssuer)
+	return u
+}
+
+// ClearSSOIssuer clears the value of the "sso_issuer" field.
+func (u *UserUpsert) ClearSSOIssuer() *UserUpsert {
+	u.SetNull(user.FieldSSOIssuer)
+	return u
+}
+
+// SetSSOSubject sets the "sso_subject" field.
+func (u *UserUpsert) SetSSOSubject(v string) *UserUpsert {
+	u.Set(user.FieldSSOSubject, v)
+	return u
+}
+
+// UpdateSSOSubject sets the "sso_subject" field to the value that was provided on create.
+func (u *UserUpsert) UpdateSSOSubject() *UserUpsert {
+	u.SetExcluded(user.FieldSSOSubject)
+	return u
+}
+
+// ClearSSOSubject clears the value of the "sso_subject" field.
+func (u *UserUpsert) ClearSSOSubject() *UserUpsert {
+	u.SetNull(user.FieldSSOSubject)
 	return u
 }
 
@@ -604,6 +676,48 @@ func (u *UserUpsertOne) UpdateWebauthnHandle() *UserUpsertOne {
 func (u *UserUpsertOne) ClearWebauthnHandle() *UserUpsertOne {
 	return u.Update(func(s *UserUpsert) {
 		s.ClearWebauthnHandle()
+	})
+}
+
+// SetSSOIssuer sets the "sso_issuer" field.
+func (u *UserUpsertOne) SetSSOIssuer(v string) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.SetSSOIssuer(v)
+	})
+}
+
+// UpdateSSOIssuer sets the "sso_issuer" field to the value that was provided on create.
+func (u *UserUpsertOne) UpdateSSOIssuer() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateSSOIssuer()
+	})
+}
+
+// ClearSSOIssuer clears the value of the "sso_issuer" field.
+func (u *UserUpsertOne) ClearSSOIssuer() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.ClearSSOIssuer()
+	})
+}
+
+// SetSSOSubject sets the "sso_subject" field.
+func (u *UserUpsertOne) SetSSOSubject(v string) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.SetSSOSubject(v)
+	})
+}
+
+// UpdateSSOSubject sets the "sso_subject" field to the value that was provided on create.
+func (u *UserUpsertOne) UpdateSSOSubject() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateSSOSubject()
+	})
+}
+
+// ClearSSOSubject clears the value of the "sso_subject" field.
+func (u *UserUpsertOne) ClearSSOSubject() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.ClearSSOSubject()
 	})
 }
 
@@ -954,6 +1068,48 @@ func (u *UserUpsertBulk) UpdateWebauthnHandle() *UserUpsertBulk {
 func (u *UserUpsertBulk) ClearWebauthnHandle() *UserUpsertBulk {
 	return u.Update(func(s *UserUpsert) {
 		s.ClearWebauthnHandle()
+	})
+}
+
+// SetSSOIssuer sets the "sso_issuer" field.
+func (u *UserUpsertBulk) SetSSOIssuer(v string) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.SetSSOIssuer(v)
+	})
+}
+
+// UpdateSSOIssuer sets the "sso_issuer" field to the value that was provided on create.
+func (u *UserUpsertBulk) UpdateSSOIssuer() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateSSOIssuer()
+	})
+}
+
+// ClearSSOIssuer clears the value of the "sso_issuer" field.
+func (u *UserUpsertBulk) ClearSSOIssuer() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.ClearSSOIssuer()
+	})
+}
+
+// SetSSOSubject sets the "sso_subject" field.
+func (u *UserUpsertBulk) SetSSOSubject(v string) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.SetSSOSubject(v)
+	})
+}
+
+// UpdateSSOSubject sets the "sso_subject" field to the value that was provided on create.
+func (u *UserUpsertBulk) UpdateSSOSubject() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateSSOSubject()
+	})
+}
+
+// ClearSSOSubject clears the value of the "sso_subject" field.
+func (u *UserUpsertBulk) ClearSSOSubject() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.ClearSSOSubject()
 	})
 }
 

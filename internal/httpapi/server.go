@@ -55,6 +55,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/settings"
 	"github.com/nebla-cloud/nebla/internal/snapshots"
 	"github.com/nebla-cloud/nebla/internal/sshkeys"
+	"github.com/nebla-cloud/nebla/internal/sso"
 	"github.com/nebla-cloud/nebla/internal/volumes"
 	"github.com/nebla-cloud/nebla/web"
 	"golang.org/x/time/rate"
@@ -101,6 +102,7 @@ type server struct {
 	log         *slog.Logger
 	auth        *auth.Service
 	passkeys    *auth.Passkeys
+	sso         *sso.Service
 	projects    *projects.Service
 	settings    *settings.Store
 	catalog     *catalog.Service
@@ -223,6 +225,7 @@ func New(deps Deps) http.Handler {
 		log:         log,
 		auth:        au,
 		passkeys:    deps.Passkeys,
+		sso:         sso.New(sso.Options{Ent: deps.Ent, Box: box, BaseURL: deps.Config.BaseURL, Logger: log}),
 		projects:    proj,
 		settings:    st,
 		catalog:     deps.Catalog,
@@ -292,6 +295,9 @@ func New(deps Deps) http.Handler {
 		BaseRouter:       api,
 		ErrorHandlerFunc: requestError,
 	})
+	// The browser is redirected through these two, so they answer with redirects instead of JSON.
+	api.Get(strings.TrimPrefix(ssoStartPath, "/v1"), limited(s.ssoStart))
+	api.Get(strings.TrimPrefix(sso.CallbackPath, "/v1"), limited(s.ssoCallback))
 	// The console websocket is outside the spec and auth: the one-time token in the path is its only credential.
 	api.Get("/console/{token}", func(w http.ResponseWriter, r *http.Request) {
 		if err := rlFrom(r.Context()).byIP(); err != nil {

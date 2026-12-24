@@ -72,6 +72,7 @@ const DefaultMethod = MethodPassword
 const (
 	MethodPassword Method = "password"
 	MethodPasskey  Method = "passkey"
+	MethodSSO      Method = "sso"
 )
 
 func (m Method) String() string {
@@ -81,7 +82,7 @@ func (m Method) String() string {
 // MethodValidator is a validator for the "method" field enum values. It is called by the builders before save.
 func MethodValidator(m Method) error {
 	switch m {
-	case MethodPassword, MethodPasskey:
+	case MethodPassword, MethodPasskey, MethodSSO:
 		return nil
 	default:
 		return fmt.Errorf("session: invalid enum value for method field: %q", m)

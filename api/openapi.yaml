@@ -341,6 +341,45 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /auth/sso/connect:
+    get:
+      operationId: getAuthSsoConnect
+      summary: The account waiting to be connected to the single sign-on that just finished
+      description: "Reads the cookie the sign-in left. Errors: sso_expired (422)."
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SsoConnect" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: postAuthSsoConnect
+      summary: Confirm the connection with the account's password or a passkey and set the session cookie
+      description: "Send password, and totp_code if the account uses one, or challenge_id and credential from a passkey login. Errors: sso_expired (422), sso_already_connected and sso_account_mismatch (409), and those of the login endpoints."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SsoConnectInput" }
+      responses:
+        "200":
+          description: OK
+          headers:
+            Set-Cookie: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /me/passkeys:
     get:
       operationId: getMePasskeys
@@ -510,6 +549,48 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /admin/settings/sso:
+    get:
+      operationId: getAdminSettingsSso
+      summary: Read the single sign-on settings
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SsoSettings" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: putAdminSettingsSso
+      summary: Save the single sign-on settings
+      description: >-
+        Contacts the provider first when the address, client ID or secret changed. Errors: sso_provider_failed (422, no provider answered correctly),
+        secret_required (422) and sso_not_tested (422, only can be turned on after someone has signed in with these settings).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SsoSettingsInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SsoSettings" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteAdminSettingsSso
+      summary: Turn single sign-on off and forget its settings
+      responses:
+        "204": { description: No content }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /admin/users:
     get:
       operationId: getAdminUsers
@@ -640,6 +721,19 @@ paths:
     delete:
       operationId: deleteAdminUserPasskeys
       summary: Remove all of a user's passkeys and sign them out
+      responses:
+        "204": { description: No content }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/users/{id}/sso:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    delete:
+      operationId: deleteAdminUserSso
+      summary: Disconnect a user's single sign-on and sign them out
       responses:
         "204": { description: No content }
         "401": { $ref: "#/components/responses/Error" }
@@ -4111,6 +4205,8 @@ components:
         is_admin: { type: boolean }
         totp_enabled: { type: boolean }
         two_factor_setup_required: { type: boolean, description: "The panel requires two-factor and this session doesn't have it. Until the user sets it up, other calls return two_factor_setup_required (403)." }
+        sso_connected: { type: boolean, description: The account is connected to single sign-on. }
+        password_missing: { type: boolean, description: "The account has no password, because single sign-on created it." }
     AdminUser:
       type: object
       required: [id, email, name, is_admin, totp_enabled, passkey_count]
@@ -4121,6 +4217,48 @@ components:
         is_admin: { type: boolean }
         totp_enabled: { type: boolean }
         passkey_count: { type: integer }
+        sso_connected: { type: boolean, description: The account is connected to single sign-on. }
+    SsoSettings:
+      type: object
+      required: [configured, name, issuer, client_id, secret_set, needs_secret, create_accounts, trust_email, only, tested, callback_url]
+      properties:
+        configured: { type: boolean }
+        name: { type: string, description: Shown on the login button. }
+        issuer: { type: string, description: The provider's address. }
+        client_id: { type: string }
+        secret_set: { type: boolean }
+        needs_secret: { type: boolean, description: "The saved client secret can't be read, so it has to be entered again." }
+        create_accounts: { type: boolean, description: "People without an account get one on their first sign-in." }
+        trust_email: { type: boolean, description: "Accept email addresses the provider doesn't mark as verified." }
+        only: { type: boolean, description: "Members can only sign in with single sign-on. Admins can still use a password or passkey." }
+        tested: { type: boolean, description: "Someone has signed in with this address and client ID, so only can be turned on." }
+        callback_url: { type: string, description: The address to register with the provider. }
+    SsoSettingsInput:
+      type: object
+      required: [name, issuer, client_id, create_accounts, trust_email, only]
+      properties:
+        name: { type: string }
+        issuer: { type: string }
+        client_id: { type: string }
+        client_secret: { type: string, description: Leave out to keep the saved one. Required when the address changes. }
+        create_accounts: { type: boolean }
+        trust_email: { type: boolean }
+        only: { type: boolean, description: Turned off when the address or client ID changes. }
+    SsoConnect:
+      type: object
+      required: [email, has_password, has_passkeys, next]
+      properties:
+        email: { type: string }
+        has_password: { type: boolean }
+        has_passkeys: { type: boolean }
+        next: { type: string, description: Where in the panel to go afterwards. }
+    SsoConnectInput:
+      type: object
+      properties:
+        password: { type: string }
+        totp_code: { type: string }
+        challenge_id: { type: string }
+        credential: { type: object, additionalProperties: true }
     AdminUserInput:
       type: object
       required: [name, email, is_admin]
@@ -4273,6 +4411,13 @@ components:
         signup_enabled: { type: boolean }
         email_verification: { type: boolean, description: New accounts require proof of email ownership. }
         password_reset_enabled: { type: boolean, description: "Outgoing email is configured and readable, so people can reset a forgotten password by email." }
+        sso:
+          type: object
+          description: Present when single sign-on is set up.
+          required: [name, only]
+          properties:
+            name: { type: string }
+            only: { type: boolean, description: Members can only sign in this way. }
         branding:
           type: object
           required: [product_name, logo_url, primary_color]

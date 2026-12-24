@@ -32,7 +32,10 @@ import { api } from '@/api/client'
 import { ApiError, errorMessage, unwrap } from '@/api/errors'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 import { isCancel, passkeysUsable } from '@/features/auth/passkey'
+import OrDivider from './OrDivider.vue'
 import RequestVerification from './RequestVerification.vue'
+import SsoButton from './SsoButton.vue'
+import { ssoErrorText } from './sso'
 import { safeNext } from '@/router/guards'
 import { setMe, useSession } from '@/lib/session'
 
@@ -45,7 +48,10 @@ const pendingEmail = ref('')
 const needsTotp = ref(false)
 const showPassword = ref(false)
 const busy = ref(false)
-const error = ref<string | null>(null)
+const error = ref<string | null>(ssoErrorText(route.query.sso_error))
+// While only single sign-on is allowed, the password form is for admins and stays out of the way.
+const adminSignIn = ref(false)
+const ssoOnly = computed(() => !!manifest.value?.sso?.only && !adminSignIn.value)
 const totpInput = useTemplateRef<{ inputRef?: HTMLInputElement }>('totpInput')
 
 const passkeys = computed(() => passkeysUsable(manifest.value?.passkey_origin))
@@ -141,7 +147,7 @@ function refreshIfStale() {
 onMounted(async () => {
   document.addEventListener('visibilitychange', refreshIfStale)
   window.addEventListener('focus', refreshIfStale)
-  autofill = passkeys.value && (await browserSupportsWebAuthnAutofill())
+  autofill = !ssoOnly.value && passkeys.value && (await browserSupportsWebAuthnAutofill())
   armAutofill()
 })
 
@@ -151,6 +157,13 @@ onBeforeUnmount(() => {
   window.removeEventListener('focus', refreshIfStale)
   WebAuthnAbortService.cancelCeremony()
 })
+
+async function showAdminSignIn() {
+  adminSignIn.value = true
+  error.value = null
+  autofill = passkeys.value && (await browserSupportsWebAuthnAutofill())
+  armAutofill()
+}
 
 async function submit() {
   if (busy.value) return
@@ -195,7 +208,11 @@ async function submit() {
       needsTotp ? 'Enter the 6-digit code from your authenticator app.' : 'Log in to your console'
     "
   >
-    <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
+    <div v-if="ssoOnly" class="flex flex-col gap-4">
+      <UAlert v-if="error" color="error" variant="subtle" :description="error" />
+      <SsoButton primary :next="safeNext(route.query.next)" />
+    </div>
+    <form v-else class="flex flex-col gap-4" novalidate @submit.prevent="submit">
       <UAlert v-if="error" color="error" variant="subtle" :description="error" />
       <UFormField label="Email" name="email">
         <UInput
@@ -254,13 +271,11 @@ async function submit() {
         :loading="busy"
         >Log in</UButton
       >
-      <template v-if="passkeys && !needsTotp">
-        <div data-passkey-divider class="flex items-center gap-3 text-sm text-muted">
-          <span class="h-px flex-1 bg-(--ui-border)" />
-          or
-          <span class="h-px flex-1 bg-(--ui-border)" />
-        </div>
+      <template v-if="(passkeys || manifest?.sso) && !needsTotp">
+        <OrDivider data-passkey-divider />
+        <SsoButton :next="safeNext(route.query.next)" :disabled="busy" />
         <UButton
+          v-if="passkeys"
           type="button"
           block
           size="lg"
@@ -274,10 +289,18 @@ async function submit() {
       </template>
     </form>
     <template
-      v-if="manifest?.signup_enabled || (manifest?.password_reset_enabled && !needsTotp)"
+      v-if="ssoOnly || manifest?.signup_enabled || (manifest?.password_reset_enabled && !needsTotp)"
       #after
     >
-      <div class="flex flex-col gap-2">
+      <button
+        v-if="ssoOnly"
+        type="button"
+        class="cursor-pointer font-medium text-primary"
+        @click="showAdminSignIn"
+      >
+        Admin sign-in
+      </button>
+      <div v-else class="flex flex-col gap-2">
         <span v-if="manifest?.signup_enabled">
           New here?
           <RouterLink

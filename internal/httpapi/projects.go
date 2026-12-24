@@ -258,8 +258,12 @@ func (s *server) PostAdminUsers(ctx context.Context, req apigen.PostAdminUsersRe
 }
 
 func apiAdminUser(u auth.AdminUser) apigen.AdminUser {
-	return apigen.AdminUser{Id: u.ID, Email: u.Email, Name: u.Name, IsAdmin: u.IsAdmin, TotpEnabled: u.TOTPEnabled,
+	out := apigen.AdminUser{Id: u.ID, Email: u.Email, Name: u.Name, IsAdmin: u.IsAdmin, TotpEnabled: u.TOTPEnabled,
 		PasskeyCount: u.PasskeyCount}
+	if u.SSOConnected {
+		out.SsoConnected = new(true)
+	}
+	return out
 }
 
 func (s *server) PutAdminUser(ctx context.Context, req apigen.PutAdminUserRequestObject) (apigen.PutAdminUserResponseObject, error) {
@@ -298,6 +302,13 @@ func (s *server) DeleteAdminUserPasskeys(ctx context.Context, req apigen.DeleteA
 		return nil, err
 	}
 	return apigen.DeleteAdminUserPasskeys204Response{}, nil
+}
+
+func (s *server) DeleteAdminUserSso(ctx context.Context, req apigen.DeleteAdminUserSsoRequestObject) (apigen.DeleteAdminUserSsoResponseObject, error) {
+	if err := s.auth.AdminDisconnectSSO(ctx, userID(ctx), req.Id); err != nil {
+		return nil, err
+	}
+	return apigen.DeleteAdminUserSso204Response{}, nil
 }
 
 func (s *server) GetAdminProjects(ctx context.Context, req apigen.GetAdminProjectsRequestObject) (apigen.GetAdminProjectsResponseObject, error) {

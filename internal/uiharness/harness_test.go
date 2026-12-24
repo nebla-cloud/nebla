@@ -56,6 +56,12 @@ type pveOut struct {
 	CAFingerprint string `json:"ca_fingerprint"`
 }
 
+type ssoOut struct {
+	Issuer   string `json:"issuer"`
+	ClientID string `json:"client_id"`
+	Secret   string `json:"secret"`
+}
+
 type harnessOut struct {
 	URL string `json:"url"`
 	PVE pveOut `json:"pve"`
@@ -70,6 +76,9 @@ type harnessOut struct {
 	// HoldBackups keeps new backup tasks running until ReleaseBackups: POST each.
 	HoldBackups    string `json:"hold_backups"`
 	ReleaseBackups string `json:"release_backups"`
+	// SSO is a fake identity provider; SSOUser sets who it signs in next: POST {sub, email, name, email_verified}.
+	SSO     ssoOut `json:"sso"`
+	SSOUser string `json:"sso_user"`
 }
 
 // TestUIHarness serves the app until the stop file exists; run with -tags uiharness.
@@ -82,10 +91,19 @@ func TestUIHarness(t *testing.T) {
 	sum256 := strings.Repeat("cd34", 16)
 	var failNext atomic.Int32
 	var app *testutil.App
+	idp := testutil.NewOIDC(t)
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/_harness/fail-checksum" && r.Method == http.MethodPost:
 			failNext.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		case r.URL.Path == "/_harness/sso-user" && r.Method == http.MethodPost:
+			var in testutil.OIDCUser
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Subject == "" {
+				http.Error(w, "bad body", http.StatusBadRequest)
+				return
+			}
+			idp.SignInAs(in)
 			w.WriteHeader(http.StatusNoContent)
 		case r.URL.Path == "/_harness/pve-token" && r.Method == http.MethodPost:
 			var in struct{ ID, Secret string }
@@ -183,6 +201,7 @@ func TestUIHarness(t *testing.T) {
 	b, err := json.Marshal(harnessOut{URL: app.URL, FailChecksum: up.URL + "/_harness/fail-checksum", AddToken: up.URL + "/_harness/pve-token",
 		FailNext: up.URL + "/_harness/pve-fail-next", EnableBackups: up.URL + "/_harness/enable-backups",
 		HoldBackups: up.URL + "/_harness/hold-backups", ReleaseBackups: up.URL + "/_harness/release-backups",
+		SSO: ssoOut{Issuer: idp.URL, ClientID: idp.ClientID, Secret: idp.Secret}, SSOUser: up.URL + "/_harness/sso-user",
 		PVE: pveOut{URL: conn.BaseURL, TokenID: conn.TokenID, TokenSecret: conn.Secret, CAFingerprint: conn.CAFingerprint}})
 	if err != nil {
 		t.Fatal(err)

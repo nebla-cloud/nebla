@@ -17,7 +17,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
 import UAvatar from '@nuxt/ui/components/Avatar.vue'
 import UAlert from '@nuxt/ui/components/Alert.vue'
@@ -36,14 +36,30 @@ import { projectQuery } from '@/features/projects/queries'
 import TopBar from '@/layouts/TopBar.vue'
 import { readLastProject } from '@/lib/project'
 import { setMe, useSession } from '@/lib/session'
+import { ssoConnectStart, ssoErrorText } from '@/features/auth/sso'
 import { inlineError } from './authError'
 import PasskeysSection from './PasskeysSection.vue'
 import TwoFactorSection from './TwoFactorSection.vue'
 
-const sections = ['Profile', 'Password', 'Two-factor', 'Passkeys'] as const
-const selected = ref<(typeof sections)[number]>('Profile')
+const route = useRoute()
 const toast = useToast()
-const { me } = useSession()
+const { me, manifest } = useSession()
+
+const ssoError = ssoErrorText(route.query.sso_error)
+type Section = 'Profile' | 'Password' | 'Two-factor' | 'Passkeys' | 'Single sign-on'
+const sections = computed<Section[]>(() => [
+  'Profile',
+  'Password',
+  'Two-factor',
+  'Passkeys',
+  ...(manifest.value?.sso ? (['Single sign-on'] as const) : []),
+])
+const selected = ref<Section>(ssoError && manifest.value?.sso ? 'Single sign-on' : 'Profile')
+// Two-factor and passkeys are confirmed with the password, so without one there is nothing to change.
+const noPassword = computed(() => me.value?.password_missing === true)
+const needsPassword = computed(
+  () => noPassword.value && ['Password', 'Two-factor', 'Passkeys'].includes(selected.value),
+)
 
 const lastId = readLastProject()
 const { data: lastProject } = useQuery(
@@ -181,7 +197,34 @@ async function changePassword() {
         </div>
       </Panel>
 
-      <Panel :hidden="selected !== 'Password'" title="Password">
+      <Panel v-if="needsPassword" title="No password yet">
+        <p class="text-sm text-muted">
+          You log in with single sign-on, so this account has no password. Two-factor and passkeys
+          need one too.
+          <template v-if="manifest?.password_reset_enabled && !manifest.sso?.only">
+            To add one, log out and choose "Forgot password?" on the login page.
+          </template>
+          <template v-else>An administrator can set one for you.</template>
+        </p>
+      </Panel>
+      <Panel v-if="manifest?.sso" :hidden="selected !== 'Single sign-on'" title="Single sign-on">
+        <div class="flex flex-col items-start gap-4">
+          <UAlert v-if="ssoError" color="error" variant="subtle" :description="ssoError" />
+          <p v-if="me?.sso_connected" class="text-sm text-muted">
+            Your account is connected. You can log in with {{ manifest.sso.name }}.
+          </p>
+          <template v-else>
+            <p class="text-sm text-muted">
+              Connect your account to log in with {{ manifest.sso.name }}. You'll confirm it once
+              with your password or a passkey.
+            </p>
+            <UButton :to="ssoConnectStart" external target="_self"
+              >Connect {{ manifest.sso.name }}</UButton
+            >
+          </template>
+        </div>
+      </Panel>
+      <Panel :hidden="noPassword || selected !== 'Password'" title="Password">
         <div class="flex flex-col gap-3">
           <UAlert v-if="pwError" color="error" variant="subtle" :description="pwError" />
           <form class="flex flex-col gap-4" novalidate @submit.prevent="changePassword">
@@ -219,8 +262,8 @@ async function changePassword() {
         </div>
       </Panel>
 
-      <div :hidden="selected !== 'Two-factor'"><TwoFactorSection /></div>
-      <div :hidden="selected !== 'Passkeys'"><PasskeysSection /></div>
+      <div :hidden="noPassword || selected !== 'Two-factor'"><TwoFactorSection /></div>
+      <div :hidden="noPassword || selected !== 'Passkeys'"><PasskeysSection /></div>
     </main>
   </div>
 </template>

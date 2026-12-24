@@ -257,3 +257,17 @@ it('requests proof bound to the invitation before accepting a new user', async (
   expect(sent).toEqual({ email: preview.email, invite_token: 'tok' })
   expect(wrapper.text()).toContain('Check your inbox')
 })
+
+it('offers single sign-on, and nothing else when it is the only way in', async () => {
+  usePreview({ can_create_account: true })
+  const { wrapper } = await open(null)
+  useSession().manifest.value!.sso = { name: 'Authentik', only: false }
+  await flushPromises()
+  const href = () => button(wrapper, 'Continue with Authentik')!.attributes('href')
+  expect(href()).toBe('/v1/auth/sso/start?next=%2Finvite%2Ftok')
+  expect(wrapper.find('form').exists()).toBe(true)
+  useSession().manifest.value!.sso = { name: 'Authentik', only: true }
+  await flushPromises()
+  expect(href()).toBe('/v1/auth/sso/start?next=%2Finvite%2Ftok')
+  expect(wrapper.find('form').exists()).toBe(false)
+})

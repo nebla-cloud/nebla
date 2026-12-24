@@ -35,6 +35,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/user"
 	"github.com/nebla-cloud/nebla/internal/ent/webauthnchallenge"
 	"github.com/nebla-cloud/nebla/internal/ent/webauthncredential"
+	"github.com/nebla-cloud/nebla/internal/sso"
 )
 
 const (
@@ -311,6 +312,10 @@ func (p *Passkeys) BeginLogin(ctx context.Context, rpName string) (string, json.
 
 // FinishLogin verifies a discoverable assertion and starts a session; TOTP is not asked.
 func (p *Passkeys) FinishLogin(ctx context.Context, challengeID string, credential json.RawMessage) (User, string, error) {
+	return p.finishLogin(ctx, challengeID, credential, nil)
+}
+
+func (p *Passkeys) finishLogin(ctx context.Context, challengeID string, credential json.RawMessage, connect *sso.Pending) (User, string, error) {
 	if !p.Enabled() {
 		return User{}, "", errNotFound
 	}
@@ -341,7 +346,7 @@ func (p *Passkeys) FinishLogin(ctx context.Context, challengeID string, credenti
 			dbErr error
 		)
 		handler := func(rawID, handle []byte) (webauthn.User, error) {
-			u, err := tx.User.Query().Where(user.WebauthnHandle(handle)).ForShare().Only(ctx)
+			u, err := tx.User.Query().Where(user.WebauthnHandle(handle)).ForUpdate().Only(ctx)
 			if err == nil {
 				row, err = tx.WebauthnCredential.Query().
 					Where(webauthncredential.CredentialID(rawID), webauthncredential.UserID(u.ID)).
@@ -366,10 +371,7 @@ func (p *Passkeys) FinishLogin(ctx context.Context, challengeID string, credenti
 		if err := tx.WebauthnCredential.UpdateOneID(row.ID).SetData(*cred).SetLastUsedAt(time.Now()).Exec(ctx); err != nil {
 			return err
 		}
-		if err := p.svc.checkActivation(ctx, tx, owner.ID); err != nil {
-			return err
-		}
-		tok, err = createSession(ctx, tx, owner.ID, entsession.MethodPasskey)
+		tok, err = p.svc.startSession(ctx, tx, owner, entsession.MethodPasskey, connect)
 		return err
 	})
 	if err != nil {

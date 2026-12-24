@@ -83,6 +83,19 @@ const (
 	CodeRateLimited                ErrorCode = "rate_limited"
 	CodeResourceInUse              ErrorCode = "resource_in_use"
 	CodeResourceUnavailable        ErrorCode = "resource_unavailable"
+	CodeSecretRequired             ErrorCode = "secret_required"
+	CodeSSOAccountMismatch         ErrorCode = "sso_account_mismatch"
+	CodeSSOAlreadyConnected        ErrorCode = "sso_already_connected"
+	CodeSSOCancelled               ErrorCode = "sso_cancelled"
+	CodeSSOEmailMissing            ErrorCode = "sso_email_missing"
+	CodeSSOEmailUnverified         ErrorCode = "sso_email_unverified"
+	CodeSSOExpired                 ErrorCode = "sso_expired"
+	CodeSSOFailed                  ErrorCode = "sso_failed"
+	CodeSSONoAccount               ErrorCode = "sso_no_account"
+	CodeSSONotTested               ErrorCode = "sso_not_tested"
+	CodeSSOProviderFailed          ErrorCode = "sso_provider_failed"
+	CodeSSORequired                ErrorCode = "sso_required"
+	CodeSSOUnavailable             ErrorCode = "sso_unavailable"
 	CodeSelfAdminAction            ErrorCode = "self_admin_action"
 	CodeServerChanged              ErrorCode = "server_changed"
 	CodeServerHasIP                ErrorCode = "server_has_ip"
@@ -205,6 +218,19 @@ var (
 	ErrRateLimited                = &Error{Code: CodeRateLimited}
 	ErrResourceInUse              = &Error{Code: CodeResourceInUse}
 	ErrResourceUnavailable        = &Error{Code: CodeResourceUnavailable}
+	ErrSecretRequired             = &Error{Code: CodeSecretRequired}
+	ErrSSOAccountMismatch         = &Error{Code: CodeSSOAccountMismatch}
+	ErrSSOAlreadyConnected        = &Error{Code: CodeSSOAlreadyConnected}
+	ErrSSOCancelled               = &Error{Code: CodeSSOCancelled}
+	ErrSSOEmailMissing            = &Error{Code: CodeSSOEmailMissing}
+	ErrSSOEmailUnverified         = &Error{Code: CodeSSOEmailUnverified}
+	ErrSSOExpired                 = &Error{Code: CodeSSOExpired}
+	ErrSSOFailed                  = &Error{Code: CodeSSOFailed}
+	ErrSSONoAccount               = &Error{Code: CodeSSONoAccount}
+	ErrSSONotTested               = &Error{Code: CodeSSONotTested}
+	ErrSSOProviderFailed          = &Error{Code: CodeSSOProviderFailed}
+	ErrSSORequired                = &Error{Code: CodeSSORequired}
+	ErrSSOUnavailable             = &Error{Code: CodeSSOUnavailable}
 	ErrSelfAdminAction            = &Error{Code: CodeSelfAdminAction}
 	ErrServerChanged              = &Error{Code: CodeServerChanged}
 	ErrServerHasIP                = &Error{Code: CodeServerHasIP}
@@ -330,7 +356,7 @@ func KnownCodes() []ErrorCode {
 		CodeRateLimited,
 		CodeResourceInUse,
 		CodeResourceUnavailable,
-		CodeSelfAdminAction,
+		CodeSecretRequired, CodeSSOAccountMismatch, CodeSSOAlreadyConnected, CodeSSOCancelled, CodeSSOEmailMissing, CodeSSOEmailUnverified, CodeSSOExpired, CodeSSOFailed, CodeSSONoAccount, CodeSSONotTested, CodeSSOProviderFailed, CodeSSORequired, CodeSSOUnavailable, CodeSelfAdminAction,
 		CodeServerChanged,
 		CodeServerHasIP,
 		CodeServerMissing,

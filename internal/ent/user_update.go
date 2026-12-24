@@ -150,6 +150,46 @@ func (_u *UserUpdate) ClearWebauthnHandle() *UserUpdate {
 	return _u
 }
 
+// SetSSOIssuer sets the "sso_issuer" field.
+func (_u *UserUpdate) SetSSOIssuer(v string) *UserUpdate {
+	_u.mutation.SetSSOIssuer(v)
+	return _u
+}
+
+// SetNillableSSOIssuer sets the "sso_issuer" field if the given value is not nil.
+func (_u *UserUpdate) SetNillableSSOIssuer(v *string) *UserUpdate {
+	if v != nil {
+		_u.SetSSOIssuer(*v)
+	}
+	return _u
+}
+
+// ClearSSOIssuer clears the value of the "sso_issuer" field.
+func (_u *UserUpdate) ClearSSOIssuer() *UserUpdate {
+	_u.mutation.ClearSSOIssuer()
+	return _u
+}
+
+// SetSSOSubject sets the "sso_subject" field.
+func (_u *UserUpdate) SetSSOSubject(v string) *UserUpdate {
+	_u.mutation.SetSSOSubject(v)
+	return _u
+}
+
+// SetNillableSSOSubject sets the "sso_subject" field if the given value is not nil.
+func (_u *UserUpdate) SetNillableSSOSubject(v *string) *UserUpdate {
+	if v != nil {
+		_u.SetSSOSubject(*v)
+	}
+	return _u
+}
+
+// ClearSSOSubject clears the value of the "sso_subject" field.
+func (_u *UserUpdate) ClearSSOSubject() *UserUpdate {
+	_u.mutation.ClearSSOSubject()
+	return _u
+}
+
 // Mutation returns the UserMutation object of the builder.
 func (_u *UserUpdate) Mutation() *UserMutation {
 	return _u.mutation
@@ -229,6 +269,18 @@ func (_u *UserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.WebauthnHandleCleared() {
 		_spec.ClearField(user.FieldWebauthnHandle, field.TypeBytes)
+	}
+	if value, ok := _u.mutation.SSOIssuer(); ok {
+		_spec.SetField(user.FieldSSOIssuer, field.TypeString, value)
+	}
+	if _u.mutation.SSOIssuerCleared() {
+		_spec.ClearField(user.FieldSSOIssuer, field.TypeString)
+	}
+	if value, ok := _u.mutation.SSOSubject(); ok {
+		_spec.SetField(user.FieldSSOSubject, field.TypeString, value)
+	}
+	if _u.mutation.SSOSubjectCleared() {
+		_spec.ClearField(user.FieldSSOSubject, field.TypeString)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
@@ -374,6 +426,46 @@ func (_u *UserUpdateOne) ClearWebauthnHandle() *UserUpdateOne {
 	return _u
 }
 
+// SetSSOIssuer sets the "sso_issuer" field.
+func (_u *UserUpdateOne) SetSSOIssuer(v string) *UserUpdateOne {
+	_u.mutation.SetSSOIssuer(v)
+	return _u
+}
+
+// SetNillableSSOIssuer sets the "sso_issuer" field if the given value is not nil.
+func (_u *UserUpdateOne) SetNillableSSOIssuer(v *string) *UserUpdateOne {
+	if v != nil {
+		_u.SetSSOIssuer(*v)
+	}
+	return _u
+}
+
+// ClearSSOIssuer clears the value of the "sso_issuer" field.
+func (_u *UserUpdateOne) ClearSSOIssuer() *UserUpdateOne {
+	_u.mutation.ClearSSOIssuer()
+	return _u
+}
+
+// SetSSOSubject sets the "sso_subject" field.
+func (_u *UserUpdateOne) SetSSOSubject(v string) *UserUpdateOne {
+	_u.mutation.SetSSOSubject(v)
+	return _u
+}
+
+// SetNillableSSOSubject sets the "sso_subject" field if the given value is not nil.
+func (_u *UserUpdateOne) SetNillableSSOSubject(v *string) *UserUpdateOne {
+	if v != nil {
+		_u.SetSSOSubject(*v)
+	}
+	return _u
+}
+
+// ClearSSOSubject clears the value of the "sso_subject" field.
+func (_u *UserUpdateOne) ClearSSOSubject() *UserUpdateOne {
+	_u.mutation.ClearSSOSubject()
+	return _u
+}
+
 // Mutation returns the UserMutation object of the builder.
 func (_u *UserUpdateOne) Mutation() *UserMutation {
 	return _u.mutation
@@ -483,6 +575,18 @@ func (_u *UserUpdateOne) sqlSave(ctx context.Context) (_node *User, err error) {
 	}
 	if _u.mutation.WebauthnHandleCleared() {
 		_spec.ClearField(user.FieldWebauthnHandle, field.TypeBytes)
+	}
+	if value, ok := _u.mutation.SSOIssuer(); ok {
+		_spec.SetField(user.FieldSSOIssuer, field.TypeString, value)
+	}
+	if _u.mutation.SSOIssuerCleared() {
+		_spec.ClearField(user.FieldSSOIssuer, field.TypeString)
+	}
+	if value, ok := _u.mutation.SSOSubject(); ok {
+		_spec.SetField(user.FieldSSOSubject, field.TypeString, value)
+	}
+	if _u.mutation.SSOSubjectCleared() {
+		_spec.ClearField(user.FieldSSOSubject, field.TypeString)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	_node = &User{config: _u.config}

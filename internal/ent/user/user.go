@@ -29,6 +29,10 @@ const (
 	FieldTotpEnabled = "totp_enabled"
 	// FieldWebauthnHandle holds the string denoting the webauthn_handle field in the database.
 	FieldWebauthnHandle = "webauthn_handle"
+	// FieldSSOIssuer holds the string denoting the sso_issuer field in the database.
+	FieldSSOIssuer = "sso_issuer"
+	// FieldSSOSubject holds the string denoting the sso_subject field in the database.
+	FieldSSOSubject = "sso_subject"
 	// FieldCreatedAt holds the string denoting the created_at field in the database.
 	FieldCreatedAt = "created_at"
 	// Table holds the table name of the user in the database.
@@ -46,6 +50,8 @@ var Columns = []string{
 	FieldTotpPendingSecret,
 	FieldTotpEnabled,
 	FieldWebauthnHandle,
+	FieldSSOIssuer,
+	FieldSSOSubject,
 	FieldCreatedAt,
 }
 
@@ -109,6 +115,16 @@ func ByTotpPendingSecret(opts ...sql.OrderTermOption) OrderOption {
 // ByTotpEnabled orders the results by the totp_enabled field.
 func ByTotpEnabled(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTotpEnabled, opts...).ToFunc()
+}
+
+// BySSOIssuer orders the results by the sso_issuer field.
+func BySSOIssuer(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSSOIssuer, opts...).ToFunc()
+}
+
+// BySSOSubject orders the results by the sso_subject field.
+func BySSOSubject(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSSOSubject, opts...).ToFunc()
 }
 
 // ByCreatedAt orders the results by the created_at field.

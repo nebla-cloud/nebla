@@ -30,8 +30,8 @@ func (Session) Fields() []ent.Field {
 		field.Bytes("id").StorageKey("token_hash").Immutable().Sensitive(),
 		field.Int64("user_id").Immutable(),
 		field.Time("expires_at"),
-		// method is how the session started; a passkey meets the two-factor rule by itself.
-		field.Enum("method").Values("password", "passkey").Default("password").Immutable(),
+		// method is how the session started; passkey and sso meet the two-factor rule by themselves.
+		field.Enum("method").NamedValues("Password", "password", "Passkey", "passkey", "SSO", "sso").Default("password").Immutable(),
 		createdAt(),
 	}
 }
