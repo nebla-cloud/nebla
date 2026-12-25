@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/location"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
@@ -100,23 +101,53 @@ func (s *Service) CreateServerType(ctx context.Context, in ServerTypeInput) (Ser
 	if err := s.validServerType(ctx, &in); err != nil {
 		return ServerType{}, err
 	}
-	t, err := s.db.ServerType.Create().SetName(in.Name).SetDescription(in.Description).SetCores(in.Cores).
-		SetMemoryMB(in.MemoryMB).SetDiskGB(in.DiskGB).SetDeprecated(in.Deprecated).AddLocationIDs(in.Locations...).Save(ctx)
+	var id int64
+	err := s.withTx(ctx, func(tx *ent.Client) error {
+		t, err := tx.ServerType.Create().SetName(in.Name).SetDescription(in.Description).SetCores(in.Cores).
+			SetMemoryMB(in.MemoryMB).SetDiskGB(in.DiskGB).SetDeprecated(in.Deprecated).AddLocationIDs(in.Locations...).Save(ctx)
+		if err != nil {
+			return mapWriteErr(err, "server type")
+		}
+		id = t.ID
+		cur, err := loadType(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		return record(ctx, tx, audit.ServerTypeCreate, "server_type", id, cur.Name, audit.Created(typeChanges(typeState{ServerType: &ent.ServerType{}}, cur)...))
+	})
 	if err != nil {
-		return ServerType{}, mapWriteErr(err, "server type")
+		return ServerType{}, err
 	}
-	return s.GetServerType(ctx, t.ID)
+	return s.GetServerType(ctx, id)
 }
 
 func (s *Service) UpdateServerType(ctx context.Context, id int64, in ServerTypeInput) (ServerType, error) {
 	if err := s.validServerType(ctx, &in); err != nil {
 		return ServerType{}, err
 	}
-	err := s.db.ServerType.UpdateOneID(id).SetName(in.Name).SetDescription(in.Description).SetCores(in.Cores).
-		SetMemoryMB(in.MemoryMB).SetDiskGB(in.DiskGB).SetDeprecated(in.Deprecated).
-		ClearLocations().AddLocationIDs(in.Locations...).Exec(ctx)
+	err := s.withTx(ctx, func(tx *ent.Client) error {
+		if _, err := tx.ServerType.Query().Where(servertype.ID(id)).ForUpdate().Only(ctx); err != nil {
+			return notFound(err)
+		}
+		old, err := loadType(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		err = tx.ServerType.UpdateOneID(id).SetName(in.Name).SetDescription(in.Description).SetCores(in.Cores).
+			SetMemoryMB(in.MemoryMB).SetDiskGB(in.DiskGB).SetDeprecated(in.Deprecated).
+			ClearLocations().AddLocationIDs(in.Locations...).Exec(ctx)
+		if err != nil {
+			return mapWriteErr(err, "server type")
+		}
+		cur, err := loadType(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		return record(ctx, tx, audit.ServerTypeUpdate, "server_type", id, cur.Name,
+			append(typeChanges(old, cur), audit.Diff("name", old.Name, cur.Name))...)
+	})
 	if err != nil {
-		return ServerType{}, mapWriteErr(err, "server type")
+		return ServerType{}, err
 	}
 	return s.GetServerType(ctx, id)
 }
@@ -163,5 +194,14 @@ func (s *Service) ListServerTypes(ctx context.Context, page, perPage int) ([]Ser
 
 // DeleteServerType fails with resource_in_use once servers reference the type.
 func (s *Service) DeleteServerType(ctx context.Context, id int64) error {
-	return mapWriteErr(s.db.ServerType.DeleteOneID(id).Exec(ctx), "server type")
+	return s.withTx(ctx, func(tx *ent.Client) error {
+		t, err := tx.ServerType.Query().Where(servertype.ID(id)).ForUpdate().Only(ctx)
+		if err != nil {
+			return notFound(err)
+		}
+		if err := tx.ServerType.DeleteOneID(id).Exec(ctx); err != nil {
+			return mapWriteErr(err, "server type")
+		}
+		return record(ctx, tx, audit.ServerTypeDelete, "server_type", id, t.Name)
+	})
 }

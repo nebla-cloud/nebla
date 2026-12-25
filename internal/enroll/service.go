@@ -33,6 +33,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/db"
@@ -259,7 +260,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput, userID int64) (Cre
 			}
 			return notFound(err)
 		}
-		return nil
+		return record(ctx, tx, audit.LocationEnrollmentCreate, row)
 	})
 	if err != nil {
 		return Created{}, err
@@ -284,7 +285,10 @@ func (s *Service) NewToken(ctx context.Context, id int64) (Created, error) {
 		}
 		row, err = tx.LocationEnrollment.UpdateOne(r).SetTokenHash(hashToken(tok)).SetTokenName(newTokenName(r.Name)).
 			SetExpiresAt(s.now().Add(waitingTTL)).Save(ctx)
-		return err
+		if err != nil {
+			return err
+		}
+		return record(ctx, tx, audit.LocationEnrollmentTokenCreate, row)
 	})
 	if err != nil {
 		return Created{}, err
@@ -398,7 +402,21 @@ func (s *Service) store(ctx context.Context, sel func(*ent.LocationEnrollmentQue
 
 // Delete cancels an enrollment and drops its sealed secret.
 func (s *Service) Delete(ctx context.Context, id int64) error {
-	return notFound(s.db.LocationEnrollment.DeleteOneID(id).Exec(ctx))
+	return s.withTx(ctx, func(tx *ent.Client) error {
+		r, err := tx.LocationEnrollment.Query().Where(locationenrollment.ID(id)).ForUpdate().Only(ctx)
+		if err != nil {
+			return notFound(err)
+		}
+		if err := tx.LocationEnrollment.DeleteOne(r).Exec(ctx); err != nil {
+			return err
+		}
+		return record(ctx, tx, audit.LocationEnrollmentDelete, r)
+	})
+}
+
+func record(ctx context.Context, tx *ent.Client, ev audit.Event, r *ent.LocationEnrollment, more ...audit.Resource) error {
+	return audit.Record(ctx, tx, audit.Entry{Event: ev,
+		Resources: append([]audit.Resource{{Type: "location_enrollment", ID: r.ID, Name: r.Name}}, more...)})
 }
 
 // Sweep deletes rows more than a day past expires_at.

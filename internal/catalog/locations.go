@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/backup"
 	"github.com/nebla-cloud/nebla/internal/ent/catalogbuild"
@@ -315,7 +316,10 @@ func (s *Service) CreateLocation(ctx context.Context, in LocationInput) (Locatio
 			return mapWriteErr(err, "location")
 		}
 		id = l.ID
-		return upsertNodes(ctx, tx, id, nodes)
+		if err := upsertNodes(ctx, tx, id, nodes); err != nil {
+			return err
+		}
+		return record(ctx, tx, audit.LocationCreate, "location", id, l.Name, audit.Created(locationChanges(&ent.Location{Name: l.Name}, l, true)))
 	})
 	if err != nil {
 		return Location{}, err
@@ -442,13 +446,16 @@ func (s *Service) UpdateLocation(ctx context.Context, id int64, in LocationInput
 		if newSecret {
 			u.SetTokenSecret(s.box.Seal([]byte(conn.Secret)))
 		}
-		if err := u.Exec(ctx); err != nil {
+		l, err := u.Save(ctx)
+		if err != nil {
 			return mapWriteErr(err, "location")
 		}
 		if changed {
-			return syncNodes(ctx, tx, id, nodes)
+			if err := syncNodes(ctx, tx, id, nodes); err != nil {
+				return err
+			}
 		}
-		return nil
+		return record(ctx, tx, audit.LocationUpdate, "location", id, l.Name, locationChanges(locked, l, newSecret))
 	})
 	if err != nil {
 		return Location{}, err
@@ -503,7 +510,8 @@ func locationInUse(why string) error {
 // DeleteLocation refuses while images, catalog builds or their template jobs, restricted server types or LocationInUse reference the location.
 func (s *Service) DeleteLocation(ctx context.Context, id int64) error {
 	err := s.withTx(ctx, func(tx *ent.Client) error {
-		if _, err := tx.Location.Query().Where(location.ID(id)).ForUpdate().Only(ctx); err != nil {
+		loc, err := tx.Location.Query().Where(location.ID(id)).ForUpdate().Only(ctx)
+		if err != nil {
 			return notFound(err)
 		}
 		imgs, err := tx.ImageTemplate.Query().Where(imagetemplate.LocationID(id)).Exist(ctx)
@@ -556,7 +564,7 @@ func (s *Service) DeleteLocation(ctx context.Context, id int64) error {
 			}
 			return notFound(err)
 		}
-		return nil
+		return record(ctx, tx, audit.LocationDelete, "location", id, loc.Name)
 	})
 	if err == nil {
 		s.forget(id)
@@ -566,6 +574,17 @@ func (s *Service) DeleteLocation(ctx context.Context, id int64) error {
 
 // SyncNodes refreshes status, capacity and load; vanished nodes become status missing and enabled is left alone.
 func (s *Service) SyncNodes(ctx context.Context, id int64) (Location, error) {
+	return s.syncLocation(ctx, id, func(*ent.Client) error { return nil })
+}
+
+// AdminSyncNodes is SyncNodes when an admin asked for it, which is recorded; the regular background check isn't.
+func (s *Service) AdminSyncNodes(ctx context.Context, id int64) (Location, error) {
+	return s.syncLocation(ctx, id, func(tx *ent.Client) error {
+		return record(ctx, tx, audit.LocationSyncNodes, "location", id, "")
+	})
+}
+
+func (s *Service) syncLocation(ctx context.Context, id int64, after func(tx *ent.Client) error) (Location, error) {
 	c, err := s.ProxmoxFor(ctx, id)
 	if err != nil {
 		return Location{}, err
@@ -579,7 +598,13 @@ func (s *Service) SyncNodes(ctx context.Context, id int64) (Location, error) {
 	if len(nodes) == 0 {
 		return Location{}, invalid("Proxmox reports no nodes")
 	}
-	if err := s.withTx(ctx, func(tx *ent.Client) error { return syncNodes(ctx, tx, id, nodes) }); err != nil {
+	err = s.withTx(ctx, func(tx *ent.Client) error {
+		if err := syncNodes(ctx, tx, id, nodes); err != nil {
+			return err
+		}
+		return after(tx)
+	})
+	if err != nil {
 		return Location{}, err
 	}
 	return s.refreshStorages(ctx, c, id)
@@ -876,10 +901,6 @@ func (s *Service) UpdateNode(ctx context.Context, locationID, nodeID int64, in N
 	if err != nil {
 		return Node{}, notFound(err)
 	}
-	u := n.Update()
-	if in.Enabled != nil {
-		u.SetEnabled(*in.Enabled)
-	}
 	if in.DiskStorageOverride != nil {
 		st := strings.TrimSpace(*in.DiskStorageOverride)
 		if st != "" {
@@ -887,14 +908,15 @@ func (s *Service) UpdateNode(ctx context.Context, locationID, nodeID int64, in N
 				return Node{}, err
 			}
 		}
-		u.SetDiskStorageOverride(st)
+		in.DiskStorageOverride = &st
 	}
-	before := n.DiskStorageOverride
-	n, err = u.Save(ctx)
+	old, n, err := s.updateNode(ctx, locationID, nodeID, func(u *ent.NodeUpdateOne) {
+		u.SetNillableEnabled(in.Enabled).SetNillableDiskStorageOverride(in.DiskStorageOverride)
+	})
 	if err != nil {
-		return Node{}, notFound(err)
+		return Node{}, err
 	}
-	if n.DiskStorageOverride != before {
+	if n.DiskStorageOverride != old.DiskStorageOverride {
 		// The override is this node's volume storage when the location has none; fail closed, then re-check.
 		if err := s.db.Location.Update().Where(location.ID(locationID), location.VolumeStorage("")).
 			SetVolumeStorageOk(false).Exec(ctx); err != nil {

@@ -52,9 +52,6 @@ func TestEveryMutatingRouteIsAudited(t *testing.T) {
 				require.NotEmpty(t, why, id)
 				n++
 			}
-			if auditPending[id] {
-				n++
-			}
 			require.Equal(t, 1, n, "%s %s (%s) must be in exactly one audit map", method, path, id)
 		}
 	}
@@ -63,8 +60,5 @@ func TestEveryMutatingRouteIsAudited(t *testing.T) {
 	}
 	for id := range auditExempt {
 		require.True(t, all[id], "auditExempt has unknown op %s", id)
-	}
-	for id := range auditPending {
-		require.True(t, all[id], "auditPending has unknown op %s", id)
 	}
 }

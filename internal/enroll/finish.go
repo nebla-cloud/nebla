@@ -27,6 +27,7 @@ import (
 	"strings"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/locationenrollment"
@@ -190,7 +191,13 @@ func (s *Service) Finish(ctx context.Context, id int64, in FinishInput) (Finishe
 		return Finished{}, err
 	}
 	// The location is done; a leftover row is reclaimed by the sweep.
-	if err := s.db.LocationEnrollment.DeleteOneID(id).Exec(ctx); err != nil && !ent.IsNotFound(err) {
+	err = s.withTx(ctx, func(tx *ent.Client) error {
+		if err := tx.LocationEnrollment.DeleteOneID(id).Exec(ctx); err != nil && !ent.IsNotFound(err) {
+			return err
+		}
+		return record(ctx, tx, audit.LocationEnrollmentFinish, r, audit.Resource{Type: "location", ID: loc.ID, Name: loc.Name})
+	})
+	if err != nil {
 		s.o.Logger.ErrorContext(ctx, "enroll: delete finished enrollment", "enrollment_id", id, "err", err)
 	}
 	return Finished{Location: loc, Cleanup: cleanup}, nil

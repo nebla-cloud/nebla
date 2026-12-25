@@ -25,9 +25,11 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/mail"
@@ -222,12 +224,43 @@ func (s *Service) Save(ctx context.Context, in Input) error {
 	if err != nil {
 		return err
 	}
-	return s.settings.SetString(ctx, Key, string(raw))
+	return s.settings.InTx(ctx, func(st *settings.Store, tx *ent.Client) error {
+		old, err := s.current(ctx, st)
+		if err != nil {
+			return err
+		}
+		if err := st.SetString(ctx, Key, string(raw)); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.Entry{Event: audit.EmailSettingsUpdate, Changes: changes(old, cfg)})
+	})
 }
 
 // Remove deletes the panel configuration; the env config applies again, if any.
 func (s *Service) Remove(ctx context.Context) error {
-	return s.settings.Delete(ctx, Key)
+	return s.settings.InTx(ctx, func(st *settings.Store, tx *ent.Client) error {
+		if _, ok, err := st.Lookup(ctx, Key); err != nil || !ok {
+			return err
+		}
+		if err := st.Delete(ctx, Key); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.Entry{Event: audit.EmailSettingsDelete})
+	})
+}
+
+// changes compares what applied before with cfg, naming the password only as changed.
+func changes(old effective, cfg mail.Config) []audit.Change {
+	out := slices.Concat(
+		audit.Diff("host", old.cfg.Host, cfg.Host),
+		audit.Diff("port", old.cfg.Port, cfg.Port),
+		audit.Diff("security", old.cfg.Security, cfg.Security),
+		audit.Diff("username", old.cfg.Username, cfg.Username),
+		audit.Diff("from", old.cfg.From, cfg.From))
+	if old.unreadable || old.cfg.Password != cfg.Password {
+		out = append(out, audit.SecretChanged("password"))
+	}
+	return out
 }
 
 // Test sends a test email with the given settings without saving them.

@@ -286,7 +286,7 @@ func (s *server) DeleteAdminLocation(ctx context.Context, req apigen.DeleteAdmin
 }
 
 func (s *server) PostAdminLocationSyncNodes(ctx context.Context, req apigen.PostAdminLocationSyncNodesRequestObject) (apigen.PostAdminLocationSyncNodesResponseObject, error) {
-	l, err := s.catalog.SyncNodes(ctx, req.Id)
+	l, err := s.catalog.AdminSyncNodes(ctx, req.Id)
 	if err != nil {
 		return nil, err
 	}

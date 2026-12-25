@@ -18,9 +18,11 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"slices"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/apigen"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/auth"
 	"github.com/nebla-cloud/nebla/internal/fetch"
 	"github.com/nebla-cloud/nebla/internal/mail"
@@ -238,6 +240,10 @@ func (s *server) PutAdminSettings(ctx context.Context, req apigen.PutAdminSettin
 	}
 	defer tx.Rollback()
 	st := settings.New(tx.Client())
+	old, err := adminSettings(ctx, st)
+	if err != nil {
+		return nil, err
+	}
 	if b.ImageImports != nil {
 		m, ok := fetch.ParseMode(string(*b.ImageImports))
 		if !ok {
@@ -269,6 +275,14 @@ func (s *server) PutAdminSettings(ctx context.Context, req apigen.PutAdminSettin
 		return nil, err
 	}
 	out, err := adminSettings(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	err = audit.Record(ctx, tx.Client(), audit.Entry{Event: audit.SettingsUpdate, Changes: slices.Concat(
+		audit.Diff("self_signup", old.SelfSignup, out.SelfSignup),
+		audit.Diff("image_imports", old.ImageImports, out.ImageImports),
+		audit.Diff("require_two_factor", old.RequireTwoFactor, out.RequireTwoFactor),
+		audit.Diff("signup_domains", old.SignupDomains, out.SignupDomains))})
 	if err != nil {
 		return nil, err
 	}

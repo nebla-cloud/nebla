@@ -30,6 +30,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
@@ -306,6 +307,12 @@ func enqueueBuilds(ctx context.Context, j *jobs.Jobs, tx *sql.Tx, etx *ent.Clien
 	return nil
 }
 
+// record saves an admin's change to a catalog template in one location.
+func record(ctx context.Context, tx *ent.Client, ev audit.Event, key string, loc catalog.Location) error {
+	return audit.Record(ctx, tx, audit.Entry{Event: ev,
+		Resources: []audit.Resource{{Type: "os_template", Name: key}, {Type: "location", ID: loc.ID, Name: loc.Name}}})
+}
+
 func isUniqueViolation(err error) bool {
 	var pe *pgconn.PgError
 	return errors.As(err, &pe) && pe.Code == "23505"
@@ -360,7 +367,13 @@ func (s *Service) Enable(ctx context.Context, key string, locationID int64) (Loc
 			}
 			changed = append(changed, r.ID)
 		}
-		return enqueueBuilds(ctx, j, tx, etx, changed)
+		if len(changed) == 0 {
+			return nil
+		}
+		if err := enqueueBuilds(ctx, j, tx, etx, changed); err != nil {
+			return err
+		}
+		return record(ctx, etx, audit.OSTemplateEnable, key, loc)
 	})
 	if err != nil {
 		return LocationState{}, err
@@ -395,7 +408,10 @@ func (s *Service) Refresh(ctx context.Context, key string, locationID int64) (Lo
 		if len(changed) == 0 {
 			return errNoReady
 		}
-		return enqueueBuilds(ctx, j, tx, etx, changed)
+		if err := enqueueBuilds(ctx, j, tx, etx, changed); err != nil {
+			return err
+		}
+		return record(ctx, etx, audit.OSTemplateRefresh, key, loc)
 	})
 	if err != nil {
 		return LocationState{}, err
@@ -436,9 +452,15 @@ func (s *Service) Disable(ctx context.Context, key string, locationID int64) (Lo
 		if err != nil && !ent.IsNotFound(err) {
 			return err
 		}
+		offered := 0
 		if img != nil {
-			if _, err := etx.ImageTemplate.Delete().
+			if offered, err = etx.ImageTemplate.Delete().
 				Where(imagetemplate.ImageID(img.ID), imagetemplate.LocationID(loc.ID)).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		if len(rows) > 0 || offered > 0 {
+			if err := record(ctx, etx, audit.OSTemplateDisable, key, loc); err != nil {
 				return err
 			}
 		}

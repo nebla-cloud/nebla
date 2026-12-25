@@ -28,6 +28,7 @@ import (
 
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/ipaddress"
@@ -245,7 +246,7 @@ func (s *Service) Create(ctx context.Context, in PoolInput) (Pool, error) {
 			return err
 		}
 		out = toPool(p, 0)
-		return nil
+		return recordPool(ctx, tx, audit.IPPoolCreate, p, audit.Created(poolChanges(&ent.IPPool{}, p)...))
 	})
 	return out, err
 }
@@ -336,7 +337,7 @@ func (s *Service) Update(ctx context.Context, id int64, in PoolInput) (Pool, err
 			return err
 		}
 		out = toPool(p, len(used))
-		return nil
+		return recordPool(ctx, tx, audit.IPPoolUpdate, p, poolChanges(cur, p)...)
 	})
 	return out, err
 }
@@ -344,7 +345,8 @@ func (s *Service) Update(ctx context.Context, id int64, in PoolInput) (Pool, err
 // Delete removes a pool that has no allocations.
 func (s *Service) Delete(ctx context.Context, id int64) error {
 	return s.withTx(ctx, func(tx *ent.Client) error {
-		if _, err := tx.IPPool.Query().Where(ippool.ID(id)).ForUpdate().Only(ctx); err != nil {
+		p, err := tx.IPPool.Query().Where(ippool.ID(id)).ForUpdate().Only(ctx)
+		if err != nil {
 			return notFound(err)
 		}
 		busy, err := tx.IPAllocation.Query().Where(ipallocation.PoolID(id)).Exist(ctx)
@@ -354,8 +356,30 @@ func (s *Service) Delete(ctx context.Context, id int64) error {
 		if busy {
 			return conflict("pool_in_use", "pool still has allocated addresses")
 		}
-		return tx.IPPool.DeleteOneID(id).Exec(ctx)
+		if err := tx.IPPool.DeleteOneID(id).Exec(ctx); err != nil {
+			return err
+		}
+		return recordPool(ctx, tx, audit.IPPoolDelete, p)
 	})
+}
+
+// recordPool saves a change to p, which goes by its address range because pools have no name.
+func recordPool(ctx context.Context, tx *ent.Client, ev audit.Event, p *ent.IPPool, changes ...[]audit.Change) error {
+	return audit.Record(ctx, tx, audit.Entry{Event: ev, Changes: slices.Concat(changes...),
+		Resources: []audit.Resource{{Type: "ip_pool", ID: p.ID, Name: p.Cidr}, {Type: "location", ID: p.LocationID}}})
+}
+
+func poolChanges(old, p *ent.IPPool) [][]audit.Change {
+	return [][]audit.Change{
+		audit.Diff("family", old.Family, p.Family),
+		audit.Diff("bridge", old.Bridge, p.Bridge),
+		audit.Diff("vlan_tag", old.VlanTag, p.VlanTag),
+		audit.Diff("cidr", old.Cidr, p.Cidr),
+		audit.Diff("gateway", old.Gateway, p.Gateway),
+		audit.Diff("dns", old.DNS, p.DNS),
+		audit.Diff("range_start", old.RangeStart, p.RangeStart),
+		audit.Diff("range_end", old.RangeEnd, p.RangeEnd),
+	}
 }
 
 // lowestFree returns the first address in [start, end] that is neither used nor the gateway; used must be sorted.

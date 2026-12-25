@@ -28,6 +28,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -36,6 +37,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/session"
@@ -189,6 +191,9 @@ func (s *Service) Save(ctx context.Context, in Input) error {
 	if err := settings.SetSSO(ctx, settings.New(tx.Client()), c); err != nil {
 		return err
 	}
+	if err := audit.Record(ctx, tx.Client(), audit.Entry{Event: audit.SSOSettingsUpdate, Changes: changes(old, c)}); err != nil {
+		return err
+	}
 	if c.Only {
 		// The session check refuses these too; deleting them also closes open consoles.
 		_, err := tx.Session.Delete().Where(session.MethodNEQ(session.MethodSSO), session.HasUserWith(user.IsAdmin(false))).Exec(ctx)
@@ -200,7 +205,35 @@ func (s *Service) Save(ctx context.Context, in Input) error {
 }
 
 // Remove deletes the configuration. Accounts keep their connection for when the same provider is set up again.
-func (s *Service) Remove(ctx context.Context) error { return s.settings.Delete(ctx, settings.KeySSO) }
+func (s *Service) Remove(ctx context.Context) error {
+	return s.settings.InTx(ctx, func(st *settings.Store, tx *ent.Client) error {
+		if _, ok, err := st.Lookup(ctx, settings.KeySSO); err != nil || !ok {
+			return err
+		}
+		if err := st.Delete(ctx, settings.KeySSO); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.Entry{Event: audit.SSOSettingsDelete})
+	})
+}
+
+// changes compares the settings that are safe to show, naming the client secret only as changed.
+func changes(old *settings.SSO, c settings.SSO) []audit.Change {
+	if old == nil {
+		old = &settings.SSO{}
+	}
+	out := slices.Concat(
+		audit.Diff("name", old.Name, c.Name),
+		audit.Diff("issuer", old.Issuer, c.Issuer),
+		audit.Diff("client_id", old.ClientID, c.ClientID),
+		audit.Diff("create_accounts", old.CreateAccounts, c.CreateAccounts),
+		audit.Diff("trust_email", old.TrustEmail, c.TrustEmail),
+		audit.Diff("only", old.Only, c.Only))
+	if old.Secret != c.Secret {
+		out = append(out, audit.SecretChanged("client_secret"))
+	}
+	return out
+}
 
 func (s *Service) secret(c settings.SSO) (string, error) {
 	if s.box == nil {

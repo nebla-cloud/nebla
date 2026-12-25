@@ -99,6 +99,15 @@ func empty(v any) bool {
 	return (r.Kind() == reflect.Map || r.Kind() == reflect.Slice) && r.Len() == 0
 }
 
+// Created is the changes that made something new: there were no old values.
+func Created(changes ...[]Change) []Change {
+	out := slices.Concat(changes...)
+	for i := range out {
+		out[i].Old = nil
+	}
+	return out
+}
+
 // SecretChanged says that a secret changed without its value.
 func SecretChanged(field string) Change { return Change{Field: field, Secret: true} }
 

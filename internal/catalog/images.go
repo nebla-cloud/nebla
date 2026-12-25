@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/image"
 	"github.com/nebla-cloud/nebla/internal/ent/imagetemplate"
@@ -297,7 +298,14 @@ func (s *Service) CreateImage(ctx context.Context, in ImageInput) (Image, error)
 			return mapWriteErr(err, "image")
 		}
 		id = img.ID
-		return insertTemplates(ctx, tx, id, in.Templates)
+		if err := insertTemplates(ctx, tx, id, in.Templates); err != nil {
+			return err
+		}
+		cur, err := loadImage(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		return record(ctx, tx, audit.ImageCreate, "image", id, cur.Name, audit.Created(imageChanges(imageState{Image: &ent.Image{}}, cur)...))
 	})
 	if err != nil {
 		return Image{}, err
@@ -320,7 +328,11 @@ func (s *Service) UpdateImage(ctx context.Context, id int64, in ImageInput) (Ima
 		if _, err := tx.Image.Query().Where(image.ID(id)).ForUpdate().Only(ctx); err != nil {
 			return notFound(err)
 		}
-		err := tx.Image.UpdateOneID(id).SetName(in.Name).SetDescription(in.Description).
+		old, err := loadImage(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		err = tx.Image.UpdateOneID(id).SetName(in.Name).SetDescription(in.Description).
 			SetOsFlavor(in.OSFlavor).SetOsVersion(in.OSVersion).Exec(ctx)
 		if err != nil {
 			return mapWriteErr(err, "image")
@@ -328,7 +340,15 @@ func (s *Service) UpdateImage(ctx context.Context, id int64, in ImageInput) (Ima
 		if _, err := tx.ImageTemplate.Delete().Where(imagetemplate.ImageID(id)).Exec(ctx); err != nil {
 			return err
 		}
-		return insertTemplates(ctx, tx, id, in.Templates)
+		if err := insertTemplates(ctx, tx, id, in.Templates); err != nil {
+			return err
+		}
+		cur, err := loadImage(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		return record(ctx, tx, audit.ImageUpdate, "image", id, cur.Name,
+			append(imageChanges(old, cur), audit.Diff("name", old.Name, cur.Name))...)
 	})
 	if err != nil {
 		return Image{}, err
@@ -399,7 +419,16 @@ func (s *Service) DeleteImage(ctx context.Context, id int64) error {
 	if err := s.guardManual(ctx, id); err != nil {
 		return err
 	}
-	return mapWriteErr(s.db.Image.DeleteOneID(id).Exec(ctx), "image")
+	return s.withTx(ctx, func(tx *ent.Client) error {
+		img, err := tx.Image.Query().Where(image.ID(id)).ForUpdate().Only(ctx)
+		if err != nil {
+			return notFound(err)
+		}
+		if err := tx.Image.DeleteOneID(id).Exec(ctx); err != nil {
+			return mapWriteErr(err, "image")
+		}
+		return record(ctx, tx, audit.ImageDelete, "image", id, img.Name)
+	})
 }
 
 // TemplatesFor returns an image's templates in a location, shared ones first; empty when it has none there.

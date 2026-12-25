@@ -20,6 +20,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/setting"
 	"github.com/nebla-cloud/nebla/internal/fetch"
@@ -28,6 +29,11 @@ import (
 type Store struct{ db *ent.Client }
 
 func New(db *ent.Client) *Store { return &Store{db: db} }
+
+// InTx runs fn in a transaction, with a store that reads and writes through it.
+func (s *Store) InTx(ctx context.Context, fn func(st *Store, tx *ent.Client) error) error {
+	return db.InTx(ctx, s.db, func(tx *ent.Client) error { return fn(New(tx), tx) })
+}
 
 // Bool implements ext.SettingsReader.
 func (s *Store) Bool(ctx context.Context, key string, def bool) bool {
