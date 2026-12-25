@@ -31,6 +31,7 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
@@ -687,7 +688,8 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 		if in.Name == nil && in.Labels == nil && in.DeleteProtected != nil {
 			lock = lockVolumeRow
 		}
-		if _, err := lock(ctx, etx, projectID, id); err != nil {
+		old, err := lock(ctx, etx, projectID, id)
+		if err != nil {
 			return err
 		}
 		u := etx.Volume.UpdateOneID(id)
@@ -700,7 +702,14 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 		if labels != nil {
 			u.SetLabels(labels)
 		}
-		return writeErr(u.Exec(ctx))
+		n, err := u.Save(ctx)
+		if err != nil {
+			return writeErr(err)
+		}
+		return audit.RecordChange(ctx, etx, audit.VolumeUpdate, projectID, audit.Resource{Type: ResourceType, ID: id, Name: n.Name},
+			audit.Diff("name", old.Name, n.Name),
+			audit.Diff("labels", old.Labels, n.Labels),
+			audit.Diff("delete_protected", old.DeleteProtected, n.DeleteProtected))
 	})
 	if err != nil {
 		return Volume{}, err

@@ -22,10 +22,12 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/nebla-cloud/nebla/internal/actions"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/firewall"
@@ -241,7 +243,10 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 			if err := insertRules(ctx, etx, id, rules); err != nil {
 				return 0, err
 			}
-			return id, insertResources(ctx, etx, id, res)
+			if err := insertResources(ctx, etx, id, res); err != nil {
+				return 0, err
+			}
+			return id, record(ctx, etx, audit.FirewallCreate, projectID, id, res, audit.Diff("rules", []string{}, ruleLines(rules)))
 		})
 		return err
 	})
@@ -271,6 +276,10 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 		if err := lockFirewall(ctx, etx, projectID, id); err != nil {
 			return err
 		}
+		old, err := etx.Firewall.Get(ctx, id)
+		if err != nil {
+			return notFound(err)
+		}
 		u := etx.Firewall.UpdateOneID(id)
 		if in.Name != nil {
 			u.SetName(*in.Name)
@@ -278,7 +287,11 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 		if lbls != nil {
 			u.SetLabels(lbls)
 		}
-		return writeErr(u.Exec(ctx))
+		n, err := u.Save(ctx)
+		if err != nil {
+			return writeErr(err)
+		}
+		return record(ctx, etx, audit.FirewallUpdate, projectID, id, nil, audit.Diff("name", old.Name, n.Name), audit.Diff("labels", old.Labels, n.Labels))
 	})
 	if err != nil {
 		return Firewall{}, err
@@ -289,6 +302,9 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 // Delete removes the firewall from every server and queues their applies.
 func (s *Service) Delete(ctx context.Context, projectID, id int64) ([]actions.Action, error) {
 	return s.locked(ctx, projectID, id, false, false, nil, func(etx *ent.Client) error {
+		if err := record(ctx, etx, audit.FirewallDelete, projectID, id, nil); err != nil {
+			return err
+		}
 		return etx.Firewall.DeleteOneID(id).Exec(ctx)
 	})
 }
@@ -300,7 +316,19 @@ func (s *Service) SetRules(ctx context.Context, projectID, id int64, in []RuleIn
 		return nil, err
 	}
 	return s.locked(ctx, projectID, id, false, false, nil, func(etx *ent.Client) error {
-		return replaceRules(ctx, etx, id, rules)
+		cur, err := etx.FirewallRule.Query().Where(firewallrule.FirewallID(id)).
+			Order(firewallrule.ByPosition(), firewallrule.ByID()).All(ctx)
+		if err != nil {
+			return err
+		}
+		old := make([]RuleInput, len(cur))
+		for i, r := range cur {
+			old[i] = RuleInput{Direction: string(r.Direction), Protocol: string(r.Protocol), Port: r.Port, IPs: r.Ips}
+		}
+		if err := replaceRules(ctx, etx, id, rules); err != nil {
+			return err
+		}
+		return record(ctx, etx, audit.FirewallSetRules, projectID, id, nil, audit.Diff("rules", ruleLines(old), ruleLines(rules)))
 	})
 }
 
@@ -318,7 +346,10 @@ func (s *Service) ApplyTo(ctx context.Context, projectID, id int64, in []Resourc
 		res = slices.DeleteFunc(res, func(r ResourceInput) bool {
 			return slices.ContainsFunc(cur, func(c *ent.FirewallResource) bool { return sameResource(c, r) })
 		})
-		return insertResources(ctx, etx, id, res)
+		if err := insertResources(ctx, etx, id, res); err != nil {
+			return err
+		}
+		return record(ctx, etx, audit.FirewallApply, projectID, id, res, audit.Diff("label_selectors", []string{}, selectors(res)))
 	})
 }
 
@@ -339,12 +370,47 @@ func (s *Service) RemoveFrom(ctx context.Context, projectID, id int64, in []Reso
 				drop = append(drop, c.ID)
 			}
 		}
-		if len(drop) == 0 {
-			return nil
+		if len(drop) > 0 {
+			if _, err = etx.FirewallResource.Delete().Where(firewallresource.IDIn(drop...)).Exec(ctx); err != nil {
+				return err
+			}
 		}
-		_, err = etx.FirewallResource.Delete().Where(firewallresource.IDIn(drop...)).Exec(ctx)
-		return err
+		return record(ctx, etx, audit.FirewallRemove, projectID, id, res, audit.Diff("label_selectors", selectors(res), []string{}))
 	})
+}
+
+// record audits a change to a firewall; servers it was applied to or removed from are named too.
+func record(ctx context.Context, etx *ent.Client, ev audit.Event, projectID, id int64, res []ResourceInput, changes ...[]audit.Change) error {
+	rs := []audit.Resource{{Type: "firewall", ID: id}}
+	for _, r := range res {
+		if r.ServerID != nil {
+			rs = append(rs, audit.Resource{Type: jobs.ServerResource, ID: *r.ServerID})
+		}
+	}
+	return audit.Record(ctx, etx, audit.Entry{Event: ev, ProjectID: projectID, Resources: rs, Changes: slices.Concat(changes...)})
+}
+
+func selectors(res []ResourceInput) []string {
+	out := []string{}
+	for _, r := range res {
+		if r.Selector != nil {
+			out = append(out, *r.Selector)
+		}
+	}
+	return out
+}
+
+// ruleLines writes rules the way the audit log shows them, e.g. "in tcp 22 0.0.0.0/0".
+func ruleLines(rules []RuleInput) []string {
+	out := make([]string, len(rules))
+	for i, r := range rules {
+		parts := []string{r.Direction, r.Protocol}
+		if r.Port != nil {
+			parts = append(parts, *r.Port)
+		}
+		out[i] = strings.Join(append(parts, strings.Join(r.IPs, ",")), " ")
+	}
+	return out
 }
 
 func sameResource(c *ent.FirewallResource, r ResourceInput) bool {

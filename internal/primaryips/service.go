@@ -27,6 +27,7 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
@@ -205,9 +206,12 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 		}
 		id = row.ID
 		if in.Name == "" {
-			return writeErr(etx.IPAddress.UpdateOneID(id).SetName(fmt.Sprintf("ip-%s-%d", in.Type, id)).Exec(ctx))
+			if err := etx.IPAddress.UpdateOneID(id).SetName(fmt.Sprintf("ip-%s-%d", in.Type, id)).Exec(ctx); err != nil {
+				return writeErr(err)
+			}
 		}
-		return nil
+		return audit.RecordChange(ctx, etx, audit.PrimaryIPCreate, projectID, audit.Resource{Type: ResourceType, ID: id},
+			audit.Diff("ip", nil, row.IP))
 	})
 	if err != nil {
 		return PrimaryIP{}, err
@@ -369,7 +373,8 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 		if in.Name == nil && in.Description == nil && in.Labels == nil && in.AutoDelete == nil && in.DeleteProtected != nil {
 			lock = lockPIPRow
 		}
-		if _, err := lock(ctx, etx, projectID, id); err != nil {
+		old, err := lock(ctx, etx, projectID, id)
+		if err != nil {
 			return err
 		}
 		u := etx.IPAddress.UpdateOneID(id)
@@ -388,7 +393,16 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 		if in.AutoDelete != nil {
 			u.SetAutoDelete(*in.AutoDelete)
 		}
-		return writeErr(u.Exec(ctx))
+		n, err := u.Save(ctx)
+		if err != nil {
+			return writeErr(err)
+		}
+		return audit.RecordChange(ctx, etx, audit.PrimaryIPUpdate, projectID, audit.Resource{Type: ResourceType, ID: id, Name: n.Name},
+			audit.Diff("name", old.Name, n.Name),
+			audit.Diff("labels", old.Labels, n.Labels),
+			audit.Diff("description", old.Description, n.Description),
+			audit.Diff("auto_delete", old.AutoDelete, n.AutoDelete),
+			audit.Diff("delete_protected", old.DeleteProtected, n.DeleteProtected))
 	})
 	if err != nil {
 		return PrimaryIP{}, err
@@ -418,6 +432,9 @@ func (s *Service) Delete(ctx context.Context, projectID, id int64) error {
 			return errInUse
 		case row.ReleasingFromID != nil:
 			return errReleasing
+		}
+		if err := audit.RecordChange(ctx, etx, audit.PrimaryIPDelete, projectID, audit.Resource{Type: ResourceType, ID: id, Name: row.Name}); err != nil {
+			return err
 		}
 		if err := etx.IPAddress.DeleteOneID(id).Exec(ctx); err != nil {
 			return err

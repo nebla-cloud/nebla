@@ -19,6 +19,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 
@@ -86,6 +87,22 @@ func WithTx(ctx context.Context, sqlDB *sql.DB, fn func(tx *sql.Tx, etx *ent.Cli
 		return err
 	}
 	committed = true
+	return tx.Commit()
+}
+
+// InTx runs fn in a transaction on c, joining the one c is already bound to.
+func InTx(ctx context.Context, c *ent.Client, fn func(tx *ent.Client) error) error {
+	tx, err := c.Tx(ctx)
+	if errors.Is(err, ent.ErrTxStarted) {
+		return fn(c)
+	}
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(tx.Client()); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 

@@ -31,8 +31,10 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/auth"
 	"github.com/nebla-cloud/nebla/internal/catalog"
+	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/apitoken"
 	"github.com/nebla-cloud/nebla/internal/ent/consoletoken"
@@ -179,9 +181,15 @@ func (s *Service) Request(ctx context.Context, projectID, serverID int64, who Pr
 	if _, err := s.o.Ent.ConsoleToken.Delete().Where(consoletoken.ExpiresAtLT(now)).Exec(ctx); err != nil {
 		return Grant{}, err
 	}
-	err = s.o.Ent.ConsoleToken.Create().SetID(auth.HashSecret(tok)).SetServerID(serverID).SetProjectID(projectID).
-		SetVmid(*row.Vmid).SetTicket(t.Ticket).SetPort(t.Port).SetExpiresAt(now.Add(TokenTTL)).
-		SetNillableUserID(nonZero(who.UserID)).SetSessionHash(who.SessionHash).SetNillableAPITokenID(nonZero(who.TokenID)).Exec(ctx)
+	err = db.InTx(ctx, s.o.Ent, func(tx *ent.Client) error {
+		err := tx.ConsoleToken.Create().SetID(auth.HashSecret(tok)).SetServerID(serverID).SetProjectID(projectID).
+			SetVmid(*row.Vmid).SetTicket(t.Ticket).SetPort(t.Port).SetExpiresAt(now.Add(TokenTTL)).
+			SetNillableUserID(nonZero(who.UserID)).SetSessionHash(who.SessionHash).SetNillableAPITokenID(nonZero(who.TokenID)).Exec(ctx)
+		if err != nil {
+			return err
+		}
+		return audit.RecordChange(ctx, tx, audit.ServerConsoleOpen, projectID, audit.Resource{Type: "server", ID: serverID, Name: row.Name})
+	})
 	if err != nil {
 		return Grant{}, err
 	}

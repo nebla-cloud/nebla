@@ -35,6 +35,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/cloudinit"
 	"github.com/nebla-cloud/nebla/internal/db"
@@ -945,7 +946,17 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 		if in.RebuildProtected != nil {
 			u.SetRebuildProtected(*in.RebuildProtected)
 		}
-		return writeErr(u.Exec(ctx))
+		n, err := u.Save(ctx)
+		if err != nil {
+			return writeErr(err)
+		}
+		return audit.RecordChange(ctx, etx, audit.ServerUpdate, projectID, audit.Resource{Type: ResourceType, ID: id, Name: n.Name},
+			audit.Diff("name", row.Name, n.Name),
+			audit.Diff("labels", row.Labels, n.Labels),
+			audit.Diff("delete_protected", row.DeleteProtected, n.DeleteProtected),
+			audit.Diff("rebuild_protected", row.RebuildProtected, n.RebuildProtected),
+			audit.Diff("backups_enabled", row.BackupsEnabled, n.BackupsEnabled),
+			audit.Diff("backup_keep", row.BackupKeep, n.BackupKeep))
 	})
 	if err != nil {
 		return Server{}, err

@@ -17,7 +17,6 @@ package actions
 
 import (
 	"context"
-	"errors"
 
 	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/ent"
@@ -65,22 +64,6 @@ func eventFor(command string) audit.Event {
 		return e
 	}
 	return audit.ActionRun
-}
-
-// inTx runs fn in a transaction, joining c's when it already has one.
-func inTx(ctx context.Context, c *ent.Client, fn func(tx *ent.Client) error) error {
-	tx, err := c.Tx(ctx)
-	if errors.Is(err, ent.ErrTxStarted) {
-		return fn(c)
-	}
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := fn(tx.Client()); err != nil {
-		return err
-	}
-	return tx.Commit()
 }
 
 func recordStarted(ctx context.Context, tx *ent.Client, a *ent.Action) error {

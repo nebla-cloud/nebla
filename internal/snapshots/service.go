@@ -31,6 +31,7 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/db"
@@ -596,6 +597,7 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 		if err != nil {
 			return err
 		}
+		old := row
 		// Protection alone may change while an action runs, and an import's job never reads the row's name, so it can be edited at once.
 		if row.Source != snapshot.SourceImport && (in.Name != nil || in.Description != nil || in.Labels != nil || in.DeleteProtected == nil) {
 			busy, err := hasRunningAction(ctx, etx, projectID, row.ID)
@@ -619,7 +621,15 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 		if labels != nil {
 			u.SetLabels(labels)
 		}
-		return writeErr(u.Exec(ctx))
+		n, err := u.Save(ctx)
+		if err != nil {
+			return writeErr(err)
+		}
+		return audit.RecordChange(ctx, etx, audit.SnapshotUpdate, projectID, audit.Resource{Type: ResourceType, ID: id, Name: n.Name},
+			audit.Diff("name", old.Name, n.Name),
+			audit.Diff("labels", old.Labels, n.Labels),
+			audit.Diff("description", old.Description, n.Description),
+			audit.Diff("delete_protected", old.DeleteProtected, n.DeleteProtected))
 	})
 	if err != nil {
 		return Snapshot{}, err

@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/auth"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/apitoken"
@@ -232,7 +233,10 @@ func (s *Service) Create(ctx context.Context, userID int64, isAdmin bool, name s
 		if p, err = c.Save(ctx); err != nil {
 			return err
 		}
-		return tx.ProjectMember.Create().SetProjectID(p.ID).SetUserID(userID).SetRole(RoleOwner).Exec(ctx)
+		if err := tx.ProjectMember.Create().SetProjectID(p.ID).SetUserID(userID).SetRole(RoleOwner).Exec(ctx); err != nil {
+			return err
+		}
+		return audit.RecordChange(ctx, tx, audit.ProjectCreate, p.ID, audit.Resource{Type: "project", ID: p.ID, Name: p.Name})
 	})
 	if err != nil {
 		return Project{}, err
@@ -280,7 +284,18 @@ func (s *Service) Rename(ctx context.Context, userID, projectID int64, name stri
 	if name, err = validName(name); err != nil {
 		return Project{}, err
 	}
-	p, err := s.db.Project.UpdateOneID(projectID).SetName(name).Save(ctx)
+	var p *ent.Project
+	err = withTx(ctx, s.db, func(tx *ent.Client) error {
+		old, err := lockProject(ctx, tx, projectID)
+		if err != nil {
+			return err
+		}
+		if p, err = tx.Project.UpdateOneID(projectID).SetName(name).Save(ctx); err != nil {
+			return err
+		}
+		return audit.RecordChange(ctx, tx, audit.ProjectUpdate, projectID, audit.Resource{Type: "project", ID: projectID, Name: name},
+			audit.Diff("name", old.Name, name))
+	})
 	if err != nil {
 		return Project{}, notFound(err)
 	}
@@ -307,6 +322,9 @@ func (s *Service) deleteProject(ctx context.Context, projectID int64) error {
 		}
 		if busy {
 			return apierr.New(http.StatusConflict, "project_not_empty", "Delete the project's servers, volumes, primary IPs, floating IPs, networks and snapshots first.")
+		}
+		if err := audit.RecordChange(ctx, tx, audit.ProjectDelete, projectID, audit.Resource{Type: "project", ID: projectID}); err != nil {
+			return err
 		}
 		return tx.Project.DeleteOneID(projectID).Exec(ctx)
 	})
@@ -382,7 +400,28 @@ func (s *Service) changeMember(ctx context.Context, userID, projectID, memberID 
 				return errLastOwner
 			}
 		}
+		tokens, err := tx.APIToken.Query().Where(apitoken.ProjectID(projectID), apitoken.CreatedBy(memberID)).Count(ctx)
+		if err != nil {
+			return err
+		}
 		if err := fn(tx, m); err != nil {
+			return err
+		}
+		left, err := tx.APIToken.Query().Where(apitoken.ProjectID(projectID), apitoken.CreatedBy(memberID)).Count(ctx)
+		if err != nil {
+			return err
+		}
+		ev, role := audit.MemberUpdate, any(newRole)
+		if newRole == "" {
+			ev, role = audit.MemberRemove, nil
+		}
+		// Losing the right to manage a project revokes the tokens someone made there.
+		var revoked []audit.Change
+		if tokens > left {
+			revoked = audit.Diff("api_tokens_revoked", nil, tokens-left)
+		}
+		if err := audit.RecordChange(ctx, tx, ev, projectID, audit.Resource{Type: "user", ID: memberID, Name: m.Email},
+			audit.Diff("role", m.Role, role), revoked); err != nil {
 			return err
 		}
 		projectName, oldRole = p.Name, m.Role
@@ -487,15 +526,17 @@ func (s *Service) RevokeInvite(ctx context.Context, userID, projectID, inviteID 
 	if _, err := s.require(ctx, userID, projectID, managers...); err != nil {
 		return err
 	}
-	n, err := s.db.Invite.Delete().
-		Where(invite.ID(inviteID), invite.ProjectID(projectID), invite.AcceptedAtIsNil()).Exec(ctx)
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return errNotFound
-	}
-	return nil
+	return withTx(ctx, s.db, func(tx *ent.Client) error {
+		inv, err := tx.Invite.Query().
+			Where(invite.ID(inviteID), invite.ProjectID(projectID), invite.AcceptedAtIsNil()).ForUpdate().Only(ctx)
+		if err != nil {
+			return notFound(err)
+		}
+		if err := audit.RecordChange(ctx, tx, audit.InviteRevoke, projectID, audit.Resource{Type: "invite", ID: inv.ID, Name: inv.Email}); err != nil {
+			return err
+		}
+		return tx.Invite.DeleteOne(inv).Exec(ctx)
+	})
 }
 
 // Invite stores a single-use invite, emails it, and returns its URL.
@@ -524,8 +565,15 @@ func (s *Service) Invite(ctx context.Context, userID, projectID int64, email, ro
 	}
 	tok := base64.RawURLEncoding.EncodeToString(raw)
 	expires := time.Now().Add(InviteTTL)
-	err = s.db.Invite.Create().SetProjectID(projectID).SetCreatedBy(userID).SetEmail(email).SetRole(role).
-		SetTokenHash(auth.HashSecret(tok)).SetExpiresAt(expires).Exec(ctx)
+	err = withTx(ctx, s.db, func(tx *ent.Client) error {
+		inv, err := tx.Invite.Create().SetProjectID(projectID).SetCreatedBy(userID).SetEmail(email).SetRole(role).
+			SetTokenHash(auth.HashSecret(tok)).SetExpiresAt(expires).Save(ctx)
+		if err != nil {
+			return err
+		}
+		return audit.RecordChange(ctx, tx, audit.InviteCreate, projectID, audit.Resource{Type: "invite", ID: inv.ID, Name: email},
+			audit.Diff("role", nil, role))
+	})
 	if err != nil {
 		return "", err
 	}
@@ -610,7 +658,9 @@ func (s *Service) AcceptVerifiedInvite(ctx context.Context, token string, u *aut
 			return err
 		}
 		out.Project = toProject(p, inv.Role)
-		return nil
+		who := audit.As(ctx, audit.KindUser, uid, inv.Email)
+		return audit.Record(ctx, tx, audit.Entry{Event: audit.InviteAccept, ProjectID: p.ID, Actor: &who,
+			Resources: []audit.Resource{{Type: "user", ID: uid, Name: inv.Email}}, Changes: audit.Diff("role", nil, inv.Role)})
 	})
 	if err != nil {
 		return Accepted{}, err
@@ -725,7 +775,15 @@ func (s *Service) CreateToken(ctx context.Context, userID, projectID int64, name
 	if err != nil {
 		return Token{}, "", err
 	}
-	row, err := s.db.APIToken.Create().SetProjectID(projectID).SetCreatedBy(userID).SetName(name).SetPermission(perm).SetTokenHash(hash).Save(ctx)
+	var row *ent.APIToken
+	err = withTx(ctx, s.db, func(tx *ent.Client) error {
+		var err error
+		if row, err = tx.APIToken.Create().SetProjectID(projectID).SetCreatedBy(userID).SetName(name).SetPermission(perm).SetTokenHash(hash).Save(ctx); err != nil {
+			return err
+		}
+		return audit.RecordChange(ctx, tx, audit.APITokenCreate, projectID, audit.Resource{Type: "api_token", ID: row.ID, Name: name},
+			audit.Diff("permission", nil, perm))
+	})
 	if err != nil {
 		return Token{}, "", err
 	}
@@ -736,14 +794,16 @@ func (s *Service) RevokeToken(ctx context.Context, userID, projectID, tokenID in
 	if _, err := s.require(ctx, userID, projectID, managers...); err != nil {
 		return err
 	}
-	n, err := s.db.APIToken.Delete().Where(apitoken.ID(tokenID), apitoken.ProjectID(projectID)).Exec(ctx)
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return errNotFound
-	}
-	return nil
+	return withTx(ctx, s.db, func(tx *ent.Client) error {
+		row, err := tx.APIToken.Query().Where(apitoken.ID(tokenID), apitoken.ProjectID(projectID)).ForUpdate().Only(ctx)
+		if err != nil {
+			return notFound(err)
+		}
+		if err := audit.RecordChange(ctx, tx, audit.APITokenDelete, projectID, audit.Resource{Type: "api_token", ID: tokenID, Name: row.Name}); err != nil {
+			return err
+		}
+		return tx.APIToken.DeleteOne(row).Exec(ctx)
+	})
 }
 
 func notFound(err error) error {

@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/auditentry"
@@ -111,6 +112,11 @@ type Entry struct {
 	ErrorCode string
 	// Actor overrides the context's.
 	Actor *Actor
+}
+
+// RecordChange is Record for the usual case: something was done to one resource.
+func RecordChange(ctx context.Context, tx *ent.Client, ev Event, projectID int64, r Resource, changes ...[]Change) error {
+	return Record(ctx, tx, Entry{Event: ev, ProjectID: projectID, Resources: []Resource{r}, Changes: slices.Concat(changes...)})
 }
 
 // ErrNoTx refuses an entry that could be saved without its change, or the other way round.

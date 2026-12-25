@@ -34,6 +34,7 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
@@ -436,6 +437,10 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 			if err := etx.IPAddress.UpdateOneID(id).SetName(fmt.Sprintf("fip-%d", id)).Exec(ctx); err != nil {
 				return writeErr(err)
 			}
+		}
+		if err := audit.RecordChange(ctx, etx, audit.FloatingIPCreate, projectID, audit.Resource{Type: ResourceType, ID: id},
+			audit.Diff("ip", nil, row.IP)); err != nil {
+			return err
 		}
 		if target == nil {
 			return nil
@@ -854,7 +859,8 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 		if in.Name == nil && in.Description == nil && in.Labels == nil && in.DeleteProtected != nil {
 			lock = lockFIPRow
 		}
-		if _, err := lock(ctx, etx, projectID, id); err != nil {
+		old, err := lock(ctx, etx, projectID, id)
+		if err != nil {
 			return err
 		}
 		u := etx.IPAddress.UpdateOneID(id)
@@ -870,7 +876,15 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 		if lbls != nil {
 			u.SetLabels(lbls)
 		}
-		return writeErr(u.Exec(ctx))
+		n, err := u.Save(ctx)
+		if err != nil {
+			return writeErr(err)
+		}
+		return audit.RecordChange(ctx, etx, audit.FloatingIPUpdate, projectID, audit.Resource{Type: ResourceType, ID: id, Name: n.Name},
+			audit.Diff("name", old.Name, n.Name),
+			audit.Diff("labels", old.Labels, n.Labels),
+			audit.Diff("description", old.Description, n.Description),
+			audit.Diff("delete_protected", old.DeleteProtected, n.DeleteProtected))
 	})
 	if err != nil {
 		return FloatingIP{}, err

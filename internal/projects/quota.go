@@ -22,6 +22,7 @@ import (
 
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
 )
@@ -60,11 +61,34 @@ func (s *Service) UpdateQuota(ctx context.Context, projectID int64, q Quota, max
 			return Quota{}, apierr.New(http.StatusUnprocessableEntity, "invalid_input", "quota values must be 0 or more")
 		}
 	}
-	p, err := s.db.Project.UpdateOneID(projectID).
-		SetMaxServers(q.MaxServers).SetMaxVcpu(q.MaxVCPU).SetMaxMemoryMB(q.MaxMemoryMB).
-		SetMaxDiskGB(q.MaxDiskGB).SetMaxIps(q.MaxIPs).
-		SetNillableMaxVolumes(maxVolumes).SetNillableMaxVolumeGB(maxVolumeGB).SetNillableMaxBackups(maxBackups).SetNillableMaxNetworks(maxNetworks).
-		SetNillableMaxSnapshots(maxSnapshots).SetNillableMaxSnapshotGB(maxSnapshotGB).Save(ctx)
+	var p *ent.Project
+	err := withTx(ctx, s.db, func(tx *ent.Client) error {
+		row, err := lockProject(ctx, tx, projectID)
+		if err != nil {
+			return err
+		}
+		p, err = tx.Project.UpdateOneID(projectID).
+			SetMaxServers(q.MaxServers).SetMaxVcpu(q.MaxVCPU).SetMaxMemoryMB(q.MaxMemoryMB).
+			SetMaxDiskGB(q.MaxDiskGB).SetMaxIps(q.MaxIPs).
+			SetNillableMaxVolumes(maxVolumes).SetNillableMaxVolumeGB(maxVolumeGB).SetNillableMaxBackups(maxBackups).SetNillableMaxNetworks(maxNetworks).
+			SetNillableMaxSnapshots(maxSnapshots).SetNillableMaxSnapshotGB(maxSnapshotGB).Save(ctx)
+		if err != nil {
+			return err
+		}
+		old, cur := quotaOf(row), quotaOf(p)
+		return audit.RecordChange(ctx, tx, audit.ProjectQuotaUpdate, projectID, audit.Resource{Type: "project", ID: projectID, Name: p.Name},
+			audit.Diff("max_servers", old.MaxServers, cur.MaxServers),
+			audit.Diff("max_vcpu", old.MaxVCPU, cur.MaxVCPU),
+			audit.Diff("max_memory_mb", old.MaxMemoryMB, cur.MaxMemoryMB),
+			audit.Diff("max_disk_gb", old.MaxDiskGB, cur.MaxDiskGB),
+			audit.Diff("max_ips", old.MaxIPs, cur.MaxIPs),
+			audit.Diff("max_volumes", old.MaxVolumes, cur.MaxVolumes),
+			audit.Diff("max_volume_gb", old.MaxVolumeGB, cur.MaxVolumeGB),
+			audit.Diff("max_backups", old.MaxBackups, cur.MaxBackups),
+			audit.Diff("max_networks", old.MaxNetworks, cur.MaxNetworks),
+			audit.Diff("max_snapshots", old.MaxSnapshots, cur.MaxSnapshots),
+			audit.Diff("max_snapshot_gb", old.MaxSnapshotGB, cur.MaxSnapshotGB))
+	})
 	if err != nil {
 		return Quota{}, notFound(err)
 	}

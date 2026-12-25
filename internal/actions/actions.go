@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
 	"github.com/nebla-cloud/nebla/internal/ent/predicate"
@@ -90,7 +91,7 @@ func Create(ctx context.Context, c *ent.Client, projectID int64, command string,
 		resources = []Resource{}
 	}
 	var a *ent.Action
-	err := inTx(ctx, c, func(tx *ent.Client) error {
+	err := db.InTx(ctx, c, func(tx *ent.Client) error {
 		var err error
 		if a, err = tx.Action.Create().SetProjectID(projectID).SetCommand(command).SetResources(resources).SetStarted(now()).Save(ctx); err != nil {
 			return err
@@ -117,7 +118,7 @@ func AttachJob(ctx context.Context, c *ent.Client, id, jobID int64) error {
 
 // finish ends a still-running action and audits it; a finished action is left alone and nil returned.
 func finish(ctx context.Context, c *ent.Client, id int64, set func(*ent.ActionUpdate)) error {
-	return inTx(ctx, c, func(tx *ent.Client) error {
+	return db.InTx(ctx, c, func(tx *ent.Client) error {
 		u := tx.Action.Update().SetFinished(now())
 		set(u)
 		n, err := u.Where(action.ID(id), action.FinishedIsNil()).Save(ctx)

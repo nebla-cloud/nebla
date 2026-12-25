@@ -26,6 +26,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
+	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/sshkey"
 	"golang.org/x/crypto/ssh"
@@ -103,7 +105,14 @@ func (s *Service) Create(ctx context.Context, projectID int64, name, publicKey s
 	if err != nil {
 		return Key{}, err
 	}
-	k, err := s.db.SSHKey.Create().SetProjectID(projectID).SetName(name).SetPublicKey(line).SetFingerprint(fp).Save(ctx)
+	var k *ent.SSHKey
+	err = db.InTx(ctx, s.db, func(tx *ent.Client) error {
+		var err error
+		if k, err = tx.SSHKey.Create().SetProjectID(projectID).SetName(name).SetPublicKey(line).SetFingerprint(fp).Save(ctx); err != nil {
+			return err
+		}
+		return audit.RecordChange(ctx, tx, audit.SSHKeyCreate, projectID, resource(k), audit.Diff("fingerprint", nil, fp))
+	})
 	if err != nil {
 		return Key{}, mapErr(err)
 	}
@@ -166,23 +175,36 @@ func (s *Service) Rename(ctx context.Context, projectID, id int64, name string) 
 	if err != nil {
 		return Key{}, err
 	}
-	n, err := s.db.SSHKey.Update().Where(sshkey.ID(id), sshkey.ProjectID(projectID)).SetName(name).Save(ctx)
+	err = db.InTx(ctx, s.db, func(tx *ent.Client) error {
+		old, err := tx.SSHKey.Query().Where(sshkey.ID(id), sshkey.ProjectID(projectID)).ForUpdate().Only(ctx)
+		if err != nil {
+			return err
+		}
+		k, err := tx.SSHKey.UpdateOneID(id).SetName(name).Save(ctx)
+		if err != nil {
+			return err
+		}
+		return audit.RecordChange(ctx, tx, audit.SSHKeyUpdate, projectID, resource(k), audit.Diff("name", old.Name, k.Name))
+	})
 	if err != nil {
 		return Key{}, mapErr(err)
-	}
-	if n == 0 {
-		return Key{}, errNotFound
 	}
 	return s.Get(ctx, projectID, id)
 }
 
 func (s *Service) Delete(ctx context.Context, projectID, id int64) error {
-	n, err := s.db.SSHKey.Delete().Where(sshkey.ID(id), sshkey.ProjectID(projectID)).Exec(ctx)
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return errNotFound
-	}
-	return nil
+	return mapErr(db.InTx(ctx, s.db, func(tx *ent.Client) error {
+		k, err := tx.SSHKey.Query().Where(sshkey.ID(id), sshkey.ProjectID(projectID)).ForUpdate().Only(ctx)
+		if err != nil {
+			return err
+		}
+		if err := audit.RecordChange(ctx, tx, audit.SSHKeyDelete, projectID, resource(k)); err != nil {
+			return err
+		}
+		return tx.SSHKey.DeleteOne(k).Exec(ctx)
+	}))
+}
+
+func resource(k *ent.SSHKey) audit.Resource {
+	return audit.Resource{Type: "ssh_key", ID: k.ID, Name: k.Name}
 }

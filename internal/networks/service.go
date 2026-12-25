@@ -35,6 +35,7 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
@@ -355,7 +356,11 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 			return writeErr(err)
 		}
 		id = n.ID
-		return claimSlot(ctx, etx, loc.ID, n.ID)
+		if err := claimSlot(ctx, etx, loc.ID, n.ID); err != nil {
+			return err
+		}
+		return audit.RecordChange(ctx, etx, audit.NetworkCreate, projectID, audit.Resource{Type: ResourceType, ID: id, Name: n.Name},
+			audit.Diff("ip_range", nil, n.IPRange))
 	})
 	if err != nil {
 		return Network{}, err
@@ -510,9 +515,11 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 		if err := projects.LockProject(ctx, etx, projectID); err != nil {
 			return notFound(err)
 		}
-		if _, err := lockNetworks(ctx, etx, projectID, id); err != nil {
+		locked, err := lockNetworks(ctx, etx, projectID, id)
+		if err != nil {
 			return err
 		}
+		old := locked[id]
 		u := etx.Network.UpdateOneID(id)
 		if in.Name != nil {
 			u.SetName(*in.Name)
@@ -520,7 +527,13 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 		if lbls != nil {
 			u.SetLabels(lbls)
 		}
-		return writeErr(u.Exec(ctx))
+		n, err := u.Save(ctx)
+		if err != nil {
+			return writeErr(err)
+		}
+		return audit.RecordChange(ctx, etx, audit.NetworkUpdate, projectID, audit.Resource{Type: ResourceType, ID: id, Name: n.Name},
+			audit.Diff("name", old.Name, n.Name),
+			audit.Diff("labels", old.Labels, n.Labels))
 	})
 	if err != nil {
 		return Network{}, err
@@ -553,6 +566,9 @@ func (s *Service) Delete(ctx context.Context, projectID, id int64) error {
 			return detachFirst(names)
 		}
 		if err := etx.VNetSlot.Update().Where(vnetslot.NetworkID(id)).SetState(vnetslot.StateCooling).ClearNetworkID().Exec(ctx); err != nil {
+			return err
+		}
+		if err := audit.RecordChange(ctx, etx, audit.NetworkDelete, projectID, audit.Resource{Type: ResourceType, ID: id, Name: nets[id].Name}); err != nil {
 			return err
 		}
 		return etx.Network.DeleteOneID(id).Exec(ctx)
