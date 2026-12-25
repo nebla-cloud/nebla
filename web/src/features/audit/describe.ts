@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { formatDateTime } from '@/lib/format'
 import { roleLabel } from '@/lib/roles'
 import type { AuditEntry, AuditEvent } from './queries'
 
@@ -340,6 +341,7 @@ const fields: Record<string, string> = {
 }
 
 const values: Record<string, Record<string, string>> = {
+  format: { csv: 'CSV', jsonl: 'JSON Lines' },
   method: { password: 'password', passkey: 'passkey', sso: 'single sign-on' },
   permission: { read: 'read', read_write: 'read and write' },
 }
@@ -415,13 +417,17 @@ function clock(minutes: number): string {
 }
 
 function show(field: string, v: unknown): string {
-  if (v === undefined || v === null || v === '')
-    return v !== undefined && field.startsWith('max_') ? 'no limit' : 'none'
+  if (field.startsWith('max_') && v === 0) return 'no limit'
+  if (v === undefined || v === null || v === '') return 'none'
   if (typeof v === 'boolean') return v ? 'on' : 'off'
   if (field === 'role') return roleLabel(v as Parameters<typeof roleLabel>[0]) ?? String(v)
   if (field === 'audit_retention_days' && v === 0) return 'forever'
   if (field.startsWith('backup_window_') && typeof v === 'number') return clock(v)
-  if (Array.isArray(v)) return some(v)
+  if (field === 'since' || field === 'until') return formatDateTime(String(v))
+  if (Array.isArray(v)) {
+    const g = field === 'event' && eventGroups.find((x) => x.events.join() === v.join())
+    return g ? g.label : some(v)
+  }
   if (typeof v === 'object')
     return (
       Object.entries(v)
@@ -454,12 +460,23 @@ function detail(c: AuditEntry['changes'][number]): string {
   return `${label}: ${show(c.field, c.old)} → ${show(c.field, c.new)}`
 }
 
+const onSelf: Partial<Record<AuditEvent, [done: string, doing: string]>> = {
+  'user.create': ['Created their own account', 'creating their own account'],
+  'user.update': ['Changed their own account', 'changing their own account'],
+  'user.delete': ['Deleted their own account', 'deleting their own account'],
+  'member.update': ['Changed their own role', 'changing their own role'],
+  'member.remove': ['Left the project', 'leaving the project'],
+}
+
 export function describe(e: AuditEntry): {
   text: string
   details: string[]
   error: string | null
 } {
-  const [done, doing] = events[e.event] ?? [words(e.event.replace('.', ' ')), e.event]
+  const self =
+    e.actor.kind === 'user' && e.resources.some((r) => r.type === 'user' && r.id === e.actor.id)
+  const [done, doing] = (self && onSelf[e.event]) ||
+    events[e.event] || [words(e.event.replace('.', ' ')), e.event]
   const text =
     e.outcome === 'succeeded'
       ? fill(done, e)

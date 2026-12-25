@@ -205,17 +205,19 @@ const empty = computed(() => {
             :key="e.id"
             class="flex flex-col gap-x-4 gap-y-1 px-4 py-3 text-sm sm:flex-row sm:items-baseline"
           >
-            <time
-              class="shrink-0 text-muted sm:w-12"
-              :datetime="e.created_at"
-              :title="formatDateTime(e.created_at)"
-              >{{ clock(e.created_at) }}</time
-            >
-            <span class="min-w-0 wrap-anywhere text-default sm:w-56 sm:shrink-0">
-              {{ e.actor.name }}
-              <span v-if="e.actor.kind === 'token'" class="text-muted">API token</span>
-              <span v-else-if="e.panel_admin" class="text-muted">Panel admin</span>
-            </span>
+            <div class="flex gap-x-3 sm:contents">
+              <time
+                class="shrink-0 text-muted sm:w-12"
+                :datetime="e.created_at"
+                :title="formatDateTime(e.created_at)"
+                >{{ clock(e.created_at) }}</time
+              >
+              <span class="min-w-0 wrap-anywhere text-default sm:w-56 sm:shrink-0">
+                {{ e.actor.name }}
+                <span v-if="e.actor.kind === 'token'" class="text-muted">API token</span>
+                <span v-else-if="e.panel_admin" class="text-muted">Panel admin</span>
+              </span>
+            </div>
             <div class="flex min-w-0 flex-1 flex-col gap-0.5 wrap-anywhere">
               <span class="font-semibold text-highlighted">{{ d.text }}</span>
               <span v-for="(line, i) in d.details" :key="i" class="text-muted">{{ line }}</span>

@@ -192,6 +192,7 @@ The API, jobs, reconciler, console proxy and metrics are done, and the web panel
 - servers: create, power actions, rebuild, change type, the web console, metrics graphs and activity
 - volumes: extra disks that attach to servers and keep their data when detached ([guide](https://nebla.dev/docs/volumes))
 - backups: daily copies of a server's boot disk that you can restore in place ([guide](https://nebla.dev/docs/backups))
+- an audit log of who changed what, for project owners and panel admins, with CSV and JSON Lines export
 - [Rescue mode](https://nebla.dev/docs/rescue) boots a temporary Linux system for disk repairs. See [operator setup](https://nebla.dev/docs/rescue-operations).
 - snapshots: saved copies of a server's boot disk, to build servers from or restore ([guide](https://nebla.dev/docs/snapshots))
 - firewalls: inbound and outbound rules, applied to servers directly or by label

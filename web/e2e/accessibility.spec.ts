@@ -89,6 +89,9 @@ test('core pages have no serious or critical accessibility violations', async ({
     { path: detail, heading: serverName, ready: 'Recent activity' },
     { path: `${servers}/new`, heading: 'Create server', ready: 'Cloud-init' },
     { path: '/admin/locations', heading: 'Locations', ready: 'home' },
+    { path: servers.replace(/servers$/, 'audit-log'), heading: 'Audit log', ready: 'Today' },
+    { path: '/admin/audit-log', heading: 'Audit log', ready: 'Today' },
+    { path: '/admin/settings/general', heading: 'Settings', ready: 'Keep entries for' },
     { path: '/admin/settings/email', heading: 'Settings', ready: 'Host' },
     { path: '/admin/settings/sign-in', heading: 'Settings', ready: 'Allowed email domains' },
   ]

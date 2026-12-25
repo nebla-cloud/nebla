@@ -68,6 +68,31 @@ suite('describe', () => {
     expect(text(other)).toBe('Turned off two-factor for sam@example.com')
   })
 
+  it('reads naturally when people act on themselves', () => {
+    const resources = [{ type: 'user', id: 5, name: 'jo@example.com' }]
+    const text = (event: 'user.create' | 'user.update' | 'member.remove' | 'member.update') =>
+      describe(entry({ event, resources })).text
+    expect(text('user.create')).toBe('Created their own account')
+    expect(text('user.update')).toBe('Changed their own account')
+    expect(text('member.remove')).toBe('Left the project')
+    expect(text('member.update')).toBe('Changed their own role')
+  })
+
+  it('sums up what an export covered', () => {
+    const { details } = describe(
+      entry({
+        event: 'audit_log.export',
+        resources: [],
+        changes: [
+          { field: 'format', new: 'csv' },
+          { field: 'event', new: ['backup.create', 'backup.restore', 'backup.delete'] },
+          { field: 'since', new: new Date(2026, 10, 25, 9, 5).toISOString() },
+        ],
+      }),
+    )
+    expect(details).toEqual(['Format: CSV', 'Events: Backups', 'Since: 25 Nov 2026, 09:05'])
+  })
+
   it('shows what changed', () => {
     expect(change('name', 'a', 'b')).toBe('Name: a → b')
     expect(change('delete_protected', false, true)).toBe('Delete protection: off → on')
@@ -75,7 +100,7 @@ suite('describe', () => {
     expect(change('labels', { a: '1' }, { a: '2', b: '' })).toBe('Labels: a=1 → a=2, b')
     expect(change('role', undefined, 'read_only')).toBe('Role: Read-only')
     expect(change('role', 'owner', undefined)).toBe('Role: Owner → none')
-    expect(change('max_memory_mb', 1024, null)).toBe('Memory limit (MB): 1024 → no limit')
+    expect(change('max_memory_mb', 1024, 0)).toBe('Memory limit (MB): 1024 → no limit')
     expect(change('backup_window_start', 120, 90)).toBe('Backup window start: 02:00 → 01:30')
     expect(change('audit_retention_days', 365, 0)).toBe('Keep audit log for (days): 365 → forever')
     expect(change('some_new_field', 1, 2)).toBe('Some new field: 1 → 2')
