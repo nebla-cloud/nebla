@@ -185,7 +185,7 @@ func TestServerCreate_ProtectFlags(t *testing.T) {
 
 func TestServerDelete_ProtectedIPKept(t *testing.T) {
 	h := newFIPHarness(t)
-	h.Env.CreateServer("web", map[string]any{"public_net": map[string]any{"ipv4": true, "ipv6": true}})
+	waitCreated(t, h, h.Env.CreateServer("web", map[string]any{"public_net": map[string]any{"ipv4": true, "ipv6": true}}))
 	if _, errOut, code := h.run("primary-ip", "update", "web-ipv4", "--protect-delete"); code != 0 {
 		t.Fatal(errOut)
 	}
@@ -213,7 +213,7 @@ func TestServerDelete_ProtectedIPKept(t *testing.T) {
 	}
 
 	// Without any keep flag the protected IP is still listed as kept.
-	h.Env.CreateServer("web2", map[string]any{"public_net": map[string]any{"ipv4": true, "ipv6": false}})
+	waitCreated(t, h, h.Env.CreateServer("web2", map[string]any{"public_net": map[string]any{"ipv4": true, "ipv6": false}}))
 	if _, errOut, code := h.run("primary-ip", "update", "web2-ipv4", "--protect-delete"); code != 0 {
 		t.Fatal(errOut)
 	}

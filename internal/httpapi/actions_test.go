@@ -120,9 +120,9 @@ func TestActionErrorDoesNotLeak(t *testing.T) {
 	ctx := context.Background()
 	e := testutil.NewServerEnv(testutil.NewApp(t, testutil.QueueOnlyJobs(t)))
 	s := e.CreateServer("web", nil)
-	detail := "clone: vm 4242 on pve-node-7: storage local-lvm: HTTP 500 qmclone"
+	detail := "clone: vm 987654321 on pve-node-7: storage local-lvm: HTTP 500 qmclone"
 	require.NoError(t, actions.Fail(ctx, e.App.Ent, s.ActionID, actions.CodeServerMissing, detail))
-	leaks := []string{"4242", "pve-node-7", "local-lvm", "qmclone", "HTTP 500", "detail"}
+	leaks := []string{"987654321", "pve-node-7", "local-lvm", "qmclone", "HTTP 500", "detail"}
 	id := strconv.FormatInt(s.ActionID, 10)
 	sid := strconv.FormatInt(s.ServerID, 10)
 	member := e.App.TokenClient(e.C.CreateToken(e.Project, "read"))
@@ -158,7 +158,7 @@ func TestActionErrorDoesNotLeak(t *testing.T) {
 	// power_off_required: members get only the template, the admin detail keeps the Proxmox text.
 	va, err := actions.Create(ctx, e.App.Ent, e.Project, "attach_volume", []actions.Resource{{ID: 1, Type: "volume"}})
 	require.NoError(t, err)
-	pdetail := "vm 4242 on pve-node-7 is running and hotplug \"network,usb\" excludes disk"
+	pdetail := "vm 987654321 on pve-node-7 is running and hotplug \"network,usb\" excludes disk"
 	require.NoError(t, actions.Fail(ctx, e.App.Ent, va.ID, actions.CodePowerOffRequired, pdetail))
 	vid := strconv.FormatInt(va.ID, 10)
 	for _, c := range []*testutil.Client{e.C, member} {
@@ -167,7 +167,7 @@ func TestActionErrorDoesNotLeak(t *testing.T) {
 		require.Equal(t, http.StatusOK, res.StatusCode, b)
 		require.Contains(t, b, `"power_off_required"`)
 		require.Contains(t, b, "Power off the server to attach the volume.")
-		for _, l := range []string{"4242", "pve-node-7", "hotplug", "detail"} {
+		for _, l := range []string{"987654321", "pve-node-7", "hotplug", "detail"} {
 			require.NotContains(t, b, l)
 		}
 	}

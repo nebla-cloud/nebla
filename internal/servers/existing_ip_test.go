@@ -18,13 +18,13 @@ package servers_test
 import (
 	"context"
 	"errors"
-	"github.com/nebla-cloud/nebla/internal/audit"
-	"github.com/nebla-cloud/nebla/internal/ent/auditentry"
 	"net/http"
 	"strconv"
 	"testing"
 
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/catalog"
+	"github.com/nebla-cloud/nebla/internal/ent/auditentry"
 	"github.com/nebla-cloud/nebla/internal/ent/ipaddress"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ext"
