@@ -116,6 +116,12 @@ func TestBackupsRoutes(t *testing.T) {
 	require.Equal(t, "manual", first.Kind)
 	require.Equal(t, id, first.Server)
 	require.Nil(t, first.Completed)
+	// The worker records the entry when the backup starts; the job says who asked.
+	var who string
+	require.NoError(t, e.App.SQL.QueryRow(`select coalesce(args->'actor'->>'name', '') from river_job where kind = 'create_backup'
+		and (args->>'backup_id')::bigint = $1`, first.ID).Scan(&who))
+	require.Contains(t, who, "@")
+	covered.add(t, http.MethodPost, "/servers/"+itoa(id)+"/backups", "backup.create")
 	again := decodeJSON[bk](t, e.App, e.C.Send(http.MethodPost, base, nil), http.StatusOK)
 	require.Equal(t, first.ID, again.ID)
 

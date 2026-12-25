@@ -18,6 +18,7 @@ package backups
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 
 	"github.com/nebla-cloud/nebla/internal/db"
@@ -67,26 +68,33 @@ func releaseRestoring(ctx context.Context, tx *sql.Tx) error {
 // requeueLost enqueues a create_backup job for each pending backup that has no live one.
 func requeueLost(ctx context.Context, tx *sql.Tx, j *jobs.Jobs) error {
 	q, err := tx.QueryContext(ctx, `
-		select b.id from backups b where b.status in ('queued', 'creating') and not exists (
+		select b.id, (select j.args->'actor' from river_job j where j.kind = $1 and (j.args->>'backup_id')::bigint = b.id
+			order by j.id desc limit 1)
+		from backups b where b.status in ('queued', 'creating') and not exists (
 			select 1 from river_job j where j.kind = $1 and (j.args->>'backup_id')::bigint = b.id and `+live+`)
 		order by b.id for update of b skip locked`, KindCreateBackup)
 	if err != nil {
 		return err
 	}
-	var ids []int64
+	var lost []CreateBackupArgs
 	for q.Next() {
-		var id int64
-		if err := q.Scan(&id); err != nil {
+		var a CreateBackupArgs
+		var actor []byte
+		err := q.Scan(&a.BackupID, &actor)
+		if err == nil && actor != nil {
+			err = json.Unmarshal(actor, &a.Actor)
+		}
+		if err != nil {
 			q.Close()
 			return err
 		}
-		ids = append(ids, id)
+		lost = append(lost, a)
 	}
 	if err := errors.Join(q.Err(), q.Close()); err != nil {
 		return err
 	}
-	for _, id := range ids {
-		if _, err := j.InsertTx(ctx, tx, CreateBackupArgs{BackupID: id}, nil); err != nil {
+	for _, a := range lost {
+		if _, err := j.InsertTx(ctx, tx, a, nil); err != nil {
 			return err
 		}
 	}

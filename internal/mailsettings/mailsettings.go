@@ -249,14 +249,17 @@ func (s *Service) Remove(ctx context.Context) error {
 	})
 }
 
-// changes compares what applied before with cfg, naming the password only as changed.
+// changes compares what applied before with cfg. The login is only named as changed: some mail services use an API token
+// as the username too.
 func changes(old effective, cfg mail.Config) []audit.Change {
 	out := slices.Concat(
 		audit.Diff("host", old.cfg.Host, cfg.Host),
 		audit.Diff("port", old.cfg.Port, cfg.Port),
 		audit.Diff("security", old.cfg.Security, cfg.Security),
-		audit.Diff("username", old.cfg.Username, cfg.Username),
 		audit.Diff("from", old.cfg.From, cfg.From))
+	if old.cfg.Username != cfg.Username {
+		out = append(out, audit.SecretChanged("username"))
+	}
 	if old.unreadable || old.cfg.Password != cfg.Password {
 		out = append(out, audit.SecretChanged("password"))
 	}

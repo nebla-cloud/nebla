@@ -43,6 +43,7 @@ var auditedOps = map[string][]audit.Event{
 	"ResizeVolume":                      {audit.VolumeResize},
 	"PostSnapshots":                     {audit.SnapshotCreate, audit.SnapshotImport},
 	"DeleteSnapshot":                    {audit.SnapshotDelete},
+	"DeleteSnapshotUpload":              {audit.SnapshotCancelUpload},
 	"DeleteFloatingIp":                  {audit.FloatingIPDelete},
 	"AssignFloatingIp":                  {audit.FloatingIPAssign},
 	"UnassignFloatingIp":                {audit.FloatingIPUnassign},
@@ -135,7 +136,6 @@ var auditedOps = map[string][]audit.Event{
 
 // auditExempt operations record nothing, for the reason given.
 var auditExempt = map[string]string{
-	"DeleteSnapshotUpload":              "the import it stops is recorded as failed",
 	"PostRequestVerification":           "sends an email and changes nothing yet",
 	"PostAuthPasswordForgot":            "sends an email; setting the new password is recorded",
 	"PostAuthTotpEnroll":                "two-factor is off until the first code is verified",

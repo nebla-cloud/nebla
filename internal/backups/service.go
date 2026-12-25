@@ -25,6 +25,7 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
@@ -192,7 +193,7 @@ func (s *Service) backUpNow(ctx context.Context, projectID, serverID int64) (*en
 			return err
 		}
 		created = true
-		_, err = s.o.Jobs.InsertTx(ctx, tx, CreateBackupArgs{BackupID: out.ID}, nil)
+		_, err = s.o.Jobs.InsertTx(ctx, tx, CreateBackupArgs{BackupID: out.ID, Actor: new(audit.ActorFrom(ctx))}, nil)
 		return err
 	})
 	return out, created, err

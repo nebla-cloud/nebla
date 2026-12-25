@@ -133,6 +133,7 @@ func TestAdminRoutesRecord(t *testing.T) {
 	// Connecting a node with the setup command
 	c := createEnrollment(t, app, admin, "home")
 	en = p.one("location_enrollment.create")
+	covered.add(t, "POST", "/admin/location_enrollments", "location_enrollment.create")
 	panelWide(t, en, res("location_enrollment", c.Enrollment.ID, "home"))
 	epath := "/admin/location_enrollments/" + itoa(c.Enrollment.ID)
 	_, en = p.do(admin, "location_enrollment.token_create", "POST", epath+"/token", nil)
@@ -158,6 +159,7 @@ func TestEnrollmentFinishRecorded(t *testing.T) {
 	}
 	panelWide(t, byEvent["location_enrollment.finish"], audit.Resource{Type: "location_enrollment", ID: c.Enrollment.ID, Name: "home"})
 	require.Equal(t, "home", byEvent["location.create"].Resources[0].Name)
+	covered.add(t, "POST", "/admin/location_enrollments/1/finish", "location_enrollment.finish")
 	require.Equal(t, byEvent["location.create"].Resources[0], byEvent["location_enrollment.finish"].Resources[1])
 	requireNotLogged(t, app, c.Token, enrollSecret)
 }
@@ -229,6 +231,9 @@ func TestAdminSecretsNotRecorded(t *testing.T) {
 	_, en := p.do(admin, "email_settings.update", "PUT", "/admin/settings/email", in)
 	require.ElementsMatch(t, []string{"host", "port", "security", "username", "from", "password"}, fields(en))
 	require.True(t, change(en, "password").Secret)
+	// Some mail services use an API token as the username.
+	require.True(t, change(en, "username").Secret)
+	require.Nil(t, change(en, "username").New)
 	delete(in, "password")
 	in["from"] = "nebla@example.test"
 	_, en = p.do(admin, "email_settings.update", "PUT", "/admin/settings/email", in)

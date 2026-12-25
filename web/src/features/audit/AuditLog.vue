@@ -25,7 +25,7 @@ import { errorMessage } from '@/api/errors'
 import EmptyState from '@/components/EmptyState.vue'
 import ListGroup from '@/components/ListGroup.vue'
 import PageHeader from '@/components/PageHeader.vue'
-import { useAdminUsers } from '@/features/admin/users/queries'
+import { useAllUsers } from '@/features/admin/users/queries'
 import { useMembers } from '@/features/members/queries'
 import { useTokens } from '@/features/tokens/queries'
 import { formatDate, formatDateTime } from '@/lib/format'
@@ -71,7 +71,7 @@ const filter = computed<AuditFilter>(() => ({
 const q = useAuditLog(projectId, filter)
 const entries = computed(() => q.data.value?.pages.flatMap((p) => p.entries) ?? [])
 
-const { data: users } = admin ? useAdminUsers(ref(1)) : { data: ref(undefined) }
+const { data: users } = admin ? useAllUsers() : { data: ref(undefined) }
 const { data: members } = useMembers(() => current.value ?? 0)
 const { data: tokens } = useTokens(() => current.value ?? 0)
 
@@ -79,7 +79,7 @@ const label = (kind: string, name: string) => (kind === 'token' ? `${name} (API 
 const people = computed(() => {
   const out = new Map<string, string>()
   for (const m of members.value ?? []) out.set(`user:${m.user_id}`, m.email)
-  for (const u of users.value?.users ?? []) out.set(`user:${u.id}`, u.email)
+  for (const u of users.value ?? []) out.set(`user:${u.id}`, u.email)
   for (const t of tokens.value ?? []) out.set(`token:${t.id}`, label('token', t.name))
   // People who left and deleted tokens are only in the entries.
   for (const { actor: a } of entries.value)

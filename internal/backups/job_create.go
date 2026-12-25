@@ -25,6 +25,7 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
@@ -170,7 +171,7 @@ func (w *CreateBackupWorker) work(ctx context.Context, job *river.Job[CreateBack
 	}
 	defer release()
 	if !running {
-		act, row, srv, err = w.lock(ctx, job.ID, row.ID, node)
+		act, row, srv, err = w.lock(ctx, job.ID, job.Args, node)
 		if errors.Is(err, errWaitServer) {
 			return river.JobSnooze(waitTurn)
 		}
@@ -223,7 +224,11 @@ var hasLiveJob = predicate.Backup(func(s *entsql.Selector) {
 })
 
 // lock takes the server and starts the action on this job; a nil action means the backup was dropped.
-func (w *CreateBackupWorker) lock(ctx context.Context, jobID, id int64, node string) (act *ent.Action, row *ent.Backup, srv *ent.Server, err error) {
+func (w *CreateBackupWorker) lock(ctx context.Context, jobID int64, args CreateBackupArgs, node string) (act *ent.Action, row *ent.Backup, srv *ent.Server, err error) {
+	id := args.BackupID
+	if args.Actor != nil {
+		ctx = audit.WithActor(ctx, *args.Actor)
+	}
 	err = db.WithTx(ctx, w.o.SQL, func(_ *sql.Tx, etx *ent.Client) error {
 		b, err := etx.Backup.Get(ctx, id)
 		if ent.IsNotFound(err) {
@@ -386,7 +391,14 @@ func (o *WorkerOptions) pruneOne(ctx context.Context, b *ent.Backup) error {
 			return errors.Join(err, back.Exec(context.WithoutCancel(ctx)))
 		}
 	}
-	if err := o.Ent.Backup.DeleteOneID(b.ID).Exec(ctx); err != nil {
+	err = db.WithTx(ctx, o.SQL, func(_ *sql.Tx, etx *ent.Client) error {
+		if err := etx.Backup.DeleteOneID(b.ID).Exec(ctx); err != nil {
+			return err
+		}
+		// Nebla drops it, even when a person's new backup is what made it one too many.
+		return audit.RecordChange(ctx, etx, audit.BackupDelete, b.ProjectID, audit.Resource{Type: servers.ResourceType, ID: b.ServerID})
+	})
+	if err != nil {
 		return err
 	}
 	if b.Volid != nil {

@@ -96,11 +96,13 @@ func TestSignInEntries(t *testing.T) {
 
 	bob := e.Login("bob@example.com")
 	p.signedIn(p.one("session.login"), "bob@example.com", "password")
+	covered.add(t, "POST", "/auth/login", "session.login")
 
 	au := addPasskey(t, e.App, bob)
 	p.drain()
 	require.Equal(t, 200, passkeyLogin(t, e.App, au, false).StatusCode)
 	p.signedIn(p.one("session.login"), "bob@example.com", "passkey")
+	covered.add(t, "POST", "/auth/passkey/finish", "session.login")
 
 	// The provider's callback creates the account, then signs it in.
 	c := e.NewClient()
@@ -124,9 +126,11 @@ func TestSignInEntries(t *testing.T) {
 	require.Equal(t, "user.sso_connect", es[0].Event)
 	require.Equal(t, "bob@example.com", es[0].ActorName)
 	p.signedIn(es[1], "bob@example.com", "sso")
+	covered.add(t, "POST", "/auth/sso/connect", "user.sso_connect")
 
 	require.Equal(t, 204, b2.Send("POST", "/v1/auth/logout", nil).StatusCode)
 	en := p.one("session.logout")
+	covered.add(t, "POST", "/auth/logout", "session.logout")
 	require.Equal(t, "bob@example.com", en.ActorName)
 	require.Equal(t, 401, b2.Send("POST", "/v1/auth/logout", nil).StatusCode)
 	require.Empty(t, p.drain(), "nobody was signed in")
@@ -340,6 +344,7 @@ func TestAccountEmailRecorded(t *testing.T) {
 	token := in.token(t, next)
 	en = confirm(next, token)
 	require.Equal(t, email, change(en, "email").Old)
+	covered.add(t, "POST", "/auth/verify-email", "user.email_verify")
 	require.Equal(t, next, change(en, "email").New)
 	require.Equal(t, id, *en.ActorID)
 	requireNotLogged(t, app, token)
@@ -362,6 +367,7 @@ func TestAccountSecretsNotRecorded(t *testing.T) {
 	p := newAuditProbe(t, app)
 	require.Equal(t, 204, app.PostJSON(resetPath, map[string]string{"token": reset, "password": "marker-password-two"}).StatusCode)
 	got := p.one("user.password_reset")
+	covered.add(t, "POST", "/auth/password/reset", "user.password_reset")
 	require.Equal(t, "bob@example.com", got.ActorName)
 	require.True(t, change(got, "password").Secret)
 	hash := app.Ent.User.Query().OnlyX(t.Context()).PasswordHash
@@ -376,6 +382,7 @@ func TestSignUpAndSetupRecord(t *testing.T) {
 	en := p.one("user.create")
 	require.Equal(t, "admin@example.com", en.ActorName)
 	require.Equal(t, "admin@example.com", en.Resources[0].Name)
+	covered.add(t, "POST", "/setup", "user.create")
 	require.Equal(t, true, change(en, "is_admin").New)
 
 	admin := app.Login("admin@example.com")
@@ -387,6 +394,8 @@ func TestSignUpAndSetupRecord(t *testing.T) {
 	require.Equal(t, "user.create", es[0].Event)
 	require.Equal(t, "new@example.com", es[0].ActorName)
 	p.signedIn(es[1], "new@example.com", "password")
+	covered.add(t, "POST", "/signup", "user.create")
+	covered.add(t, "POST", "/signup", "session.login")
 
 	raw := admin.Invite(admin.CreateProject("lab"), "guest@example.com", "member")
 	p.drain()

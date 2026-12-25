@@ -179,7 +179,12 @@ func (s *Service) DeleteUser(ctx context.Context, actorID, userID int64, takeOve
 			return err
 		}
 		for _, m := range left {
-			if err := audit.RecordChange(ctx, tx, audit.MemberRemove, m.ProjectID, res, audit.Diff("role", m.Role, nil)); err != nil {
+			// The user's API tokens and invites are deleted with them.
+			given, err := accessGiven(ctx, tx, m.ProjectID, userID)
+			if err != nil {
+				return err
+			}
+			if err := audit.RecordChange(ctx, tx, audit.MemberRemove, m.ProjectID, res, audit.Diff("role", m.Role, nil), given.revoked(access{})); err != nil {
 				return err
 			}
 		}

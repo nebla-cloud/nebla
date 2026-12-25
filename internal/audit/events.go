@@ -49,6 +49,8 @@ const (
 	SnapshotImport Event = "snapshot.import"
 	SnapshotUpdate Event = "snapshot.update"
 	SnapshotDelete Event = "snapshot.delete"
+	// SnapshotCancelUpload stops an image upload, which also fails its import.
+	SnapshotCancelUpload Event = "snapshot.cancel_upload"
 
 	BackupCreate  Event = "backup.create"
 	BackupRestore Event = "backup.restore"
@@ -155,7 +157,7 @@ const (
 var events = []Event{
 	ServerCreate, ServerUpdate, ServerDelete, ServerRebuild, ServerChangeType, ServerStart, ServerStop, ServerShutdown, ServerReboot, ServerReset, ServerResetPassword, ServerEnterRescue, ServerExitRescue, ServerAttachNetwork, ServerDetachNetwork, ServerSyncFirewalls, ServerConsoleOpen,
 	VolumeCreate, VolumeUpdate, VolumeDelete, VolumeAttach, VolumeDetach, VolumeResize,
-	SnapshotCreate, SnapshotImport, SnapshotUpdate, SnapshotDelete,
+	SnapshotCreate, SnapshotImport, SnapshotUpdate, SnapshotDelete, SnapshotCancelUpload,
 	BackupCreate, BackupRestore, BackupDelete,
 	FloatingIPCreate, FloatingIPUpdate, FloatingIPDelete, FloatingIPAssign, FloatingIPUnassign,
 	PrimaryIPCreate, PrimaryIPUpdate, PrimaryIPDelete, PrimaryIPAssign, PrimaryIPUnassign,

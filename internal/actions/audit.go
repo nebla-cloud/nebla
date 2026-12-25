@@ -89,8 +89,7 @@ func RecordFinished(ctx context.Context, tx *ent.Client, id int64) error {
 			e.ErrorCode = normalizeCode(*a.ErrorCode)
 		}
 	}
-	started, err := tx.AuditEntry.Query().
-		Where(auditentry.ActionID(id), auditentry.OutcomeEQ(auditentry.OutcomeStarted)).Order(ent.Asc(auditentry.FieldID)).First(ctx)
+	started, err := startedEntry(ctx, tx, id)
 	switch {
 	case ent.IsNotFound(err):
 		// The action began before the audit log existed.
@@ -102,13 +101,35 @@ func RecordFinished(ctx context.Context, tx *ent.Client, id int64) error {
 		return err
 	default:
 		e.Resources = started.Resources
-		e.Actor = &audit.Actor{Kind: string(started.ActorKind), Name: started.ActorName, PanelAdmin: started.PanelAdmin}
-		if started.ActorID != nil {
-			e.Actor.ID = *started.ActorID
-		}
-		if started.IP != nil {
-			e.Actor.IP = *started.IP
-		}
+		e.Actor = new(actorOf(started))
 	}
 	return audit.Record(ctx, tx, e)
+}
+
+func startedEntry(ctx context.Context, tx *ent.Client, id int64) (*ent.AuditEntry, error) {
+	return tx.AuditEntry.Query().
+		Where(auditentry.ActionID(id), auditentry.OutcomeEQ(auditentry.OutcomeStarted)).Order(ent.Asc(auditentry.FieldID)).First(ctx)
+}
+
+func actorOf(e *ent.AuditEntry) audit.Actor {
+	a := audit.Actor{Kind: string(e.ActorKind), Name: e.ActorName, PanelAdmin: e.PanelAdmin}
+	if e.ActorID != nil {
+		a.ID = *e.ActorID
+	}
+	if e.IP != nil {
+		a.IP = *e.IP
+	}
+	return a
+}
+
+// WithStarter returns ctx acting as whoever started the action, for what a worker changes along the way.
+func WithStarter(ctx context.Context, tx *ent.Client, id int64) (context.Context, error) {
+	e, err := startedEntry(ctx, tx, id)
+	if ent.IsNotFound(err) {
+		return ctx, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return audit.WithActor(ctx, actorOf(e)), nil
 }

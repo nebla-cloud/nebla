@@ -18,6 +18,8 @@ package servers_test
 import (
 	"context"
 	"errors"
+	"github.com/nebla-cloud/nebla/internal/audit"
+	"github.com/nebla-cloud/nebla/internal/ent/auditentry"
 	"net/http"
 	"strconv"
 	"testing"
@@ -171,7 +173,8 @@ func TestDeletePublishesPrimaryDeleted(t *testing.T) {
 	o.Bus = bus
 	require.NoError(t, servers.NewCreateServerWorker(o).Work(ctx, jobOf(queuedArgs[servers.CreateServerArgs](t, e, act.ID), 1)))
 
-	delAct, err := svc.Delete(ctx, e.Project, srv.ID)
+	autoIP := e.App.Ent.IPAddress.GetX(ctx, auto)
+	delAct, err := svc.Delete(audit.WithActor(ctx, audit.Actor{Kind: audit.KindUser, ID: 7, Name: "jo@example.com", IP: "10.0.0.9"}), e.Project, srv.ID)
 	require.NoError(t, err)
 	require.NoError(t, servers.NewDeleteServerWorker(o).Work(ctx, jobOf(queuedArgs[servers.DeleteServerArgs](t, e, delAct.ID), 1)))
 
@@ -181,6 +184,12 @@ func TestDeletePublishesPrimaryDeleted(t *testing.T) {
 	require.Equal(t, "primary_ip", del[0].ResourceType)
 	kept := e.App.Ent.IPAddress.GetX(ctx, keep)
 	require.Nil(t, kept.ServerID)
+
+	en := e.App.Ent.AuditEntry.Query().Where(auditentry.Event("primary_ip.delete")).OnlyX(ctx)
+	require.Equal(t, "jo@example.com", en.ActorName, "whoever deleted the server")
+	require.Equal(t, "10.0.0.9", *en.IP)
+	require.Equal(t, []audit.Resource{{Type: "primary_ip", ID: auto, Name: autoIP.Name}}, en.Resources)
+	require.Equal(t, []audit.Change{{Field: "ip", Old: autoIP.IP}}, en.Changes)
 }
 
 // segB is a second network with an IPv4 and an IPv6 pool.

@@ -135,7 +135,7 @@ func (w *DeleteServerWorker) run(ctx context.Context, pc pve.Client, row *ent.Se
 			return err
 		}
 		var err error
-		if freed, err = releasePrimaries(ctx, etx, row.ID); err != nil {
+		if freed, err = releasePrimaries(ctx, etx, row.ID, actionID); err != nil {
 			return err
 		}
 		if err := detachVolumesTx(ctx, etx, row.ID); err != nil {

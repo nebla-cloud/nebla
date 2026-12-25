@@ -38,6 +38,27 @@ export function useAdminUsers(page: Ref<number>) {
   })
 }
 
+// Every account, for choosing a person.
+export function useAllUsers() {
+  return useQuery({
+    queryKey: [...key, 'all'],
+    queryFn: async ({ signal }) => {
+      const all: AdminUser[] = []
+      for (let page = 1; ; page++) {
+        const { users, meta } = unwrap(
+          await api.GET('/admin/users', {
+            signal,
+            params: { query: { page, per_page: PER_PAGE } },
+          }),
+        )
+        all.push(...users)
+        if (!users.length || page * PER_PAGE >= meta.pagination.total_entries) return all
+      }
+    },
+    staleTime: 60_000,
+  })
+}
+
 export function useCreateUser() {
   const qc = useQueryClient()
   return useMutation({

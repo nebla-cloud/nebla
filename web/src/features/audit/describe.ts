@@ -77,6 +77,10 @@ const events = {
   'snapshot.import': ['Imported image[ {snapshot}]', 'importing image[ {snapshot}]'],
   'snapshot.update': ['Changed snapshot[ {snapshot}]', 'changing snapshot[ {snapshot}]'],
   'snapshot.delete': ['Deleted snapshot[ {snapshot}]', 'deleting snapshot[ {snapshot}]'],
+  'snapshot.cancel_upload': [
+    'Cancelled an image upload[: {snapshot}]',
+    'cancelling an image upload[: {snapshot}]',
+  ],
   'backup.create': ['Backed up server[ {server}]', 'backing up server[ {server}]'],
   'backup.restore': ['Restored a backup[ of {server}]', 'restoring a backup[ of {server}]'],
   'backup.delete': ['Deleted a backup[ of {server}]', 'deleting a backup[ of {server}]'],
@@ -241,7 +245,7 @@ const events = {
     'turning on system image[ {os_template}][ in {location}]',
   ],
   'os_template.refresh': [
-    'Rebuilt system image[ {os_template}][ in {location}]',
+    'Started rebuilding system image[ {os_template}][ in {location}]',
     'rebuilding system image[ {os_template}][ in {location}]',
   ],
   'os_template.disable': [
@@ -309,6 +313,7 @@ const fields: Record<string, string> = {
   event: 'Events',
   image_imports: 'Image imports',
   insecure_tls: 'Skip certificate check',
+  invites_revoked: 'Invites revoked',
   ip: 'IP address',
   ip_range: 'IP range',
   is_admin: 'Panel admin',

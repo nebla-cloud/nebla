@@ -346,6 +346,9 @@ func (s *Service) ApplyTo(ctx context.Context, projectID, id int64, in []Resourc
 		res = slices.DeleteFunc(res, func(r ResourceInput) bool {
 			return slices.ContainsFunc(cur, func(c *ent.FirewallResource) bool { return sameResource(c, r) })
 		})
+		if len(res) == 0 {
+			return nil
+		}
 		if err := insertResources(ctx, etx, id, res); err != nil {
 			return err
 		}
@@ -365,17 +368,19 @@ func (s *Service) RemoveFrom(ctx context.Context, projectID, id int64, in []Reso
 			return err
 		}
 		var drop []int64
+		var gone []ResourceInput
 		for _, c := range cur {
-			if slices.ContainsFunc(res, func(r ResourceInput) bool { return sameResource(c, r) }) {
-				drop = append(drop, c.ID)
+			if i := slices.IndexFunc(res, func(r ResourceInput) bool { return sameResource(c, r) }); i >= 0 {
+				drop, gone = append(drop, c.ID), append(gone, res[i])
 			}
 		}
-		if len(drop) > 0 {
-			if _, err = etx.FirewallResource.Delete().Where(firewallresource.IDIn(drop...)).Exec(ctx); err != nil {
-				return err
-			}
+		if len(drop) == 0 {
+			return nil
 		}
-		return record(ctx, etx, audit.FirewallRemove, projectID, id, res, audit.Diff("label_selectors", selectors(res), []string{}))
+		if _, err = etx.FirewallResource.Delete().Where(firewallresource.IDIn(drop...)).Exec(ctx); err != nil {
+			return err
+		}
+		return record(ctx, etx, audit.FirewallRemove, projectID, id, gone, audit.Diff("label_selectors", selectors(gone), []string{}))
 	})
 }
 

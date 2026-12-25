@@ -18,6 +18,27 @@ package httpapi
 import (
 	"io/fs"
 	"net/http"
+	"slices"
 )
 
 func SPAHandler(dist fs.FS, placeholder []byte) http.Handler { return spaHandler(dist, placeholder) }
+
+func AuditedEvents(op string) []string {
+	var out []string
+	for _, e := range auditedOps[op] {
+		out = append(out, string(e))
+	}
+	return out
+}
+
+// AuditedOpsWithout lists the audited operations not in seen.
+func AuditedOpsWithout(seen map[string]bool) []string {
+	var out []string
+	for op := range auditedOps {
+		if !seen[op] {
+			out = append(out, op)
+		}
+	}
+	slices.Sort(out)
+	return out
+}

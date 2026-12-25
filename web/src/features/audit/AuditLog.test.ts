@@ -44,12 +44,14 @@ function serve(reply: (u: URL) => Reply | Response) {
       }),
     ),
     http.get('*/v1/projects/1/tokens', () => json(200, { tokens: [{ id: 3, name: 'ci' }] })),
-    http.get('*/v1/admin/users', () =>
-      json(200, {
-        users: [{ id: 8, email: 'root@example.com', name: 'Root' }],
-        meta: { pagination: { page: 1, per_page: 50, total_entries: 1 } },
-      }),
-    ),
+    http.get('*/v1/admin/users', ({ request }) => {
+      const page = Number(new URL(request.url).searchParams.get('page'))
+      const all = [...Array(120).keys()].map((i) => ({ id: i + 100, email: `u${i}@example.com` }))
+      return json(200, {
+        users: all.slice((page - 1) * 50, page * 50),
+        meta: { pagination: { page, per_page: 50, total_entries: all.length } },
+      })
+    }),
   )
 }
 
@@ -253,7 +255,11 @@ describe('AuditLog', () => {
     expect(last().getAll('event')).toEqual(['session.login', 'session.logout'])
     expect(admin.wrapper.get('a[href="/admin/projects/1"]').text()).toBe('shop')
     expect(admin.wrapper.text()).toContain('Panel admin')
-    await vi.waitFor(() => expect(admin.wrapper.text()).toContain('root@example.com'))
+    // Everyone can be picked, not only the first page of users.
+    await vi.waitFor(() => {
+      expect(admin.wrapper.find('option[value="user:100"]').exists()).toBe(true)
+      expect(admin.wrapper.find('option[value="user:219"]').exists()).toBe(true)
+    })
 
     // The panel-only group isn't offered in a project.
     asked = []

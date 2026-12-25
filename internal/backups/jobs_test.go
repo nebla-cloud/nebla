@@ -20,6 +20,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nebla-cloud/nebla/internal/audit"
+	"github.com/nebla-cloud/nebla/internal/ent/auditentry"
 	"io"
 	"log/slog"
 	"net/http"
@@ -105,7 +107,10 @@ func (e *jenv) jobFor(t *testing.T, backupID int64) *river.Job[backups.CreateBac
 	row, err := e.App.Jobs.Client.JobGet(context.Background(), id)
 	require.NoError(t, err)
 	row.Attempt = 1
-	return &river.Job[backups.CreateBackupArgs]{JobRow: row, Args: backups.CreateBackupArgs{BackupID: backupID}}
+	job := &river.Job[backups.CreateBackupArgs]{JobRow: row}
+	require.NoError(t, json.Unmarshal(row.EncodedArgs, &job.Args))
+	require.Equal(t, backupID, job.Args.BackupID)
+	return job
 }
 
 func (e *jenv) work(t *testing.T, backupID int64) error {
@@ -193,6 +198,33 @@ func (e *jenv) onNode(t *testing.T, serverID int64, node string) {
 	row := e.App.Ent.Server.GetX(context.Background(), serverID)
 	e.App.PVE.MoveVM(*row.Vmid, node)
 	require.NoError(t, e.App.Ent.Server.UpdateOneID(serverID).SetNode(node).Exec(context.Background()))
+}
+
+// TestManualBackupNamesWhoAskedForIt: the worker starts the action, but a person asked for it, even when the job was lost.
+func TestManualBackupNamesWhoAskedForIt(t *testing.T) {
+	e := newJobEnv(t)
+	who := audit.Actor{Kind: audit.KindUser, ID: 7, Name: "owner@example.com", IP: "203.0.113.9"}
+	for _, lost := range []bool{false, true} {
+		id := e.running(t, fmt.Sprintf("lost-%t", lost))
+		b, _, err := e.svc.BackUpNow(audit.WithActor(context.Background(), who), e.Project, id)
+		require.NoError(t, err)
+		if lost {
+			_, err := e.App.SQL.Exec(`update river_job set state = 'discarded', finalized_at = now() where kind = 'create_backup'
+				and (args->>'backup_id')::bigint = $1`, b.ID)
+			require.NoError(t, err)
+			require.NoError(t, backups.RescueOrphaned(context.Background(), e.App.SQL, e.App.Jobs))
+		}
+		require.NoError(t, e.work(t, b.ID))
+		entries := e.App.Ent.AuditEntry.Query().Where(auditentry.ActionID(e.backupAction(t, id).ID)).
+			Order(ent.Asc(auditentry.FieldID)).AllX(context.Background())
+		require.Len(t, entries, 2, "started and succeeded")
+		for _, got := range entries {
+			require.Equal(t, who.Name, got.ActorName)
+			require.Equal(t, auditentry.ActorKindUser, got.ActorKind)
+			require.Equal(t, who.ID, *got.ActorID)
+			require.Equal(t, who.IP, *got.IP)
+		}
+	}
 }
 
 func TestNodeSlotOneAtATime(t *testing.T) {
@@ -533,6 +565,12 @@ func TestPruneKeepsN(t *testing.T) {
 	require.Len(t, del, 1)
 	require.Equal(t, made[0].ID, del[0].ResourceID)
 	require.Equal(t, map[string]any{"server_id": id, "size_bytes": int64(1 << 30), "kind": "manual", "location_id": e.Location}, del[0].Data)
+
+	pruned := e.App.Ent.AuditEntry.Query().Where(auditentry.Event("backup.delete")).OnlyX(ctx)
+	require.Equal(t, "Nebla", pruned.ActorName)
+	require.Equal(t, e.Project, *pruned.ProjectID)
+	require.Equal(t, "succeeded", string(pruned.Outcome))
+	require.Equal(t, []audit.Resource{{Type: "server", ID: id, Name: "a"}}, pruned.Resources)
 
 	// A row whose archive is already gone still goes.
 	require.NoError(t, e.App.Ent.Backup.UpdateOneID(made[1].ID).SetVolid("pbs:backup/vm/1/gone").Exec(ctx))

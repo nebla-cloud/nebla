@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/backup"
@@ -49,6 +50,8 @@ const (
 // CreateBackupArgs is the create_backup job for a queued row; its action starts once the job holds the node slot.
 type CreateBackupArgs struct {
 	BackupID int64 `json:"backup_id"`
+	// Actor is who asked for a manual backup, for the audit log; nil for a scheduled one.
+	Actor *audit.Actor `json:"actor,omitempty"`
 }
 
 func (CreateBackupArgs) Kind() string                 { return KindCreateBackup }

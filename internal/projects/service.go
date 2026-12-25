@@ -406,14 +406,14 @@ func (s *Service) changeMember(ctx context.Context, userID, projectID, memberID 
 				return errLastOwner
 			}
 		}
-		tokens, err := tx.APIToken.Query().Where(apitoken.ProjectID(projectID), apitoken.CreatedBy(memberID)).Count(ctx)
+		before, err := accessGiven(ctx, tx, projectID, memberID)
 		if err != nil {
 			return err
 		}
 		if err := fn(tx, m); err != nil {
 			return err
 		}
-		left, err := tx.APIToken.Query().Where(apitoken.ProjectID(projectID), apitoken.CreatedBy(memberID)).Count(ctx)
+		left, err := accessGiven(ctx, tx, projectID, memberID)
 		if err != nil {
 			return err
 		}
@@ -421,13 +421,8 @@ func (s *Service) changeMember(ctx context.Context, userID, projectID, memberID 
 		if newRole == "" {
 			ev, role = audit.MemberRemove, nil
 		}
-		// Losing the right to manage a project revokes the tokens someone made there.
-		var revoked []audit.Change
-		if tokens > left {
-			revoked = audit.Diff("api_tokens_revoked", nil, tokens-left)
-		}
 		if err := audit.RecordChange(ctx, tx, ev, projectID, audit.Resource{Type: "user", ID: memberID, Name: m.Email},
-			audit.Diff("role", m.Role, role), revoked); err != nil {
+			audit.Diff("role", m.Role, role), before.revoked(left)); err != nil {
 			return err
 		}
 		projectName, oldRole = p.Name, m.Role
@@ -487,6 +482,30 @@ func (s *Service) RemoveMember(ctx context.Context, userID, projectID, memberID 
 		return deleteTokensBy(ctx, tx, projectID, memberID)
 	})
 	return err
+}
+
+// access is what someone gave others in a project. It goes when they lose the right to manage it.
+type access struct{ tokens, invites int }
+
+func accessGiven(ctx context.Context, tx *ent.Client, projectID, userID int64) (a access, err error) {
+	if a.tokens, err = tx.APIToken.Query().Where(apitoken.ProjectID(projectID), apitoken.CreatedBy(userID)).Count(ctx); err != nil {
+		return a, err
+	}
+	a.invites, err = tx.Invite.Query().Where(invite.ProjectID(projectID), invite.CreatedBy(userID), invite.AcceptedAtIsNil(),
+		invite.ExpiresAtGT(time.Now())).Count(ctx)
+	return a, err
+}
+
+// revoked names what is gone now that only left remains.
+func (a access) revoked(left access) []audit.Change {
+	var out []audit.Change
+	if n := a.tokens - left.tokens; n > 0 {
+		out = append(out, audit.Diff("api_tokens_revoked", nil, n)...)
+	}
+	if n := a.invites - left.invites; n > 0 {
+		out = append(out, audit.Diff("invites_revoked", nil, n)...)
+	}
+	return out
 }
 
 // deleteInvitesBy drops pending invites a user created once they can no longer manage the project.

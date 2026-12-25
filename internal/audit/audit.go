@@ -41,13 +41,13 @@ const (
 
 // Actor is who made a change.
 type Actor struct {
-	Kind string
-	ID   int64
+	Kind string `json:"kind"`
+	ID   int64  `json:"id,omitempty"`
 	// Name is a user's email, a token's name, or "Nebla" for the system.
-	Name string
-	IP   string
+	Name string `json:"name"`
+	IP   string `json:"ip,omitempty"`
 	// PanelAdmin is set when acting through an admin route.
-	PanelAdmin bool
+	PanelAdmin bool `json:"panel_admin,omitempty"`
 }
 
 type actorKey struct{}

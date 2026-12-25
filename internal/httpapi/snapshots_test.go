@@ -622,12 +622,19 @@ func TestSnapshotUploadOtherProject(t *testing.T) {
 	} {
 		require.Equal(t, http.StatusNotFound, res.StatusCode, name)
 	}
+	for _, en := range auditEntries(e.App) {
+		require.NotEqual(t, "snapshot.cancel_upload", en.Event)
+	}
 }
 
 func TestSnapshotUploadCancel(t *testing.T) {
 	e := uploadEnvHTTP(t)
 	snap := postUpload(t, e, 1024, true).Snapshot
 	path := "/v1/snapshots/" + itoa(snap.ID) + "/upload"
+	_, en := newAuditProbe(t, e.App).do(e.C, "snapshot.cancel_upload", http.MethodDelete, "/snapshots/"+itoa(snap.ID)+"/upload", nil)
+	require.Equal(t, "admin@example.com", en.ActorName)
+	require.Equal(t, snap.ID, en.Resources[0].ID)
+	require.NotEmpty(t, en.Resources[0].Name)
 	res := e.C.Send(http.MethodDelete, path, nil)
 	require.Equal(t, http.StatusNoContent, res.StatusCode)
 	res = putChunk(e, e.C, snap.ID, "0", []byte("x"))

@@ -38,6 +38,13 @@ suite('describe', () => {
         }
   })
 
+  it("doesn't claim a queued rebuild is done", () => {
+    const resources = [{ type: 'os_template', id: 0, name: 'debian-13' }]
+    expect(describe(entry({ event: 'os_template.refresh', resources })).text).toBe(
+      'Started rebuilding system image debian-13',
+    )
+  })
+
   it('names each resource, and falls back to its number', () => {
     const resources = [
       { type: 'server', id: 9, name: 'web-1' },

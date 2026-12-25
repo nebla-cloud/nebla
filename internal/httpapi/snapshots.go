@@ -19,6 +19,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/nebla-cloud/nebla/internal/audit"
+	"github.com/nebla-cloud/nebla/internal/db"
+	"github.com/nebla-cloud/nebla/internal/ent"
 	"io"
 	"net/http"
 
@@ -296,7 +299,15 @@ func (s *server) DeleteSnapshotUpload(ctx context.Context, req apigen.DeleteSnap
 	if err != nil {
 		return nil, err
 	}
-	if err := up.Cancel(ctx, sc.ProjectID, req.Id); err != nil {
+	// The import's own entry names whoever started it, so this one says who stopped it.
+	err = db.InTx(ctx, s.deps.Ent, func(tx *ent.Client) error {
+		err := audit.RecordChange(ctx, tx, audit.SnapshotCancelUpload, sc.ProjectID, audit.Resource{Type: snapshots.ResourceType, ID: req.Id})
+		if err != nil {
+			return err
+		}
+		return up.Cancel(ctx, sc.ProjectID, req.Id)
+	})
+	if err != nil {
 		return nil, clientGoneIf(ctx, err)
 	}
 	return apigen.DeleteSnapshotUpload204Response{}, nil

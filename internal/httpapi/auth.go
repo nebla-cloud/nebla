@@ -238,6 +238,26 @@ func (s *server) GetAdminSettings(ctx context.Context, _ apigen.GetAdminSettings
 	return apigen.GetAdminSettings200JSONResponse(out), nil
 }
 
+// savedSettings are the values before a change. One that can't be read is left out, so an admin can still replace it; a
+// database error fails the next query too.
+func (s *server) savedSettings(ctx context.Context, st *settings.Store) map[string]any {
+	out := map[string]any{"self_signup": st.Bool(ctx, "self_signup", false), "image_imports": string(settings.ImageImports(ctx, st))}
+	add := func(key string, v any, err error) {
+		if err != nil {
+			s.log.Warn("a saved setting is unreadable", "key", key, "err", err)
+			return
+		}
+		out[key] = v
+	}
+	rule, err := settings.RequireTwoFactor(ctx, st)
+	add("require_two_factor", rule, err)
+	domains, err := settings.SignupDomains(ctx, st)
+	add("signup_domains", domains, err)
+	days, err := settings.AuditRetentionDays(ctx, st)
+	add("audit_retention_days", days, err)
+	return out
+}
+
 func (s *server) PutAdminSettings(ctx context.Context, req apigen.PutAdminSettingsRequestObject) (apigen.PutAdminSettingsResponseObject, error) {
 	b := req.Body
 	tx, err := s.deps.Ent.Tx(ctx)
@@ -246,11 +266,7 @@ func (s *server) PutAdminSettings(ctx context.Context, req apigen.PutAdminSettin
 	}
 	defer tx.Rollback()
 	st := settings.New(tx.Client())
-	// A saved value that can't be read mustn't stop an admin from replacing it; a database error fails the next query too.
-	old, oldErr := adminSettings(ctx, st)
-	if oldErr != nil {
-		s.log.Warn("saved settings are unreadable", "err", oldErr)
-	}
+	old := s.savedSettings(ctx, st)
 	if b.ImageImports != nil {
 		m, ok := fetch.ParseMode(string(*b.ImageImports))
 		if !ok {
@@ -294,11 +310,11 @@ func (s *server) PutAdminSettings(ctx context.Context, req apigen.PutAdminSettin
 		return nil, err
 	}
 	err = audit.Record(ctx, tx.Client(), audit.Entry{Event: audit.SettingsUpdate, Changes: slices.Concat(
-		audit.Diff("self_signup", old.SelfSignup, out.SelfSignup),
-		audit.Diff("image_imports", old.ImageImports, out.ImageImports),
-		audit.Diff("require_two_factor", old.RequireTwoFactor, out.RequireTwoFactor),
-		audit.Diff("signup_domains", old.SignupDomains, out.SignupDomains),
-		audit.Diff("audit_retention_days", old.AuditRetentionDays, out.AuditRetentionDays))})
+		audit.Diff("self_signup", old["self_signup"], out.SelfSignup),
+		audit.Diff("image_imports", old["image_imports"], out.ImageImports),
+		audit.Diff("require_two_factor", old["require_two_factor"], out.RequireTwoFactor),
+		audit.Diff("signup_domains", old["signup_domains"], out.SignupDomains),
+		audit.Diff("audit_retention_days", old["audit_retention_days"], out.AuditRetentionDays))})
 	if err != nil {
 		return nil, err
 	}

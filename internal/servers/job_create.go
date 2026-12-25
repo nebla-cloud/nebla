@@ -285,7 +285,7 @@ func (c *createRun) cleanup(ctx context.Context, f failure) error {
 				}
 			}
 			var err error
-			if freed, err = releasePrimaries(ctx, etx, c.row.ID); err != nil {
+			if freed, err = releasePrimaries(ctx, etx, c.row.ID, c.args.ActionID); err != nil {
 				return err
 			}
 			if _, err := etx.ServerNetwork.Delete().Where(servernetwork.ServerID(c.row.ID), servernetwork.StateEQ(servernetwork.StateAttaching)).Exec(ctx); err != nil {

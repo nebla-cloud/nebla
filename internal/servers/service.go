@@ -582,7 +582,11 @@ func attachNewPrimary(ctx context.Context, etx *ent.Client, projectID int64, srv
 }
 
 // releasePrimaries deletes the server's auto_delete primary IPs, unless protected, and frees their addresses; it unassigns the rest.
-func releasePrimaries(ctx context.Context, etx *ent.Client, serverID int64) (freed []*ent.IPAddress, err error) {
+// The deletions are recorded as done by whoever started the action.
+func releasePrimaries(ctx context.Context, etx *ent.Client, serverID, actionID int64) (freed []*ent.IPAddress, err error) {
+	if ctx, err = actions.WithStarter(ctx, etx, actionID); err != nil {
+		return nil, err
+	}
 	rows, err := etx.IPAddress.Query().Where(ipaddress.KindEQ(ipaddress.KindPrimary), ipaddress.ServerID(serverID)).
 		Order(ipaddress.ByID()).ForUpdate().All(ctx)
 	if err != nil {
@@ -594,6 +598,10 @@ func releasePrimaries(ctx context.Context, etx *ent.Client, serverID int64) (fre
 				return nil, err
 			}
 			continue
+		}
+		if err := audit.RecordChange(ctx, etx, audit.PrimaryIPDelete, r.ProjectID,
+			audit.Resource{Type: "primary_ip", ID: r.ID, Name: r.Name}, audit.Diff("ip", r.IP, nil)); err != nil {
+			return nil, err
 		}
 		if err := etx.IPAddress.DeleteOneID(r.ID).Exec(ctx); err != nil {
 			return nil, err

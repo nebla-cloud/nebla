@@ -246,6 +246,7 @@ const (
 	AuditEventSessionLogin                  AuditEvent = "session.login"
 	AuditEventSessionLogout                 AuditEvent = "session.logout"
 	AuditEventSettingsUpdate                AuditEvent = "settings.update"
+	AuditEventSnapshotCancelUpload          AuditEvent = "snapshot.cancel_upload"
 	AuditEventSnapshotCreate                AuditEvent = "snapshot.create"
 	AuditEventSnapshotDelete                AuditEvent = "snapshot.delete"
 	AuditEventSnapshotImport                AuditEvent = "snapshot.import"
@@ -442,6 +443,8 @@ func (e AuditEvent) Valid() bool {
 	case AuditEventSessionLogout:
 		return true
 	case AuditEventSettingsUpdate:
+		return true
+	case AuditEventSnapshotCancelUpload:
 		return true
 	case AuditEventSnapshotCreate:
 		return true

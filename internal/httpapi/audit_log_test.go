@@ -25,7 +25,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -402,6 +401,10 @@ func TestRetentionSetting(t *testing.T) {
 	// A value that can't be read is an error, but saving a good one repairs it.
 	require.NoError(t, settings.New(app.Ent).SetString(t.Context(), settings.KeyAuditRetentionDays, "soon"))
 	require.Equal(t, 500, admin.Get(path).StatusCode)
+	p.drain()
 	require.Equal(t, 200, put(60).StatusCode)
-	require.Equal(t, strconv.Itoa(60), strconv.Itoa(get()))
+	require.Equal(t, 60, get())
+	en = p.one("settings.update")
+	require.Equal(t, []string{"audit_retention_days"}, fields(en), "the readable settings didn't change")
+	require.Nil(t, change(en, "audit_retention_days").Old)
 }

@@ -77,6 +77,7 @@ func (p *auditProbe) do(c *testutil.Client, event, method, path string, body any
 		}
 	}
 	require.NotNil(p.t, found, "%s %s recorded %v, want %s", method, path, got, event)
+	covered.add(p.t, method, path, event)
 	return out, found
 }
 
@@ -148,10 +149,17 @@ func TestProjectRoutesRecord(t *testing.T) {
 	_, en = p.do(e.C, "firewall.apply", "POST", fwp+"/actions/apply_to_resources", map[string]any{"apply_to": []any{serverRes(web.ServerID)}})
 	check(en, "firewall", fw, "edge")
 	require.Equal(t, audit.Resource{Type: "server", ID: web.ServerID, Name: "web"}, en.Resources[1])
+	// Applying it again or removing it from a server it isn't on changes nothing.
+	other := e.RunningServer("other")
+	p.drain()
+	require.Equal(t, 201, e.C.Send("POST", "/v1"+fwp+"/actions/apply_to_resources", map[string]any{"apply_to": []any{serverRes(web.ServerID)}}).StatusCode)
+	require.Equal(t, 201, e.C.Send("POST", "/v1"+fwp+"/actions/remove_from_resources", map[string]any{"remove_from": []any{serverRes(other.ServerID)}}).StatusCode)
+	require.Empty(t, p.drain())
 	_, en = p.do(e.C, "firewall.set_rules", "POST", fwp+"/actions/set_rules", map[string]any{"rules": []any{}})
 	check(en, "firewall", fw, "edge", "rules")
-	_, en = p.do(e.C, "firewall.remove", "POST", fwp+"/actions/remove_from_resources", map[string]any{"remove_from": []any{serverRes(web.ServerID)}})
+	_, en = p.do(e.C, "firewall.remove", "POST", fwp+"/actions/remove_from_resources", map[string]any{"remove_from": []any{serverRes(web.ServerID), serverRes(other.ServerID)}})
 	check(en, "firewall", fw, "edge")
+	require.Len(t, en.Resources, 2, "only the server it was on")
 	_, en = p.do(e.C, "firewall.apply", "POST", fwp+"/actions/apply_to_resources", map[string]any{"apply_to": []any{selectorRes("role=db")}})
 	check(en, "firewall", fw, "edge", "label_selectors")
 	_, en = p.do(e.C, "firewall.delete", "DELETE", fwp, nil)
@@ -222,12 +230,15 @@ func TestProjectRoutesRecord(t *testing.T) {
 	b, err := json.Marshal(en)
 	require.NoError(t, err)
 	require.NotContains(t, string(b), raw)
-	e.App.Login("bob@example.com").CreateToken(pid, "read")
+	bobs := e.App.Login("bob@example.com")
+	bobs.CreateToken(pid, "read")
+	bobs.Invite(pid, "carl@example.com", "member")
 	member := fmt.Sprintf("%s/members/%d", proj, bob.ID)
 	_, en = p.do(e.Admin, "member.update", "PUT", member, map[string]any{"role": "member"})
-	check(en, "user", bob.ID, "bob@example.com", "role", "api_tokens_revoked")
+	check(en, "user", bob.ID, "bob@example.com", "role", "api_tokens_revoked", "invites_revoked")
 	require.Equal(t, "admin", change(en, "role").Old)
 	require.EqualValues(t, 1, change(en, "api_tokens_revoked").New)
+	require.EqualValues(t, 1, change(en, "invites_revoked").New)
 	_, en = p.do(e.Admin, "member.remove", "DELETE", member, nil)
 	check(en, "user", bob.ID, "bob@example.com", "role")
 
@@ -279,4 +290,20 @@ func TestRefusedChangeLeavesNoEntry(t *testing.T) {
 	require.Equal(t, 422, res.StatusCode)
 	require.True(t, strings.Contains(e.App.Body(res), "quota_exceeded"))
 	require.Len(t, auditEntries(e.App), n)
+}
+
+// Deleting an account takes its API tokens and invites with it, which the project's owner has to be able to see.
+func TestDeletedUserTokensRecorded(t *testing.T) {
+	app := testutil.NewApp(t)
+	admin := app.LoginAdmin()
+	pid := admin.CreateProject("p")
+	bob := app.CreateUser("bob@example.com", false)
+	raw := admin.Invite(pid, "bob@example.com", "admin")
+	c := app.Login("bob@example.com")
+	require.Less(t, c.Send("POST", "/v1/invites/"+raw+"/accept", map[string]any{}).StatusCode, 300)
+	c.CreateToken(pid, "read")
+	c.Invite(pid, "carl@example.com", "member")
+	_, en := newAuditProbe(t, app).do(admin, "member.remove", "DELETE", fmt.Sprintf("/admin/users/%d", bob.ID), nil)
+	require.ElementsMatch(t, []string{"role", "api_tokens_revoked", "invites_revoked"}, fields(en))
+	require.EqualValues(t, 1, change(en, "api_tokens_revoked").New)
 }

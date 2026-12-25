@@ -4499,6 +4499,7 @@ components:
         - snapshot.import
         - snapshot.update
         - snapshot.delete
+        - snapshot.cancel_upload
         - backup.create
         - backup.restore
         - backup.delete
