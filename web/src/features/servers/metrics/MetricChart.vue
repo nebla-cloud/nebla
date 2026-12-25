@@ -215,6 +215,7 @@ const noLabel = () => ''
         <VisCrosshair
           :color="dotColor"
           :template="template"
+          :followTouchMove="false"
           :onCrosshairMove="onCrosshairMove"
           :forceShowAt="following ? (hover.t ?? undefined) : undefined"
         />

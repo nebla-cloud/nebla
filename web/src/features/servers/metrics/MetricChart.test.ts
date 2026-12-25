@@ -102,6 +102,12 @@ describe('MetricChart', () => {
     expect(defs).not.toMatch(/#[0-9a-f]{6}/i)
   })
 
+  it('a swipe that starts on the chart still scrolls the page', async () => {
+    mount(MetricChart, { props: network })
+    await flushPromises()
+    expect(last('VisCrosshair').followTouchMove).toBe(false)
+  })
+
   it('crosshair dots match their line', async () => {
     mount(MetricChart, { props: network })
     await flushPromises()
