@@ -16,8 +16,11 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -->
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import UAlert from '@nuxt/ui/components/Alert.vue'
+import UButton from '@nuxt/ui/components/Button.vue'
+import UFormField from '@nuxt/ui/components/FormField.vue'
+import UInput from '@nuxt/ui/components/Input.vue'
 import { useToast } from '@nuxt/ui/composables/useToast'
 import Panel from '@/components/Panel.vue'
 import { errorMessage } from '@/api/errors'
@@ -60,12 +63,60 @@ async function changeImports(mode: ImportMode) {
     toast.add({ title: errorMessage(e), color: 'error' })
   }
 }
+
+const retentions = [
+  { value: '90', label: '90 days' },
+  { value: '365', label: '1 year' },
+  { value: '730', label: '2 years' },
+  { value: '0', label: 'Forever' },
+  { value: 'custom', label: 'Custom' },
+]
+const retention = ref('365')
+const customDays = ref('')
+const retentionError = ref<string>()
+watch(
+  () => settings.value?.audit_retention_days,
+  (days = 365) => {
+    const known = retentions.some((r) => r.value === String(days))
+    retention.value = known ? String(days) : 'custom'
+    customDays.value = known ? '' : String(days)
+  },
+  { immediate: true },
+)
+// null while the custom number isn't one the panel accepts; an empty box must not mean forever.
+const retentionDays = computed(() => {
+  if (retention.value !== 'custom') return Number(retention.value)
+  const n = Number(customDays.value)
+  return Number.isInteger(n) && n >= 30 && n <= 3650 ? n : null
+})
+const deletes = computed(() => {
+  const now = settings.value?.audit_retention_days
+  const next = retentionDays.value
+  return !!next && now !== undefined && (now === 0 || next < now)
+})
+
+async function saveRetention() {
+  retentionError.value = undefined
+  if (retentionDays.value === null) {
+    retentionError.value = 'Enter 30 to 3650 days.'
+    return
+  }
+  try {
+    await save.mutateAsync({
+      self_signup: settings.value?.self_signup ?? false,
+      audit_retention_days: retentionDays.value,
+    })
+    toast.add({ title: 'Audit log retention saved', color: 'success' })
+  } catch (e) {
+    retentionError.value = errorMessage(e)
+  }
+}
 </script>
 
 <template>
   <UAlert v-if="loadError" color="error" variant="subtle" :description="errorMessage(loadError)" />
   <p v-else-if="isPending" class="text-muted">Loading settings…</p>
-  <template v-else>
+  <div v-else class="flex flex-col gap-4">
     <Panel title="Image imports">
       <label for="image_imports" class="sr-only">Image imports</label>
       <select
@@ -84,5 +135,52 @@ async function changeImports(mode: ImportMode) {
         {{ modes[imports].description }}
       </p>
     </Panel>
-  </template>
+    <Panel title="Audit log">
+      <form class="flex flex-col items-start gap-3" novalidate @submit.prevent="saveRetention">
+        <UFormField
+          label="Keep entries for"
+          name="audit_retention_days"
+          help="Older entries are deleted once a day."
+          :error="retentionError"
+        >
+          <div class="flex flex-wrap items-center gap-2">
+            <select
+              v-model="retention"
+              name="audit_retention"
+              aria-label="Keep entries for"
+              :class="selectClass"
+              @change="retentionError = undefined"
+            >
+              <option v-for="r in retentions" :key="r.value" :value="r.value">
+                {{ r.label }}
+              </option>
+            </select>
+            <span v-if="retention === 'custom'" class="flex items-center gap-2">
+              <UInput
+                v-model="customDays"
+                name="audit_retention_days"
+                inputmode="numeric"
+                aria-label="Days"
+                class="w-24"
+              />
+              <span class="text-sm text-muted">days</span>
+            </span>
+          </div>
+        </UFormField>
+        <UAlert
+          v-if="deletes"
+          color="warning"
+          variant="subtle"
+          :description="`Entries older than ${retentionDays} days will be deleted for good.`"
+        />
+        <UButton
+          type="submit"
+          :disabled="
+            save.isPending.value || retentionDays === (settings?.audit_retention_days ?? 365)
+          "
+          >Save retention</UButton
+        >
+      </form>
+    </Panel>
+  </div>
 </template>

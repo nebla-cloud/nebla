@@ -91,4 +91,103 @@ describe('GeneralTab', () => {
     expect(puts).toEqual([{ self_signup: true, image_imports: 'off' }])
     expect(select.element.value).toBe('public')
   })
+
+  describe('audit log retention', () => {
+    let days = 365
+    function serveDays(status = 200) {
+      const body = () => ({
+        self_signup: true,
+        image_imports: 'public',
+        audit_retention_days: days,
+      })
+      server.use(
+        http.get('*/v1/admin/settings', () => json(200, body())),
+        http.put('*/v1/admin/settings', async ({ request }) => {
+          const put = (await request.json()) as { audit_retention_days: number }
+          puts.push(put)
+          if (status !== 200)
+            return json(status, {
+              error: {
+                code: 'invalid_input',
+                message: 'audit_retention_days must be 0 or 30 to 3650',
+              },
+            })
+          days = put.audit_retention_days
+          return json(200, body())
+        }),
+      )
+    }
+    const keep = (w: VueWrapper) => w.get<HTMLSelectElement>('select[name=audit_retention]')
+    const custom = (w: VueWrapper) => w.find<HTMLInputElement>('input[name=audit_retention_days]')
+    const save = async (w: VueWrapper) => {
+      const form = w.findAll('form').find((f) => f.text().includes('Save retention'))!
+      await form.trigger('submit')
+    }
+
+    it('shows what is saved, including a custom number of days', async () => {
+      days = 365
+      serveDays()
+      const a = mountApp(GeneralTab).wrapper
+      await ready(a)
+      expect(keep(a).element.selectedOptions[0]!.text.trim()).toBe('1 year')
+      expect(custom(a).exists()).toBe(false)
+      a.unmount()
+      days = 45
+      const b = mountApp(GeneralTab).wrapper
+      await ready(b)
+      expect(keep(b).element.value).toBe('custom')
+      expect(custom(b).element.value).toBe('45')
+    })
+
+    it('saves only when asked, and warns before entries are deleted', async () => {
+      days = 365
+      serveDays()
+      const { wrapper } = mountApp(GeneralTab)
+      await ready(wrapper)
+      await keep(wrapper).setValue('90')
+      expect(puts).toEqual([])
+      expect(wrapper.text()).toContain('Entries older than 90 days will be deleted for good.')
+      await save(wrapper)
+      await vi.waitFor(() =>
+        expect(puts).toEqual([{ self_signup: true, audit_retention_days: 90 }]),
+      )
+      await vi.waitFor(() => expect(wrapper.text()).not.toContain('will be deleted for good'))
+      await keep(wrapper).setValue('0')
+      expect(wrapper.text()).not.toContain('will be deleted for good')
+      await save(wrapper)
+      await vi.waitFor(() => expect(puts).toHaveLength(2))
+      expect(puts[1]).toMatchObject({ audit_retention_days: 0 })
+    })
+
+    it('refuses an empty or impossible number instead of keeping entries forever', async () => {
+      days = 365
+      serveDays()
+      const { wrapper } = mountApp(GeneralTab)
+      await ready(wrapper)
+      await keep(wrapper).setValue('custom')
+      for (const v of ['', '0', '29', '3651', '40.5']) {
+        await custom(wrapper).setValue(v)
+        await save(wrapper)
+        await vi.waitFor(() => expect(wrapper.text()).toContain('Enter 30 to 3650 days.'))
+      }
+      expect(puts).toEqual([])
+      await custom(wrapper).setValue('30')
+      await save(wrapper)
+      await vi.waitFor(() =>
+        expect(puts).toEqual([{ self_signup: true, audit_retention_days: 30 }]),
+      )
+    })
+
+    it("shows the server's answer next to the field", async () => {
+      days = 365
+      serveDays(422)
+      const { wrapper } = mountApp(GeneralTab)
+      await ready(wrapper)
+      await keep(wrapper).setValue('730')
+      await save(wrapper)
+      await vi.waitFor(() =>
+        expect(wrapper.text()).toContain('audit_retention_days must be 0 or 30 to 3650'),
+      )
+    })
+  })
 })

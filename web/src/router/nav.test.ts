@@ -81,6 +81,14 @@ describe('navItems groups and soon entries', () => {
   it('excludes API tokens for members', () => {
     expect(navItems(app(), 'project', 'member').map((i) => i.label)).not.toContain('API tokens')
   })
+  it('shows the audit log only to project owners, and to panel admins', () => {
+    const labels = (role: 'owner' | 'admin' | 'member' | 'read_only') =>
+      navItems(app(), 'project', role).map((i) => i.label)
+    expect(labels('owner')).toContain('Audit log')
+    for (const role of ['admin', 'member', 'read_only'] as const)
+      expect(labels(role)).not.toContain('Audit log')
+    expect(navItems(app(), 'admin').map((i) => i.label)).toContain('Audit log')
+  })
   it('orders project groups Servers, Access, Project', () => {
     const items = navItems(app(), 'project', 'owner')
     const labels = items.map((i) => i.label)
