@@ -203,6 +203,12 @@ func (s *Service) require(ctx context.Context, userID, projectID int64, allowed 
 	return r, nil
 }
 
+// RequireOwner fails unless userID owns the project: not_found for people outside it, forbidden for other members.
+func (s *Service) RequireOwner(ctx context.Context, userID, projectID int64) error {
+	_, err := s.require(ctx, userID, projectID, RoleOwner)
+	return err
+}
+
 // Create makes a project owned by userID; non-admins get DefaultQuota and a cap on projects they created.
 func (s *Service) Create(ctx context.Context, userID int64, isAdmin bool, name string) (Project, error) {
 	name, err := validName(name)

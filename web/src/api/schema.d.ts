@@ -850,6 +850,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{id}/audit_log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a project's audit log
+         * @description Needs a project owner's session.
+         */
+        get: operations["getProjectAuditLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/audit_log/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a project's audit log
+         * @description Streams every matching entry, newest first. The export is recorded in the log.
+         */
+        get: operations["getProjectAuditLogExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{id}/tokens": {
         parameters: {
             query?: never;
@@ -1547,6 +1591,46 @@ export interface paths {
         };
         /** Get an action */
         get: operations["getAction"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/audit_log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the audit log of the whole panel
+         * @description Needs an admin session.
+         */
+        get: operations["getAdminAuditLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/audit_log/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the audit log of the whole panel
+         * @description Streams every matching entry, newest first. The export is recorded in the log.
+         */
+        get: operations["getAdminAuditLogExport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2701,6 +2785,79 @@ export interface components {
             code: string;
             password: string;
         };
+        /** @enum {string} */
+        AuditEvent: "server.create" | "server.update" | "server.delete" | "server.rebuild" | "server.change_type" | "server.start" | "server.stop" | "server.shutdown" | "server.reboot" | "server.reset" | "server.reset_password" | "server.enter_rescue" | "server.exit_rescue" | "server.attach_network" | "server.detach_network" | "server.sync_firewalls" | "server.console_open" | "volume.create" | "volume.update" | "volume.delete" | "volume.attach" | "volume.detach" | "volume.resize" | "snapshot.create" | "snapshot.import" | "snapshot.update" | "snapshot.delete" | "backup.create" | "backup.restore" | "backup.delete" | "floating_ip.create" | "floating_ip.update" | "floating_ip.delete" | "floating_ip.assign" | "floating_ip.unassign" | "primary_ip.create" | "primary_ip.update" | "primary_ip.delete" | "primary_ip.assign" | "primary_ip.unassign" | "network.create" | "network.update" | "network.delete" | "firewall.create" | "firewall.update" | "firewall.delete" | "firewall.set_rules" | "firewall.apply" | "firewall.remove" | "ssh_key.create" | "ssh_key.update" | "ssh_key.delete" | "api_token.create" | "api_token.delete" | "project.create" | "project.update" | "project.delete" | "project.quota_update" | "member.add" | "member.update" | "member.remove" | "invite.create" | "invite.revoke" | "invite.accept" | "session.login" | "session.logout" | "user.create" | "user.update" | "user.delete" | "user.password_change" | "user.password_reset" | "user.totp_enable" | "user.totp_disable" | "user.email_verify" | "user.sso_connect" | "user.sso_disconnect" | "passkey.create" | "passkey.update" | "passkey.delete" | "settings.update" | "email_settings.update" | "email_settings.delete" | "sso_settings.update" | "sso_settings.delete" | "location.create" | "location.update" | "location.delete" | "location.sync_nodes" | "node.update" | "location_enrollment.create" | "location_enrollment.delete" | "location_enrollment.token_create" | "location_enrollment.finish" | "server_type.create" | "server_type.update" | "server_type.delete" | "image.create" | "image.update" | "image.delete" | "os_template.enable" | "os_template.refresh" | "os_template.disable" | "ip_pool.create" | "ip_pool.update" | "ip_pool.delete" | "action.run" | "audit_log.export";
+        /** @enum {string} */
+        AuditActorKind: "user" | "token" | "system";
+        /** @enum {string} */
+        AuditOutcome: "succeeded" | "started" | "failed";
+        /** @enum {string} */
+        AuditFormat: "csv" | "jsonl";
+        AuditActor: {
+            kind: components["schemas"]["AuditActorKind"];
+            /**
+             * Format: int64
+             * @description Null for the system and for sign-ins to an unknown account
+             */
+            id: number | null;
+            /** @description The user's email address or the token's name at the time */
+            name: string;
+        };
+        AuditProject: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        AuditResource: {
+            type: string;
+            /**
+             * Format: int64
+             * @description 0 for things without a number
+             */
+            id: number;
+            /** @description The name at the time */
+            name: string;
+        };
+        AuditChange: {
+            field: string;
+            /** @description The value before; left out when there was none */
+            old?: unknown;
+            /** @description The value after; left out when there is none */
+            new?: unknown;
+            /** @description The value changed but is never shown */
+            secret?: boolean;
+        };
+        AuditEntry: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            created_at: string;
+            event: components["schemas"]["AuditEvent"];
+            outcome: components["schemas"]["AuditOutcome"];
+            actor: components["schemas"]["AuditActor"];
+            /** @description Null for the system. Project owners don't see the address of a panel admin. */
+            ip: string | null;
+            /** @description Done by a panel admin on an admin page */
+            panel_admin: boolean;
+            /** @description Null for panel-wide events */
+            project: components["schemas"]["AuditProject"] | null;
+            resources: components["schemas"]["AuditResource"][];
+            changes: components["schemas"]["AuditChange"][];
+            /**
+             * Format: int64
+             * @description The background action this belongs to
+             */
+            action_id: number | null;
+            error_code: string | null;
+        };
+        AuditLog: {
+            entries: components["schemas"]["AuditEntry"][];
+            /**
+             * Format: int64
+             * @description Pass as before to get the next page. Null on the last one.
+             */
+            next_before: number | null;
+        };
         AdminSettings: {
             self_signup: boolean;
             /** @enum {string} */
@@ -2712,6 +2869,8 @@ export interface components {
             require_two_factor: "off" | "admins" | "everyone";
             /** @description Email domains new accounts may use, matched exactly. Empty allows any. */
             signup_domains: string[];
+            /** @description How long audit log entries are kept. 0 keeps them forever. */
+            audit_retention_days: number;
         };
         /** @description Optional fields keep their value when left out. */
         AdminSettingsInput: {
@@ -2721,6 +2880,8 @@ export interface components {
             /** @enum {string} */
             require_two_factor?: "off" | "admins" | "everyone";
             signup_domains?: string[];
+            /** @description 0 or 30 to 3650 */
+            audit_retention_days?: number;
         };
         EmailSettings: {
             /**
@@ -3935,6 +4096,16 @@ export interface components {
     parameters: {
         ID: number;
         ProjectID: number;
+        /** @description Only these events, such as server.create; repeat the parameter for more */
+        AuditByEvent: string[];
+        AuditByActorKind: components["schemas"]["AuditActorKind"];
+        /** @description The user's or API token's id; use it with actor_kind */
+        AuditByActorID: number;
+        AuditByOutcome: components["schemas"]["AuditOutcome"];
+        /** @description Only entries from this time on */
+        AuditBySince: string;
+        /** @description Only entries before this time */
+        AuditByUntil: string;
         CatalogKey: string;
         CatalogLocationID: number;
         Page: number;
@@ -5657,6 +5828,88 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getProjectAuditLog: {
+        parameters: {
+            query?: {
+                /** @description Only these events, such as server.create; repeat the parameter for more */
+                event?: components["parameters"]["AuditByEvent"];
+                actor_kind?: components["parameters"]["AuditByActorKind"];
+                /** @description The user's or API token's id; use it with actor_kind */
+                actor_id?: components["parameters"]["AuditByActorID"];
+                outcome?: components["parameters"]["AuditByOutcome"];
+                /** @description Only entries from this time on */
+                since?: components["parameters"]["AuditBySince"];
+                /** @description Only entries before this time */
+                until?: components["parameters"]["AuditByUntil"];
+                /** @description Only entries with a smaller id; pass next_before to get the next page */
+                before?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entries, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLog"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getProjectAuditLogExport: {
+        parameters: {
+            query: {
+                format: components["schemas"]["AuditFormat"];
+                /** @description Only these events, such as server.create; repeat the parameter for more */
+                event?: components["parameters"]["AuditByEvent"];
+                actor_kind?: components["parameters"]["AuditByActorKind"];
+                /** @description The user's or API token's id; use it with actor_kind */
+                actor_id?: components["parameters"]["AuditByActorID"];
+                outcome?: components["parameters"]["AuditByOutcome"];
+                /** @description Only entries from this time on */
+                since?: components["parameters"]["AuditBySince"];
+                /** @description Only entries before this time */
+                until?: components["parameters"]["AuditByUntil"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                    "application/jsonl": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     getProjectTokens: {
         parameters: {
             query?: never;
@@ -7303,6 +7556,82 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminAuditLog: {
+        parameters: {
+            query?: {
+                /** @description Only these events, such as server.create; repeat the parameter for more */
+                event?: components["parameters"]["AuditByEvent"];
+                actor_kind?: components["parameters"]["AuditByActorKind"];
+                /** @description The user's or API token's id; use it with actor_kind */
+                actor_id?: components["parameters"]["AuditByActorID"];
+                outcome?: components["parameters"]["AuditByOutcome"];
+                /** @description Only entries from this time on */
+                since?: components["parameters"]["AuditBySince"];
+                /** @description Only entries before this time */
+                until?: components["parameters"]["AuditByUntil"];
+                /** @description Only entries with a smaller id; pass next_before to get the next page */
+                before?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entries, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLog"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminAuditLogExport: {
+        parameters: {
+            query: {
+                format: components["schemas"]["AuditFormat"];
+                /** @description Only these events, such as server.create; repeat the parameter for more */
+                event?: components["parameters"]["AuditByEvent"];
+                actor_kind?: components["parameters"]["AuditByActorKind"];
+                /** @description The user's or API token's id; use it with actor_kind */
+                actor_id?: components["parameters"]["AuditByActorID"];
+                outcome?: components["parameters"]["AuditByOutcome"];
+                /** @description Only entries from this time on */
+                since?: components["parameters"]["AuditBySince"];
+                /** @description Only entries before this time */
+                until?: components["parameters"]["AuditByUntil"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                    "application/jsonl": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

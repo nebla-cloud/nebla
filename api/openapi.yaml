@@ -1142,6 +1142,71 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/audit_log:
+    parameters:
+      - $ref: "#/components/parameters/ProjectID"
+    get:
+      operationId: getProjectAuditLog
+      summary: List a project's audit log
+      description: Needs a project owner's session.
+      parameters:
+        - $ref: "#/components/parameters/AuditByEvent"
+        - $ref: "#/components/parameters/AuditByActorKind"
+        - $ref: "#/components/parameters/AuditByActorID"
+        - $ref: "#/components/parameters/AuditByOutcome"
+        - $ref: "#/components/parameters/AuditBySince"
+        - $ref: "#/components/parameters/AuditByUntil"
+        - name: before
+          in: query
+          description: Only entries with a smaller id; pass next_before to get the next page
+          schema: { type: integer, format: int64 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: Entries, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditLog" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/audit_log/export:
+    parameters:
+      - $ref: "#/components/parameters/ProjectID"
+    get:
+      operationId: getProjectAuditLogExport
+      summary: Download a project's audit log
+      description: Streams every matching entry, newest first. The export is recorded in the log.
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/AuditFormat" }
+        - $ref: "#/components/parameters/AuditByEvent"
+        - $ref: "#/components/parameters/AuditByActorKind"
+        - $ref: "#/components/parameters/AuditByActorID"
+        - $ref: "#/components/parameters/AuditByOutcome"
+        - $ref: "#/components/parameters/AuditBySince"
+        - $ref: "#/components/parameters/AuditByUntil"
+      responses:
+        "200":
+          description: The file
+          headers:
+            Content-Disposition: { schema: { type: string } }
+          content:
+            text/csv:
+              schema: { type: string }
+            application/jsonl:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /projects/{id}/tokens:
     parameters:
       - $ref: "#/components/parameters/ProjectID"
@@ -2318,6 +2383,65 @@ paths:
               schema: { $ref: "#/components/schemas/Action" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/audit_log:
+    get:
+      operationId: getAdminAuditLog
+      summary: List the audit log of the whole panel
+      description: Needs an admin session.
+      parameters:
+        - $ref: "#/components/parameters/AuditByEvent"
+        - $ref: "#/components/parameters/AuditByActorKind"
+        - $ref: "#/components/parameters/AuditByActorID"
+        - $ref: "#/components/parameters/AuditByOutcome"
+        - $ref: "#/components/parameters/AuditBySince"
+        - $ref: "#/components/parameters/AuditByUntil"
+        - name: before
+          in: query
+          description: Only entries with a smaller id; pass next_before to get the next page
+          schema: { type: integer, format: int64 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: Entries, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditLog" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/audit_log/export:
+    get:
+      operationId: getAdminAuditLogExport
+      summary: Download the audit log of the whole panel
+      description: Streams every matching entry, newest first. The export is recorded in the log.
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/AuditFormat" }
+        - $ref: "#/components/parameters/AuditByEvent"
+        - $ref: "#/components/parameters/AuditByActorKind"
+        - $ref: "#/components/parameters/AuditByActorID"
+        - $ref: "#/components/parameters/AuditByOutcome"
+        - $ref: "#/components/parameters/AuditBySince"
+        - $ref: "#/components/parameters/AuditByUntil"
+      responses:
+        "200":
+          description: The file
+          headers:
+            Content-Disposition: { schema: { type: string } }
+          content:
+            text/csv:
+              schema: { type: string }
+            application/jsonl:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
   /admin/actions:
     get:
@@ -4049,6 +4173,38 @@ components:
       in: path
       required: true
       schema: { type: integer, format: int64 }
+    AuditByEvent:
+      name: event
+      in: query
+      description: Only these events, such as server.create; repeat the parameter for more
+      style: form
+      explode: true
+      schema:
+        type: array
+        items: { type: string }
+    AuditByActorKind:
+      name: actor_kind
+      in: query
+      schema: { $ref: "#/components/schemas/AuditActorKind" }
+    AuditByActorID:
+      name: actor_id
+      in: query
+      description: The user's or API token's id; use it with actor_kind
+      schema: { type: integer, format: int64 }
+    AuditByOutcome:
+      name: outcome
+      in: query
+      schema: { $ref: "#/components/schemas/AuditOutcome" }
+    AuditBySince:
+      name: since
+      in: query
+      description: Only entries from this time on
+      schema: { type: string, format: date-time }
+    AuditByUntil:
+      name: until
+      in: query
+      description: Only entries before this time
+      schema: { type: string, format: date-time }
     CatalogKey:
       name: key
       in: path
@@ -4313,9 +4469,172 @@ components:
       properties:
         code: { type: string }
         password: { type: string }
+    AuditEvent:
+      type: string
+      enum:
+        - server.create
+        - server.update
+        - server.delete
+        - server.rebuild
+        - server.change_type
+        - server.start
+        - server.stop
+        - server.shutdown
+        - server.reboot
+        - server.reset
+        - server.reset_password
+        - server.enter_rescue
+        - server.exit_rescue
+        - server.attach_network
+        - server.detach_network
+        - server.sync_firewalls
+        - server.console_open
+        - volume.create
+        - volume.update
+        - volume.delete
+        - volume.attach
+        - volume.detach
+        - volume.resize
+        - snapshot.create
+        - snapshot.import
+        - snapshot.update
+        - snapshot.delete
+        - backup.create
+        - backup.restore
+        - backup.delete
+        - floating_ip.create
+        - floating_ip.update
+        - floating_ip.delete
+        - floating_ip.assign
+        - floating_ip.unassign
+        - primary_ip.create
+        - primary_ip.update
+        - primary_ip.delete
+        - primary_ip.assign
+        - primary_ip.unassign
+        - network.create
+        - network.update
+        - network.delete
+        - firewall.create
+        - firewall.update
+        - firewall.delete
+        - firewall.set_rules
+        - firewall.apply
+        - firewall.remove
+        - ssh_key.create
+        - ssh_key.update
+        - ssh_key.delete
+        - api_token.create
+        - api_token.delete
+        - project.create
+        - project.update
+        - project.delete
+        - project.quota_update
+        - member.add
+        - member.update
+        - member.remove
+        - invite.create
+        - invite.revoke
+        - invite.accept
+        - session.login
+        - session.logout
+        - user.create
+        - user.update
+        - user.delete
+        - user.password_change
+        - user.password_reset
+        - user.totp_enable
+        - user.totp_disable
+        - user.email_verify
+        - user.sso_connect
+        - user.sso_disconnect
+        - passkey.create
+        - passkey.update
+        - passkey.delete
+        - settings.update
+        - email_settings.update
+        - email_settings.delete
+        - sso_settings.update
+        - sso_settings.delete
+        - location.create
+        - location.update
+        - location.delete
+        - location.sync_nodes
+        - node.update
+        - location_enrollment.create
+        - location_enrollment.delete
+        - location_enrollment.token_create
+        - location_enrollment.finish
+        - server_type.create
+        - server_type.update
+        - server_type.delete
+        - image.create
+        - image.update
+        - image.delete
+        - os_template.enable
+        - os_template.refresh
+        - os_template.disable
+        - ip_pool.create
+        - ip_pool.update
+        - ip_pool.delete
+        - action.run
+        - audit_log.export
+    AuditActorKind: { type: string, enum: [user, token, system] }
+    AuditOutcome: { type: string, enum: [succeeded, started, failed] }
+    AuditFormat: { type: string, enum: [csv, jsonl] }
+    AuditActor:
+      type: object
+      required: [kind, id, name]
+      properties:
+        kind: { $ref: "#/components/schemas/AuditActorKind" }
+        id: { type: integer, format: int64, nullable: true, description: Null for the system and for sign-ins to an unknown account }
+        name: { type: string, description: "The user's email address or the token's name at the time" }
+    AuditProject:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+    AuditResource:
+      type: object
+      required: [type, id, name]
+      properties:
+        type: { type: string }
+        id: { type: integer, format: int64, description: 0 for things without a number }
+        name: { type: string, description: The name at the time }
+    AuditChange:
+      type: object
+      required: [field]
+      properties:
+        field: { type: string }
+        old: { description: The value before; left out when there was none }
+        new: { description: The value after; left out when there is none }
+        secret: { type: boolean, description: The value changed but is never shown }
+    AuditEntry:
+      type: object
+      required: [id, created_at, event, outcome, actor, ip, panel_admin, project, resources, changes, action_id, error_code]
+      properties:
+        id: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+        event: { $ref: "#/components/schemas/AuditEvent" }
+        outcome: { $ref: "#/components/schemas/AuditOutcome" }
+        actor: { $ref: "#/components/schemas/AuditActor" }
+        ip: { type: string, nullable: true, description: Null for the system. Project owners don't see the address of a panel admin. }
+        panel_admin: { type: boolean, description: Done by a panel admin on an admin page }
+        project: { allOf: [{ $ref: "#/components/schemas/AuditProject" }], nullable: true, description: Null for panel-wide events }
+        resources: { type: array, items: { $ref: "#/components/schemas/AuditResource" } }
+        changes: { type: array, items: { $ref: "#/components/schemas/AuditChange" } }
+        action_id: { type: integer, format: int64, nullable: true, description: The background action this belongs to }
+        error_code: { type: string, nullable: true }
+    AuditLog:
+      type: object
+      required: [entries, next_before]
+      properties:
+        entries: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } }
+        next_before: { type: integer, format: int64, nullable: true, description: Pass as before to get the next page. Null on the last one. }
     AdminSettings:
       type: object
-      required: [self_signup, image_imports, require_two_factor, signup_domains]
+      required: [self_signup, image_imports, require_two_factor, signup_domains, audit_retention_days]
       properties:
         self_signup: { type: boolean }
         image_imports: { type: string, enum: [off, public, any] }
@@ -4324,6 +4643,7 @@ components:
           type: array
           items: { type: string }
           description: Email domains new accounts may use, matched exactly. Empty allows any.
+        audit_retention_days: { type: integer, description: How long audit log entries are kept. 0 keeps them forever. }
     AdminSettingsInput:
       type: object
       required: [self_signup]
@@ -4336,6 +4656,7 @@ components:
           type: array
           maxItems: 100
           items: { type: string }
+        audit_retention_days: { type: integer, description: 0 or 30 to 3650 }
     EmailSettings:
       type: object
       required: [source, host, port, security, username, from, password_set, env_available, needs_password]

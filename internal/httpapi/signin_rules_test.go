@@ -131,7 +131,7 @@ func TestSignInSettings(t *testing.T) {
 	putSettings(t, app, admin, map[string]any{"signup_domains": []string{"@Example.com", "example.com"}})
 	// Fields left out keep their value.
 	putSettings(t, app, admin, map[string]any{"image_imports": "any"})
-	want := `{"self_signup":true,"image_imports":"any","require_two_factor":"off","signup_domains":["example.com"]}`
+	want := `{"self_signup":true,"image_imports":"any","require_two_factor":"off","signup_domains":["example.com"],"audit_retention_days":365}`
 	require.JSONEq(t, want, app.Body(admin.Get("/v1/admin/settings")))
 	// A refused request changes nothing, including the fields before the bad one.
 	for _, bad := range []map[string]any{

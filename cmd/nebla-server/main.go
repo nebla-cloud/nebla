@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/nebla-cloud/nebla/internal/audit/retention"
 	"github.com/nebla-cloud/nebla/internal/auth"
 	"github.com/nebla-cloud/nebla/internal/backups"
 	"github.com/nebla-cloud/nebla/internal/catalog"
@@ -153,9 +154,10 @@ func run() error {
 	}
 	auth.RegisterPasskeyJobs(workers, passkeys)
 	auth.RegisterResetJobs(workers, auth.ResetJobOptions{Auth: accounts, Mail: mailSettings, BaseURL: cfg.BaseURL})
+	retention.Register(workers, client)
 	runner, err = jobs.New(pool, sqlDB, workers, jobs.WithLogger(log),
 		jobs.WithPeriodicJobs(reconcile.PeriodicJob(), servers.UsagePeriodicJob(), volumes.UsagePeriodicJob(), snapshots.UsagePeriodicJob(), enroll.SweepPeriodicJob(),
-			auth.ChallengeCleanupPeriodicJob(), auth.ResetCleanupPeriodicJob(), backups.SchedulePeriodicJob(), backups.UsagePeriodicJob()))
+			auth.ChallengeCleanupPeriodicJob(), auth.ResetCleanupPeriodicJob(), retention.PeriodicJob(), backups.SchedulePeriodicJob(), backups.UsagePeriodicJob()))
 	if err != nil {
 		return err
 	}

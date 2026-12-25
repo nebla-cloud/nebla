@@ -19,6 +19,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strconv"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/apigen"
@@ -216,11 +217,16 @@ func adminSettings(ctx context.Context, st *settings.Store) (apigen.AdminSetting
 	if err != nil {
 		return apigen.AdminSettings{}, err
 	}
+	days, err := settings.AuditRetentionDays(ctx, st)
+	if err != nil {
+		return apigen.AdminSettings{}, err
+	}
 	return apigen.AdminSettings{
-		SelfSignup:       st.Bool(ctx, "self_signup", false),
-		ImageImports:     apigen.AdminSettingsImageImports(settings.ImageImports(ctx, st)),
-		RequireTwoFactor: apigen.AdminSettingsRequireTwoFactor(rule),
-		SignupDomains:    domains,
+		AuditRetentionDays: days,
+		SelfSignup:         st.Bool(ctx, "self_signup", false),
+		ImageImports:       apigen.AdminSettingsImageImports(settings.ImageImports(ctx, st)),
+		RequireTwoFactor:   apigen.AdminSettingsRequireTwoFactor(rule),
+		SignupDomains:      domains,
 	}, nil
 }
 
@@ -240,9 +246,10 @@ func (s *server) PutAdminSettings(ctx context.Context, req apigen.PutAdminSettin
 	}
 	defer tx.Rollback()
 	st := settings.New(tx.Client())
-	old, err := adminSettings(ctx, st)
-	if err != nil {
-		return nil, err
+	// A saved value that can't be read mustn't stop an admin from replacing it; a database error fails the next query too.
+	old, oldErr := adminSettings(ctx, st)
+	if oldErr != nil {
+		s.log.Warn("saved settings are unreadable", "err", oldErr)
 	}
 	if b.ImageImports != nil {
 		m, ok := fetch.ParseMode(string(*b.ImageImports))
@@ -271,6 +278,14 @@ func (s *server) PutAdminSettings(ctx context.Context, req apigen.PutAdminSettin
 			return nil, err
 		}
 	}
+	if b.AuditRetentionDays != nil {
+		if !settings.ValidAuditRetention(*b.AuditRetentionDays) {
+			return nil, invalidInput("audit_retention_days must be 0 or 30 to 3650")
+		}
+		if err := st.SetString(ctx, settings.KeyAuditRetentionDays, strconv.Itoa(*b.AuditRetentionDays)); err != nil {
+			return nil, err
+		}
+	}
 	if err := st.SetBool(ctx, "self_signup", b.SelfSignup); err != nil {
 		return nil, err
 	}
@@ -282,7 +297,8 @@ func (s *server) PutAdminSettings(ctx context.Context, req apigen.PutAdminSettin
 		audit.Diff("self_signup", old.SelfSignup, out.SelfSignup),
 		audit.Diff("image_imports", old.ImageImports, out.ImageImports),
 		audit.Diff("require_two_factor", old.RequireTwoFactor, out.RequireTwoFactor),
-		audit.Diff("signup_domains", old.SignupDomains, out.SignupDomains))})
+		audit.Diff("signup_domains", old.SignupDomains, out.SignupDomains),
+		audit.Diff("audit_retention_days", old.AuditRetentionDays, out.AuditRetentionDays))})
 	if err != nil {
 		return nil, err
 	}

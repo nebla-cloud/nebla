@@ -145,6 +145,399 @@ func (e AdminSettingsInputRequireTwoFactor) Valid() bool {
 	}
 }
 
+// Defines values for AuditActorKind.
+const (
+	AuditActorKindSystem AuditActorKind = "system"
+	AuditActorKindToken  AuditActorKind = "token"
+	AuditActorKindUser   AuditActorKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the AuditActorKind enum.
+func (e AuditActorKind) Valid() bool {
+	switch e {
+	case AuditActorKindSystem:
+		return true
+	case AuditActorKindToken:
+		return true
+	case AuditActorKindUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditEvent.
+const (
+	AuditEventActionRun                     AuditEvent = "action.run"
+	AuditEventApiTokenCreate                AuditEvent = "api_token.create"
+	AuditEventApiTokenDelete                AuditEvent = "api_token.delete"
+	AuditEventAuditLogExport                AuditEvent = "audit_log.export"
+	AuditEventBackupCreate                  AuditEvent = "backup.create"
+	AuditEventBackupDelete                  AuditEvent = "backup.delete"
+	AuditEventBackupRestore                 AuditEvent = "backup.restore"
+	AuditEventEmailSettingsDelete           AuditEvent = "email_settings.delete"
+	AuditEventEmailSettingsUpdate           AuditEvent = "email_settings.update"
+	AuditEventFirewallApply                 AuditEvent = "firewall.apply"
+	AuditEventFirewallCreate                AuditEvent = "firewall.create"
+	AuditEventFirewallDelete                AuditEvent = "firewall.delete"
+	AuditEventFirewallRemove                AuditEvent = "firewall.remove"
+	AuditEventFirewallSetRules              AuditEvent = "firewall.set_rules"
+	AuditEventFirewallUpdate                AuditEvent = "firewall.update"
+	AuditEventFloatingIpAssign              AuditEvent = "floating_ip.assign"
+	AuditEventFloatingIpCreate              AuditEvent = "floating_ip.create"
+	AuditEventFloatingIpDelete              AuditEvent = "floating_ip.delete"
+	AuditEventFloatingIpUnassign            AuditEvent = "floating_ip.unassign"
+	AuditEventFloatingIpUpdate              AuditEvent = "floating_ip.update"
+	AuditEventImageCreate                   AuditEvent = "image.create"
+	AuditEventImageDelete                   AuditEvent = "image.delete"
+	AuditEventImageUpdate                   AuditEvent = "image.update"
+	AuditEventInviteAccept                  AuditEvent = "invite.accept"
+	AuditEventInviteCreate                  AuditEvent = "invite.create"
+	AuditEventInviteRevoke                  AuditEvent = "invite.revoke"
+	AuditEventIpPoolCreate                  AuditEvent = "ip_pool.create"
+	AuditEventIpPoolDelete                  AuditEvent = "ip_pool.delete"
+	AuditEventIpPoolUpdate                  AuditEvent = "ip_pool.update"
+	AuditEventLocationCreate                AuditEvent = "location.create"
+	AuditEventLocationDelete                AuditEvent = "location.delete"
+	AuditEventLocationEnrollmentCreate      AuditEvent = "location_enrollment.create"
+	AuditEventLocationEnrollmentDelete      AuditEvent = "location_enrollment.delete"
+	AuditEventLocationEnrollmentFinish      AuditEvent = "location_enrollment.finish"
+	AuditEventLocationEnrollmentTokenCreate AuditEvent = "location_enrollment.token_create"
+	AuditEventLocationSyncNodes             AuditEvent = "location.sync_nodes"
+	AuditEventLocationUpdate                AuditEvent = "location.update"
+	AuditEventMemberAdd                     AuditEvent = "member.add"
+	AuditEventMemberRemove                  AuditEvent = "member.remove"
+	AuditEventMemberUpdate                  AuditEvent = "member.update"
+	AuditEventNetworkCreate                 AuditEvent = "network.create"
+	AuditEventNetworkDelete                 AuditEvent = "network.delete"
+	AuditEventNetworkUpdate                 AuditEvent = "network.update"
+	AuditEventNodeUpdate                    AuditEvent = "node.update"
+	AuditEventOsTemplateDisable             AuditEvent = "os_template.disable"
+	AuditEventOsTemplateEnable              AuditEvent = "os_template.enable"
+	AuditEventOsTemplateRefresh             AuditEvent = "os_template.refresh"
+	AuditEventPasskeyCreate                 AuditEvent = "passkey.create"
+	AuditEventPasskeyDelete                 AuditEvent = "passkey.delete"
+	AuditEventPasskeyUpdate                 AuditEvent = "passkey.update"
+	AuditEventPrimaryIpAssign               AuditEvent = "primary_ip.assign"
+	AuditEventPrimaryIpCreate               AuditEvent = "primary_ip.create"
+	AuditEventPrimaryIpDelete               AuditEvent = "primary_ip.delete"
+	AuditEventPrimaryIpUnassign             AuditEvent = "primary_ip.unassign"
+	AuditEventPrimaryIpUpdate               AuditEvent = "primary_ip.update"
+	AuditEventProjectCreate                 AuditEvent = "project.create"
+	AuditEventProjectDelete                 AuditEvent = "project.delete"
+	AuditEventProjectQuotaUpdate            AuditEvent = "project.quota_update"
+	AuditEventProjectUpdate                 AuditEvent = "project.update"
+	AuditEventServerAttachNetwork           AuditEvent = "server.attach_network"
+	AuditEventServerChangeType              AuditEvent = "server.change_type"
+	AuditEventServerConsoleOpen             AuditEvent = "server.console_open"
+	AuditEventServerCreate                  AuditEvent = "server.create"
+	AuditEventServerDelete                  AuditEvent = "server.delete"
+	AuditEventServerDetachNetwork           AuditEvent = "server.detach_network"
+	AuditEventServerEnterRescue             AuditEvent = "server.enter_rescue"
+	AuditEventServerExitRescue              AuditEvent = "server.exit_rescue"
+	AuditEventServerReboot                  AuditEvent = "server.reboot"
+	AuditEventServerRebuild                 AuditEvent = "server.rebuild"
+	AuditEventServerReset                   AuditEvent = "server.reset"
+	AuditEventServerResetPassword           AuditEvent = "server.reset_password"
+	AuditEventServerShutdown                AuditEvent = "server.shutdown"
+	AuditEventServerStart                   AuditEvent = "server.start"
+	AuditEventServerStop                    AuditEvent = "server.stop"
+	AuditEventServerSyncFirewalls           AuditEvent = "server.sync_firewalls"
+	AuditEventServerTypeCreate              AuditEvent = "server_type.create"
+	AuditEventServerTypeDelete              AuditEvent = "server_type.delete"
+	AuditEventServerTypeUpdate              AuditEvent = "server_type.update"
+	AuditEventServerUpdate                  AuditEvent = "server.update"
+	AuditEventSessionLogin                  AuditEvent = "session.login"
+	AuditEventSessionLogout                 AuditEvent = "session.logout"
+	AuditEventSettingsUpdate                AuditEvent = "settings.update"
+	AuditEventSnapshotCreate                AuditEvent = "snapshot.create"
+	AuditEventSnapshotDelete                AuditEvent = "snapshot.delete"
+	AuditEventSnapshotImport                AuditEvent = "snapshot.import"
+	AuditEventSnapshotUpdate                AuditEvent = "snapshot.update"
+	AuditEventSshKeyCreate                  AuditEvent = "ssh_key.create"
+	AuditEventSshKeyDelete                  AuditEvent = "ssh_key.delete"
+	AuditEventSshKeyUpdate                  AuditEvent = "ssh_key.update"
+	AuditEventSsoSettingsDelete             AuditEvent = "sso_settings.delete"
+	AuditEventSsoSettingsUpdate             AuditEvent = "sso_settings.update"
+	AuditEventUserCreate                    AuditEvent = "user.create"
+	AuditEventUserDelete                    AuditEvent = "user.delete"
+	AuditEventUserEmailVerify               AuditEvent = "user.email_verify"
+	AuditEventUserPasswordChange            AuditEvent = "user.password_change"
+	AuditEventUserPasswordReset             AuditEvent = "user.password_reset"
+	AuditEventUserSsoConnect                AuditEvent = "user.sso_connect"
+	AuditEventUserSsoDisconnect             AuditEvent = "user.sso_disconnect"
+	AuditEventUserTotpDisable               AuditEvent = "user.totp_disable"
+	AuditEventUserTotpEnable                AuditEvent = "user.totp_enable"
+	AuditEventUserUpdate                    AuditEvent = "user.update"
+	AuditEventVolumeAttach                  AuditEvent = "volume.attach"
+	AuditEventVolumeCreate                  AuditEvent = "volume.create"
+	AuditEventVolumeDelete                  AuditEvent = "volume.delete"
+	AuditEventVolumeDetach                  AuditEvent = "volume.detach"
+	AuditEventVolumeResize                  AuditEvent = "volume.resize"
+	AuditEventVolumeUpdate                  AuditEvent = "volume.update"
+)
+
+// Valid indicates whether the value is a known member of the AuditEvent enum.
+func (e AuditEvent) Valid() bool {
+	switch e {
+	case AuditEventActionRun:
+		return true
+	case AuditEventApiTokenCreate:
+		return true
+	case AuditEventApiTokenDelete:
+		return true
+	case AuditEventAuditLogExport:
+		return true
+	case AuditEventBackupCreate:
+		return true
+	case AuditEventBackupDelete:
+		return true
+	case AuditEventBackupRestore:
+		return true
+	case AuditEventEmailSettingsDelete:
+		return true
+	case AuditEventEmailSettingsUpdate:
+		return true
+	case AuditEventFirewallApply:
+		return true
+	case AuditEventFirewallCreate:
+		return true
+	case AuditEventFirewallDelete:
+		return true
+	case AuditEventFirewallRemove:
+		return true
+	case AuditEventFirewallSetRules:
+		return true
+	case AuditEventFirewallUpdate:
+		return true
+	case AuditEventFloatingIpAssign:
+		return true
+	case AuditEventFloatingIpCreate:
+		return true
+	case AuditEventFloatingIpDelete:
+		return true
+	case AuditEventFloatingIpUnassign:
+		return true
+	case AuditEventFloatingIpUpdate:
+		return true
+	case AuditEventImageCreate:
+		return true
+	case AuditEventImageDelete:
+		return true
+	case AuditEventImageUpdate:
+		return true
+	case AuditEventInviteAccept:
+		return true
+	case AuditEventInviteCreate:
+		return true
+	case AuditEventInviteRevoke:
+		return true
+	case AuditEventIpPoolCreate:
+		return true
+	case AuditEventIpPoolDelete:
+		return true
+	case AuditEventIpPoolUpdate:
+		return true
+	case AuditEventLocationCreate:
+		return true
+	case AuditEventLocationDelete:
+		return true
+	case AuditEventLocationEnrollmentCreate:
+		return true
+	case AuditEventLocationEnrollmentDelete:
+		return true
+	case AuditEventLocationEnrollmentFinish:
+		return true
+	case AuditEventLocationEnrollmentTokenCreate:
+		return true
+	case AuditEventLocationSyncNodes:
+		return true
+	case AuditEventLocationUpdate:
+		return true
+	case AuditEventMemberAdd:
+		return true
+	case AuditEventMemberRemove:
+		return true
+	case AuditEventMemberUpdate:
+		return true
+	case AuditEventNetworkCreate:
+		return true
+	case AuditEventNetworkDelete:
+		return true
+	case AuditEventNetworkUpdate:
+		return true
+	case AuditEventNodeUpdate:
+		return true
+	case AuditEventOsTemplateDisable:
+		return true
+	case AuditEventOsTemplateEnable:
+		return true
+	case AuditEventOsTemplateRefresh:
+		return true
+	case AuditEventPasskeyCreate:
+		return true
+	case AuditEventPasskeyDelete:
+		return true
+	case AuditEventPasskeyUpdate:
+		return true
+	case AuditEventPrimaryIpAssign:
+		return true
+	case AuditEventPrimaryIpCreate:
+		return true
+	case AuditEventPrimaryIpDelete:
+		return true
+	case AuditEventPrimaryIpUnassign:
+		return true
+	case AuditEventPrimaryIpUpdate:
+		return true
+	case AuditEventProjectCreate:
+		return true
+	case AuditEventProjectDelete:
+		return true
+	case AuditEventProjectQuotaUpdate:
+		return true
+	case AuditEventProjectUpdate:
+		return true
+	case AuditEventServerAttachNetwork:
+		return true
+	case AuditEventServerChangeType:
+		return true
+	case AuditEventServerConsoleOpen:
+		return true
+	case AuditEventServerCreate:
+		return true
+	case AuditEventServerDelete:
+		return true
+	case AuditEventServerDetachNetwork:
+		return true
+	case AuditEventServerEnterRescue:
+		return true
+	case AuditEventServerExitRescue:
+		return true
+	case AuditEventServerReboot:
+		return true
+	case AuditEventServerRebuild:
+		return true
+	case AuditEventServerReset:
+		return true
+	case AuditEventServerResetPassword:
+		return true
+	case AuditEventServerShutdown:
+		return true
+	case AuditEventServerStart:
+		return true
+	case AuditEventServerStop:
+		return true
+	case AuditEventServerSyncFirewalls:
+		return true
+	case AuditEventServerTypeCreate:
+		return true
+	case AuditEventServerTypeDelete:
+		return true
+	case AuditEventServerTypeUpdate:
+		return true
+	case AuditEventServerUpdate:
+		return true
+	case AuditEventSessionLogin:
+		return true
+	case AuditEventSessionLogout:
+		return true
+	case AuditEventSettingsUpdate:
+		return true
+	case AuditEventSnapshotCreate:
+		return true
+	case AuditEventSnapshotDelete:
+		return true
+	case AuditEventSnapshotImport:
+		return true
+	case AuditEventSnapshotUpdate:
+		return true
+	case AuditEventSshKeyCreate:
+		return true
+	case AuditEventSshKeyDelete:
+		return true
+	case AuditEventSshKeyUpdate:
+		return true
+	case AuditEventSsoSettingsDelete:
+		return true
+	case AuditEventSsoSettingsUpdate:
+		return true
+	case AuditEventUserCreate:
+		return true
+	case AuditEventUserDelete:
+		return true
+	case AuditEventUserEmailVerify:
+		return true
+	case AuditEventUserPasswordChange:
+		return true
+	case AuditEventUserPasswordReset:
+		return true
+	case AuditEventUserSsoConnect:
+		return true
+	case AuditEventUserSsoDisconnect:
+		return true
+	case AuditEventUserTotpDisable:
+		return true
+	case AuditEventUserTotpEnable:
+		return true
+	case AuditEventUserUpdate:
+		return true
+	case AuditEventVolumeAttach:
+		return true
+	case AuditEventVolumeCreate:
+		return true
+	case AuditEventVolumeDelete:
+		return true
+	case AuditEventVolumeDetach:
+		return true
+	case AuditEventVolumeResize:
+		return true
+	case AuditEventVolumeUpdate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditFormat.
+const (
+	Csv   AuditFormat = "csv"
+	Jsonl AuditFormat = "jsonl"
+)
+
+// Valid indicates whether the value is a known member of the AuditFormat enum.
+func (e AuditFormat) Valid() bool {
+	switch e {
+	case Csv:
+		return true
+	case Jsonl:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditOutcome.
+const (
+	Failed    AuditOutcome = "failed"
+	Started   AuditOutcome = "started"
+	Succeeded AuditOutcome = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the AuditOutcome enum.
+func (e AuditOutcome) Valid() bool {
+	switch e {
+	case Failed:
+		return true
+	case Started:
+		return true
+	case Succeeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BackupKind.
 const (
 	Manual    BackupKind = "manual"
@@ -976,7 +1369,9 @@ type AdminProjectDetail struct {
 
 // AdminSettings defines model for AdminSettings.
 type AdminSettings struct {
-	ImageImports AdminSettingsImageImports `json:"image_imports"`
+	// AuditRetentionDays How long audit log entries are kept. 0 keeps them forever.
+	AuditRetentionDays int                       `json:"audit_retention_days"`
+	ImageImports       AdminSettingsImageImports `json:"image_imports"`
 
 	// RequireTwoFactor Who must use two-factor. Signing in with a passkey counts.
 	RequireTwoFactor AdminSettingsRequireTwoFactor `json:"require_two_factor"`
@@ -994,10 +1389,12 @@ type AdminSettingsRequireTwoFactor string
 
 // AdminSettingsInput Optional fields keep their value when left out.
 type AdminSettingsInput struct {
-	ImageImports     *AdminSettingsInputImageImports     `json:"image_imports,omitempty"`
-	RequireTwoFactor *AdminSettingsInputRequireTwoFactor `json:"require_two_factor,omitempty"`
-	SelfSignup       bool                                `json:"self_signup"`
-	SignupDomains    *[]string                           `json:"signup_domains,omitempty"`
+	// AuditRetentionDays 0 or 30 to 3650
+	AuditRetentionDays *int                                `json:"audit_retention_days,omitempty"`
+	ImageImports       *AdminSettingsInputImageImports     `json:"image_imports,omitempty"`
+	RequireTwoFactor   *AdminSettingsInputRequireTwoFactor `json:"require_two_factor,omitempty"`
+	SelfSignup         bool                                `json:"self_signup"`
+	SignupDomains      *[]string                           `json:"signup_domains,omitempty"`
 }
 
 // AdminSettingsInputImageImports defines model for AdminSettingsInput.ImageImports.
@@ -1036,6 +1433,89 @@ type ApiToken struct {
 	LastUsed   *time.Time      `json:"last_used"`
 	Name       string          `json:"name"`
 	Permission TokenPermission `json:"permission"`
+}
+
+// AuditActor defines model for AuditActor.
+type AuditActor struct {
+	// Id Null for the system and for sign-ins to an unknown account
+	Id   *int64         `json:"id"`
+	Kind AuditActorKind `json:"kind"`
+
+	// Name The user's email address or the token's name at the time
+	Name string `json:"name"`
+}
+
+// AuditActorKind defines model for AuditActorKind.
+type AuditActorKind string
+
+// AuditChange defines model for AuditChange.
+type AuditChange struct {
+	Field string `json:"field"`
+
+	// New The value after; left out when there is none
+	New interface{} `json:"new,omitempty"`
+
+	// Old The value before; left out when there was none
+	Old interface{} `json:"old,omitempty"`
+
+	// Secret The value changed but is never shown
+	Secret *bool `json:"secret,omitempty"`
+}
+
+// AuditEntry defines model for AuditEntry.
+type AuditEntry struct {
+	// ActionId The background action this belongs to
+	ActionId  *int64        `json:"action_id"`
+	Actor     AuditActor    `json:"actor"`
+	Changes   []AuditChange `json:"changes"`
+	CreatedAt time.Time     `json:"created_at"`
+	ErrorCode *string       `json:"error_code"`
+	Event     AuditEvent    `json:"event"`
+	Id        int64         `json:"id"`
+
+	// Ip Null for the system. Project owners don't see the address of a panel admin.
+	Ip      *string      `json:"ip"`
+	Outcome AuditOutcome `json:"outcome"`
+
+	// PanelAdmin Done by a panel admin on an admin page
+	PanelAdmin bool `json:"panel_admin"`
+
+	// Project Null for panel-wide events
+	Project   *AuditProject   `json:"project"`
+	Resources []AuditResource `json:"resources"`
+}
+
+// AuditEvent defines model for AuditEvent.
+type AuditEvent string
+
+// AuditFormat defines model for AuditFormat.
+type AuditFormat string
+
+// AuditLog defines model for AuditLog.
+type AuditLog struct {
+	Entries []AuditEntry `json:"entries"`
+
+	// NextBefore Pass as before to get the next page. Null on the last one.
+	NextBefore *int64 `json:"next_before"`
+}
+
+// AuditOutcome defines model for AuditOutcome.
+type AuditOutcome string
+
+// AuditProject defines model for AuditProject.
+type AuditProject struct {
+	Id   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// AuditResource defines model for AuditResource.
+type AuditResource struct {
+	// Id 0 for things without a number
+	Id int64 `json:"id"`
+
+	// Name The name at the time
+	Name string `json:"name"`
+	Type string `json:"type"`
 }
 
 // Backup defines model for Backup.
@@ -2591,6 +3071,24 @@ type VolumeUpdate struct {
 	Protection *ProtectionInput `json:"protection,omitempty"`
 }
 
+// AuditByActorID defines model for AuditByActorID.
+type AuditByActorID = int64
+
+// AuditByActorKind defines model for AuditByActorKind.
+type AuditByActorKind = AuditActorKind
+
+// AuditByEvent defines model for AuditByEvent.
+type AuditByEvent = []string
+
+// AuditByOutcome defines model for AuditByOutcome.
+type AuditByOutcome = AuditOutcome
+
+// AuditBySince defines model for AuditBySince.
+type AuditBySince = time.Time
+
+// AuditByUntil defines model for AuditByUntil.
+type AuditByUntil = time.Time
+
 // CatalogKey defines model for CatalogKey.
 type CatalogKey = string
 
@@ -2662,6 +3160,46 @@ type GetAdminActionsParams struct {
 
 	// Sort id, id:asc or id:desc (default)
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
+}
+
+// GetAdminAuditLogParams defines parameters for GetAdminAuditLog.
+type GetAdminAuditLogParams struct {
+	// Event Only these events, such as server.create; repeat the parameter for more
+	Event     *AuditByEvent     `form:"event,omitempty" json:"event,omitempty"`
+	ActorKind *AuditByActorKind `form:"actor_kind,omitempty" json:"actor_kind,omitempty"`
+
+	// ActorId The user's or API token's id; use it with actor_kind
+	ActorId *AuditByActorID `form:"actor_id,omitempty" json:"actor_id,omitempty"`
+	Outcome *AuditByOutcome `form:"outcome,omitempty" json:"outcome,omitempty"`
+
+	// Since Only entries from this time on
+	Since *AuditBySince `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Only entries before this time
+	Until *AuditByUntil `form:"until,omitempty" json:"until,omitempty"`
+
+	// Before Only entries with a smaller id; pass next_before to get the next page
+	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetAdminAuditLogExportParams defines parameters for GetAdminAuditLogExport.
+type GetAdminAuditLogExportParams struct {
+	Format AuditFormat `form:"format" json:"format"`
+
+	// Event Only these events, such as server.create; repeat the parameter for more
+	Event     *AuditByEvent     `form:"event,omitempty" json:"event,omitempty"`
+	ActorKind *AuditByActorKind `form:"actor_kind,omitempty" json:"actor_kind,omitempty"`
+
+	// ActorId The user's or API token's id; use it with actor_kind
+	ActorId *AuditByActorID `form:"actor_id,omitempty" json:"actor_id,omitempty"`
+	Outcome *AuditByOutcome `form:"outcome,omitempty" json:"outcome,omitempty"`
+
+	// Since Only entries from this time on
+	Since *AuditBySince `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Only entries before this time
+	Until *AuditByUntil `form:"until,omitempty" json:"until,omitempty"`
 }
 
 // GetAdminImagesParams defines parameters for GetAdminImages.
@@ -2925,6 +3463,46 @@ type GetPrimaryIpActionsParams struct {
 
 	// Sort id, id:asc or id:desc (default)
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
+}
+
+// GetProjectAuditLogParams defines parameters for GetProjectAuditLog.
+type GetProjectAuditLogParams struct {
+	// Event Only these events, such as server.create; repeat the parameter for more
+	Event     *AuditByEvent     `form:"event,omitempty" json:"event,omitempty"`
+	ActorKind *AuditByActorKind `form:"actor_kind,omitempty" json:"actor_kind,omitempty"`
+
+	// ActorId The user's or API token's id; use it with actor_kind
+	ActorId *AuditByActorID `form:"actor_id,omitempty" json:"actor_id,omitempty"`
+	Outcome *AuditByOutcome `form:"outcome,omitempty" json:"outcome,omitempty"`
+
+	// Since Only entries from this time on
+	Since *AuditBySince `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Only entries before this time
+	Until *AuditByUntil `form:"until,omitempty" json:"until,omitempty"`
+
+	// Before Only entries with a smaller id; pass next_before to get the next page
+	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetProjectAuditLogExportParams defines parameters for GetProjectAuditLogExport.
+type GetProjectAuditLogExportParams struct {
+	Format AuditFormat `form:"format" json:"format"`
+
+	// Event Only these events, such as server.create; repeat the parameter for more
+	Event     *AuditByEvent     `form:"event,omitempty" json:"event,omitempty"`
+	ActorKind *AuditByActorKind `form:"actor_kind,omitempty" json:"actor_kind,omitempty"`
+
+	// ActorId The user's or API token's id; use it with actor_kind
+	ActorId *AuditByActorID `form:"actor_id,omitempty" json:"actor_id,omitempty"`
+	Outcome *AuditByOutcome `form:"outcome,omitempty" json:"outcome,omitempty"`
+
+	// Since Only entries from this time on
+	Since *AuditBySince `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Only entries before this time
+	Until *AuditByUntil `form:"until,omitempty" json:"until,omitempty"`
 }
 
 // PostProjectInvitesJSONBody defines parameters for PostProjectInvites.
@@ -3447,6 +4025,12 @@ type ServerInterface interface {
 	// GetAdminAction Get any action, with technical error detail
 	// (GET /admin/actions/{id})
 	GetAdminAction(w http.ResponseWriter, r *http.Request, id ID)
+	// GetAdminAuditLog List the audit log of the whole panel
+	// (GET /admin/audit_log)
+	GetAdminAuditLog(w http.ResponseWriter, r *http.Request, params GetAdminAuditLogParams)
+	// GetAdminAuditLogExport Download the audit log of the whole panel
+	// (GET /admin/audit_log/export)
+	GetAdminAuditLogExport(w http.ResponseWriter, r *http.Request, params GetAdminAuditLogExportParams)
 	// GetAdminCatalog List built-in OS image entries with per-location build state
 	// (GET /admin/catalog)
 	GetAdminCatalog(w http.ResponseWriter, r *http.Request)
@@ -3810,6 +4394,12 @@ type ServerInterface interface {
 	// PutProject Rename a project
 	// (PUT /projects/{id})
 	PutProject(w http.ResponseWriter, r *http.Request, id ProjectID)
+	// GetProjectAuditLog List a project's audit log
+	// (GET /projects/{id}/audit_log)
+	GetProjectAuditLog(w http.ResponseWriter, r *http.Request, id ProjectID, params GetProjectAuditLogParams)
+	// GetProjectAuditLogExport Download a project's audit log
+	// (GET /projects/{id}/audit_log/export)
+	GetProjectAuditLogExport(w http.ResponseWriter, r *http.Request, id ProjectID, params GetProjectAuditLogExportParams)
 	// GetProjectInvites List pending invites
 	// (GET /projects/{id}/invites)
 	GetProjectInvites(w http.ResponseWriter, r *http.Request, id ProjectID)
@@ -4026,6 +4616,18 @@ func (_ Unimplemented) GetAdminActions(w http.ResponseWriter, r *http.Request, p
 // GetAdminAction Get any action, with technical error detail
 // (GET /admin/actions/{id})
 func (_ Unimplemented) GetAdminAction(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAdminAuditLog List the audit log of the whole panel
+// (GET /admin/audit_log)
+func (_ Unimplemented) GetAdminAuditLog(w http.ResponseWriter, r *http.Request, params GetAdminAuditLogParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAdminAuditLogExport Download the audit log of the whole panel
+// (GET /admin/audit_log/export)
+func (_ Unimplemented) GetAdminAuditLogExport(w http.ResponseWriter, r *http.Request, params GetAdminAuditLogExportParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4755,6 +5357,18 @@ func (_ Unimplemented) PutProject(w http.ResponseWriter, r *http.Request, id Pro
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetProjectAuditLog List a project's audit log
+// (GET /projects/{id}/audit_log)
+func (_ Unimplemented) GetProjectAuditLog(w http.ResponseWriter, r *http.Request, id ProjectID, params GetProjectAuditLogParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetProjectAuditLogExport Download a project's audit log
+// (GET /projects/{id}/audit_log/export)
+func (_ Unimplemented) GetProjectAuditLogExport(w http.ResponseWriter, r *http.Request, id ProjectID, params GetProjectAuditLogExportParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // GetProjectInvites List pending invites
 // (GET /projects/{id}/invites)
 func (_ Unimplemented) GetProjectInvites(w http.ResponseWriter, r *http.Request, id ProjectID) {
@@ -5342,6 +5956,241 @@ func (siw *ServerInterfaceWrapper) GetAdminAction(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAdminAction(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminAuditLog operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminAuditLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAdminAuditLogParams
+
+	// ------------- Optional query parameter "event" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "event", r.URL.Query(), &params.Event, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "event"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "event", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "actor_kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor_kind", r.URL.Query(), &params.ActorKind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor_kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor_kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "actor_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor_id", r.URL.Query(), &params.ActorId, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "outcome" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "outcome", r.URL.Query(), &params.Outcome, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "outcome"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "outcome", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminAuditLog(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminAuditLogExport operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminAuditLogExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAdminAuditLogExportParams
+
+	// ------------- Required query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "event" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "event", r.URL.Query(), &params.Event, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "event"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "event", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "actor_kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor_kind", r.URL.Query(), &params.ActorKind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor_kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor_kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "actor_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor_id", r.URL.Query(), &params.ActorId, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "outcome" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "outcome", r.URL.Query(), &params.Outcome, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "outcome"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "outcome", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminAuditLogExport(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8665,6 +9514,259 @@ func (siw *ServerInterfaceWrapper) PutProject(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// GetProjectAuditLog operation middleware
+func (siw *ServerInterfaceWrapper) GetProjectAuditLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetProjectAuditLogParams
+
+	// ------------- Optional query parameter "event" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "event", r.URL.Query(), &params.Event, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "event"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "event", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "actor_kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor_kind", r.URL.Query(), &params.ActorKind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor_kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor_kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "actor_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor_id", r.URL.Query(), &params.ActorId, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "outcome" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "outcome", r.URL.Query(), &params.Outcome, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "outcome"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "outcome", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProjectAuditLog(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProjectAuditLogExport operation middleware
+func (siw *ServerInterfaceWrapper) GetProjectAuditLogExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetProjectAuditLogExportParams
+
+	// ------------- Required query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "event" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "event", r.URL.Query(), &params.Event, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "event"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "event", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "actor_kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor_kind", r.URL.Query(), &params.ActorKind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor_kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor_kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "actor_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor_id", r.URL.Query(), &params.ActorId, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "outcome" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "outcome", r.URL.Query(), &params.Outcome, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "outcome"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "outcome", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProjectAuditLogExport(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetProjectInvites operation middleware
 func (siw *ServerInterfaceWrapper) GetProjectInvites(w http.ResponseWriter, r *http.Request) {
 
@@ -11118,6 +12220,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/invites/{token}/accept", wrapper.PostInviteAccept)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/projects/{id}/audit_log", wrapper.GetProjectAuditLog)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/projects/{id}/audit_log/export", wrapper.GetProjectAuditLogExport)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/projects/{id}/tokens", wrapper.GetProjectTokens)
 	})
 	r.Group(func(r chi.Router) {
@@ -11290,6 +12398,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/actions/{id}", wrapper.GetAction)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/audit_log", wrapper.GetAdminAuditLog)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/audit_log/export", wrapper.GetAdminAuditLogExport)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/admin/actions", wrapper.GetAdminActions)
@@ -11825,6 +12939,229 @@ type GetAdminActiondefaultJSONResponse struct {
 }
 
 func (response GetAdminActiondefaultJSONResponse) VisitGetAdminActionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAuditLogRequestObject struct {
+	Params GetAdminAuditLogParams
+}
+
+type GetAdminAuditLogResponseObject interface {
+	VisitGetAdminAuditLogResponse(w http.ResponseWriter) error
+}
+
+type GetAdminAuditLog200JSONResponse AuditLog
+
+func (response GetAdminAuditLog200JSONResponse) VisitGetAdminAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAuditLog401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdminAuditLog401JSONResponse) VisitGetAdminAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAuditLog403JSONResponse Error
+
+func (response GetAdminAuditLog403JSONResponse) VisitGetAdminAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAuditLog422JSONResponse Error
+
+func (response GetAdminAuditLog422JSONResponse) VisitGetAdminAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAuditLogdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAdminAuditLogdefaultJSONResponse) VisitGetAdminAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAuditLogExportRequestObject struct {
+	Params GetAdminAuditLogExportParams
+}
+
+type GetAdminAuditLogExportResponseObject interface {
+	VisitGetAdminAuditLogExportResponse(w http.ResponseWriter) error
+}
+
+type GetAdminAuditLogExport200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetAdminAuditLogExport200ApplicationjsonlResponse struct {
+	Body          io.Reader
+	Headers       GetAdminAuditLogExport200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetAdminAuditLogExport200ApplicationjsonlResponse) VisitGetAdminAuditLogExportResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/jsonl")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		// If w doesn't support flushing, fall back to io.Copy.
+		_, err := io.Copy(w, response.Body)
+		return err
+	}
+	// text/event-stream messages are typically small; use a
+	// modest buffer and flush after each chunk so clients see
+	// events immediately instead of waiting on OS buffering.
+	buf := make([]byte, 4096)
+	for {
+		n, err := response.Body.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+			flusher.Flush()
+		}
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+type GetAdminAuditLogExport200TextcsvResponse struct {
+	Body          io.Reader
+	Headers       GetAdminAuditLogExport200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetAdminAuditLogExport200TextcsvResponse) VisitGetAdminAuditLogExportResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetAdminAuditLogExport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdminAuditLogExport401JSONResponse) VisitGetAdminAuditLogExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAuditLogExport403JSONResponse Error
+
+func (response GetAdminAuditLogExport403JSONResponse) VisitGetAdminAuditLogExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAuditLogExport422JSONResponse Error
+
+func (response GetAdminAuditLogExport422JSONResponse) VisitGetAdminAuditLogExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAuditLogExportdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAdminAuditLogExportdefaultJSONResponse) VisitGetAdminAuditLogExportResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -22332,6 +23669,259 @@ func (response PutProjectdefaultJSONResponse) VisitPutProjectResponse(w http.Res
 	return err
 }
 
+type GetProjectAuditLogRequestObject struct {
+	Id     ProjectID `json:"id"`
+	Params GetProjectAuditLogParams
+}
+
+type GetProjectAuditLogResponseObject interface {
+	VisitGetProjectAuditLogResponse(w http.ResponseWriter) error
+}
+
+type GetProjectAuditLog200JSONResponse AuditLog
+
+func (response GetProjectAuditLog200JSONResponse) VisitGetProjectAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectAuditLog401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetProjectAuditLog401JSONResponse) VisitGetProjectAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectAuditLog403JSONResponse Error
+
+func (response GetProjectAuditLog403JSONResponse) VisitGetProjectAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectAuditLog404JSONResponse Error
+
+func (response GetProjectAuditLog404JSONResponse) VisitGetProjectAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectAuditLog422JSONResponse Error
+
+func (response GetProjectAuditLog422JSONResponse) VisitGetProjectAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectAuditLogdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetProjectAuditLogdefaultJSONResponse) VisitGetProjectAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectAuditLogExportRequestObject struct {
+	Id     ProjectID `json:"id"`
+	Params GetProjectAuditLogExportParams
+}
+
+type GetProjectAuditLogExportResponseObject interface {
+	VisitGetProjectAuditLogExportResponse(w http.ResponseWriter) error
+}
+
+type GetProjectAuditLogExport200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetProjectAuditLogExport200ApplicationjsonlResponse struct {
+	Body          io.Reader
+	Headers       GetProjectAuditLogExport200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetProjectAuditLogExport200ApplicationjsonlResponse) VisitGetProjectAuditLogExportResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/jsonl")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		// If w doesn't support flushing, fall back to io.Copy.
+		_, err := io.Copy(w, response.Body)
+		return err
+	}
+	// text/event-stream messages are typically small; use a
+	// modest buffer and flush after each chunk so clients see
+	// events immediately instead of waiting on OS buffering.
+	buf := make([]byte, 4096)
+	for {
+		n, err := response.Body.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+			flusher.Flush()
+		}
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+type GetProjectAuditLogExport200TextcsvResponse struct {
+	Body          io.Reader
+	Headers       GetProjectAuditLogExport200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetProjectAuditLogExport200TextcsvResponse) VisitGetProjectAuditLogExportResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetProjectAuditLogExport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetProjectAuditLogExport401JSONResponse) VisitGetProjectAuditLogExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectAuditLogExport403JSONResponse Error
+
+func (response GetProjectAuditLogExport403JSONResponse) VisitGetProjectAuditLogExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectAuditLogExport404JSONResponse Error
+
+func (response GetProjectAuditLogExport404JSONResponse) VisitGetProjectAuditLogExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectAuditLogExport422JSONResponse Error
+
+func (response GetProjectAuditLogExport422JSONResponse) VisitGetProjectAuditLogExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectAuditLogExportdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetProjectAuditLogExportdefaultJSONResponse) VisitGetProjectAuditLogExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetProjectInvitesRequestObject struct {
 	Id ProjectID `json:"id"`
 }
@@ -28508,6 +30098,12 @@ type StrictServerInterface interface {
 	// GetAdminAction Get any action, with technical error detail
 	// (GET /admin/actions/{id})
 	GetAdminAction(ctx context.Context, request GetAdminActionRequestObject) (GetAdminActionResponseObject, error)
+	// GetAdminAuditLog List the audit log of the whole panel
+	// (GET /admin/audit_log)
+	GetAdminAuditLog(ctx context.Context, request GetAdminAuditLogRequestObject) (GetAdminAuditLogResponseObject, error)
+	// GetAdminAuditLogExport Download the audit log of the whole panel
+	// (GET /admin/audit_log/export)
+	GetAdminAuditLogExport(ctx context.Context, request GetAdminAuditLogExportRequestObject) (GetAdminAuditLogExportResponseObject, error)
 	// GetAdminCatalog List built-in OS image entries with per-location build state
 	// (GET /admin/catalog)
 	GetAdminCatalog(ctx context.Context, request GetAdminCatalogRequestObject) (GetAdminCatalogResponseObject, error)
@@ -28871,6 +30467,12 @@ type StrictServerInterface interface {
 	// PutProject Rename a project
 	// (PUT /projects/{id})
 	PutProject(ctx context.Context, request PutProjectRequestObject) (PutProjectResponseObject, error)
+	// GetProjectAuditLog List a project's audit log
+	// (GET /projects/{id}/audit_log)
+	GetProjectAuditLog(ctx context.Context, request GetProjectAuditLogRequestObject) (GetProjectAuditLogResponseObject, error)
+	// GetProjectAuditLogExport Download a project's audit log
+	// (GET /projects/{id}/audit_log/export)
+	GetProjectAuditLogExport(ctx context.Context, request GetProjectAuditLogExportRequestObject) (GetProjectAuditLogExportResponseObject, error)
 	// GetProjectInvites List pending invites
 	// (GET /projects/{id}/invites)
 	GetProjectInvites(ctx context.Context, request GetProjectInvitesRequestObject) (GetProjectInvitesResponseObject, error)
@@ -29198,6 +30800,58 @@ func (sh *strictHandler) GetAdminAction(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAdminActionResponseObject); ok {
 		if err := validResponse.VisitGetAdminActionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminAuditLog operation middleware
+func (sh *strictHandler) GetAdminAuditLog(w http.ResponseWriter, r *http.Request, params GetAdminAuditLogParams) {
+	var request GetAdminAuditLogRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminAuditLog(ctx, request.(GetAdminAuditLogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminAuditLog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminAuditLogResponseObject); ok {
+		if err := validResponse.VisitGetAdminAuditLogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminAuditLogExport operation middleware
+func (sh *strictHandler) GetAdminAuditLogExport(w http.ResponseWriter, r *http.Request, params GetAdminAuditLogExportParams) {
+	var request GetAdminAuditLogExportRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminAuditLogExport(ctx, request.(GetAdminAuditLogExportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminAuditLogExport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminAuditLogExportResponseObject); ok {
+		if err := validResponse.VisitGetAdminAuditLogExportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -32628,6 +34282,60 @@ func (sh *strictHandler) PutProject(w http.ResponseWriter, r *http.Request, id P
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutProjectResponseObject); ok {
 		if err := validResponse.VisitPutProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProjectAuditLog operation middleware
+func (sh *strictHandler) GetProjectAuditLog(w http.ResponseWriter, r *http.Request, id ProjectID, params GetProjectAuditLogParams) {
+	var request GetProjectAuditLogRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetProjectAuditLog(ctx, request.(GetProjectAuditLogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProjectAuditLog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetProjectAuditLogResponseObject); ok {
+		if err := validResponse.VisitGetProjectAuditLogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProjectAuditLogExport operation middleware
+func (sh *strictHandler) GetProjectAuditLogExport(w http.ResponseWriter, r *http.Request, id ProjectID, params GetProjectAuditLogExportParams) {
+	var request GetProjectAuditLogExportRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetProjectAuditLogExport(ctx, request.(GetProjectAuditLogExportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProjectAuditLogExport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetProjectAuditLogExportResponseObject); ok {
+		if err := validResponse.VisitGetProjectAuditLogExportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

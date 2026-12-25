@@ -138,6 +138,399 @@ func (e AdminSettingsInputRequireTwoFactor) Valid() bool {
 	}
 }
 
+// Defines values for AuditActorKind.
+const (
+	AuditActorKindSystem AuditActorKind = "system"
+	AuditActorKindToken  AuditActorKind = "token"
+	AuditActorKindUser   AuditActorKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the AuditActorKind enum.
+func (e AuditActorKind) Valid() bool {
+	switch e {
+	case AuditActorKindSystem:
+		return true
+	case AuditActorKindToken:
+		return true
+	case AuditActorKindUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditEvent.
+const (
+	AuditEventAPITokenCreate                AuditEvent = "api_token.create"
+	AuditEventAPITokenDelete                AuditEvent = "api_token.delete"
+	AuditEventActionRun                     AuditEvent = "action.run"
+	AuditEventAuditLogExport                AuditEvent = "audit_log.export"
+	AuditEventBackupCreate                  AuditEvent = "backup.create"
+	AuditEventBackupDelete                  AuditEvent = "backup.delete"
+	AuditEventBackupRestore                 AuditEvent = "backup.restore"
+	AuditEventEmailSettingsDelete           AuditEvent = "email_settings.delete"
+	AuditEventEmailSettingsUpdate           AuditEvent = "email_settings.update"
+	AuditEventFirewallApply                 AuditEvent = "firewall.apply"
+	AuditEventFirewallCreate                AuditEvent = "firewall.create"
+	AuditEventFirewallDelete                AuditEvent = "firewall.delete"
+	AuditEventFirewallRemove                AuditEvent = "firewall.remove"
+	AuditEventFirewallSetRules              AuditEvent = "firewall.set_rules"
+	AuditEventFirewallUpdate                AuditEvent = "firewall.update"
+	AuditEventFloatingIPAssign              AuditEvent = "floating_ip.assign"
+	AuditEventFloatingIPCreate              AuditEvent = "floating_ip.create"
+	AuditEventFloatingIPDelete              AuditEvent = "floating_ip.delete"
+	AuditEventFloatingIPUnassign            AuditEvent = "floating_ip.unassign"
+	AuditEventFloatingIPUpdate              AuditEvent = "floating_ip.update"
+	AuditEventIPPoolCreate                  AuditEvent = "ip_pool.create"
+	AuditEventIPPoolDelete                  AuditEvent = "ip_pool.delete"
+	AuditEventIPPoolUpdate                  AuditEvent = "ip_pool.update"
+	AuditEventImageCreate                   AuditEvent = "image.create"
+	AuditEventImageDelete                   AuditEvent = "image.delete"
+	AuditEventImageUpdate                   AuditEvent = "image.update"
+	AuditEventInviteAccept                  AuditEvent = "invite.accept"
+	AuditEventInviteCreate                  AuditEvent = "invite.create"
+	AuditEventInviteRevoke                  AuditEvent = "invite.revoke"
+	AuditEventLocationCreate                AuditEvent = "location.create"
+	AuditEventLocationDelete                AuditEvent = "location.delete"
+	AuditEventLocationEnrollmentCreate      AuditEvent = "location_enrollment.create"
+	AuditEventLocationEnrollmentDelete      AuditEvent = "location_enrollment.delete"
+	AuditEventLocationEnrollmentFinish      AuditEvent = "location_enrollment.finish"
+	AuditEventLocationEnrollmentTokenCreate AuditEvent = "location_enrollment.token_create"
+	AuditEventLocationSyncNodes             AuditEvent = "location.sync_nodes"
+	AuditEventLocationUpdate                AuditEvent = "location.update"
+	AuditEventMemberAdd                     AuditEvent = "member.add"
+	AuditEventMemberRemove                  AuditEvent = "member.remove"
+	AuditEventMemberUpdate                  AuditEvent = "member.update"
+	AuditEventNetworkCreate                 AuditEvent = "network.create"
+	AuditEventNetworkDelete                 AuditEvent = "network.delete"
+	AuditEventNetworkUpdate                 AuditEvent = "network.update"
+	AuditEventNodeUpdate                    AuditEvent = "node.update"
+	AuditEventOsTemplateDisable             AuditEvent = "os_template.disable"
+	AuditEventOsTemplateEnable              AuditEvent = "os_template.enable"
+	AuditEventOsTemplateRefresh             AuditEvent = "os_template.refresh"
+	AuditEventPasskeyCreate                 AuditEvent = "passkey.create"
+	AuditEventPasskeyDelete                 AuditEvent = "passkey.delete"
+	AuditEventPasskeyUpdate                 AuditEvent = "passkey.update"
+	AuditEventPrimaryIPAssign               AuditEvent = "primary_ip.assign"
+	AuditEventPrimaryIPCreate               AuditEvent = "primary_ip.create"
+	AuditEventPrimaryIPDelete               AuditEvent = "primary_ip.delete"
+	AuditEventPrimaryIPUnassign             AuditEvent = "primary_ip.unassign"
+	AuditEventPrimaryIPUpdate               AuditEvent = "primary_ip.update"
+	AuditEventProjectCreate                 AuditEvent = "project.create"
+	AuditEventProjectDelete                 AuditEvent = "project.delete"
+	AuditEventProjectQuotaUpdate            AuditEvent = "project.quota_update"
+	AuditEventProjectUpdate                 AuditEvent = "project.update"
+	AuditEventSSHKeyCreate                  AuditEvent = "ssh_key.create"
+	AuditEventSSHKeyDelete                  AuditEvent = "ssh_key.delete"
+	AuditEventSSHKeyUpdate                  AuditEvent = "ssh_key.update"
+	AuditEventServerAttachNetwork           AuditEvent = "server.attach_network"
+	AuditEventServerChangeType              AuditEvent = "server.change_type"
+	AuditEventServerConsoleOpen             AuditEvent = "server.console_open"
+	AuditEventServerCreate                  AuditEvent = "server.create"
+	AuditEventServerDelete                  AuditEvent = "server.delete"
+	AuditEventServerDetachNetwork           AuditEvent = "server.detach_network"
+	AuditEventServerEnterRescue             AuditEvent = "server.enter_rescue"
+	AuditEventServerExitRescue              AuditEvent = "server.exit_rescue"
+	AuditEventServerReboot                  AuditEvent = "server.reboot"
+	AuditEventServerRebuild                 AuditEvent = "server.rebuild"
+	AuditEventServerReset                   AuditEvent = "server.reset"
+	AuditEventServerResetPassword           AuditEvent = "server.reset_password"
+	AuditEventServerShutdown                AuditEvent = "server.shutdown"
+	AuditEventServerStart                   AuditEvent = "server.start"
+	AuditEventServerStop                    AuditEvent = "server.stop"
+	AuditEventServerSyncFirewalls           AuditEvent = "server.sync_firewalls"
+	AuditEventServerTypeCreate              AuditEvent = "server_type.create"
+	AuditEventServerTypeDelete              AuditEvent = "server_type.delete"
+	AuditEventServerTypeUpdate              AuditEvent = "server_type.update"
+	AuditEventServerUpdate                  AuditEvent = "server.update"
+	AuditEventSessionLogin                  AuditEvent = "session.login"
+	AuditEventSessionLogout                 AuditEvent = "session.logout"
+	AuditEventSettingsUpdate                AuditEvent = "settings.update"
+	AuditEventSnapshotCreate                AuditEvent = "snapshot.create"
+	AuditEventSnapshotDelete                AuditEvent = "snapshot.delete"
+	AuditEventSnapshotImport                AuditEvent = "snapshot.import"
+	AuditEventSnapshotUpdate                AuditEvent = "snapshot.update"
+	AuditEventSsoSettingsDelete             AuditEvent = "sso_settings.delete"
+	AuditEventSsoSettingsUpdate             AuditEvent = "sso_settings.update"
+	AuditEventUserCreate                    AuditEvent = "user.create"
+	AuditEventUserDelete                    AuditEvent = "user.delete"
+	AuditEventUserEmailVerify               AuditEvent = "user.email_verify"
+	AuditEventUserPasswordChange            AuditEvent = "user.password_change"
+	AuditEventUserPasswordReset             AuditEvent = "user.password_reset"
+	AuditEventUserSsoConnect                AuditEvent = "user.sso_connect"
+	AuditEventUserSsoDisconnect             AuditEvent = "user.sso_disconnect"
+	AuditEventUserTotpDisable               AuditEvent = "user.totp_disable"
+	AuditEventUserTotpEnable                AuditEvent = "user.totp_enable"
+	AuditEventUserUpdate                    AuditEvent = "user.update"
+	AuditEventVolumeAttach                  AuditEvent = "volume.attach"
+	AuditEventVolumeCreate                  AuditEvent = "volume.create"
+	AuditEventVolumeDelete                  AuditEvent = "volume.delete"
+	AuditEventVolumeDetach                  AuditEvent = "volume.detach"
+	AuditEventVolumeResize                  AuditEvent = "volume.resize"
+	AuditEventVolumeUpdate                  AuditEvent = "volume.update"
+)
+
+// Valid indicates whether the value is a known member of the AuditEvent enum.
+func (e AuditEvent) Valid() bool {
+	switch e {
+	case AuditEventAPITokenCreate:
+		return true
+	case AuditEventAPITokenDelete:
+		return true
+	case AuditEventActionRun:
+		return true
+	case AuditEventAuditLogExport:
+		return true
+	case AuditEventBackupCreate:
+		return true
+	case AuditEventBackupDelete:
+		return true
+	case AuditEventBackupRestore:
+		return true
+	case AuditEventEmailSettingsDelete:
+		return true
+	case AuditEventEmailSettingsUpdate:
+		return true
+	case AuditEventFirewallApply:
+		return true
+	case AuditEventFirewallCreate:
+		return true
+	case AuditEventFirewallDelete:
+		return true
+	case AuditEventFirewallRemove:
+		return true
+	case AuditEventFirewallSetRules:
+		return true
+	case AuditEventFirewallUpdate:
+		return true
+	case AuditEventFloatingIPAssign:
+		return true
+	case AuditEventFloatingIPCreate:
+		return true
+	case AuditEventFloatingIPDelete:
+		return true
+	case AuditEventFloatingIPUnassign:
+		return true
+	case AuditEventFloatingIPUpdate:
+		return true
+	case AuditEventIPPoolCreate:
+		return true
+	case AuditEventIPPoolDelete:
+		return true
+	case AuditEventIPPoolUpdate:
+		return true
+	case AuditEventImageCreate:
+		return true
+	case AuditEventImageDelete:
+		return true
+	case AuditEventImageUpdate:
+		return true
+	case AuditEventInviteAccept:
+		return true
+	case AuditEventInviteCreate:
+		return true
+	case AuditEventInviteRevoke:
+		return true
+	case AuditEventLocationCreate:
+		return true
+	case AuditEventLocationDelete:
+		return true
+	case AuditEventLocationEnrollmentCreate:
+		return true
+	case AuditEventLocationEnrollmentDelete:
+		return true
+	case AuditEventLocationEnrollmentFinish:
+		return true
+	case AuditEventLocationEnrollmentTokenCreate:
+		return true
+	case AuditEventLocationSyncNodes:
+		return true
+	case AuditEventLocationUpdate:
+		return true
+	case AuditEventMemberAdd:
+		return true
+	case AuditEventMemberRemove:
+		return true
+	case AuditEventMemberUpdate:
+		return true
+	case AuditEventNetworkCreate:
+		return true
+	case AuditEventNetworkDelete:
+		return true
+	case AuditEventNetworkUpdate:
+		return true
+	case AuditEventNodeUpdate:
+		return true
+	case AuditEventOsTemplateDisable:
+		return true
+	case AuditEventOsTemplateEnable:
+		return true
+	case AuditEventOsTemplateRefresh:
+		return true
+	case AuditEventPasskeyCreate:
+		return true
+	case AuditEventPasskeyDelete:
+		return true
+	case AuditEventPasskeyUpdate:
+		return true
+	case AuditEventPrimaryIPAssign:
+		return true
+	case AuditEventPrimaryIPCreate:
+		return true
+	case AuditEventPrimaryIPDelete:
+		return true
+	case AuditEventPrimaryIPUnassign:
+		return true
+	case AuditEventPrimaryIPUpdate:
+		return true
+	case AuditEventProjectCreate:
+		return true
+	case AuditEventProjectDelete:
+		return true
+	case AuditEventProjectQuotaUpdate:
+		return true
+	case AuditEventProjectUpdate:
+		return true
+	case AuditEventSSHKeyCreate:
+		return true
+	case AuditEventSSHKeyDelete:
+		return true
+	case AuditEventSSHKeyUpdate:
+		return true
+	case AuditEventServerAttachNetwork:
+		return true
+	case AuditEventServerChangeType:
+		return true
+	case AuditEventServerConsoleOpen:
+		return true
+	case AuditEventServerCreate:
+		return true
+	case AuditEventServerDelete:
+		return true
+	case AuditEventServerDetachNetwork:
+		return true
+	case AuditEventServerEnterRescue:
+		return true
+	case AuditEventServerExitRescue:
+		return true
+	case AuditEventServerReboot:
+		return true
+	case AuditEventServerRebuild:
+		return true
+	case AuditEventServerReset:
+		return true
+	case AuditEventServerResetPassword:
+		return true
+	case AuditEventServerShutdown:
+		return true
+	case AuditEventServerStart:
+		return true
+	case AuditEventServerStop:
+		return true
+	case AuditEventServerSyncFirewalls:
+		return true
+	case AuditEventServerTypeCreate:
+		return true
+	case AuditEventServerTypeDelete:
+		return true
+	case AuditEventServerTypeUpdate:
+		return true
+	case AuditEventServerUpdate:
+		return true
+	case AuditEventSessionLogin:
+		return true
+	case AuditEventSessionLogout:
+		return true
+	case AuditEventSettingsUpdate:
+		return true
+	case AuditEventSnapshotCreate:
+		return true
+	case AuditEventSnapshotDelete:
+		return true
+	case AuditEventSnapshotImport:
+		return true
+	case AuditEventSnapshotUpdate:
+		return true
+	case AuditEventSsoSettingsDelete:
+		return true
+	case AuditEventSsoSettingsUpdate:
+		return true
+	case AuditEventUserCreate:
+		return true
+	case AuditEventUserDelete:
+		return true
+	case AuditEventUserEmailVerify:
+		return true
+	case AuditEventUserPasswordChange:
+		return true
+	case AuditEventUserPasswordReset:
+		return true
+	case AuditEventUserSsoConnect:
+		return true
+	case AuditEventUserSsoDisconnect:
+		return true
+	case AuditEventUserTotpDisable:
+		return true
+	case AuditEventUserTotpEnable:
+		return true
+	case AuditEventUserUpdate:
+		return true
+	case AuditEventVolumeAttach:
+		return true
+	case AuditEventVolumeCreate:
+		return true
+	case AuditEventVolumeDelete:
+		return true
+	case AuditEventVolumeDetach:
+		return true
+	case AuditEventVolumeResize:
+		return true
+	case AuditEventVolumeUpdate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditFormat.
+const (
+	Csv   AuditFormat = "csv"
+	Jsonl AuditFormat = "jsonl"
+)
+
+// Valid indicates whether the value is a known member of the AuditFormat enum.
+func (e AuditFormat) Valid() bool {
+	switch e {
+	case Csv:
+		return true
+	case Jsonl:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditOutcome.
+const (
+	Failed    AuditOutcome = "failed"
+	Started   AuditOutcome = "started"
+	Succeeded AuditOutcome = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the AuditOutcome enum.
+func (e AuditOutcome) Valid() bool {
+	switch e {
+	case Failed:
+		return true
+	case Started:
+		return true
+	case Succeeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BackupKind.
 const (
 	Manual    BackupKind = "manual"
@@ -969,7 +1362,9 @@ type AdminProjectDetail struct {
 
 // AdminSettings defines model for AdminSettings.
 type AdminSettings struct {
-	ImageImports AdminSettingsImageImports `json:"image_imports"`
+	// AuditRetentionDays How long audit log entries are kept. 0 keeps them forever.
+	AuditRetentionDays int                       `json:"audit_retention_days"`
+	ImageImports       AdminSettingsImageImports `json:"image_imports"`
 
 	// RequireTwoFactor Who must use two-factor. Signing in with a passkey counts.
 	RequireTwoFactor AdminSettingsRequireTwoFactor `json:"require_two_factor"`
@@ -987,10 +1382,12 @@ type AdminSettingsRequireTwoFactor string
 
 // AdminSettingsInput Optional fields keep their value when left out.
 type AdminSettingsInput struct {
-	ImageImports     *AdminSettingsInputImageImports     `json:"image_imports,omitempty"`
-	RequireTwoFactor *AdminSettingsInputRequireTwoFactor `json:"require_two_factor,omitempty"`
-	SelfSignup       bool                                `json:"self_signup"`
-	SignupDomains    *[]string                           `json:"signup_domains,omitempty"`
+	// AuditRetentionDays 0 or 30 to 3650
+	AuditRetentionDays *int                                `json:"audit_retention_days,omitempty"`
+	ImageImports       *AdminSettingsInputImageImports     `json:"image_imports,omitempty"`
+	RequireTwoFactor   *AdminSettingsInputRequireTwoFactor `json:"require_two_factor,omitempty"`
+	SelfSignup         bool                                `json:"self_signup"`
+	SignupDomains      *[]string                           `json:"signup_domains,omitempty"`
 }
 
 // AdminSettingsInputImageImports defines model for AdminSettingsInput.ImageImports.
@@ -1029,6 +1426,89 @@ type APIToken struct {
 	LastUsed   *time.Time      `json:"last_used"`
 	Name       string          `json:"name"`
 	Permission TokenPermission `json:"permission"`
+}
+
+// AuditActor defines model for AuditActor.
+type AuditActor struct {
+	// ID Null for the system and for sign-ins to an unknown account
+	ID   *int64         `json:"id"`
+	Kind AuditActorKind `json:"kind"`
+
+	// Name The user's email address or the token's name at the time
+	Name string `json:"name"`
+}
+
+// AuditActorKind defines model for AuditActorKind.
+type AuditActorKind string
+
+// AuditChange defines model for AuditChange.
+type AuditChange struct {
+	Field string `json:"field"`
+
+	// New The value after; left out when there is none
+	New interface{} `json:"new,omitempty"`
+
+	// Old The value before; left out when there was none
+	Old interface{} `json:"old,omitempty"`
+
+	// Secret The value changed but is never shown
+	Secret *bool `json:"secret,omitempty"`
+}
+
+// AuditEntry defines model for AuditEntry.
+type AuditEntry struct {
+	// ActionID The background action this belongs to
+	ActionID  *int64        `json:"action_id"`
+	Actor     AuditActor    `json:"actor"`
+	Changes   []AuditChange `json:"changes"`
+	CreatedAt time.Time     `json:"created_at"`
+	ErrorCode *string       `json:"error_code"`
+	Event     AuditEvent    `json:"event"`
+	ID        int64         `json:"id"`
+
+	// IP Null for the system. Project owners don't see the address of a panel admin.
+	IP      *string      `json:"ip"`
+	Outcome AuditOutcome `json:"outcome"`
+
+	// PanelAdmin Done by a panel admin on an admin page
+	PanelAdmin bool `json:"panel_admin"`
+
+	// Project Null for panel-wide events
+	Project   *AuditProject   `json:"project"`
+	Resources []AuditResource `json:"resources"`
+}
+
+// AuditEvent defines model for AuditEvent.
+type AuditEvent string
+
+// AuditFormat defines model for AuditFormat.
+type AuditFormat string
+
+// AuditLog defines model for AuditLog.
+type AuditLog struct {
+	Entries []AuditEntry `json:"entries"`
+
+	// NextBefore Pass as before to get the next page. Null on the last one.
+	NextBefore *int64 `json:"next_before"`
+}
+
+// AuditOutcome defines model for AuditOutcome.
+type AuditOutcome string
+
+// AuditProject defines model for AuditProject.
+type AuditProject struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// AuditResource defines model for AuditResource.
+type AuditResource struct {
+	// ID 0 for things without a number
+	ID int64 `json:"id"`
+
+	// Name The name at the time
+	Name string `json:"name"`
+	Type string `json:"type"`
 }
 
 // Backup defines model for Backup.
@@ -2584,6 +3064,24 @@ type VolumeUpdate struct {
 	Protection *ProtectionInput `json:"protection,omitempty"`
 }
 
+// AuditByActorID defines model for AuditByActorID.
+type AuditByActorID = int64
+
+// AuditByActorKind defines model for AuditByActorKind.
+type AuditByActorKind = AuditActorKind
+
+// AuditByEvent defines model for AuditByEvent.
+type AuditByEvent = []string
+
+// AuditByOutcome defines model for AuditByOutcome.
+type AuditByOutcome = AuditOutcome
+
+// AuditBySince defines model for AuditBySince.
+type AuditBySince = time.Time
+
+// AuditByUntil defines model for AuditByUntil.
+type AuditByUntil = time.Time
+
 // CatalogKey defines model for CatalogKey.
 type CatalogKey = string
 
@@ -2655,6 +3153,46 @@ type GetAdminActionsParams struct {
 
 	// Sort id, id:asc or id:desc (default)
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
+}
+
+// GetAdminAuditLogParams defines parameters for GetAdminAuditLog.
+type GetAdminAuditLogParams struct {
+	// Event Only these events, such as server.create; repeat the parameter for more
+	Event     *AuditByEvent     `form:"event,omitempty" json:"event,omitempty"`
+	ActorKind *AuditByActorKind `form:"actor_kind,omitempty" json:"actor_kind,omitempty"`
+
+	// ActorID The user's or API token's id; use it with actor_kind
+	ActorID *AuditByActorID `form:"actor_id,omitempty" json:"actor_id,omitempty"`
+	Outcome *AuditByOutcome `form:"outcome,omitempty" json:"outcome,omitempty"`
+
+	// Since Only entries from this time on
+	Since *AuditBySince `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Only entries before this time
+	Until *AuditByUntil `form:"until,omitempty" json:"until,omitempty"`
+
+	// Before Only entries with a smaller id; pass next_before to get the next page
+	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetAdminAuditLogExportParams defines parameters for GetAdminAuditLogExport.
+type GetAdminAuditLogExportParams struct {
+	Format AuditFormat `form:"format" json:"format"`
+
+	// Event Only these events, such as server.create; repeat the parameter for more
+	Event     *AuditByEvent     `form:"event,omitempty" json:"event,omitempty"`
+	ActorKind *AuditByActorKind `form:"actor_kind,omitempty" json:"actor_kind,omitempty"`
+
+	// ActorID The user's or API token's id; use it with actor_kind
+	ActorID *AuditByActorID `form:"actor_id,omitempty" json:"actor_id,omitempty"`
+	Outcome *AuditByOutcome `form:"outcome,omitempty" json:"outcome,omitempty"`
+
+	// Since Only entries from this time on
+	Since *AuditBySince `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Only entries before this time
+	Until *AuditByUntil `form:"until,omitempty" json:"until,omitempty"`
 }
 
 // GetAdminImagesParams defines parameters for GetAdminImages.
@@ -2918,6 +3456,46 @@ type GetPrimaryIPActionsParams struct {
 
 	// Sort id, id:asc or id:desc (default)
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
+}
+
+// GetProjectAuditLogParams defines parameters for GetProjectAuditLog.
+type GetProjectAuditLogParams struct {
+	// Event Only these events, such as server.create; repeat the parameter for more
+	Event     *AuditByEvent     `form:"event,omitempty" json:"event,omitempty"`
+	ActorKind *AuditByActorKind `form:"actor_kind,omitempty" json:"actor_kind,omitempty"`
+
+	// ActorID The user's or API token's id; use it with actor_kind
+	ActorID *AuditByActorID `form:"actor_id,omitempty" json:"actor_id,omitempty"`
+	Outcome *AuditByOutcome `form:"outcome,omitempty" json:"outcome,omitempty"`
+
+	// Since Only entries from this time on
+	Since *AuditBySince `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Only entries before this time
+	Until *AuditByUntil `form:"until,omitempty" json:"until,omitempty"`
+
+	// Before Only entries with a smaller id; pass next_before to get the next page
+	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetProjectAuditLogExportParams defines parameters for GetProjectAuditLogExport.
+type GetProjectAuditLogExportParams struct {
+	Format AuditFormat `form:"format" json:"format"`
+
+	// Event Only these events, such as server.create; repeat the parameter for more
+	Event     *AuditByEvent     `form:"event,omitempty" json:"event,omitempty"`
+	ActorKind *AuditByActorKind `form:"actor_kind,omitempty" json:"actor_kind,omitempty"`
+
+	// ActorID The user's or API token's id; use it with actor_kind
+	ActorID *AuditByActorID `form:"actor_id,omitempty" json:"actor_id,omitempty"`
+	Outcome *AuditByOutcome `form:"outcome,omitempty" json:"outcome,omitempty"`
+
+	// Since Only entries from this time on
+	Since *AuditBySince `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Only entries before this time
+	Until *AuditByUntil `form:"until,omitempty" json:"until,omitempty"`
 }
 
 // PostProjectInvitesJSONBody defines parameters for PostProjectInvites.
