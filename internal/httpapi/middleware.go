@@ -24,6 +24,7 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/apigen"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/auth"
 )
 
@@ -158,6 +159,14 @@ type principal struct {
 	session []byte
 }
 
+// withPrincipal makes p the actor of audit entries.
+func withPrincipal(ctx context.Context, p principal) context.Context {
+	if p.token != nil {
+		return audit.WithActor(ctx, audit.As(ctx, audit.KindToken, p.token.ID, p.token.Name))
+	}
+	return audit.WithActor(ctx, audit.As(ctx, audit.KindUser, p.user.ID, p.user.Email))
+}
+
 // authenticate prefers an Authorization bearer token and falls back to the session cookie.
 func (s *server) authenticate(ctx context.Context, r *http.Request) (principal, error) {
 	p, err := s.authenticateRaw(ctx, r)
@@ -218,7 +227,7 @@ func (s *server) RequireUser(next apigen.StrictHandlerFunc) apigen.StrictHandler
 		if p.user == nil {
 			return nil, apierr.New(http.StatusUnauthorized, "unauthorized", "this endpoint needs a user session")
 		}
-		return next(context.WithValue(ctx, userKey, *p.user), w, r, req)
+		return next(context.WithValue(withPrincipal(ctx, p), userKey, *p.user), w, r, req)
 	}
 }
 
@@ -228,6 +237,9 @@ func (s *server) RequireAdmin(next apigen.StrictHandlerFunc) apigen.StrictHandle
 		if u, ok := UserFrom(ctx); !ok || !u.IsAdmin {
 			return nil, apierr.New(http.StatusForbidden, "forbidden", "admin access required")
 		}
+		a := audit.ActorFrom(ctx)
+		a.PanelAdmin = true
+		ctx = audit.WithActor(ctx, a)
 		return next(ctx, w, r, req)
 	}
 }

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/ratelimit"
 	"github.com/nebla-cloud/nebla/internal/realip"
 	"golang.org/x/time/rate"
@@ -101,7 +102,10 @@ func (s *server) rateLimitMiddleware(next http.Handler) http.Handler {
 				}
 			}
 		}
-		next.ServeHTTP(rw, r.WithContext(context.WithValue(r.Context(), rateKey, st)))
+		ctx := context.WithValue(r.Context(), rateKey, st)
+		// Until the caller is known, audit entries have the IP but no person.
+		ctx = audit.WithActor(ctx, audit.Actor{Kind: audit.KindSystem, Name: audit.SystemName, IP: st.ip})
+		next.ServeHTTP(rw, r.WithContext(ctx))
 	})
 }
 

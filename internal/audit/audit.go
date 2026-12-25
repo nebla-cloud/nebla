@@ -31,6 +31,7 @@ const (
 	KindUser   = "user"
 	KindToken  = "token"
 	KindSystem = "system"
+	SystemName = "Nebla"
 
 	Succeeded = "succeeded"
 	Started   = "started"
@@ -59,7 +60,14 @@ func ActorFrom(ctx context.Context) Actor {
 	if a, ok := ctx.Value(actorKey{}).(Actor); ok {
 		return a
 	}
-	return Actor{Kind: KindSystem, Name: "Nebla"}
+	return Actor{Kind: KindSystem, Name: SystemName}
+}
+
+// As is the context's actor under another identity: same IP and route, but this user or token.
+func As(ctx context.Context, kind string, id int64, name string) Actor {
+	a := ActorFrom(ctx)
+	a.Kind, a.ID, a.Name = kind, id, name
+	return a
 }
 
 type (

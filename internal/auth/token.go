@@ -38,6 +38,7 @@ const (
 type APIToken struct {
 	ID         int64
 	ProjectID  int64
+	Name       string
 	Permission string
 }
 
@@ -81,5 +82,5 @@ func (s *Service) AuthenticateToken(ctx context.Context, token string) (APIToken
 	_ = s.db.APIToken.Update().
 		Where(apitoken.ID(row.ID), apitoken.Or(apitoken.LastUsedAtIsNil(), apitoken.LastUsedAtLT(now.Add(-time.Minute)))).
 		SetLastUsedAt(now).Exec(ctx)
-	return APIToken{ID: row.ID, ProjectID: row.ProjectID, Permission: row.Permission}, nil
+	return APIToken{ID: row.ID, ProjectID: row.ProjectID, Name: row.Name, Permission: row.Permission}, nil
 }

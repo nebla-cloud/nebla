@@ -179,7 +179,7 @@ func (s *server) scope(ctx context.Context, r *http.Request) (context.Context, e
 	if !sc.CanWrite && r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return ctx, apierr.New(http.StatusForbidden, "forbidden", "read-only access")
 	}
-	return context.WithValue(ctx, scopeKey, sc), nil
+	return context.WithValue(withPrincipal(ctx, p), scopeKey, sc), nil
 }
 
 // RequireScope is the strict-middleware form of the project scope.

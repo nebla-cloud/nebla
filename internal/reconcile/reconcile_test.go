@@ -37,6 +37,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
+	"github.com/nebla-cloud/nebla/internal/ent/auditentry"
 	"github.com/nebla-cloud/nebla/internal/ent/node"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
@@ -322,6 +323,8 @@ func expectOrphaned(t *testing.T, e *testutil.ServerEnv, actionID int64) {
 	require.Equal(t, actions.StatusError, a.Status)
 	require.NotNil(t, a.Error)
 	require.Equal(t, "orphaned", a.Error.Code)
+	require.Equal(t, 1, e.App.Ent.AuditEntry.Query().
+		Where(auditentry.ActionID(actionID), auditentry.OutcomeEQ(auditentry.OutcomeFailed)).CountX(context.Background()))
 }
 
 func TestReconcileRescuesStuckAction(t *testing.T) {

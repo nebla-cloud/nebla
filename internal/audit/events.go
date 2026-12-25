@@ -148,6 +148,7 @@ const (
 	IPPoolUpdate Event = "ip_pool.update"
 	IPPoolDelete Event = "ip_pool.delete"
 
+	ActionRun      Event = "action.run" // a background action with no event of its own
 	AuditLogExport Event = "audit_log.export"
 )
 
@@ -175,7 +176,7 @@ var events = []Event{
 	ImageCreate, ImageUpdate, ImageDelete,
 	OSTemplateEnable, OSTemplateRefresh, OSTemplateDisable,
 	IPPoolCreate, IPPoolUpdate, IPPoolDelete,
-	AuditLogExport,
+	ActionRun, AuditLogExport,
 }
 
 // Events lists every event.

@@ -26,6 +26,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
+	"github.com/nebla-cloud/nebla/internal/ent/auditentry"
 	"github.com/nebla-cloud/nebla/internal/jobs"
 	"github.com/nebla-cloud/nebla/internal/testutil"
 	"github.com/riverqueue/river"
@@ -185,6 +186,9 @@ func TestOrphanedActionFailed(t *testing.T) {
 		require.Equal(t, "orphaned", got.Error.Code)
 		require.NotEmpty(t, got.Error.Message)
 	}
+	failed := e.ent.AuditEntry.Query().Where(auditentry.OutcomeEQ(auditentry.OutcomeFailed)).AllX(ctx)
+	require.Len(t, failed, 5)
+	require.Equal(t, "orphaned", *failed[0].ErrorCode)
 	for _, a := range []actions.Action{running, available} {
 		got, err := actions.Get(ctx, e.ent, e.pid, a.ID)
 		require.NoError(t, err)

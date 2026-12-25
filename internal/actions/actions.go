@@ -89,7 +89,14 @@ func Create(ctx context.Context, c *ent.Client, projectID int64, command string,
 	if resources == nil {
 		resources = []Resource{}
 	}
-	a, err := c.Action.Create().SetProjectID(projectID).SetCommand(command).SetResources(resources).SetStarted(now()).Save(ctx)
+	var a *ent.Action
+	err := inTx(ctx, c, func(tx *ent.Client) error {
+		var err error
+		if a, err = tx.Action.Create().SetProjectID(projectID).SetCommand(command).SetResources(resources).SetStarted(now()).Save(ctx); err != nil {
+			return err
+		}
+		return recordStarted(ctx, tx, a)
+	})
 	if err != nil {
 		return Action{}, err
 	}
@@ -108,12 +115,23 @@ func AttachJob(ctx context.Context, c *ent.Client, id, jobID int64) error {
 	return nil
 }
 
-// update applies u to a still-running action; a finished action is left alone and nil returned.
-func update(ctx context.Context, c *ent.Client, id int64, u *ent.ActionUpdate) error {
-	n, err := u.Where(action.ID(id), action.FinishedIsNil()).Save(ctx)
-	if err != nil || n > 0 {
-		return err
-	}
+// finish ends a still-running action and audits it; a finished action is left alone and nil returned.
+func finish(ctx context.Context, c *ent.Client, id int64, set func(*ent.ActionUpdate)) error {
+	return inTx(ctx, c, func(tx *ent.Client) error {
+		u := tx.Action.Update().SetFinished(now())
+		set(u)
+		n, err := u.Where(action.ID(id), action.FinishedIsNil()).Save(ctx)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			return RecordFinished(ctx, tx, id)
+		}
+		return exists(ctx, tx, id)
+	})
+}
+
+func exists(ctx context.Context, c *ent.Client, id int64) error {
 	ok, err := c.Action.Query().Where(action.ID(id)).Exist(ctx)
 	if err != nil {
 		return err
@@ -127,16 +145,22 @@ func update(ctx context.Context, c *ent.Client, id int64, u *ent.ActionUpdate) e
 // Progress raises progress to pct clamped to 0-100; it never lowers it.
 func Progress(ctx context.Context, c *ent.Client, id int64, pct int) error {
 	pct = min(max(pct, 0), 100)
-	return update(ctx, c, id, c.Action.Update().Where(action.ProgressLT(pct)).SetProgress(pct))
+	n, err := c.Action.Update().Where(action.ID(id), action.FinishedIsNil(), action.ProgressLT(pct)).SetProgress(pct).Save(ctx)
+	if err != nil || n > 0 {
+		return err
+	}
+	return exists(ctx, c, id)
 }
 
 func Succeed(ctx context.Context, c *ent.Client, id int64) error {
-	return update(ctx, c, id, c.Action.Update().SetStatus(action.StatusSuccess).SetProgress(100).SetFinished(now()))
+	return finish(ctx, c, id, func(u *ent.ActionUpdate) { u.SetStatus(action.StatusSuccess).SetProgress(100) })
 }
 
 // Fail finishes an action with a Code* kind and admin-only detail.
 func Fail(ctx context.Context, c *ent.Client, id int64, code, detail string) error {
-	return update(ctx, c, id, c.Action.Update().SetStatus(action.StatusError).SetErrorCode(code).SetErrorMessage(detail).SetFinished(now()))
+	return finish(ctx, c, id, func(u *ent.ActionUpdate) {
+		u.SetStatus(action.StatusError).SetErrorCode(code).SetErrorMessage(detail)
+	})
 }
 
 // GetAny returns any project's action, for admins.

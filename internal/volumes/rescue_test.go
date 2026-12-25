@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
+	"github.com/nebla-cloud/nebla/internal/ent/auditentry"
 	"github.com/nebla-cloud/nebla/internal/ent/volume"
 	"github.com/nebla-cloud/nebla/internal/ext"
 	"github.com/nebla-cloud/nebla/internal/reconcile"
@@ -76,6 +77,7 @@ func TestRescueVolumeActions(t *testing.T) {
 	n, err := volumes.RescueOrphaned(ctx, e.App.Ent, e.App.SQL, nil)
 	require.NoError(t, err)
 	require.Equal(t, 4, n)
+	require.Equal(t, n, e.App.Ent.AuditEntry.Query().Where(auditentry.OutcomeEQ(auditentry.OutcomeFailed)).CountX(ctx))
 	for _, id := range []int64{attach.ID, create.ID, del.ID, resize.ID} {
 		a := e.action(t, id)
 		require.Equal(t, actions.StatusError, a.Status)

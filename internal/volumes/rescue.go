@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
@@ -45,20 +46,23 @@ func RescueOrphaned(ctx context.Context, c *ent.Client, sqlDB *sql.DB, bus serve
 		q, err := tx.QueryContext(ctx, `
 			update actions a set status = 'error', error_code = $1, error_message = $2, finished = now()
 			where a.command = any($3) and `+jobs.Orphaned+`
-			returning a.command, (select j.args from river_job j where j.id = a.river_job_id)`,
+			returning a.id, a.command, (select j.args from river_job j where j.id = a.river_job_id)`,
 			jobs.OrphanedCode, jobs.OrphanedMessage, Commands)
 		if err != nil {
 			return fmt.Errorf("fail orphaned volume actions: %w", err)
 		}
 		var resizes []ResizeVolumeArgs
+		var failed []int64
 		for q.Next() {
+			var id int64
 			var command string
 			var args []byte
-			if err := q.Scan(&command, &args); err != nil {
+			if err := q.Scan(&id, &command, &args); err != nil {
 				q.Close()
 				return err
 			}
 			n++
+			failed = append(failed, id)
 			var a ResizeVolumeArgs
 			if command == KindResizeVolume && args != nil && json.Unmarshal(args, &a) == nil {
 				resizes = append(resizes, a)
@@ -70,6 +74,11 @@ func RescueOrphaned(ctx context.Context, c *ent.Client, sqlDB *sql.DB, bus serve
 		}
 		if err := errors.Join(q.Err(), q.Close()); err != nil {
 			return err
+		}
+		for _, id := range failed {
+			if err := actions.RecordFinished(ctx, etx, id); err != nil {
+				return err
+			}
 		}
 		for _, a := range resizes {
 			// A lost resize of a detached volume never touched the disk, so its quota goes back.

@@ -33,6 +33,7 @@ import (
 	"time"
 
 	entsql "entgo.io/ent/dialect/sql"
+	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
@@ -772,6 +773,9 @@ func (r *Reconciler) rescueOne(ctx context.Context, log *slog.Logger, actionID, 
 			return nil
 		}
 		if err != nil {
+			return err
+		}
+		if err := actions.RecordFinished(ctx, etx, actionID); err != nil {
 			return err
 		}
 		log.Warn("reconcile: failed orphaned action", "action_id", actionID, "command", command, "server_id", serverID)

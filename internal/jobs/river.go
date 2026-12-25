@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nebla-cloud/nebla/internal/actions"
+	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverdatabasesql"
@@ -182,13 +183,36 @@ const ServerResource = "server"
 
 // FailOrphanedActions marks orphaned actions without a server resource as error/orphaned.
 func (j *Jobs) FailOrphanedActions(ctx context.Context) (int, error) {
-	res, err := j.sql.ExecContext(ctx, `
-		update actions a set status = 'error', error_code = $1, error_message = $2, finished = now()
-		where not a.resources @> jsonb_build_array(jsonb_build_object('type', $3::text)) and `+Orphaned,
-		OrphanedCode, OrphanedMessage, ServerResource)
+	var ids []int64
+	err := db.WithTx(ctx, j.sql, func(tx *sql.Tx, etx *ent.Client) error {
+		ids = nil
+		rows, err := tx.QueryContext(ctx, `
+			update actions a set status = 'error', error_code = $1, error_message = $2, finished = now()
+			where not a.resources @> jsonb_build_array(jsonb_build_object('type', $3::text)) and `+Orphaned+`
+			returning a.id`,
+			OrphanedCode, OrphanedMessage, ServerResource)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				return errors.Join(err, rows.Close())
+			}
+			ids = append(ids, id)
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if err := actions.RecordFinished(ctx, etx, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return 0, fmt.Errorf("fail orphaned actions: %w", err)
 	}
-	n, err := res.RowsAffected()
-	return int(n), err
+	return len(ids), nil
 }
