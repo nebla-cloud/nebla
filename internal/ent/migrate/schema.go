@@ -105,6 +105,50 @@ var (
 			},
 		},
 	}
+	// AuditEntriesColumns holds the columns for the "audit_entries" table.
+	AuditEntriesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "created_at", Type: field.TypeTime, Default: schema.Expr("now()")},
+		{Name: "event", Type: field.TypeString, Size: 2147483647},
+		{Name: "outcome", Type: field.TypeEnum, Enums: []string{"succeeded", "started", "failed"}, Default: "succeeded"},
+		{Name: "actor_kind", Type: field.TypeEnum, Enums: []string{"user", "token", "system"}},
+		{Name: "actor_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "actor_name", Type: field.TypeString, Size: 2147483647},
+		{Name: "ip", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "panel_admin", Type: field.TypeBool, Default: false},
+		{Name: "project_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "project_name", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "resources", Type: field.TypeJSON},
+		{Name: "changes", Type: field.TypeJSON},
+		{Name: "action_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "error_code", Type: field.TypeString, Nullable: true, Size: 2147483647},
+	}
+	// AuditEntriesTable holds the schema information for the "audit_entries" table.
+	AuditEntriesTable = &schema.Table{
+		Name:       "audit_entries",
+		Columns:    AuditEntriesColumns,
+		PrimaryKey: []*schema.Column{AuditEntriesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "audit_entries_project_id_idx",
+				Unique:  false,
+				Columns: []*schema.Column{AuditEntriesColumns[9], AuditEntriesColumns[0]},
+			},
+			{
+				Name:    "audit_entries_created_at_idx",
+				Unique:  false,
+				Columns: []*schema.Column{AuditEntriesColumns[1]},
+			},
+			{
+				Name:    "audit_entries_action_id_idx",
+				Unique:  false,
+				Columns: []*schema.Column{AuditEntriesColumns[13]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "action_id IS NOT NULL",
+				},
+			},
+		},
+	}
 	// BackupsColumns holds the columns for the "backups" table.
 	BackupsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true},
@@ -1609,6 +1653,7 @@ var (
 	Tables = []*schema.Table{
 		APITokensTable,
 		ActionsTable,
+		AuditEntriesTable,
 		BackupsTable,
 		BackupTombstonesTable,
 		CatalogBuildsTable,

@@ -18,6 +18,8 @@ type Tx struct {
 	APIToken *APITokenClient
 	// Action is the client for interacting with the Action builders.
 	Action *ActionClient
+	// AuditEntry is the client for interacting with the AuditEntry builders.
+	AuditEntry *AuditEntryClient
 	// Backup is the client for interacting with the Backup builders.
 	Backup *BackupClient
 	// BackupTombstone is the client for interacting with the BackupTombstone builders.
@@ -219,6 +221,7 @@ func (tx *Tx) Client() *Client {
 func (tx *Tx) init() {
 	tx.APIToken = NewAPITokenClient(tx.config)
 	tx.Action = NewActionClient(tx.config)
+	tx.AuditEntry = NewAuditEntryClient(tx.config)
 	tx.Backup = NewBackupClient(tx.config)
 	tx.BackupTombstone = NewBackupTombstoneClient(tx.config)
 	tx.CatalogBuild = NewCatalogBuildClient(tx.config)

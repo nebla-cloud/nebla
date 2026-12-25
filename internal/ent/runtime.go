@@ -7,6 +7,7 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/ent/action"
 	"github.com/nebla-cloud/nebla/internal/ent/apitoken"
+	"github.com/nebla-cloud/nebla/internal/ent/auditentry"
 	"github.com/nebla-cloud/nebla/internal/ent/backup"
 	"github.com/nebla-cloud/nebla/internal/ent/backuptombstone"
 	"github.com/nebla-cloud/nebla/internal/ent/catalogbuild"
@@ -77,6 +78,20 @@ func init() {
 	actionDescStarted := actionFields[8].Descriptor()
 	// action.DefaultStarted holds the default value on creation for the started field.
 	action.DefaultStarted = actionDescStarted.Default.(func() time.Time)
+	auditentryFields := schema.AuditEntry{}.Fields()
+	_ = auditentryFields
+	// auditentryDescCreatedAt is the schema descriptor for created_at field.
+	auditentryDescCreatedAt := auditentryFields[1].Descriptor()
+	// auditentry.DefaultCreatedAt holds the default value on creation for the created_at field.
+	auditentry.DefaultCreatedAt = auditentryDescCreatedAt.Default.(func() time.Time)
+	// auditentryDescPanelAdmin is the schema descriptor for panel_admin field.
+	auditentryDescPanelAdmin := auditentryFields[8].Descriptor()
+	// auditentry.DefaultPanelAdmin holds the default value on creation for the panel_admin field.
+	auditentry.DefaultPanelAdmin = auditentryDescPanelAdmin.Default.(bool)
+	// auditentryDescProjectName is the schema descriptor for project_name field.
+	auditentryDescProjectName := auditentryFields[10].Descriptor()
+	// auditentry.DefaultProjectName holds the default value on creation for the project_name field.
+	auditentry.DefaultProjectName = auditentryDescProjectName.Default.(string)
 	backupFields := schema.Backup{}.Fields()
 	_ = backupFields
 	// backupDescNetworkFingerprint is the schema descriptor for network_fingerprint field.
