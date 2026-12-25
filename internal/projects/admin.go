@@ -25,6 +25,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/auth"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
@@ -153,7 +154,8 @@ func (s *Service) DeleteUser(ctx context.Context, actorID, userID int64, takeOve
 		if err != nil {
 			return err
 		}
-		if _, err := auth.LockUser(ctx, tx, userID); err != nil {
+		target, err := auth.LockUser(ctx, tx, userID)
+		if err != nil {
 			return err
 		}
 		if err := auth.CheckLastAdmin(admins, userID); err != nil {
@@ -167,20 +169,45 @@ func (s *Service) DeleteUser(ctx context.Context, actorID, userID int64, takeOve
 			return errSoleOwner(sole)
 		}
 		for _, p := range sole {
-			n, err := tx.ProjectMember.Update().
-				Where(projectmember.ProjectID(p.ID), projectmember.UserID(actorID)).SetRole(RoleOwner).Save(ctx)
-			if err != nil {
+			if err := takeOverProject(ctx, tx, p.ID, actorID); err != nil {
 				return err
 			}
-			if n == 0 {
-				err = tx.ProjectMember.Create().SetProjectID(p.ID).SetUserID(actorID).SetRole(RoleOwner).Exec(ctx)
-				if err != nil {
-					return err
-				}
+		}
+		res := audit.Resource{Type: "user", ID: userID, Name: target.Email}
+		left, err := tx.ProjectMember.Query().Where(projectmember.UserID(userID)).Order(projectmember.ByProjectID()).All(ctx)
+		if err != nil {
+			return err
+		}
+		for _, m := range left {
+			if err := audit.RecordChange(ctx, tx, audit.MemberRemove, m.ProjectID, res, audit.Diff("role", m.Role, nil)); err != nil {
+				return err
 			}
+		}
+		if err := audit.RecordChange(ctx, tx, audit.UserDelete, 0, res); err != nil {
+			return err
 		}
 		return tx.User.DeleteOneID(userID).Exec(ctx)
 	})
+}
+
+// takeOverProject makes userID an owner of the project.
+func takeOverProject(ctx context.Context, tx *ent.Client, projectID, userID int64) error {
+	who := audit.Resource{Type: "user", ID: userID}
+	m, err := tx.ProjectMember.Query().Where(projectmember.ProjectID(projectID), projectmember.UserID(userID)).ForUpdate().Only(ctx)
+	if ent.IsNotFound(err) {
+		if err := tx.ProjectMember.Create().SetProjectID(projectID).SetUserID(userID).SetRole(RoleOwner).Exec(ctx); err != nil {
+			return err
+		}
+		return audit.RecordChange(ctx, tx, audit.MemberAdd, projectID, who, audit.Diff("role", nil, RoleOwner))
+	}
+	if err != nil {
+		return err
+	}
+	err = tx.ProjectMember.Update().Where(projectmember.ProjectID(projectID), projectmember.UserID(userID)).SetRole(RoleOwner).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	return audit.RecordChange(ctx, tx, audit.MemberUpdate, projectID, who, audit.Diff("role", m.Role, RoleOwner))
 }
 
 // soleOwned locks the projects userID owns and returns those with no other owner, by id.

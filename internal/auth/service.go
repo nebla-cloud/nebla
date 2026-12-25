@@ -26,6 +26,7 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/session"
 	"github.com/nebla-cloud/nebla/internal/ent/user"
@@ -138,6 +139,9 @@ func (s *Service) Setup(ctx context.Context, email, pw, name string) (User, erro
 	if err != nil {
 		return User{}, mapCreateErr(err)
 	}
+	if err := recordSelf(ctx, tx.Client(), audit.UserCreate, row, audit.Diff("is_admin", false, true)); err != nil {
+		return User{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return User{}, err
 	}
@@ -155,7 +159,15 @@ func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 
 // CreateUser creates an account and fires the registration hook.
 func (s *Service) CreateUser(ctx context.Context, email, pw, name string, admin bool) (User, error) {
-	u, err := s.CreateUserTx(ctx, s.db, email, pw, name, admin)
+	var u User
+	err := s.inTx(ctx, func(tx *ent.Client) error {
+		row, err := s.createUser(ctx, tx, email, pw, name, admin)
+		if err != nil {
+			return err
+		}
+		u = toUser(row)
+		return recordUser(ctx, tx, audit.UserCreate, row, audit.Diff("is_admin", false, admin))
+	})
 	if err != nil {
 		return User{}, err
 	}
@@ -165,24 +177,24 @@ func (s *Service) CreateUser(ctx context.Context, email, pw, name string, admin 
 	return u, nil
 }
 
-// CreateUserTx inserts a user through db (usually a tx); call Registered after commit.
-func (s *Service) CreateUserTx(ctx context.Context, db *ent.Client, email, pw, name string, admin bool) (User, error) {
+// createUser inserts a user in tx; the caller records it, and calls Registered after commit.
+func (s *Service) createUser(ctx context.Context, tx *ent.Client, email, pw, name string, admin bool) (*ent.User, error) {
 	email, err := validate(email, pw, name)
 	if err != nil {
-		return User{}, err
+		return nil, err
 	}
-	if err := CheckEmailDomain(ctx, db, email); err != nil {
-		return User{}, err
+	if err := CheckEmailDomain(ctx, tx, email); err != nil {
+		return nil, err
 	}
 	hash, err := HashPassword(ctx, pw)
 	if err != nil {
-		return User{}, err
+		return nil, err
 	}
-	row, err := db.User.Create().SetEmail(email).SetName(name).SetPasswordHash(hash).SetIsAdmin(admin).Save(ctx)
+	row, err := tx.User.Create().SetEmail(email).SetName(name).SetPasswordHash(hash).SetIsAdmin(admin).Save(ctx)
 	if err != nil {
-		return User{}, mapCreateErr(err)
+		return nil, mapCreateErr(err)
 	}
-	return toUser(row), nil
+	return row, nil
 }
 
 // Registered fires the registration hook for a newly committed user.
@@ -220,7 +232,7 @@ func (s *Service) Login(ctx context.Context, email, pw, code string) (string, er
 	u, err := s.db.User.Query().Where(user.Email(NormalizeEmail(email))).Only(ctx)
 	if ent.IsNotFound(err) {
 		VerifyPassword(ctx, s.dummyHash, pw)
-		return "", errInvalidCreds
+		return "", s.refuseSignIn(ctx, nil, session.MethodPassword, errInvalidCreds)
 	}
 	if err != nil {
 		return "", err
@@ -230,6 +242,14 @@ func (s *Service) Login(ctx context.Context, email, pw, code string) (string, er
 
 // passwordSession checks u's password and code, then starts a session and makes the connection, if any.
 func (s *Service) passwordSession(ctx context.Context, u *ent.User, pw, code string, connect *sso.Pending) (string, error) {
+	tok, err := s.checkPassword(ctx, u, pw, code, connect)
+	if err != nil {
+		return "", s.refuseSignIn(ctx, u, session.MethodPassword, err)
+	}
+	return tok, nil
+}
+
+func (s *Service) checkPassword(ctx context.Context, u *ent.User, pw, code string, connect *sso.Pending) (string, error) {
 	if u.PasswordHash == "" {
 		VerifyPassword(ctx, s.dummyHash, pw)
 		return "", errInvalidCreds
@@ -242,7 +262,7 @@ func (s *Service) passwordSession(ctx context.Context, u *ent.User, pw, code str
 			return "", apierr.New(http.StatusUnauthorized, "totp_required", "a TOTP code is required")
 		}
 		if u.TotpSecret == nil || !validTOTP(*u.TotpSecret, code) {
-			return "", errInvalidCreds
+			return "", signInFailure{errInvalidCreds, errInvalidCode.Code}
 		}
 	}
 	var tok string
@@ -269,16 +289,20 @@ func sameSecret(a, b *string) bool {
 }
 
 // NewSession starts a password session for an existing user.
-func (s *Service) NewSession(ctx context.Context, userID int64) (string, error) {
-	return s.newSession(ctx, userID)
+func (s *Service) NewSession(ctx context.Context, userID int64) (tok string, err error) {
+	err = s.inTx(ctx, func(tx *ent.Client) error {
+		u, err := tx.User.Get(ctx, userID)
+		if err != nil {
+			return err
+		}
+		tok, err = createSession(ctx, tx, u, session.MethodPassword)
+		return err
+	})
+	return tok, err
 }
 
-func (s *Service) newSession(ctx context.Context, userID int64) (string, error) {
-	return createSession(ctx, s.db, userID, session.MethodPassword)
-}
-
-// createSession inserts a session through db, which may be a transaction client.
-func createSession(ctx context.Context, db *ent.Client, userID int64, method session.Method) (string, error) {
+// createSession inserts u's session in tx and records the sign-in.
+func createSession(ctx context.Context, tx *ent.Client, u *ent.User, method session.Method) (string, error) {
 	tok, hash, err := newToken()
 	if err != nil {
 		return "", err
@@ -287,13 +311,28 @@ func createSession(ctx context.Context, db *ent.Client, userID int64, method ses
 	if method == session.MethodSSO {
 		ttl = SSOSessionTTL
 	}
-	err = db.Session.Create().SetID(hash).SetUserID(userID).SetMethod(method).SetExpiresAt(time.Now().Add(ttl)).Exec(ctx)
-	return tok, err
+	err = tx.Session.Create().SetID(hash).SetUserID(u.ID).SetMethod(method).SetExpiresAt(time.Now().Add(ttl)).Exec(ctx)
+	if err != nil {
+		return "", err
+	}
+	return tok, recordSelf(ctx, tx, audit.SessionLogin, u, audit.Diff("method", nil, string(method)))
 }
 
 func (s *Service) Logout(ctx context.Context, token string) error {
-	_, err := s.db.Session.Delete().Where(session.ID(hashToken(token))).Exec(ctx)
-	return err
+	id := session.ID(hashToken(token))
+	return s.inTx(ctx, func(tx *ent.Client) error {
+		row, err := tx.Session.Query().Where(id).WithUser().Only(ctx)
+		if ent.IsNotFound(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if n, err := tx.Session.Delete().Where(id).Exec(ctx); err != nil || n == 0 {
+			return err
+		}
+		return recordSelf(ctx, tx, audit.SessionLogout, row.Edges.User)
+	})
 }
 
 func (s *Service) UserFromSession(ctx context.Context, token string) (User, error) {
@@ -369,6 +408,9 @@ func (s *Service) VerifyTOTP(ctx context.Context, userID int64, code, keepToken 
 		if err != nil {
 			return err
 		}
+		if err := recordUser(ctx, tx, audit.UserTOTPEnable, u); err != nil {
+			return err
+		}
 		return revokeOtherSessions(ctx, tx, userID, keepToken)
 	})
 }
@@ -379,11 +421,20 @@ func (s *Service) SetName(ctx context.Context, userID int64, name string) (User,
 	if name == "" || len(name) > 100 {
 		return User{}, apierr.New(http.StatusUnprocessableEntity, "invalid_input", "name must be 1-100 characters")
 	}
-	row, err := s.db.User.UpdateOneID(userID).SetName(name).Save(ctx)
-	if err != nil {
-		return User{}, err
-	}
-	return toUser(row), nil
+	var out User
+	err := s.inTx(ctx, func(tx *ent.Client) error {
+		u, err := tx.User.Query().Where(user.ID(userID)).ForUpdate().Only(ctx)
+		if err != nil {
+			return err
+		}
+		row, err := tx.User.UpdateOneID(userID).SetName(name).Save(ctx)
+		if err != nil {
+			return err
+		}
+		out = toUser(row)
+		return recordUser(ctx, tx, audit.UserUpdate, row, audit.Diff("name", u.Name, row.Name))
+	})
+	return out, err
 }
 
 // ChangePassword sets a new password given the current one and revokes the user's reset links and other sessions.
@@ -407,6 +458,9 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, current, nex
 			return err
 		}
 		if err := deleteResets(ctx, tx, userID); err != nil {
+			return err
+		}
+		if err := recordUser(ctx, tx, audit.UserPasswordChange, u, secretChanged("password")); err != nil {
 			return err
 		}
 		return revokeOtherSessions(ctx, tx, userID, keepToken)
@@ -460,6 +514,9 @@ func (s *Service) DisableTOTP(ctx context.Context, userID int64, code, password,
 			return errTwoFactorRequired
 		}
 		if err := tx.User.UpdateOneID(userID).ClearTotpSecret().ClearTotpPendingSecret().SetTotpEnabled(false).Exec(ctx); err != nil {
+			return err
+		}
+		if err := recordUser(ctx, tx, audit.UserTOTPDisable, u); err != nil {
 			return err
 		}
 		return revokeOtherSessions(ctx, tx, userID, keepToken)

@@ -24,6 +24,7 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/passwordreset"
 	"github.com/nebla-cloud/nebla/internal/ent/user"
@@ -104,6 +105,9 @@ func (s *Service) ResetPassword(ctx context.Context, token, password string) err
 			return err
 		}
 		if err := deleteResets(ctx, tx, u.ID); err != nil {
+			return err
+		}
+		if err := recordSelf(ctx, tx, audit.UserPasswordReset, u, secretChanged("password")); err != nil {
 			return err
 		}
 		return RevokeSessions(ctx, tx, u.ID)

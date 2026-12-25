@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/session"
 	"github.com/nebla-cloud/nebla/internal/ent/user"
@@ -67,10 +68,11 @@ type SSOResult struct {
 // owner of an existing account with that email to confirm.
 func (s *Service) SSOLogin(ctx context.Context, id sso.Identity, create bool) (SSOResult, error) {
 	var out SSOResult
-	var made *ent.User
+	var made, known *ent.User
 	err := s.inTx(ctx, func(tx *ent.Client) error {
 		u, err := tx.User.Query().Where(user.SSOIssuer(id.Issuer), user.SSOSubject(id.Subject)).ForShare().Only(ctx)
 		if err == nil {
+			known = u
 			out.Token, err = s.startSession(ctx, tx, u, session.MethodSSO, nil)
 			return err
 		}
@@ -86,7 +88,7 @@ func (s *Service) SSOLogin(ctx context.Context, id sso.Identity, create bool) (S
 		}
 		u, err = tx.User.Query().Where(user.Email(email)).Only(ctx)
 		if err == nil {
-			out.Confirm = u.ID
+			known, out.Confirm = u, u.ID
 			return ssoFree(u, id.Issuer)
 		}
 		if !ent.IsNotFound(err) {
@@ -103,11 +105,14 @@ func (s *Service) SSOLogin(ctx context.Context, id sso.Identity, create bool) (S
 		if err != nil {
 			return mapCreateErr(err)
 		}
+		if err := recordSelf(ctx, tx, audit.UserCreate, made); err != nil {
+			return err
+		}
 		out.Token, err = s.startSession(ctx, tx, made, session.MethodSSO, nil)
 		return err
 	})
 	if err != nil {
-		return SSOResult{}, err
+		return SSOResult{}, s.refuseSignIn(ctx, known, session.MethodSSO, err)
 	}
 	if made != nil {
 		if err := s.Registered(ctx, made.ID); err != nil {
@@ -222,6 +227,9 @@ func (s *Service) startSession(ctx context.Context, tx *ent.Client, u *ent.User,
 		if err != nil {
 			return "", err
 		}
+		if err := recordSelf(ctx, tx, audit.UserSSOConnect, u); err != nil {
+			return "", err
+		}
 		method = session.MethodSSO
 	}
 	if method != session.MethodSSO {
@@ -231,12 +239,15 @@ func (s *Service) startSession(ctx context.Context, tx *ent.Client, u *ent.User,
 			return "", ErrSSORequired
 		}
 	}
-	return createSession(ctx, tx, u.ID, method)
+	return createSession(ctx, tx, u, method)
 }
 
 // AdminDisconnectSSO removes another user's connection and signs them out.
 func (s *Service) AdminDisconnectSSO(ctx context.Context, actorID, userID int64) error {
-	return s.adminSignInChange(ctx, actorID, userID, mail.SSODisconnected, func(tx *ent.Client) error {
-		return tx.User.UpdateOneID(userID).ClearSSOIssuer().ClearSSOSubject().Exec(ctx)
+	return s.adminSignInChange(ctx, actorID, userID, mail.SSODisconnected, func(tx *ent.Client, u *ent.User) error {
+		if err := tx.User.UpdateOneID(userID).ClearSSOIssuer().ClearSSOSubject().Exec(ctx); err != nil {
+			return err
+		}
+		return recordUser(ctx, tx, audit.UserSSODisconnect, u)
 	})
 }

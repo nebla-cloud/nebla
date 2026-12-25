@@ -30,6 +30,7 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	entsession "github.com/nebla-cloud/nebla/internal/ent/session"
 	"github.com/nebla-cloud/nebla/internal/ent/user"
@@ -243,7 +244,10 @@ func (p *Passkeys) FinishRegistration(ctx context.Context, userID int64, challen
 		if errors.As(err, &pe) && pe.Code == "23505" {
 			return errPasskeyExists
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return audit.RecordChange(ctx, tx, audit.PasskeyCreate, 0, audit.Resource{Type: "passkey", ID: row.ID, Name: row.Name})
 	})
 	if err != nil {
 		return Passkey{}, err
@@ -259,10 +263,21 @@ func (p *Passkeys) Rename(ctx context.Context, userID, id int64, name string) (P
 	if name == "" || utf8.RuneCountInString(name) > 100 {
 		return Passkey{}, apierr.New(http.StatusUnprocessableEntity, "invalid_input", "name must be 1-100 characters")
 	}
-	row, err := p.db.WebauthnCredential.UpdateOneID(id).Where(webauthncredential.UserID(userID)).SetName(name).Save(ctx)
-	if ent.IsNotFound(err) {
-		return Passkey{}, errNotFound
-	}
+	var row *ent.WebauthnCredential
+	err := p.svc.inTx(ctx, func(tx *ent.Client) error {
+		old, err := tx.WebauthnCredential.Query().Where(webauthncredential.ID(id), webauthncredential.UserID(userID)).ForUpdate().Only(ctx)
+		if ent.IsNotFound(err) {
+			return errNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if row, err = tx.WebauthnCredential.UpdateOneID(id).SetName(name).Save(ctx); err != nil {
+			return err
+		}
+		return audit.RecordChange(ctx, tx, audit.PasskeyUpdate, 0, audit.Resource{Type: "passkey", ID: id, Name: row.Name},
+			audit.Diff("name", old.Name, row.Name))
+	})
 	if err != nil {
 		return Passkey{}, err
 	}
@@ -275,13 +290,18 @@ func (p *Passkeys) Remove(ctx context.Context, userID, id int64, keepToken strin
 		return errNotFound
 	}
 	return p.svc.inTx(ctx, func(tx *ent.Client) error {
-		n, err := tx.WebauthnCredential.Delete().
-			Where(webauthncredential.ID(id), webauthncredential.UserID(userID)).Exec(ctx)
+		row, err := tx.WebauthnCredential.Query().Where(webauthncredential.ID(id), webauthncredential.UserID(userID)).ForUpdate().Only(ctx)
+		if ent.IsNotFound(err) {
+			return errNotFound
+		}
 		if err != nil {
 			return err
 		}
-		if n == 0 {
-			return errNotFound
+		if err := tx.WebauthnCredential.DeleteOne(row).Exec(ctx); err != nil {
+			return err
+		}
+		if err := audit.RecordChange(ctx, tx, audit.PasskeyDelete, 0, audit.Resource{Type: "passkey", ID: id, Name: row.Name}); err != nil {
+			return err
 		}
 		return revokeOtherSessions(ctx, tx, userID, keepToken)
 	})
@@ -319,21 +339,30 @@ func (p *Passkeys) finishLogin(ctx context.Context, challengeID string, credenti
 	if !p.Enabled() {
 		return User{}, "", errNotFound
 	}
+	u, tok, err := p.checkLogin(ctx, challengeID, credential, connect)
+	if err != nil {
+		return User{}, "", p.svc.refuseSignIn(ctx, u, entsession.MethodPasskey, err)
+	}
+	return toUser(u), tok, nil
+}
+
+// checkLogin returns the passkey's owner even when it refuses, if the passkey names one.
+func (p *Passkeys) checkLogin(ctx context.Context, challengeID string, credential json.RawMessage, connect *sso.Pending) (*ent.User, string, error) {
 	session, err := p.takeChallenge(ctx, challengeID, webauthnchallenge.PurposeLogin, nil)
 	if err != nil {
-		return User{}, "", err
+		return nil, "", err
 	}
 	if session == nil {
-		return User{}, "", errPasskeyFailed
+		return nil, "", errPasskeyFailed
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(credential)
 	if err != nil {
-		return User{}, "", errPasskeyFailed
+		return nil, "", errPasskeyFailed
 	}
 	// The display name isn't checked at finish.
 	wa, err := p.webauthn("")
 	if err != nil {
-		return User{}, "", err
+		return nil, "", err
 	}
 	var (
 		owner *ent.User
@@ -348,6 +377,7 @@ func (p *Passkeys) finishLogin(ctx context.Context, challengeID string, credenti
 		handler := func(rawID, handle []byte) (webauthn.User, error) {
 			u, err := tx.User.Query().Where(user.WebauthnHandle(handle)).ForUpdate().Only(ctx)
 			if err == nil {
+				owner = u
 				row, err = tx.WebauthnCredential.Query().
 					Where(webauthncredential.CredentialID(rawID), webauthncredential.UserID(u.ID)).
 					ForUpdate().Only(ctx)
@@ -358,7 +388,6 @@ func (p *Passkeys) finishLogin(ctx context.Context, challengeID string, credenti
 				}
 				return nil, err
 			}
-			owner = u
 			return &waUser{u: u, creds: []webauthn.Credential{row.Data}}, nil
 		}
 		_, cred, err := wa.ValidatePasskeyLogin(handler, *session, parsed)
@@ -374,10 +403,7 @@ func (p *Passkeys) finishLogin(ctx context.Context, challengeID string, credenti
 		tok, err = p.svc.startSession(ctx, tx, owner, entsession.MethodPasskey, connect)
 		return err
 	})
-	if err != nil {
-		return User{}, "", err
-	}
-	return toUser(owner), tok, nil
+	return owner, tok, err
 }
 
 // DeleteExpiredChallenges removes up to limit expired challenges (all when limit is 0); it runs even when disabled.

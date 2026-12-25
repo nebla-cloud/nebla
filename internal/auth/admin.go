@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	ev "github.com/nebla-cloud/nebla/internal/ent/emailverification"
 	"github.com/nebla-cloud/nebla/internal/ent/user"
@@ -160,6 +161,15 @@ func (s *Service) AdminUpdateUser(ctx context.Context, actorID, userID int64, na
 		if err != nil {
 			return mapCreateErr(err)
 		}
+		var pending []audit.Change
+		if staged && !activate {
+			pending = audit.Diff("pending_email", nil, target)
+		}
+		err = recordUser(ctx, tx, audit.UserUpdate, row, audit.Diff("name", u.Name, row.Name), audit.Diff("email", u.Email, row.Email),
+			audit.Diff("is_admin", u.IsAdmin, row.IsAdmin), pending)
+		if err != nil {
+			return err
+		}
 		if email != u.Email {
 			keep := ""
 			if actorID == userID {
@@ -185,8 +195,8 @@ func (s *Service) AdminUpdateUser(ctx context.Context, actorID, userID int64, na
 	return out, err
 }
 
-// adminSignInChange locks another user, applies fn and revokes all their sessions.
-func (s *Service) adminSignInChange(ctx context.Context, actorID, userID int64, event mail.Event, fn func(tx *ent.Client) error) error {
+// adminSignInChange locks another user, applies fn, which also records it, and revokes all their sessions.
+func (s *Service) adminSignInChange(ctx context.Context, actorID, userID int64, event mail.Event, fn func(tx *ent.Client, u *ent.User) error) error {
 	if actorID == userID {
 		return ErrSelfAdminAction
 	}
@@ -197,7 +207,7 @@ func (s *Service) adminSignInChange(ctx context.Context, actorID, userID int64, 
 			return err
 		}
 		email = u.Email
-		if err := fn(tx); err != nil {
+		if err := fn(tx, u); err != nil {
 			return err
 		}
 		return RevokeSessions(ctx, tx, userID)
@@ -224,38 +234,59 @@ func (s *Service) AdminSetPassword(ctx context.Context, actorID, userID int64, p
 	if removePasskeys {
 		event.Body += " All passkeys were removed."
 	}
-	return s.adminSignInChange(ctx, actorID, userID, event, func(tx *ent.Client) error {
+	return s.adminSignInChange(ctx, actorID, userID, event, func(tx *ent.Client, u *ent.User) error {
 		if err := tx.User.UpdateOneID(userID).SetPasswordHash(hash).Exec(ctx); err != nil {
 			return err
 		}
 		if err := deleteResets(ctx, tx, userID); err != nil {
 			return err
 		}
+		removed := 0
 		if removePasskeys {
-			return deletePasskeys(ctx, tx, userID)
+			keys, err := deletePasskeys(ctx, tx, userID)
+			if err != nil {
+				return err
+			}
+			removed = len(keys)
 		}
-		return nil
+		return recordUser(ctx, tx, audit.UserPasswordReset, u, secretChanged("password"), audit.Diff("passkeys_removed", 0, removed))
 	})
 }
 
 // AdminResetTOTP turns off another user's two-factor and signs them out.
 func (s *Service) AdminResetTOTP(ctx context.Context, actorID, userID int64) error {
-	return s.adminSignInChange(ctx, actorID, userID, mail.TOTPReset, func(tx *ent.Client) error {
-		return tx.User.UpdateOneID(userID).ClearTotpSecret().ClearTotpPendingSecret().SetTotpEnabled(false).Exec(ctx)
+	return s.adminSignInChange(ctx, actorID, userID, mail.TOTPReset, func(tx *ent.Client, u *ent.User) error {
+		if err := tx.User.UpdateOneID(userID).ClearTotpSecret().ClearTotpPendingSecret().SetTotpEnabled(false).Exec(ctx); err != nil {
+			return err
+		}
+		return recordUser(ctx, tx, audit.UserTOTPDisable, u)
 	})
 }
 
 // AdminRemovePasskeys deletes another user's passkeys and pending challenges and signs them out.
 func (s *Service) AdminRemovePasskeys(ctx context.Context, actorID, userID int64) error {
-	return s.adminSignInChange(ctx, actorID, userID, mail.PasskeysReset, func(tx *ent.Client) error {
-		return deletePasskeys(ctx, tx, userID)
+	return s.adminSignInChange(ctx, actorID, userID, mail.PasskeysReset, func(tx *ent.Client, u *ent.User) error {
+		keys, err := deletePasskeys(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.Entry{Event: audit.PasskeyDelete, Resources: append([]audit.Resource{userResource(u)}, keys...)})
 	})
 }
 
-func deletePasskeys(ctx context.Context, tx *ent.Client, userID int64) error {
-	if _, err := tx.WebauthnCredential.Delete().Where(webauthncredential.UserID(userID)).Exec(ctx); err != nil {
-		return err
+// deletePasskeys returns the passkeys it deleted.
+func deletePasskeys(ctx context.Context, tx *ent.Client, userID int64) ([]audit.Resource, error) {
+	rows, err := tx.WebauthnCredential.Query().Where(webauthncredential.UserID(userID)).Order(webauthncredential.ByID()).All(ctx)
+	if err != nil {
+		return nil, err
 	}
-	_, err := tx.WebauthnChallenge.Delete().Where(webauthnchallenge.UserID(userID)).Exec(ctx)
-	return err
+	out := make([]audit.Resource, len(rows))
+	for i, r := range rows {
+		out[i] = audit.Resource{Type: "passkey", ID: r.ID, Name: r.Name}
+	}
+	if _, err := tx.WebauthnCredential.Delete().Where(webauthncredential.UserID(userID)).Exec(ctx); err != nil {
+		return nil, err
+	}
+	_, err = tx.WebauthnChallenge.Delete().Where(webauthnchallenge.UserID(userID)).Exec(ctx)
+	return out, err
 }

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	ev "github.com/nebla-cloud/nebla/internal/ent/emailverification"
 	"github.com/nebla-cloud/nebla/internal/ent/user"
@@ -171,7 +172,11 @@ func (s *Service) RegisterTx(ctx context.Context, tx *ent.Client, email, pw, nam
 			return User{}, errVerification
 		}
 	}
-	return s.CreateUserTx(ctx, tx, email, pw, name, false)
+	row, err := s.createUser(ctx, tx, email, pw, name, false)
+	if err != nil {
+		return User{}, err
+	}
+	return toUser(row), recordSelf(ctx, tx, audit.UserCreate, row)
 }
 
 func (s *Service) Signup(ctx context.Context, email, pw, name, proof string) (User, error) {
@@ -204,8 +209,12 @@ func (s *Service) AdminCreateUser(ctx context.Context, email, pw, name string, a
 		if err != nil {
 			return err
 		}
-		u, err = s.CreateUserTx(ctx, tx, email, pw, name, admin)
-		if err != nil || !on {
+		row, err := s.createUser(ctx, tx, email, pw, name, admin)
+		if err != nil {
+			return err
+		}
+		u = toUser(row)
+		if err := recordUser(ctx, tx, audit.UserCreate, row, audit.Diff("is_admin", false, admin)); err != nil || !on {
 			return err
 		}
 		token, err = issue(ctx, tx, u.Email, ev.PurposeActivate, &u.ID, "")
@@ -318,11 +327,15 @@ func (s *Service) ConfirmEmail(ctx context.Context, email, token string) error {
 			if u.Email != v.Email {
 				return errVerification
 			}
-			return nil
+			return recordSelf(ctx, tx, audit.UserEmailVerify, u)
 		}
 		old = u.Email
 		if err := tx.User.UpdateOneID(u.ID).SetEmail(v.Email).Exec(ctx); err != nil {
 			return mapCreateErr(err)
+		}
+		u.Email = v.Email
+		if err := recordSelf(ctx, tx, audit.UserEmailVerify, u, audit.Diff("email", old, u.Email)); err != nil {
+			return err
 		}
 		if err := deleteResets(ctx, tx, u.ID); err != nil {
 			return err

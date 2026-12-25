@@ -71,6 +71,9 @@ func As(ctx context.Context, kind string, id int64, name string) Actor {
 	return a
 }
 
+// UnknownAccount is someone who tried to sign in to an account that doesn't exist.
+func UnknownAccount(ctx context.Context) Actor { return As(ctx, KindUser, 0, "Unknown account") }
+
 type (
 	Resource = schema.AuditResource
 	Change   = schema.AuditChange
