@@ -291,6 +291,17 @@ func TestJoinPlacementGroupConcurrent(t *testing.T) {
 	require.Equal(t, 1, ok)
 }
 
+func TestJoinPlacementGroupWhileBusy(t *testing.T) {
+	e := newEnv(t)
+	newGroup(t, e, "web")
+	id := e.CreateServer("a", map[string]any{"public_net": noIP}).ServerID // its create action is still queued
+	group, off := "web", false
+	for _, in := range []servers.UpdateInput{{PlacementGroup: &group}, {PlacementGroup: &group, DeleteProtected: &off}} {
+		_, err := serverService(e).Update(context.Background(), e.Project, id, in)
+		requireAPI(t, err, http.StatusConflict, "locked")
+	}
+}
+
 func TestJoinForeignPlacementGroup(t *testing.T) {
 	e := newEnv(t)
 	foreign, err := groupService(e).Create(context.Background(), e.C.CreateProject("other"), placementgroups.CreateInput{Name: "theirs"})

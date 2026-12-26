@@ -445,9 +445,51 @@ describe('CreateServerPage', () => {
     await settle()
     expect(bodies[1]!.placement_group).toBe('6')
     const step = group().closest('li')!
-    expect(step.querySelector('[role="alert"]')!.textContent).toContain('Every host already has one.')
+    expect(step.querySelector('[role="alert"]')!.textContent).toContain(
+      'Every host already has one.',
+    )
     expect(group().getAttribute('aria-invalid')).toBe('true')
     expect(summary().textContent).toContain('Every host already has one.')
+  })
+
+  it('drops a picked placement group that was deleted meanwhile, and says so', async () => {
+    serveCatalog()
+    serveGroups([makePlacementGroup({ id: 6, name: 'db' })])
+    const { queryClient } = await mountCreate()
+    const bodies: Record<string, unknown>[] = []
+    server.use(
+      http.post('*/v1/servers', async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>)
+        return json(422, { error: { code: 'x', message: 'x' } })
+      }),
+    )
+    const group = $<HTMLSelectElement>('select[name="placement_group"]')
+    group.value = '6'
+    group.dispatchEvent(new Event('change'))
+    serveGroups([])
+    await queryClient.invalidateQueries({ queryKey: ['placement-groups'] })
+    await settle()
+    expect(document.body.textContent).toContain('The placement group you picked was deleted.')
+    createButton().click()
+    await settle()
+    expect(bodies[0]).not.toHaveProperty('placement_group')
+  })
+
+  it('says when the placement groups could not be loaded, and tries again', async () => {
+    serveCatalog()
+    server.use(
+      http.get('*/v1/placement_groups', () =>
+        json(500, { error: { code: 'internal_error', message: 'It broke' } }),
+      ),
+    )
+    await mountCreate()
+    expect(document.body.textContent).toContain("Couldn't load placement groups.")
+    serveGroups([makePlacementGroup({ id: 6, name: 'db' })])
+    Array.from(document.body.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Try again')!
+      .click()
+    await settle()
+    expect($('select[name="placement_group"]')).not.toBeNull()
   })
 
   it('hides the placement group picker when the project has none', async () => {

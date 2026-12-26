@@ -1117,7 +1117,7 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 
 // lockForUpdate skips the busy check when in changes only the protection flags.
 func lockForUpdate(ctx context.Context, etx *ent.Client, projectID, id int64, in UpdateInput) (*ent.Server, error) {
-	if in.Name == nil && in.Labels == nil && in.Backups == nil && (in.DeleteProtected != nil || in.RebuildProtected != nil) {
+	if in.Name == nil && in.Labels == nil && in.Backups == nil && in.PlacementGroup == nil && (in.DeleteProtected != nil || in.RebuildProtected != nil) {
 		return LockServerRow(ctx, etx, projectID, id)
 	}
 	return serverlock.LockAllowActive(ctx, etx, projectID, id, errNotFound)

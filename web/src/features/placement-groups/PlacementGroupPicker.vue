@@ -16,7 +16,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -->
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import UButton from '@nuxt/ui/components/Button.vue'
 import Step from '@/components/Step.vue'
 import { selectFullClass } from '@/lib/ui'
 import { usePlacementGroups } from './queries'
@@ -24,16 +25,28 @@ import { usePlacementGroups } from './queries'
 defineProps<{ error?: string | null }>()
 const model = defineModel<number | null>({ default: null })
 
-const { data: groups } = usePlacementGroups()
+const { data: groups, isError, isFetching, refetch } = usePlacementGroups()
+const failed = computed(() => isError.value && !groups.value)
+// A group deleted while the form is open would fail every create.
+const gone = ref(false)
+watch(groups, (list) => {
+  if (!list || model.value === null || list.some((g) => g.id === model.value)) return
+  model.value = null
+  gone.value = true
+})
 const picked = computed({
   get: () => (model.value === null ? '' : String(model.value)),
-  set: (v: string) => (model.value = v === '' ? null : Number(v)),
+  set: (v: string) => {
+    gone.value = false
+    model.value = v === '' ? null : Number(v)
+  },
 })
 </script>
 
 <template>
-  <Step v-if="groups?.length" title="Placement group" :done="model !== null">
+  <Step v-if="groups?.length || failed || gone" title="Placement group" :done="model !== null">
     <select
+      v-if="groups?.length"
       v-model="picked"
       name="placement_group"
       aria-label="Placement group"
@@ -47,6 +60,20 @@ const picked = computed({
     </select>
     <div id="placement-group-help" class="mt-2 text-xs">
       <p v-if="error" role="alert" class="text-error">{{ error }}</p>
+      <p v-else-if="gone" role="status" class="text-warning">
+        The placement group you picked was deleted.
+      </p>
+      <p v-else-if="failed" role="status" class="flex flex-wrap items-center gap-2 text-error">
+        Couldn't load placement groups.
+        <UButton
+          color="neutral"
+          variant="outline"
+          size="sm"
+          :loading="isFetching"
+          @click="refetch()"
+          >Try again</UButton
+        >
+      </p>
       <p v-else class="text-muted">Servers in the same group never share a host.</p>
     </div>
   </Step>
