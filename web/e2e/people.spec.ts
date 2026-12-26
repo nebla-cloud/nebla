@@ -209,7 +209,8 @@ test('sign-in rules: require two-factor, set it up, limit domains', async ({ bro
     const key = await page.getByLabel('Key', { exact: true }).inputValue()
     await page.locator('input[name=code]').fill(totpCode(key.replace(/\s/g, '')))
     await page.getByRole('button', { name: 'Verify and continue' }).click()
-    await expect(page).toHaveURL(/\/projects$/)
+    // The two-factor page's own address ends in ?next=/projects.
+    await expect(page).toHaveURL((url) => url.pathname === '/projects')
   } finally {
     // The shared admin session is held too, so this admin has to lift the rule.
     const off = await page.request.put('/v1/admin/settings', {
