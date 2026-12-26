@@ -15,7 +15,7 @@
 
 import { formatDateTime } from '@/lib/format'
 import { roleLabel } from '@/lib/roles'
-import type { AuditEntry, AuditEvent } from './queries'
+import type { AuditEntry, AuditEvent, AuditTopic } from './queries'
 
 // What happened, and the same as something in progress. {type} is the name of that resource; a part in [brackets] is
 // left out when the entry has no such resource.
@@ -283,6 +283,8 @@ const group = (key: string, label: string, types: string[], panel = false) => ({
   label,
   // Only the panel's own log has these.
   panel,
+  // What a webhook that follows this group is saved with.
+  topics: types as AuditTopic[],
   events: eventNames.filter((e) => types.includes(e.split('.')[0]!)),
 })
 
@@ -348,6 +350,7 @@ const fields: Record<string, string> = {
   self_signup: 'Open sign-ups',
   signup_domains: 'Allowed email domains',
   token_id: 'Proxmox token',
+  topics: 'Events',
   token_secret: 'Proxmox token secret',
   trust_email: "Trust the provider's email addresses",
   url: 'Address',
@@ -451,6 +454,18 @@ function show(field: string, v: unknown): string {
   return values[field]?.[String(v)] ?? String(v)
 }
 
+// What a webhook follows. No topics means all of them, also ones added later.
+export function topicNames(topics: readonly string[]): string {
+  if (!topics.length) return 'everything'
+  const names = eventGroups.flatMap((g) => {
+    const mine = g.topics.filter((t) => topics.includes(t))
+    return mine.length === g.topics.length
+      ? [g.label]
+      : mine.map((t) => words(t).replace(/\bip\b/, 'IP'))
+  })
+  return some(names)
+}
+
 // The export has the whole list.
 function some(list: unknown[]): string {
   const n = 5
@@ -461,6 +476,12 @@ function some(list: unknown[]): string {
 function detail(c: AuditEntry['changes'][number]): string {
   const label = fields[c.field] ?? words(c.field)
   if (c.secret) return `${label} changed`
+  if (c.field === 'topics') {
+    const now = topicNames((c.new ?? []) as string[])
+    return c.old === undefined
+      ? `${label}: ${now}`
+      : `${label}: ${topicNames((c.old ?? []) as string[])} → ${now}`
+  }
   if (c.old === undefined) return `${label}: ${show(c.field, c.new)}`
   if (Array.isArray(c.old) && Array.isArray(c.new)) {
     const was = c.old as unknown[]

@@ -21,6 +21,7 @@ import type { components } from '@/api/schema'
 
 export type AuditEntry = components['schemas']['AuditEntry']
 export type AuditEvent = components['schemas']['AuditEvent']
+export type AuditTopic = components['schemas']['AuditTopic']
 type Log = components['schemas']['AuditLog']
 
 export interface AuditFilter {

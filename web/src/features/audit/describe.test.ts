@@ -122,6 +122,16 @@ suite('describe', () => {
     )
   })
 
+  it('names the events a webhook follows', () => {
+    expect(change('topics', undefined, [])).toBe('Events: everything')
+    expect(change('topics', [], ['server', 'action', 'volume'])).toBe(
+      'Events: everything → Servers, Volumes',
+    )
+    expect(change('topics', ['floating_ip'], ['floating_ip', 'primary_ip'])).toBe(
+      'Events: Floating IP → IP addresses',
+    )
+  })
+
   it('never shows a secret', () => {
     const { details } = describe(
       entry({ event: 'email_settings.update', changes: [{ field: 'password', secret: true }] }),
@@ -140,5 +150,7 @@ suite('describe', () => {
   it('puts every event in exactly one group', () => {
     const grouped = eventGroups.flatMap((g) => g.events)
     expect([...grouped].sort()).toEqual([...eventNames].sort())
+    const topics = eventGroups.flatMap((g) => g.topics)
+    expect([...topics].sort()).toEqual([...new Set(eventNames.map((e) => e.split('.')[0]))].sort())
   })
 })

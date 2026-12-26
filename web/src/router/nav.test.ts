@@ -89,6 +89,15 @@ describe('navItems groups and soon entries', () => {
       expect(labels(role)).not.toContain('Audit log')
     expect(navItems(app(), 'admin').map((i) => i.label)).toContain('Audit log')
   })
+  it('puts webhooks after the audit log, for project owners and panel admins only', () => {
+    const labels = (role: 'owner' | 'admin' | 'member' | 'read_only') =>
+      navItems(app(), 'project', role).map((i) => i.label)
+    const after = (l: string[]) => l[l.indexOf('Audit log') + 1]
+    expect(after(labels('owner'))).toBe('Webhooks')
+    for (const role of ['admin', 'member', 'read_only'] as const)
+      expect(labels(role)).not.toContain('Webhooks')
+    expect(after(navItems(app(), 'admin').map((i) => i.label))).toBe('Webhooks')
+  })
   it('orders project groups Servers, Access, Project', () => {
     const items = navItems(app(), 'project', 'owner')
     const labels = items.map((i) => i.label)
