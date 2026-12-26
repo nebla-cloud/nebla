@@ -117,6 +117,13 @@ var projectScopedOps = map[string]bool{
 	"ApplyFirewallToResources":    true,
 	"RemoveFirewallFromResources": true,
 
+	"GetAlerts":         true,
+	"PostAlerts":        true,
+	"GetAlert":          true,
+	"PutAlert":          true,
+	"DeleteAlert":       true,
+	"GetAlertIncidents": true,
+
 	"RequestServerConsole": true,
 	"GetServerMetrics":     true,
 }

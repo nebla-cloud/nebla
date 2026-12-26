@@ -26,6 +26,7 @@ import (
 
 // nameColumns is where each resource type keeps its name. Types without one, such as backups, stay unnamed.
 var nameColumns = map[string][2]string{
+	"alert":               {"alerts", "name"},
 	"api_token":           {"api_tokens", "name"},
 	"firewall":            {"firewalls", "name"},
 	"floating_ip":         {"ip_addresses", "name"},

@@ -145,6 +145,123 @@ func (e AdminSettingsInputRequireTwoFactor) Valid() bool {
 	}
 }
 
+// Defines values for AlertIncidentEndReason.
+const (
+	AlertChanged    AlertIncidentEndReason = "alert_changed"
+	AlertDeleted    AlertIncidentEndReason = "alert_deleted"
+	AlertPaused     AlertIncidentEndReason = "alert_paused"
+	Deleted         AlertIncidentEndReason = "deleted"
+	NoLongerMatches AlertIncidentEndReason = "no_longer_matches"
+	Recovered       AlertIncidentEndReason = "recovered"
+	Stopped         AlertIncidentEndReason = "stopped"
+)
+
+// Valid indicates whether the value is a known member of the AlertIncidentEndReason enum.
+func (e AlertIncidentEndReason) Valid() bool {
+	switch e {
+	case AlertChanged:
+		return true
+	case AlertDeleted:
+		return true
+	case AlertPaused:
+		return true
+	case Deleted:
+		return true
+	case NoLongerMatches:
+		return true
+	case Recovered:
+		return true
+	case Stopped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AlertMetric.
+const (
+	NodeCpu          AlertMetric = "node_cpu"
+	NodeMemory       AlertMetric = "node_memory"
+	ServerCpu        AlertMetric = "server_cpu"
+	ServerDiskFull   AlertMetric = "server_disk_full"
+	ServerDiskRead   AlertMetric = "server_disk_read"
+	ServerDiskWrite  AlertMetric = "server_disk_write"
+	ServerMemory     AlertMetric = "server_memory"
+	ServerNetworkIn  AlertMetric = "server_network_in"
+	ServerNetworkOut AlertMetric = "server_network_out"
+	StorageFull      AlertMetric = "storage_full"
+)
+
+// Valid indicates whether the value is a known member of the AlertMetric enum.
+func (e AlertMetric) Valid() bool {
+	switch e {
+	case NodeCpu:
+		return true
+	case NodeMemory:
+		return true
+	case ServerCpu:
+		return true
+	case ServerDiskFull:
+		return true
+	case ServerDiskRead:
+		return true
+	case ServerDiskWrite:
+		return true
+	case ServerMemory:
+		return true
+	case ServerNetworkIn:
+		return true
+	case ServerNetworkOut:
+		return true
+	case StorageFull:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AlertRemind.
+const (
+	Daily  AlertRemind = "daily"
+	Hourly AlertRemind = "hourly"
+	Never  AlertRemind = "never"
+)
+
+// Valid indicates whether the value is a known member of the AlertRemind enum.
+func (e AlertRemind) Valid() bool {
+	switch e {
+	case Daily:
+		return true
+	case Hourly:
+		return true
+	case Never:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AlertScope.
+const (
+	All    AlertScope = "all"
+	Chosen AlertScope = "chosen"
+	Label  AlertScope = "label"
+)
+
+// Valid indicates whether the value is a known member of the AlertScope enum.
+func (e AlertScope) Valid() bool {
+	switch e {
+	case All:
+		return true
+	case Chosen:
+		return true
+	case Label:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuditActorKind.
 const (
 	AuditActorKindSystem AuditActorKind = "system"
@@ -169,6 +286,9 @@ func (e AuditActorKind) Valid() bool {
 // Defines values for AuditEvent.
 const (
 	AuditEventActionRun                     AuditEvent = "action.run"
+	AuditEventAlertCreate                   AuditEvent = "alert.create"
+	AuditEventAlertDelete                   AuditEvent = "alert.delete"
+	AuditEventAlertUpdate                   AuditEvent = "alert.update"
 	AuditEventApiTokenCreate                AuditEvent = "api_token.create"
 	AuditEventApiTokenDelete                AuditEvent = "api_token.delete"
 	AuditEventAuditLogExport                AuditEvent = "audit_log.export"
@@ -287,6 +407,12 @@ const (
 func (e AuditEvent) Valid() bool {
 	switch e {
 	case AuditEventActionRun:
+		return true
+	case AuditEventAlertCreate:
+		return true
+	case AuditEventAlertDelete:
+		return true
+	case AuditEventAlertUpdate:
 		return true
 	case AuditEventApiTokenCreate:
 		return true
@@ -559,6 +685,7 @@ func (e AuditOutcome) Valid() bool {
 // Defines values for AuditTopic.
 const (
 	AuditTopicAction             AuditTopic = "action"
+	AuditTopicAlert              AuditTopic = "alert"
 	AuditTopicApiToken           AuditTopic = "api_token"
 	AuditTopicAuditLog           AuditTopic = "audit_log"
 	AuditTopicBackup             AuditTopic = "backup"
@@ -593,6 +720,8 @@ const (
 func (e AuditTopic) Valid() bool {
 	switch e {
 	case AuditTopicAction:
+		return true
+	case AuditTopicAlert:
 		return true
 	case AuditTopicApiToken:
 		return true
@@ -1631,6 +1760,130 @@ type AdminUserInput struct {
 	Email   string `json:"email"`
 	IsAdmin bool   `json:"is_admin"`
 	Name    string `json:"name"`
+}
+
+// Alert defines model for Alert.
+type Alert struct {
+	// ActiveCount How many of them are over the limit now
+	ActiveCount int `json:"active_count"`
+
+	// Covered How many servers it covers now
+	Covered    int       `json:"covered"`
+	CreatedAt  time.Time `json:"created_at"`
+	Enabled    bool      `json:"enabled"`
+	ForMinutes int       `json:"for_minutes"`
+	Id         int64     `json:"id"`
+	Limit      int       `json:"limit"`
+
+	// Metric What is watched. CPU, memory and disk full are in %, network in and out in Mbit/s, disk read and write in MB/s.
+	Metric     AlertMetric      `json:"metric"`
+	Name       string           `json:"name"`
+	Recipients []AlertRecipient `json:"recipients"`
+
+	// Remind How often to email again while it is over the limit
+	Remind AlertRemind `json:"remind"`
+
+	// Scope Everything
+	Scope    AlertScope `json:"scope"`
+	Selector string     `json:"selector"`
+	Targets  []string   `json:"targets"`
+}
+
+// AlertIncident defines model for AlertIncident.
+type AlertIncident struct {
+	// AlertId The alert may have been deleted since
+	AlertId   int64  `json:"alert_id"`
+	AlertName string `json:"alert_name"`
+
+	// Detail The mount point for a full disk
+	Detail     string                  `json:"detail"`
+	EndReason  *AlertIncidentEndReason `json:"end_reason"`
+	EndedAt    *time.Time              `json:"ended_at"`
+	ForMinutes int                     `json:"for_minutes"`
+	Id         int64                   `json:"id"`
+	Limit      int                     `json:"limit"`
+
+	// Metric What is watched. CPU, memory and disk full are in %, network in and out in Mbit/s, disk read and write in MB/s.
+	Metric AlertMetric `json:"metric"`
+
+	// Peak The highest reading since it triggered
+	Peak float64 `json:"peak"`
+
+	// StartedAt When it first went over the limit
+	StartedAt time.Time `json:"started_at"`
+
+	// Target What went over the limit
+	Target string `json:"target"`
+
+	// TargetName Its name at the time
+	TargetName string `json:"target_name"`
+
+	// Value The last reading
+	Value float64 `json:"value"`
+}
+
+// AlertIncidentEndReason defines model for AlertIncident.EndReason.
+type AlertIncidentEndReason string
+
+// AlertIncidents defines model for AlertIncidents.
+type AlertIncidents struct {
+	Incidents []AlertIncident `json:"incidents"`
+
+	// NextBefore Pass as before to get the next page. Null on the last one.
+	NextBefore *int64 `json:"next_before"`
+}
+
+// AlertInput defines model for AlertInput.
+type AlertInput struct {
+	// Enabled False pauses it
+	Enabled bool `json:"enabled"`
+
+	// ForMinutes How long it has to stay above the limit: 5, 10, 30 or 60. 0 for disk and storage full, which trigger at once.
+	ForMinutes int `json:"for_minutes"`
+
+	// Limit It triggers above this. 1 to 100 for %
+	Limit int `json:"limit"`
+
+	// Metric What is watched. CPU, memory and disk full are in %, network in and out in Mbit/s, disk read and write in MB/s.
+	Metric AlertMetric `json:"metric"`
+	Name   string      `json:"name"`
+
+	// Recipients User IDs of project members to email
+	Recipients []int64 `json:"recipients"`
+
+	// Remind How often to email again while it is over the limit
+	Remind AlertRemind `json:"remind"`
+
+	// Scope Everything
+	Scope AlertScope `json:"scope"`
+
+	// Selector With scope label: comma-separated terms such as env=prod
+	Selector *string `json:"selector,omitempty"`
+
+	// Targets With scope chosen: what to watch, such as server:12
+	Targets *[]string `json:"targets,omitempty"`
+}
+
+// AlertMetric What is watched. CPU, memory and disk full are in %, network in and out in Mbit/s, disk read and write in MB/s.
+type AlertMetric string
+
+// AlertRecipient defines model for AlertRecipient.
+type AlertRecipient struct {
+	// Email Null with read-only access
+	Email *string `json:"email"`
+	Id    int64   `json:"id"`
+	Name  string  `json:"name"`
+}
+
+// AlertRemind How often to email again while it is over the limit
+type AlertRemind string
+
+// AlertScope Everything
+type AlertScope string
+
+// Alerts defines model for Alerts.
+type Alerts struct {
+	Alerts []Alert `json:"alerts"`
 }
 
 // ApiToken defines model for ApiToken.
@@ -3394,6 +3647,15 @@ type CatalogLocationID = int64
 // ID defines model for ID.
 type ID = int64
 
+// IncidentActive defines model for IncidentActive.
+type IncidentActive = bool
+
+// IncidentBefore defines model for IncidentBefore.
+type IncidentBefore = int64
+
+// IncidentLimit defines model for IncidentLimit.
+type IncidentLimit = int
+
 // Page defines model for Page.
 type Page = int
 
@@ -3568,6 +3830,21 @@ type GetAdminWebhookDeliveriesParams struct {
 	// Before Only deliveries with a smaller id; pass next_before to get the next page
 	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
 	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetAlertIncidentsParams defines parameters for GetAlertIncidents.
+type GetAlertIncidentsParams struct {
+	// Active true for what is over its limit now, false for what has ended
+	Active *IncidentActive `form:"active,omitempty" json:"active,omitempty"`
+
+	// ServerId Only this server's
+	ServerId *int64 `form:"server_id,omitempty" json:"server_id,omitempty"`
+
+	// Before The next_before of the last page
+	Before *IncidentBefore `form:"before,omitempty" json:"before,omitempty"`
+
+	// Limit 1 to 100, 50 when left out
+	Limit *IncidentLimit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // PostAuthLoginJSONBody defines parameters for PostAuthLogin.
@@ -4043,6 +4320,12 @@ type PostAdminWebhooksJSONRequestBody = WebhookInput
 
 // PutAdminWebhookJSONRequestBody defines body for PutAdminWebhook for application/json ContentType.
 type PutAdminWebhookJSONRequestBody = WebhookInput
+
+// PostAlertsJSONRequestBody defines body for PostAlerts for application/json ContentType.
+type PostAlertsJSONRequestBody = AlertInput
+
+// PutAlertJSONRequestBody defines body for PutAlert for application/json ContentType.
+type PutAlertJSONRequestBody = AlertInput
 
 // PostAuthLoginJSONRequestBody defines body for PostAuthLogin for application/json ContentType.
 type PostAuthLoginJSONRequestBody PostAuthLoginJSONBody
@@ -4548,6 +4831,24 @@ type ServerInterface interface {
 	// TestAdminWebhook Send a webhook.test event
 	// (POST /admin/webhooks/{webhook_id}/test)
 	TestAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID)
+	// GetAlertIncidents List when alerts were triggered, newest first
+	// (GET /alert_incidents)
+	GetAlertIncidents(w http.ResponseWriter, r *http.Request, params GetAlertIncidentsParams)
+	// GetAlerts List the project's alerts
+	// (GET /alerts)
+	GetAlerts(w http.ResponseWriter, r *http.Request)
+	// PostAlerts Add an alert
+	// (POST /alerts)
+	PostAlerts(w http.ResponseWriter, r *http.Request)
+	// DeleteAlert Delete an alert; its history stays for 30 days
+	// (DELETE /alerts/{id})
+	DeleteAlert(w http.ResponseWriter, r *http.Request, id ID)
+	// GetAlert Get an alert
+	// (GET /alerts/{id})
+	GetAlert(w http.ResponseWriter, r *http.Request, id ID)
+	// PutAlert Change an alert; a new metric, limit, time or choice of servers starts it over
+	// (PUT /alerts/{id})
+	PutAlert(w http.ResponseWriter, r *http.Request, id ID)
 	// PostAuthLogin Log in and set the session cookie
 	// (POST /auth/login)
 	PostAuthLogin(w http.ResponseWriter, r *http.Request)
@@ -5397,6 +5698,42 @@ func (_ Unimplemented) RotateAdminWebhookSecret(w http.ResponseWriter, r *http.R
 // TestAdminWebhook Send a webhook.test event
 // (POST /admin/webhooks/{webhook_id}/test)
 func (_ Unimplemented) TestAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAlertIncidents List when alerts were triggered, newest first
+// (GET /alert_incidents)
+func (_ Unimplemented) GetAlertIncidents(w http.ResponseWriter, r *http.Request, params GetAlertIncidentsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAlerts List the project's alerts
+// (GET /alerts)
+func (_ Unimplemented) GetAlerts(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostAlerts Add an alert
+// (POST /alerts)
+func (_ Unimplemented) PostAlerts(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteAlert Delete an alert; its history stays for 30 days
+// (DELETE /alerts/{id})
+func (_ Unimplemented) DeleteAlert(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAlert Get an alert
+// (GET /alerts/{id})
+func (_ Unimplemented) GetAlert(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutAlert Change an alert; a new metric, limit, time or choice of servers starts it over
+// (PUT /alerts/{id})
+func (_ Unimplemented) PutAlert(w http.ResponseWriter, r *http.Request, id ID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8355,6 +8692,184 @@ func (siw *ServerInterfaceWrapper) TestAdminWebhook(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.TestAdminWebhook(w, r, webhookId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAlertIncidents operation middleware
+func (siw *ServerInterfaceWrapper) GetAlertIncidents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAlertIncidentsParams
+
+	// ------------- Optional query parameter "active" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "active", r.URL.Query(), &params.Active, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "active"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "active", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "server_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "server_id", r.URL.Query(), &params.ServerId, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "server_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAlertIncidents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAlerts operation middleware
+func (siw *ServerInterfaceWrapper) GetAlerts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAlerts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAlerts operation middleware
+func (siw *ServerInterfaceWrapper) PostAlerts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAlerts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAlert operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAlert(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAlert(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAlert operation middleware
+func (siw *ServerInterfaceWrapper) GetAlert(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAlert(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAlert operation middleware
+func (siw *ServerInterfaceWrapper) PutAlert(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAlert(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13544,6 +14059,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/ssh_keys/{id}", wrapper.PutSshKey)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/alerts", wrapper.GetAlerts)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/alerts", wrapper.PostAlerts)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/alerts/{id}", wrapper.DeleteAlert)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/alerts/{id}", wrapper.GetAlert)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/alerts/{id}", wrapper.PutAlert)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/alert_incidents", wrapper.GetAlertIncidents)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/firewalls", wrapper.GetFirewalls)
@@ -19998,6 +20531,486 @@ type TestAdminWebhookdefaultJSONResponse struct {
 }
 
 func (response TestAdminWebhookdefaultJSONResponse) VisitTestAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlertIncidentsRequestObject struct {
+	Params GetAlertIncidentsParams
+}
+
+type GetAlertIncidentsResponseObject interface {
+	VisitGetAlertIncidentsResponse(w http.ResponseWriter) error
+}
+
+type GetAlertIncidents200JSONResponse AlertIncidents
+
+func (response GetAlertIncidents200JSONResponse) VisitGetAlertIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlertIncidents401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAlertIncidents401JSONResponse) VisitGetAlertIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlertIncidents404JSONResponse Error
+
+func (response GetAlertIncidents404JSONResponse) VisitGetAlertIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlertIncidents422JSONResponse Error
+
+func (response GetAlertIncidents422JSONResponse) VisitGetAlertIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlertIncidentsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAlertIncidentsdefaultJSONResponse) VisitGetAlertIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlertsRequestObject struct {
+}
+
+type GetAlertsResponseObject interface {
+	VisitGetAlertsResponse(w http.ResponseWriter) error
+}
+
+type GetAlerts200JSONResponse Alerts
+
+func (response GetAlerts200JSONResponse) VisitGetAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlerts401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAlerts401JSONResponse) VisitGetAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlerts404JSONResponse Error
+
+func (response GetAlerts404JSONResponse) VisitGetAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlertsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAlertsdefaultJSONResponse) VisitGetAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAlertsRequestObject struct {
+	Body *PostAlertsJSONRequestBody
+}
+
+type PostAlertsResponseObject interface {
+	VisitPostAlertsResponse(w http.ResponseWriter) error
+}
+
+type PostAlerts201JSONResponse Alert
+
+func (response PostAlerts201JSONResponse) VisitPostAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAlerts401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PostAlerts401JSONResponse) VisitPostAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAlerts403JSONResponse Error
+
+func (response PostAlerts403JSONResponse) VisitPostAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAlerts404JSONResponse Error
+
+func (response PostAlerts404JSONResponse) VisitPostAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAlerts422JSONResponse Error
+
+func (response PostAlerts422JSONResponse) VisitPostAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAlertsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PostAlertsdefaultJSONResponse) VisitPostAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAlertRequestObject struct {
+	Id ID `json:"id"`
+}
+
+type DeleteAlertResponseObject interface {
+	VisitDeleteAlertResponse(w http.ResponseWriter) error
+}
+
+type DeleteAlert204Response struct {
+}
+
+func (response DeleteAlert204Response) VisitDeleteAlertResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAlert401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteAlert401JSONResponse) VisitDeleteAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAlert403JSONResponse Error
+
+func (response DeleteAlert403JSONResponse) VisitDeleteAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAlert404JSONResponse Error
+
+func (response DeleteAlert404JSONResponse) VisitDeleteAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAlertdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteAlertdefaultJSONResponse) VisitDeleteAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlertRequestObject struct {
+	Id ID `json:"id"`
+}
+
+type GetAlertResponseObject interface {
+	VisitGetAlertResponse(w http.ResponseWriter) error
+}
+
+type GetAlert200JSONResponse Alert
+
+func (response GetAlert200JSONResponse) VisitGetAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlert401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAlert401JSONResponse) VisitGetAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlert404JSONResponse Error
+
+func (response GetAlert404JSONResponse) VisitGetAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlertdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAlertdefaultJSONResponse) VisitGetAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAlertRequestObject struct {
+	Id   ID `json:"id"`
+	Body *PutAlertJSONRequestBody
+}
+
+type PutAlertResponseObject interface {
+	VisitPutAlertResponse(w http.ResponseWriter) error
+}
+
+type PutAlert200JSONResponse Alert
+
+func (response PutAlert200JSONResponse) VisitPutAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAlert401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PutAlert401JSONResponse) VisitPutAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAlert403JSONResponse Error
+
+func (response PutAlert403JSONResponse) VisitPutAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAlert404JSONResponse Error
+
+func (response PutAlert404JSONResponse) VisitPutAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAlert422JSONResponse Error
+
+func (response PutAlert422JSONResponse) VisitPutAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAlertdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PutAlertdefaultJSONResponse) VisitPutAlertResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -33239,6 +34252,24 @@ type StrictServerInterface interface {
 	// TestAdminWebhook Send a webhook.test event
 	// (POST /admin/webhooks/{webhook_id}/test)
 	TestAdminWebhook(ctx context.Context, request TestAdminWebhookRequestObject) (TestAdminWebhookResponseObject, error)
+	// GetAlertIncidents List when alerts were triggered, newest first
+	// (GET /alert_incidents)
+	GetAlertIncidents(ctx context.Context, request GetAlertIncidentsRequestObject) (GetAlertIncidentsResponseObject, error)
+	// GetAlerts List the project's alerts
+	// (GET /alerts)
+	GetAlerts(ctx context.Context, request GetAlertsRequestObject) (GetAlertsResponseObject, error)
+	// PostAlerts Add an alert
+	// (POST /alerts)
+	PostAlerts(ctx context.Context, request PostAlertsRequestObject) (PostAlertsResponseObject, error)
+	// DeleteAlert Delete an alert; its history stays for 30 days
+	// (DELETE /alerts/{id})
+	DeleteAlert(ctx context.Context, request DeleteAlertRequestObject) (DeleteAlertResponseObject, error)
+	// GetAlert Get an alert
+	// (GET /alerts/{id})
+	GetAlert(ctx context.Context, request GetAlertRequestObject) (GetAlertResponseObject, error)
+	// PutAlert Change an alert; a new metric, limit, time or choice of servers starts it over
+	// (PUT /alerts/{id})
+	PutAlert(ctx context.Context, request PutAlertRequestObject) (PutAlertResponseObject, error)
 	// PostAuthLogin Log in and set the session cookie
 	// (POST /auth/login)
 	PostAuthLogin(ctx context.Context, request PostAuthLoginRequestObject) (PostAuthLoginResponseObject, error)
@@ -35642,6 +36673,172 @@ func (sh *strictHandler) TestAdminWebhook(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(TestAdminWebhookResponseObject); ok {
 		if err := validResponse.VisitTestAdminWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAlertIncidents operation middleware
+func (sh *strictHandler) GetAlertIncidents(w http.ResponseWriter, r *http.Request, params GetAlertIncidentsParams) {
+	var request GetAlertIncidentsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAlertIncidents(ctx, request.(GetAlertIncidentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAlertIncidents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAlertIncidentsResponseObject); ok {
+		if err := validResponse.VisitGetAlertIncidentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAlerts operation middleware
+func (sh *strictHandler) GetAlerts(w http.ResponseWriter, r *http.Request) {
+	var request GetAlertsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAlerts(ctx, request.(GetAlertsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAlerts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAlertsResponseObject); ok {
+		if err := validResponse.VisitGetAlertsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAlerts operation middleware
+func (sh *strictHandler) PostAlerts(w http.ResponseWriter, r *http.Request) {
+	var request PostAlertsRequestObject
+
+	var body PostAlertsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAlerts(ctx, request.(PostAlertsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAlerts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAlertsResponseObject); ok {
+		if err := validResponse.VisitPostAlertsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAlert operation middleware
+func (sh *strictHandler) DeleteAlert(w http.ResponseWriter, r *http.Request, id ID) {
+	var request DeleteAlertRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAlert(ctx, request.(DeleteAlertRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAlert")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAlertResponseObject); ok {
+		if err := validResponse.VisitDeleteAlertResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAlert operation middleware
+func (sh *strictHandler) GetAlert(w http.ResponseWriter, r *http.Request, id ID) {
+	var request GetAlertRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAlert(ctx, request.(GetAlertRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAlert")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAlertResponseObject); ok {
+		if err := validResponse.VisitGetAlertResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAlert operation middleware
+func (sh *strictHandler) PutAlert(w http.ResponseWriter, r *http.Request, id ID) {
+	var request PutAlertRequestObject
+
+	request.Id = id
+
+	var body PutAlertJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAlert(ctx, request.(PutAlertRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAlert")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAlertResponseObject); ok {
+		if err := validResponse.VisitPutAlertResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -138,6 +138,123 @@ func (e AdminSettingsInputRequireTwoFactor) Valid() bool {
 	}
 }
 
+// Defines values for AlertIncidentEndReason.
+const (
+	AlertChanged    AlertIncidentEndReason = "alert_changed"
+	AlertDeleted    AlertIncidentEndReason = "alert_deleted"
+	AlertPaused     AlertIncidentEndReason = "alert_paused"
+	Deleted         AlertIncidentEndReason = "deleted"
+	NoLongerMatches AlertIncidentEndReason = "no_longer_matches"
+	Recovered       AlertIncidentEndReason = "recovered"
+	Stopped         AlertIncidentEndReason = "stopped"
+)
+
+// Valid indicates whether the value is a known member of the AlertIncidentEndReason enum.
+func (e AlertIncidentEndReason) Valid() bool {
+	switch e {
+	case AlertChanged:
+		return true
+	case AlertDeleted:
+		return true
+	case AlertPaused:
+		return true
+	case Deleted:
+		return true
+	case NoLongerMatches:
+		return true
+	case Recovered:
+		return true
+	case Stopped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AlertMetric.
+const (
+	NodeCPU          AlertMetric = "node_cpu"
+	NodeMemory       AlertMetric = "node_memory"
+	ServerCPU        AlertMetric = "server_cpu"
+	ServerDiskFull   AlertMetric = "server_disk_full"
+	ServerDiskRead   AlertMetric = "server_disk_read"
+	ServerDiskWrite  AlertMetric = "server_disk_write"
+	ServerMemory     AlertMetric = "server_memory"
+	ServerNetworkIn  AlertMetric = "server_network_in"
+	ServerNetworkOut AlertMetric = "server_network_out"
+	StorageFull      AlertMetric = "storage_full"
+)
+
+// Valid indicates whether the value is a known member of the AlertMetric enum.
+func (e AlertMetric) Valid() bool {
+	switch e {
+	case NodeCPU:
+		return true
+	case NodeMemory:
+		return true
+	case ServerCPU:
+		return true
+	case ServerDiskFull:
+		return true
+	case ServerDiskRead:
+		return true
+	case ServerDiskWrite:
+		return true
+	case ServerMemory:
+		return true
+	case ServerNetworkIn:
+		return true
+	case ServerNetworkOut:
+		return true
+	case StorageFull:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AlertRemind.
+const (
+	Daily  AlertRemind = "daily"
+	Hourly AlertRemind = "hourly"
+	Never  AlertRemind = "never"
+)
+
+// Valid indicates whether the value is a known member of the AlertRemind enum.
+func (e AlertRemind) Valid() bool {
+	switch e {
+	case Daily:
+		return true
+	case Hourly:
+		return true
+	case Never:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AlertScope.
+const (
+	All    AlertScope = "all"
+	Chosen AlertScope = "chosen"
+	Label  AlertScope = "label"
+)
+
+// Valid indicates whether the value is a known member of the AlertScope enum.
+func (e AlertScope) Valid() bool {
+	switch e {
+	case All:
+		return true
+	case Chosen:
+		return true
+	case Label:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuditActorKind.
 const (
 	AuditActorKindSystem AuditActorKind = "system"
@@ -164,6 +281,9 @@ const (
 	AuditEventAPITokenCreate                AuditEvent = "api_token.create"
 	AuditEventAPITokenDelete                AuditEvent = "api_token.delete"
 	AuditEventActionRun                     AuditEvent = "action.run"
+	AuditEventAlertCreate                   AuditEvent = "alert.create"
+	AuditEventAlertDelete                   AuditEvent = "alert.delete"
+	AuditEventAlertUpdate                   AuditEvent = "alert.update"
 	AuditEventAuditLogExport                AuditEvent = "audit_log.export"
 	AuditEventBackupCreate                  AuditEvent = "backup.create"
 	AuditEventBackupDelete                  AuditEvent = "backup.delete"
@@ -284,6 +404,12 @@ func (e AuditEvent) Valid() bool {
 	case AuditEventAPITokenDelete:
 		return true
 	case AuditEventActionRun:
+		return true
+	case AuditEventAlertCreate:
+		return true
+	case AuditEventAlertDelete:
+		return true
+	case AuditEventAlertUpdate:
 		return true
 	case AuditEventAuditLogExport:
 		return true
@@ -553,6 +679,7 @@ func (e AuditOutcome) Valid() bool {
 const (
 	AuditTopicAPIToken           AuditTopic = "api_token"
 	AuditTopicAction             AuditTopic = "action"
+	AuditTopicAlert              AuditTopic = "alert"
 	AuditTopicAuditLog           AuditTopic = "audit_log"
 	AuditTopicBackup             AuditTopic = "backup"
 	AuditTopicEmailSettings      AuditTopic = "email_settings"
@@ -588,6 +715,8 @@ func (e AuditTopic) Valid() bool {
 	case AuditTopicAPIToken:
 		return true
 	case AuditTopicAction:
+		return true
+	case AuditTopicAlert:
 		return true
 	case AuditTopicAuditLog:
 		return true
@@ -1624,6 +1753,130 @@ type AdminUserInput struct {
 	Email   string `json:"email"`
 	IsAdmin bool   `json:"is_admin"`
 	Name    string `json:"name"`
+}
+
+// Alert defines model for Alert.
+type Alert struct {
+	// ActiveCount How many of them are over the limit now
+	ActiveCount int `json:"active_count"`
+
+	// Covered How many servers it covers now
+	Covered    int       `json:"covered"`
+	CreatedAt  time.Time `json:"created_at"`
+	Enabled    bool      `json:"enabled"`
+	ForMinutes int       `json:"for_minutes"`
+	ID         int64     `json:"id"`
+	Limit      int       `json:"limit"`
+
+	// Metric What is watched. CPU, memory and disk full are in %, network in and out in Mbit/s, disk read and write in MB/s.
+	Metric     AlertMetric      `json:"metric"`
+	Name       string           `json:"name"`
+	Recipients []AlertRecipient `json:"recipients"`
+
+	// Remind How often to email again while it is over the limit
+	Remind AlertRemind `json:"remind"`
+
+	// Scope Everything
+	Scope    AlertScope `json:"scope"`
+	Selector string     `json:"selector"`
+	Targets  []string   `json:"targets"`
+}
+
+// AlertIncident defines model for AlertIncident.
+type AlertIncident struct {
+	// AlertID The alert may have been deleted since
+	AlertID   int64  `json:"alert_id"`
+	AlertName string `json:"alert_name"`
+
+	// Detail The mount point for a full disk
+	Detail     string                  `json:"detail"`
+	EndReason  *AlertIncidentEndReason `json:"end_reason"`
+	EndedAt    *time.Time              `json:"ended_at"`
+	ForMinutes int                     `json:"for_minutes"`
+	ID         int64                   `json:"id"`
+	Limit      int                     `json:"limit"`
+
+	// Metric What is watched. CPU, memory and disk full are in %, network in and out in Mbit/s, disk read and write in MB/s.
+	Metric AlertMetric `json:"metric"`
+
+	// Peak The highest reading since it triggered
+	Peak float64 `json:"peak"`
+
+	// StartedAt When it first went over the limit
+	StartedAt time.Time `json:"started_at"`
+
+	// Target What went over the limit
+	Target string `json:"target"`
+
+	// TargetName Its name at the time
+	TargetName string `json:"target_name"`
+
+	// Value The last reading
+	Value float64 `json:"value"`
+}
+
+// AlertIncidentEndReason defines model for AlertIncident.EndReason.
+type AlertIncidentEndReason string
+
+// AlertIncidents defines model for AlertIncidents.
+type AlertIncidents struct {
+	Incidents []AlertIncident `json:"incidents"`
+
+	// NextBefore Pass as before to get the next page. Null on the last one.
+	NextBefore *int64 `json:"next_before"`
+}
+
+// AlertInput defines model for AlertInput.
+type AlertInput struct {
+	// Enabled False pauses it
+	Enabled bool `json:"enabled"`
+
+	// ForMinutes How long it has to stay above the limit: 5, 10, 30 or 60. 0 for disk and storage full, which trigger at once.
+	ForMinutes int `json:"for_minutes"`
+
+	// Limit It triggers above this. 1 to 100 for %
+	Limit int `json:"limit"`
+
+	// Metric What is watched. CPU, memory and disk full are in %, network in and out in Mbit/s, disk read and write in MB/s.
+	Metric AlertMetric `json:"metric"`
+	Name   string      `json:"name"`
+
+	// Recipients User IDs of project members to email
+	Recipients []int64 `json:"recipients"`
+
+	// Remind How often to email again while it is over the limit
+	Remind AlertRemind `json:"remind"`
+
+	// Scope Everything
+	Scope AlertScope `json:"scope"`
+
+	// Selector With scope label: comma-separated terms such as env=prod
+	Selector *string `json:"selector,omitempty"`
+
+	// Targets With scope chosen: what to watch, such as server:12
+	Targets *[]string `json:"targets,omitempty"`
+}
+
+// AlertMetric What is watched. CPU, memory and disk full are in %, network in and out in Mbit/s, disk read and write in MB/s.
+type AlertMetric string
+
+// AlertRecipient defines model for AlertRecipient.
+type AlertRecipient struct {
+	// Email Null with read-only access
+	Email *string `json:"email"`
+	ID    int64   `json:"id"`
+	Name  string  `json:"name"`
+}
+
+// AlertRemind How often to email again while it is over the limit
+type AlertRemind string
+
+// AlertScope Everything
+type AlertScope string
+
+// Alerts defines model for Alerts.
+type Alerts struct {
+	Alerts []Alert `json:"alerts"`
 }
 
 // APIToken defines model for ApiToken.
@@ -3387,6 +3640,15 @@ type CatalogLocationID = int64
 // ID defines model for ID.
 type ID = int64
 
+// IncidentActive defines model for IncidentActive.
+type IncidentActive = bool
+
+// IncidentBefore defines model for IncidentBefore.
+type IncidentBefore = int64
+
+// IncidentLimit defines model for IncidentLimit.
+type IncidentLimit = int
+
 // Page defines model for Page.
 type Page = int
 
@@ -3561,6 +3823,21 @@ type GetAdminWebhookDeliveriesParams struct {
 	// Before Only deliveries with a smaller id; pass next_before to get the next page
 	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
 	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetAlertIncidentsParams defines parameters for GetAlertIncidents.
+type GetAlertIncidentsParams struct {
+	// Active true for what is over its limit now, false for what has ended
+	Active *IncidentActive `form:"active,omitempty" json:"active,omitempty"`
+
+	// ServerID Only this server's
+	ServerID *int64 `form:"server_id,omitempty" json:"server_id,omitempty"`
+
+	// Before The next_before of the last page
+	Before *IncidentBefore `form:"before,omitempty" json:"before,omitempty"`
+
+	// Limit 1 to 100, 50 when left out
+	Limit *IncidentLimit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // PostAuthLoginJSONBody defines parameters for PostAuthLogin.
@@ -4036,6 +4313,12 @@ type PostAdminWebhooksJSONRequestBody = WebhookInput
 
 // PutAdminWebhookJSONRequestBody defines body for PutAdminWebhook for application/json ContentType.
 type PutAdminWebhookJSONRequestBody = WebhookInput
+
+// PostAlertsJSONRequestBody defines body for PostAlerts for application/json ContentType.
+type PostAlertsJSONRequestBody = AlertInput
+
+// PutAlertJSONRequestBody defines body for PutAlert for application/json ContentType.
+type PutAlertJSONRequestBody = AlertInput
 
 // PostAuthLoginJSONRequestBody defines body for PostAuthLogin for application/json ContentType.
 type PostAuthLoginJSONRequestBody PostAuthLoginJSONBody

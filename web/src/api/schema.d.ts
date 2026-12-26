@@ -1622,6 +1622,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the project's alerts */
+        get: operations["getAlerts"];
+        put?: never;
+        /** Add an alert */
+        post: operations["postAlerts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        /** Get an alert */
+        get: operations["getAlert"];
+        /** Change an alert; a new metric, limit, time or choice of servers starts it over */
+        put: operations["putAlert"];
+        post?: never;
+        /** Delete an alert; its history stays for 30 days */
+        delete: operations["deleteAlert"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert_incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List when alerts were triggered, newest first */
+        get: operations["getAlertIncidents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/firewalls": {
         parameters: {
             query?: never;
@@ -3125,7 +3181,7 @@ export interface components {
             password: string;
         };
         /** @enum {string} */
-        AuditEvent: "server.create" | "server.update" | "server.delete" | "server.rebuild" | "server.change_type" | "server.start" | "server.stop" | "server.shutdown" | "server.reboot" | "server.reset" | "server.reset_password" | "server.enter_rescue" | "server.exit_rescue" | "server.attach_network" | "server.detach_network" | "server.sync_firewalls" | "server.console_open" | "volume.create" | "volume.update" | "volume.delete" | "volume.attach" | "volume.detach" | "volume.resize" | "snapshot.create" | "snapshot.import" | "snapshot.update" | "snapshot.delete" | "snapshot.cancel_upload" | "backup.create" | "backup.restore" | "backup.delete" | "floating_ip.create" | "floating_ip.update" | "floating_ip.delete" | "floating_ip.assign" | "floating_ip.unassign" | "primary_ip.create" | "primary_ip.update" | "primary_ip.delete" | "primary_ip.assign" | "primary_ip.unassign" | "network.create" | "network.update" | "network.delete" | "firewall.create" | "firewall.update" | "firewall.delete" | "firewall.set_rules" | "firewall.apply" | "firewall.remove" | "ssh_key.create" | "ssh_key.update" | "ssh_key.delete" | "api_token.create" | "api_token.delete" | "project.create" | "project.update" | "project.delete" | "project.quota_update" | "member.add" | "member.update" | "member.remove" | "invite.create" | "invite.revoke" | "invite.accept" | "webhook.create" | "webhook.update" | "webhook.delete" | "webhook.rotate_secret" | "webhook.test" | "session.login" | "session.logout" | "user.create" | "user.update" | "user.delete" | "user.password_change" | "user.password_reset" | "user.totp_enable" | "user.totp_disable" | "user.email_verify" | "user.sso_connect" | "user.sso_disconnect" | "passkey.create" | "passkey.update" | "passkey.delete" | "settings.update" | "email_settings.update" | "email_settings.delete" | "sso_settings.update" | "sso_settings.delete" | "location.create" | "location.update" | "location.delete" | "location.sync_nodes" | "node.update" | "location_enrollment.create" | "location_enrollment.delete" | "location_enrollment.token_create" | "location_enrollment.finish" | "server_type.create" | "server_type.update" | "server_type.delete" | "image.create" | "image.update" | "image.delete" | "os_template.enable" | "os_template.refresh" | "os_template.disable" | "ip_pool.create" | "ip_pool.update" | "ip_pool.delete" | "action.run" | "audit_log.export";
+        AuditEvent: "server.create" | "server.update" | "server.delete" | "server.rebuild" | "server.change_type" | "server.start" | "server.stop" | "server.shutdown" | "server.reboot" | "server.reset" | "server.reset_password" | "server.enter_rescue" | "server.exit_rescue" | "server.attach_network" | "server.detach_network" | "server.sync_firewalls" | "server.console_open" | "volume.create" | "volume.update" | "volume.delete" | "volume.attach" | "volume.detach" | "volume.resize" | "snapshot.create" | "snapshot.import" | "snapshot.update" | "snapshot.delete" | "snapshot.cancel_upload" | "backup.create" | "backup.restore" | "backup.delete" | "floating_ip.create" | "floating_ip.update" | "floating_ip.delete" | "floating_ip.assign" | "floating_ip.unassign" | "primary_ip.create" | "primary_ip.update" | "primary_ip.delete" | "primary_ip.assign" | "primary_ip.unassign" | "network.create" | "network.update" | "network.delete" | "firewall.create" | "firewall.update" | "firewall.delete" | "firewall.set_rules" | "firewall.apply" | "firewall.remove" | "ssh_key.create" | "ssh_key.update" | "ssh_key.delete" | "api_token.create" | "api_token.delete" | "project.create" | "project.update" | "project.delete" | "project.quota_update" | "member.add" | "member.update" | "member.remove" | "invite.create" | "invite.revoke" | "invite.accept" | "alert.create" | "alert.update" | "alert.delete" | "webhook.create" | "webhook.update" | "webhook.delete" | "webhook.rotate_secret" | "webhook.test" | "session.login" | "session.logout" | "user.create" | "user.update" | "user.delete" | "user.password_change" | "user.password_reset" | "user.totp_enable" | "user.totp_disable" | "user.email_verify" | "user.sso_connect" | "user.sso_disconnect" | "passkey.create" | "passkey.update" | "passkey.delete" | "settings.update" | "email_settings.update" | "email_settings.delete" | "sso_settings.update" | "sso_settings.delete" | "location.create" | "location.update" | "location.delete" | "location.sync_nodes" | "node.update" | "location_enrollment.create" | "location_enrollment.delete" | "location_enrollment.token_create" | "location_enrollment.finish" | "server_type.create" | "server_type.update" | "server_type.delete" | "image.create" | "image.update" | "image.delete" | "os_template.enable" | "os_template.refresh" | "os_template.disable" | "ip_pool.create" | "ip_pool.update" | "ip_pool.delete" | "action.run" | "audit_log.export";
         /** @enum {string} */
         AuditActorKind: "user" | "token" | "system";
         /** @enum {string} */
@@ -3193,7 +3249,116 @@ export interface components {
          * @description The part of an event name before the dot. A webhook that follows a topic gets every event in it.
          * @enum {string}
          */
-        AuditTopic: "server" | "volume" | "snapshot" | "backup" | "floating_ip" | "primary_ip" | "network" | "firewall" | "ssh_key" | "api_token" | "project" | "member" | "invite" | "webhook" | "session" | "user" | "passkey" | "settings" | "email_settings" | "sso_settings" | "location" | "node" | "location_enrollment" | "server_type" | "image" | "os_template" | "ip_pool" | "action" | "audit_log";
+        AuditTopic: "server" | "volume" | "snapshot" | "backup" | "floating_ip" | "primary_ip" | "network" | "firewall" | "ssh_key" | "api_token" | "project" | "member" | "invite" | "alert" | "webhook" | "session" | "user" | "passkey" | "settings" | "email_settings" | "sso_settings" | "location" | "node" | "location_enrollment" | "server_type" | "image" | "os_template" | "ip_pool" | "action" | "audit_log";
+        /**
+         * @description What is watched. CPU, memory and disk full are in %, network in and out in Mbit/s, disk read and write in MB/s.
+         * @enum {string}
+         */
+        AlertMetric: "server_cpu" | "server_memory" | "server_network_in" | "server_network_out" | "server_disk_read" | "server_disk_write" | "server_disk_full" | "node_cpu" | "node_memory" | "storage_full";
+        /**
+         * @description Everything
+         * @enum {string}
+         */
+        AlertScope: "all" | "label" | "chosen";
+        /**
+         * @description How often to email again while it is over the limit
+         * @enum {string}
+         */
+        AlertRemind: "never" | "hourly" | "daily";
+        AlertInput: {
+            name: string;
+            metric: components["schemas"]["AlertMetric"];
+            /** @description It triggers above this. 1 to 100 for % */
+            limit: number;
+            /** @description How long it has to stay above the limit: 5, 10, 30 or 60. 0 for disk and storage full, which trigger at once. */
+            for_minutes: number;
+            scope: components["schemas"]["AlertScope"];
+            /** @description With scope label: comma-separated terms such as env=prod */
+            selector?: string;
+            /** @description With scope chosen: what to watch, such as server:12 */
+            targets?: string[];
+            remind: components["schemas"]["AlertRemind"];
+            /** @description User IDs of project members to email */
+            recipients: number[];
+            /** @description False pauses it */
+            enabled: boolean;
+        };
+        AlertRecipient: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @description Null with read-only access */
+            email: string | null;
+        };
+        Alert: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            created_at: string;
+            name: string;
+            metric: components["schemas"]["AlertMetric"];
+            limit: number;
+            for_minutes: number;
+            scope: components["schemas"]["AlertScope"];
+            selector: string;
+            targets: string[];
+            remind: components["schemas"]["AlertRemind"];
+            recipients: components["schemas"]["AlertRecipient"][];
+            enabled: boolean;
+            /** @description How many servers it covers now */
+            covered: number;
+            /** @description How many of them are over the limit now */
+            active_count: number;
+        };
+        Alerts: {
+            alerts: components["schemas"]["Alert"][];
+        };
+        AlertIncident: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description The alert may have been deleted since
+             */
+            alert_id: number;
+            alert_name: string;
+            metric: components["schemas"]["AlertMetric"];
+            limit: number;
+            for_minutes: number;
+            /** @description What went over the limit */
+            target: string;
+            /** @description Its name at the time */
+            target_name: string;
+            /** @description The mount point for a full disk */
+            detail: string;
+            /**
+             * Format: double
+             * @description The last reading
+             */
+            value: number;
+            /**
+             * Format: double
+             * @description The highest reading since it triggered
+             */
+            peak: number;
+            /**
+             * Format: date-time
+             * @description When it first went over the limit
+             */
+            started_at: string;
+            /** Format: date-time */
+            ended_at: string | null;
+            /** @enum {string|null} */
+            end_reason: "recovered" | "stopped" | "deleted" | "no_longer_matches" | "alert_changed" | "alert_paused" | "alert_deleted" | null;
+        };
+        AlertIncidents: {
+            incidents: components["schemas"]["AlertIncident"][];
+            /**
+             * Format: int64
+             * @description Pass as before to get the next page. Null on the last one.
+             */
+            next_before: number | null;
+        };
         Webhook: {
             /** Format: int64 */
             id: number;
@@ -4508,6 +4673,12 @@ export interface components {
     parameters: {
         ID: number;
         ProjectID: number;
+        /** @description true for what is over its limit now, false for what has ended */
+        IncidentActive: boolean;
+        /** @description The next_before of the last page */
+        IncidentBefore: number;
+        /** @description 1 to 100, 50 when left out */
+        IncidentLimit: number;
         WebhookID: number;
         /** @description Only these events, such as server.create; repeat the parameter for more */
         AuditByEvent: string[];
@@ -7935,6 +8106,171 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alerts"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    postAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAlertIncidents: {
+        parameters: {
+            query?: {
+                /** @description true for what is over its limit now, false for what has ended */
+                active?: components["parameters"]["IncidentActive"];
+                /** @description Only this server's */
+                server_id?: number;
+                /** @description The next_before of the last page */
+                before?: components["parameters"]["IncidentBefore"];
+                /** @description 1 to 100, 50 when left out */
+                limit?: components["parameters"]["IncidentLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertIncidents"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

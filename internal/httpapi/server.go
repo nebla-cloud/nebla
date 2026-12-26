@@ -29,6 +29,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nebla-cloud/nebla/internal/alerts"
 	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/apigen"
 	"github.com/nebla-cloud/nebla/internal/auth"
@@ -121,6 +122,7 @@ type server struct {
 	console     *console.Service
 	enroll      *enroll.Service
 	webhooks    *webhooks.Service
+	alerts      *alerts.Service
 	loginLimit  *ratelimit.Limiter
 	mailLimit   *ratelimit.Limiter
 	mailIPLimit *ratelimit.Limiter
@@ -244,6 +246,7 @@ func New(deps Deps) http.Handler {
 		primaryIPs:  newPrimaryIPs(deps, proj, log),
 		enroll:      deps.Enroll,
 		webhooks:    webhooks.New(webhooks.Options{Ent: deps.Ent, Box: box}),
+		alerts:      alerts.New(deps.Ent),
 		mailIPLimit: ratelimit.New(rate.Every(10*time.Second), 10),
 		mailLimit:   ratelimit.New(rate.Every(time.Minute), 2),
 		resetLimit:  newResetLimiter(),

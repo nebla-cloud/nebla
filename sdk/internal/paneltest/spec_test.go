@@ -266,6 +266,9 @@ var calls = map[string]call{
 // nonOperationFixtures are testdata files used by client unit tests, not by an operation.
 var nonOperationFixtures = []string{"client_ok", "error_not_found"}
 
+// withoutSDK are project operations the SDK leaves out for now, because their API is still new.
+var withoutSDK = []string{"getAlerts", "postAlerts", "getAlert", "putAlert", "deleteAlert", "getAlertIncidents"}
+
 func loadSpec(t *testing.T) *openapi3.T {
 	t.Helper()
 	doc, err := openapi3.NewLoader().LoadFromFile(specPath)
@@ -287,6 +290,10 @@ func projectOperations(doc *openapi3.T) map[string]bool {
 
 func TestSpecCoverage(t *testing.T) {
 	want := projectOperations(loadSpec(t))
+	for _, id := range withoutSDK {
+		assert.True(t, want[id], "%s is left out of the SDK but isn't a project operation", id)
+		delete(want, id)
+	}
 	var missing, extra []string
 	for id := range want {
 		if calls[id] == nil {

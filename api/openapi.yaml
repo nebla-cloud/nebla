@@ -2291,6 +2291,109 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /alerts:
+    get:
+      operationId: getAlerts
+      x-nebla-scope: project
+      summary: List the project's alerts
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Alerts" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: postAlerts
+      x-nebla-scope: project
+      summary: Add an alert
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlertInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Alert" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /alerts/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      operationId: getAlert
+      x-nebla-scope: project
+      summary: Get an alert
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Alert" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: putAlert
+      x-nebla-scope: project
+      summary: Change an alert; a new metric, limit, time or choice of servers starts it over
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlertInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Alert" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteAlert
+      x-nebla-scope: project
+      summary: Delete an alert; its history stays for 30 days
+      responses:
+        "204": { description: No content }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /alert_incidents:
+    get:
+      operationId: getAlertIncidents
+      x-nebla-scope: project
+      summary: List when alerts were triggered, newest first
+      parameters:
+        - $ref: "#/components/parameters/IncidentActive"
+        - name: server_id
+          in: query
+          description: Only this server's
+          schema: { type: integer, format: int64 }
+        - $ref: "#/components/parameters/IncidentBefore"
+        - $ref: "#/components/parameters/IncidentLimit"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertIncidents" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /firewalls:
     get:
       operationId: getFirewalls
@@ -4538,6 +4641,21 @@ components:
       in: path
       required: true
       schema: { type: integer, format: int64 }
+    IncidentActive:
+      name: active
+      in: query
+      description: true for what is over its limit now, false for what has ended
+      schema: { type: boolean }
+    IncidentBefore:
+      name: before
+      in: query
+      description: The next_before of the last page
+      schema: { type: integer, format: int64 }
+    IncidentLimit:
+      name: limit
+      in: query
+      description: 1 to 100, 50 when left out
+      schema: { type: integer }
     WebhookID:
       name: webhook_id
       in: path
@@ -4907,6 +5025,9 @@ components:
         - invite.create
         - invite.revoke
         - invite.accept
+        - alert.create
+        - alert.update
+        - alert.delete
         - webhook.create
         - webhook.update
         - webhook.delete
@@ -5005,7 +5126,82 @@ components:
     AuditTopic:
       type: string
       description: The part of an event name before the dot. A webhook that follows a topic gets every event in it.
-      enum: [server, volume, snapshot, backup, floating_ip, primary_ip, network, firewall, ssh_key, api_token, project, member, invite, webhook, session, user, passkey, settings, email_settings, sso_settings, location, node, location_enrollment, server_type, image, os_template, ip_pool, action, audit_log]
+      enum: [server, volume, snapshot, backup, floating_ip, primary_ip, network, firewall, ssh_key, api_token, project, member, invite, alert, webhook, session, user, passkey, settings, email_settings, sso_settings, location, node, location_enrollment, server_type, image, os_template, ip_pool, action, audit_log]
+    AlertMetric:
+      type: string
+      description: >-
+        What is watched. CPU, memory and disk full are in %, network in and out in Mbit/s, disk read and write in MB/s.
+      enum: [server_cpu, server_memory, server_network_in, server_network_out, server_disk_read, server_disk_write, server_disk_full, node_cpu, node_memory, storage_full]
+    AlertScope: { type: string, enum: [all, label, chosen], description: Everything, the servers that match selector, or the ones in targets }
+    AlertRemind: { type: string, enum: [never, hourly, daily], description: How often to email again while it is over the limit }
+    AlertInput:
+      type: object
+      required: [name, metric, limit, for_minutes, scope, remind, recipients, enabled]
+      properties:
+        name: { type: string }
+        metric: { $ref: "#/components/schemas/AlertMetric" }
+        limit: { type: integer, description: It triggers above this. 1 to 100 for %, 1 to 1000000 for the rest. }
+        for_minutes: { type: integer, description: "How long it has to stay above the limit: 5, 10, 30 or 60. 0 for disk and storage full, which trigger at once." }
+        scope: { $ref: "#/components/schemas/AlertScope" }
+        selector: { type: string, description: "With scope label: comma-separated terms such as env=prod" }
+        targets: { type: array, items: { type: string }, description: "With scope chosen: what to watch, such as server:12" }
+        remind: { $ref: "#/components/schemas/AlertRemind" }
+        recipients: { type: array, items: { type: integer, format: int64 }, description: User IDs of project members to email }
+        enabled: { type: boolean, description: False pauses it }
+    AlertRecipient:
+      type: object
+      required: [id, name, email]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        email: { type: string, nullable: true, description: Null with read-only access }
+    Alert:
+      type: object
+      required: [id, created_at, name, metric, limit, for_minutes, scope, selector, targets, remind, recipients, enabled, covered, active_count]
+      properties:
+        id: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+        name: { type: string }
+        metric: { $ref: "#/components/schemas/AlertMetric" }
+        limit: { type: integer }
+        for_minutes: { type: integer }
+        scope: { $ref: "#/components/schemas/AlertScope" }
+        selector: { type: string }
+        targets: { type: array, items: { type: string } }
+        remind: { $ref: "#/components/schemas/AlertRemind" }
+        recipients: { type: array, items: { $ref: "#/components/schemas/AlertRecipient" } }
+        enabled: { type: boolean }
+        covered: { type: integer, description: How many servers it covers now }
+        active_count: { type: integer, description: How many of them are over the limit now }
+    Alerts:
+      type: object
+      required: [alerts]
+      properties:
+        alerts: { type: array, items: { $ref: "#/components/schemas/Alert" } }
+    AlertIncident:
+      type: object
+      required: [id, alert_id, alert_name, metric, limit, for_minutes, target, target_name, detail, value, peak, started_at, ended_at, end_reason]
+      properties:
+        id: { type: integer, format: int64 }
+        alert_id: { type: integer, format: int64, description: The alert may have been deleted since }
+        alert_name: { type: string }
+        metric: { $ref: "#/components/schemas/AlertMetric" }
+        limit: { type: integer }
+        for_minutes: { type: integer }
+        target: { type: string, description: What went over the limit, such as server:12 }
+        target_name: { type: string, description: Its name at the time }
+        detail: { type: string, description: The mount point for a full disk, else empty }
+        value: { type: number, format: double, description: The last reading }
+        peak: { type: number, format: double, description: The highest reading since it triggered }
+        started_at: { type: string, format: date-time, description: When it first went over the limit }
+        ended_at: { type: string, format: date-time, nullable: true }
+        end_reason: { type: string, enum: [recovered, stopped, deleted, no_longer_matches, alert_changed, alert_paused, alert_deleted], nullable: true }
+    AlertIncidents:
+      type: object
+      required: [incidents, next_before]
+      properties:
+        incidents: { type: array, items: { $ref: "#/components/schemas/AlertIncident" } }
+        next_before: { type: integer, format: int64, nullable: true, description: Pass as before to get the next page. Null on the last one. }
     Webhook:
       type: object
       required: [id, created_at, name, url, topics, status, paused_reason, needs_secret, last_delivery]
