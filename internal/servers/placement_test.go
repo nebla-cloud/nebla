@@ -33,8 +33,7 @@ func online(name string, maxGiB, usedGiB, reservedGiB int64) servers.NodeLoad {
 }
 
 func TestPlaceMostFreeMemory(t *testing.T) {
-	shared := []catalog.Template{{Node: "", VMID: 9000}}
-	typ := catalog.ServerType{MemoryMB: 2048}
+	req := servers.PlaceRequest{MemoryMB: 2048, Templates: []catalog.Template{{VMID: 9000}}}
 	cases := []struct {
 		name  string
 		nodes []servers.NodeLoad
@@ -52,36 +51,31 @@ func TestPlaceMostFreeMemory(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			node, vmid, err := servers.Place(tc.nodes, shared, typ)
+			got, _, err := servers.Place(tc.nodes, req)
 			require.NoError(t, err)
-			require.Equal(t, tc.want, node)
-			require.Equal(t, 9000, vmid)
+			require.Equal(t, servers.Placement{Node: tc.want, TemplateVMID: 9000}, got)
 		})
 	}
 }
 
 func TestPlaceSkipsNodeWithoutLocalTemplate(t *testing.T) {
-	typ := catalog.ServerType{MemoryMB: 1024}
 	nodes := []servers.NodeLoad{online("a", 64, 1, 0), online("b", 64, 30, 0), online("c", 64, 20, 0)}
-
-	node, vmid, err := servers.Place(nodes, []catalog.Template{{Node: "b", VMID: 9100}, {Node: "c", VMID: 9200}}, typ)
-	require.NoError(t, err)
-	require.Equal(t, "c", node, "a has no template and b has less free memory")
-	require.Equal(t, 9200, vmid)
+	place := func(nodes []servers.NodeLoad, tmpls ...catalog.Template) servers.Placement {
+		got, _, err := servers.Place(nodes, servers.PlaceRequest{MemoryMB: 1024, Templates: tmpls})
+		require.NoError(t, err)
+		return got
+	}
+	require.Equal(t, servers.Placement{Node: "c", TemplateVMID: 9200},
+		place(nodes, catalog.Template{Node: "b", VMID: 9100}, catalog.Template{Node: "c", VMID: 9200}),
+		"a has no template and b has less free memory")
 
 	// A node-local template beats the shared one on that node; other nodes use the shared one.
-	node, vmid, err = servers.Place(nodes, []catalog.Template{{Node: "", VMID: 9000}, {Node: "a", VMID: 9001}}, typ)
-	require.NoError(t, err)
-	require.Equal(t, "a", node)
-	require.Equal(t, 9001, vmid)
-	node, vmid, err = servers.Place(nodes[1:], []catalog.Template{{Node: "", VMID: 9000}, {Node: "a", VMID: 9001}}, typ)
-	require.NoError(t, err)
-	require.Equal(t, "c", node)
-	require.Equal(t, 9000, vmid)
+	both := []catalog.Template{{Node: "", VMID: 9000}, {Node: "a", VMID: 9001}}
+	require.Equal(t, servers.Placement{Node: "a", TemplateVMID: 9001}, place(nodes, both...))
+	require.Equal(t, servers.Placement{Node: "c", TemplateVMID: 9000}, place(nodes[1:], both...))
 }
 
 func TestPlaceNoCapacity(t *testing.T) {
-	typ := catalog.ServerType{MemoryMB: 8192}
 	shared := []catalog.Template{{VMID: 9000}}
 	cases := map[string]struct {
 		nodes []servers.NodeLoad
@@ -95,7 +89,7 @@ func TestPlaceNoCapacity(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, _, err := servers.Place(tc.nodes, tc.tmpls, typ)
+			_, _, err := servers.Place(tc.nodes, servers.PlaceRequest{MemoryMB: 8192, Templates: tc.tmpls})
 			var e apierr.E
 			require.True(t, errors.As(err, &e), "want apierr, got %v", err)
 			require.Equal(t, http.StatusUnprocessableEntity, e.Status)
@@ -103,7 +97,71 @@ func TestPlaceNoCapacity(t *testing.T) {
 		})
 	}
 	// Exactly enough memory fits.
-	node, _, err := servers.Place([]servers.NodeLoad{online("a", 16, 4, 4)}, shared, typ)
+	got, _, err := servers.Place([]servers.NodeLoad{online("a", 16, 4, 4)}, servers.PlaceRequest{MemoryMB: 8192, Templates: shared})
 	require.NoError(t, err)
-	require.Equal(t, "a", node)
+	require.Equal(t, "a", got.Node)
+}
+
+func TestPlaceFill(t *testing.T) {
+	req := servers.PlaceRequest{Strategy: servers.StrategyFill, MemoryMB: 2048, Templates: []catalog.Template{{VMID: 9000}}}
+	got, _, err := servers.Place([]servers.NodeLoad{online("a", 64, 10, 0), online("b", 64, 60, 0), online("c", 64, 63, 0)}, req)
+	require.NoError(t, err)
+	require.Equal(t, "b", got.Node, "c is fuller but doesn't fit")
+	got, _, err = servers.Place([]servers.NodeLoad{online("pve2", 64, 10, 0), online("pve1", 64, 10, 0)}, req)
+	require.NoError(t, err)
+	require.Equal(t, "pve1", got.Node)
+}
+
+func TestPlaceMemoryLimit(t *testing.T) {
+	req := servers.PlaceRequest{MemoryMB: 4096, Templates: []catalog.Template{{VMID: 9000}}}
+	node := func(maxGiB, usedGiB, promisedGiB int64, limit int) []servers.NodeLoad {
+		n := online("a", maxGiB, usedGiB, 0)
+		n.Promised, n.MemoryLimit = promisedGiB*gib, limit
+		return []servers.NodeLoad{n}
+	}
+	for _, tc := range []struct {
+		name  string
+		nodes []servers.NodeLoad
+		why   string // "" means it fits
+	}{
+		{"no limit ignores promised", node(40, 4, 100, 0), ""},
+		{"exactly at the limit", node(40, 4, 32, 90), ""},
+		{"over the limit", node(40, 4, 33, 90), "memory limit"},
+		{"already over a new limit", node(40, 4, 39, 50), "memory limit"},
+		{"above 100 percent allows more", node(40, 4, 50, 150), ""},
+		{"measured check still applies", node(40, 38, 10, 400), "not enough memory"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, rejects, err := servers.Place(tc.nodes, req)
+			if tc.why == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.Error(t, err)
+			require.Equal(t, []servers.Reject{{Node: "a", Reason: tc.why}}, rejects)
+		})
+	}
+}
+
+func TestPlaceDisk(t *testing.T) {
+	req := servers.PlaceRequest{MemoryMB: 1024, DiskGB: 20, Templates: []catalog.Template{{VMID: 9000}}}
+	disk := func(n servers.NodeLoad, gb int64) servers.NodeLoad { n.DiskFree = new(gb * gib); return n }
+	got, rejects, err := servers.Place([]servers.NodeLoad{disk(online("a", 64, 0, 0), 19), disk(online("b", 64, 50, 0), 20)}, req)
+	require.NoError(t, err)
+	require.Equal(t, "b", got.Node)
+	require.Equal(t, []servers.Reject{{Node: "a", Reason: "not enough disk"}}, rejects)
+	got, _, err = servers.Place([]servers.NodeLoad{online("a", 64, 0, 0)}, req)
+	require.NoError(t, err)
+	require.Equal(t, "a", got.Node, "unknown disk space doesn't block")
+}
+
+func TestPlaceRejectOrder(t *testing.T) {
+	off := online("a", 64, 0, 0)
+	off.Enabled = false
+	gone := online("b", 64, 0, 0)
+	gone.Status = "offline"
+	_, rejects, err := servers.Place([]servers.NodeLoad{off, gone, online("c", 64, 0, 0), online("d", 2, 2, 0)},
+		servers.PlaceRequest{MemoryMB: 1024, Templates: []catalog.Template{{Node: "d", VMID: 9000}}})
+	require.Error(t, err)
+	require.Equal(t, []servers.Reject{{"a", "disabled"}, {"b", "offline"}, {"c", "no template"}, {"d", "not enough memory"}}, rejects)
 }

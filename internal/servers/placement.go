@@ -16,61 +16,115 @@
 package servers
 
 import (
+	"cmp"
 	"net/http"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 )
 
-// NodeLoad is a node's memory picture; Reserved is the memory of panel servers placed on it. All in bytes.
+// Placement strategies of a location.
+const (
+	StrategySpread = "spread"
+	StrategyFill   = "fill"
+)
+
+// NodeLoad is what placement knows about a node; sizes are bytes.
 type NodeLoad struct {
-	Name     string
-	Enabled  bool
-	Status   string
-	MaxMem   int64
-	Mem      int64
+	Name    string
+	Enabled bool
+	Status  string
+	MaxMem  int64
+	Mem     int64
+	// Reserved is the memory of panel servers placed here that Mem doesn't show yet.
 	Reserved int64
+	// Promised is the full memory of every panel server here, running or not.
+	Promised int64
+	// MemoryLimit caps Promised as a percentage of MaxMem; 0 means no limit.
+	MemoryLimit int
+	// DiskFree is the room left for a new disk; nil when unknown, which never blocks the node.
+	DiskFree *int64
 }
 
 func (n NodeLoad) free() int64 { return n.MaxMem - n.Mem - n.Reserved }
 
-var errNoCapacity = apierr.New(http.StatusUnprocessableEntity, "resource_unavailable", "no node in this location has capacity for this server")
+// PlaceRequest is what a new server needs; an empty Strategy means StrategySpread.
+type PlaceRequest struct {
+	Strategy  string
+	MemoryMB  int
+	DiskGB    int
+	Templates []catalog.Template
+}
 
-// Place picks the usable node with a template and the most free memory; a node's own template beats a shared one.
-func Place(nodes []NodeLoad, tmpls []catalog.Template, t catalog.ServerType) (string, int, error) {
+type Placement struct {
+	Node         string
+	TemplateVMID int
+}
+
+// Reject says why a node was passed over; it is for admins only.
+type Reject struct{ Node, Reason string }
+
+var errNoCapacity = apierr.New(http.StatusUnprocessableEntity, "resource_unavailable", "no host in this location has room for this server")
+
+// template is the VMID to clone on node, or 0; a node's own template beats a shared one.
+func (r PlaceRequest) template(node string) int {
 	shared := 0
-	local := map[string]int{}
-	for _, tp := range tmpls {
-		switch {
-		case tp.Node == "":
-			if shared == 0 {
-				shared = tp.VMID
-			}
-		case local[tp.Node] == 0:
-			local[tp.Node] = tp.VMID
+	for _, t := range r.Templates {
+		if t.Node == node {
+			return t.VMID
+		}
+		if t.Node == "" && shared == 0 {
+			shared = t.VMID
 		}
 	}
-	need := int64(t.MemoryMB) << 20
+	return shared
+}
+
+// reject is why n can't take the server, or "" when it fits.
+func (r PlaceRequest) reject(n NodeLoad) string {
+	need := int64(r.MemoryMB) << 20
+	switch {
+	case !n.Enabled:
+		return "disabled"
+	case n.Status != "online":
+		return "offline"
+	case r.template(n.Name) == 0:
+		return "no template"
+	case n.free() < need:
+		return "not enough memory"
+	case n.MemoryLimit > 0 && n.Promised+need > n.MaxMem*int64(n.MemoryLimit)/100:
+		return "memory limit"
+	case n.DiskFree != nil && *n.DiskFree < int64(r.DiskGB)<<30:
+		return "not enough disk"
+	}
+	return ""
+}
+
+// Place picks the node with the most free memory that fits, or the least when filling; ties go to the first name.
+func Place(nodes []NodeLoad, req PlaceRequest) (Placement, []Reject, error) {
+	var rejects []Reject
 	var best *NodeLoad
-	bestVMID := 0
 	for i := range nodes {
 		n := &nodes[i]
-		if !n.Enabled || n.Status != "online" || n.free() < need {
+		if why := req.reject(*n); why != "" {
+			rejects = append(rejects, Reject{Node: n.Name, Reason: why})
 			continue
 		}
-		vmid := local[n.Name]
-		if vmid == 0 {
-			vmid = shared
-		}
-		if vmid == 0 {
+		if best == nil {
+			best = n
 			continue
 		}
-		if best == nil || n.free() > best.free() || (n.free() == best.free() && n.Name < best.Name) {
-			best, bestVMID = n, vmid
+		order := cmp.Compare(best.free(), n.free())
+		if req.Strategy == StrategyFill {
+			order = -order
 		}
+		if order > 0 || order == 0 && n.Name > best.Name {
+			continue
+		}
+		best = n
 	}
 	if best == nil {
-		return "", 0, errNoCapacity
+		return Placement{}, rejects, errNoCapacity
 	}
-	return best.Name, bestVMID, nil
+	return Placement{Node: best.Name, TemplateVMID: req.template(best.Name)}, rejects, nil
 }

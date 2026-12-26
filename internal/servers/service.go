@@ -438,7 +438,7 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 				tmpls = []catalog.Template{{Node: snap.Node, VMID: *snap.Vmid}}
 				src = sourceFacts{imageID: snap.ImageID, flavor: snap.OsFlavor, version: snap.OsVersion, snapshotID: &snap.ID}
 			}
-			nodeName, vmid, err := Place(loads, tmpls, typ)
+			place, _, err := Place(loads, PlaceRequest{MemoryMB: typ.MemoryMB, DiskGB: typ.DiskGB, Templates: tmpls})
 			if errors.Is(err, errNoCapacity) && pre != nil && tmpls[0].Node != "" {
 				err = errSnapshotHostFull
 			}
@@ -449,8 +449,8 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 			if err != nil {
 				return err
 			}
-			create := etx.Server.Create().SetProjectID(projectID).SetName(in.Name).SetLocationID(loc.ID).SetNode(nodeName).
-				SetTemplateVmid(vmid).SetServerTypeID(typ.ID).SetNillableImageID(src.imageID).SetNillableSnapshotID(src.snapshotID).
+			create := etx.Server.Create().SetProjectID(projectID).SetName(in.Name).SetLocationID(loc.ID).SetNode(place.Node).
+				SetTemplateVmid(place.TemplateVMID).SetServerTypeID(typ.ID).SetNillableImageID(src.imageID).SetNillableSnapshotID(src.snapshotID).
 				SetOsFlavor(src.flavor).SetOsVersion(src.version).SetMAC(mac).SetIsoKey(newISOKey()).SetLabels(labels).
 				SetCores(typ.Cores).SetMemoryMB(typ.MemoryMB).SetDiskGB(typ.DiskGB).SetUserData(in.UserData).SetSSHKeys(keys).
 				SetDeleteProtected(in.DeleteProtected).SetRebuildProtected(in.RebuildProtected)
