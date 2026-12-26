@@ -29,10 +29,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/nebla-cloud/nebla/internal/alerts"
 	"github.com/nebla-cloud/nebla/internal/auth"
 	"github.com/nebla-cloud/nebla/internal/backups"
 	"github.com/nebla-cloud/nebla/internal/crypto"
@@ -78,6 +80,8 @@ type harnessOut struct {
 	// HoldBackups keeps new backup tasks running until ReleaseBackups: POST each.
 	HoldBackups    string `json:"hold_backups"`
 	ReleaseBackups string `json:"release_backups"`
+	// CheckAlerts sets a server's CPU, then checks alerts once a minute for some minutes ahead: POST {server_id, cpu, minutes}.
+	CheckAlerts string `json:"check_alerts"`
 	// SSO is a fake identity provider; SSOUser sets who it signs in next: POST {sub, email, name, email_verified}.
 	SSO     ssoOut `json:"sso"`
 	SSOUser string `json:"sso_user"`
@@ -94,6 +98,9 @@ func TestUIHarness(t *testing.T) {
 	var failNext atomic.Int32
 	var app *testutil.App
 	idp := testutil.NewOIDC(t)
+	var checker *alerts.Checker
+	var checking sync.Mutex // one request at a time moves the clock
+	now := time.Now()
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/_harness/fail-checksum" && r.Method == http.MethodPost:
@@ -125,6 +132,32 @@ func TestUIHarness(t *testing.T) {
 				return
 			}
 			app.PVE.FailNext(in.Pattern, in.Status)
+			w.WriteHeader(http.StatusNoContent)
+		case r.URL.Path == "/_harness/check-alerts" && r.Method == http.MethodPost:
+			var in struct {
+				ServerID int64 `json:"server_id"`
+				CPU      float64
+				Minutes  int
+			}
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.ServerID == 0 || in.Minutes < 1 {
+				http.Error(w, "bad body", http.StatusBadRequest)
+				return
+			}
+			s, err := app.Ent.Server.Get(r.Context(), in.ServerID)
+			if err != nil || s.Vmid == nil {
+				http.Error(w, "no such server", http.StatusNotFound)
+				return
+			}
+			checking.Lock()
+			defer checking.Unlock()
+			app.PVE.SetVMUsage(*s.Vmid, pve.VMUsage{CPU: &in.CPU})
+			for range in.Minutes {
+				now = now.Add(time.Minute)
+				if err := checker.Run(r.Context(), s.LocationID); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+			}
 			w.WriteHeader(http.StatusNoContent)
 		case r.URL.Path == "/_harness/enable-backups" && r.Method == http.MethodPost:
 			ctx := r.Context()
@@ -170,6 +203,9 @@ func TestUIHarness(t *testing.T) {
 		backups.RegisterWorkers(w, backups.WorkerOptions{SQL: d.SQL, Ent: d.Ent, Catalog: d.Catalog, Bus: d.Bus,
 			Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Jobs: func() *jobs.Jobs { return d.Jobs }})
 		auth.RegisterResetJobs(w, auth.ResetJobOptions{Auth: auth.New(d.Ent, ext.Defaults(nil).Registration), Mail: d.MailSettings, BaseURL: d.Config.BaseURL})
+		checker = alerts.NewChecker(alerts.CheckerOptions{SQL: d.SQL, Ent: d.Ent, Logger: slog.New(slog.DiscardHandler), Proxmox: d.Catalog.ProxmoxFor,
+			Jobs: func() alerts.Inserter { return d.Jobs }, Now: func() time.Time { return now }})
+		alerts.RegisterMail(w, alerts.MailOptions{Ent: d.Ent, Mail: d.MailSettings, BaseURL: d.Config.BaseURL, Logger: slog.New(slog.DiscardHandler)})
 		box, err := crypto.NewBox(d.Config.SecretKey)
 		if err != nil {
 			t.Fatal(err)
@@ -214,7 +250,8 @@ func TestUIHarness(t *testing.T) {
 	b, err := json.Marshal(harnessOut{URL: app.URL, FailChecksum: up.URL + "/_harness/fail-checksum", AddToken: up.URL + "/_harness/pve-token",
 		FailNext: up.URL + "/_harness/pve-fail-next", EnableBackups: up.URL + "/_harness/enable-backups",
 		HoldBackups: up.URL + "/_harness/hold-backups", ReleaseBackups: up.URL + "/_harness/release-backups",
-		SSO: ssoOut{Issuer: idp.URL, ClientID: idp.ClientID, Secret: idp.Secret}, SSOUser: up.URL + "/_harness/sso-user",
+		CheckAlerts: up.URL + "/_harness/check-alerts",
+		SSO:         ssoOut{Issuer: idp.URL, ClientID: idp.ClientID, Secret: idp.Secret}, SSOUser: up.URL + "/_harness/sso-user",
 		PVE: pveOut{URL: conn.BaseURL, TokenID: conn.TokenID, TokenSecret: conn.Secret, CAFingerprint: conn.CAFingerprint}})
 	if err != nil {
 		t.Fatal(err)

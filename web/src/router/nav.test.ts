@@ -98,6 +98,10 @@ describe('navItems groups and soon entries', () => {
       expect(labels(role)).not.toContain('Webhooks')
     expect(after(navItems(app(), 'admin').map((i) => i.label))).toBe('Webhooks')
   })
+  it('shows alerts to every project role', () => {
+    for (const role of ['owner', 'admin', 'member', 'read_only'] as const)
+      expect(navItems(app(), 'project', role).map((i) => i.label)).toContain('Alerts')
+  })
   it('orders project groups Servers, Access, Project', () => {
     const items = navItems(app(), 'project', 'owner')
     const labels = items.map((i) => i.label)

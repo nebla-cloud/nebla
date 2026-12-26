@@ -80,6 +80,24 @@ test('core pages have no serious or critical accessibility violations', async ({
       data: { name: 'Local tool', url: 'http://127.0.0.1:9/x', topics: ['audit_log'] },
     })
     expect(hook.status()).toBe(201)
+    const [, project, server] = /\/p\/(\d+)\/servers\/(\d+)$/.exec(detail)!
+    const alert = await seed.request.post('/v1/alerts', {
+      headers: { 'Project-ID': project! },
+      data: {
+        name: 'Busy',
+        metric: 'server_cpu',
+        limit: 90,
+        for_minutes: 5,
+        scope: 'all',
+        remind: 'never',
+        recipients: [],
+        enabled: true,
+      },
+    })
+    expect(alert.status()).toBe(201)
+    const { check_alerts } = JSON.parse(process.env.NEBLA_E2E_HARNESS!) as { check_alerts: string }
+    const check = { server_id: Number(server), cpu: 0.97, minutes: 7 }
+    expect((await seed.request.post(check_alerts, { data: check })).status()).toBe(204)
   } finally {
     await seed.context().close()
   }
@@ -96,6 +114,7 @@ test('core pages have no serious or critical accessibility violations', async ({
     { path: servers.replace(/servers$/, 'audit-log'), heading: 'Audit log', ready: 'Today' },
     { path: '/admin/audit-log', heading: 'Audit log', ready: 'Today' },
     { path: servers.replace(/servers$/, 'webhooks'), heading: 'Webhooks', ready: 'No webhooks yet' },
+    { path: servers.replace(/servers$/, 'alerts'), heading: 'Alerts', ready: 'Active now' },
     { path: '/admin/webhooks', heading: 'Webhooks', ready: 'Local tool' },
     { path: '/admin/settings/general', heading: 'Settings', ready: 'Keep entries for' },
     { path: '/admin/settings/email', heading: 'Settings', ready: 'Host' },
@@ -124,6 +143,31 @@ test('core pages have no serious or critical accessibility violations', async ({
             await checkAccessibility(page)
           })
         }
+      }
+    } finally {
+      await context.close()
+    }
+  }
+})
+
+test('alert form is accessible on desktop and mobile', async ({ browser }) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    const context = await browser.newContext({ colorScheme, storageState: adminState() })
+    try {
+      const page = await context.newPage()
+      await page.goto('/projects')
+      await page.getByRole('link', { name: /^Home lab/ }).click()
+      await page.getByRole('navigation').getByRole('link', { name: 'Alerts', exact: true }).click()
+      await page.getByRole('button', { name: 'Add alert' }).click()
+      const form = page.getByRole('dialog')
+      await expect(form.getByText('admin@example.test')).toBeVisible()
+      await form.getByLabel('Custom').check()
+      await form.getByLabel('With a label').check()
+      await form.getByRole('button', { name: 'Add alert' }).click()
+      await expect(form.getByText('Enter a name.')).toBeVisible()
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 844 })
+        await checkAccessibility(page)
       }
     } finally {
       await context.close()

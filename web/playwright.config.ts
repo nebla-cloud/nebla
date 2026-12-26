@@ -71,7 +71,9 @@ export default defineConfig({
     { name: 'audit', testMatch: /audit\.spec\.ts/, dependencies: ['people'] },
     // Receives a panel webhook while it deletes a server of its own.
     { name: 'webhooks', testMatch: /webhooks\.spec\.ts/, dependencies: ['audit'] },
-    { name: 'enroll', testMatch: /enroll\.spec\.ts/, dependencies: ['webhooks'] },
+    // Puts a server of its own over a limit, with a test mail server.
+    { name: 'alerts', testMatch: /alerts\.spec\.ts/, dependencies: ['webhooks'] },
+    { name: 'enroll', testMatch: /enroll\.spec\.ts/, dependencies: ['alerts'] },
     { name: 'passkeys', testMatch: /passkeys\.spec\.ts/, dependencies: ['enroll'] },
     { name: 'admin', testMatch: /admin\.spec\.ts/, dependencies: ['passkeys'] },
     // Sets up a fake identity provider and removes it again.

@@ -33,6 +33,7 @@ import ProtectionButton from '@/components/ProtectionButton.vue'
 import SectionTabs from '@/components/SectionTabs.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { useActions } from '@/features/activity/queries'
+import ServerAlertNotice from '@/features/alerts/ServerAlertNotice.vue'
 import { useLocations } from '@/features/servers-create/queries'
 import { useCrumbs } from '@/lib/crumbs'
 import { formatDate } from '@/lib/format'
@@ -233,6 +234,7 @@ const notFound = computed(
         <LabelChips v-if="Object.keys(server.labels).length" :labels="server.labels" :max="8" />
       </div>
 
+      <ServerAlertNotice :server-id="server.id" />
       <UAlert
         v-if="server.rescue.state !== 'inactive'"
         color="warning"

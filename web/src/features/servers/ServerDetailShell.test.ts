@@ -23,6 +23,8 @@ import { useToast } from '@nuxt/ui/composables/useToast'
 import { mountApp, testRouter } from '@/test/mount'
 import TopBar from '@/layouts/TopBar.vue'
 import type { Action, Server } from '@/api/types'
+import { makeIncident } from '@/features/alerts/fixtures'
+import type { AlertIncident } from '@/features/alerts/queries'
 import { makeServer } from './fixtures'
 import routes, { builtInTabs, withServerTabs } from './routes'
 
@@ -57,9 +59,11 @@ const locationList = (backups: boolean) => ({
 })
 
 let runningActions: Action[] = []
+let incidents: AlertIncident[] = []
 
 function serve(s: Server, backups = false) {
   runningActions = []
+  incidents = []
   server.use(
     http.get('*/v1/servers/:id/actions', ({ request }) => {
       const list = new URL(request.url).searchParams.get('status') ? runningActions : []
@@ -67,6 +71,11 @@ function serve(s: Server, backups = false) {
         actions: list,
         meta: { pagination: { page: 1, per_page: 25, total_entries: list.length } },
       })
+    }),
+    http.get('*/v1/alert_incidents', ({ request }) => {
+      const q = new URL(request.url).searchParams
+      const mine = q.get('active') === 'true' && q.get('server_id') === String(s.id)
+      return json(200, { incidents: mine ? incidents : [], next_before: null })
     }),
     http.get('*/v1/locations', () => json(200, locationList(backups))),
     http.get('*/v1/projects/1', () =>
@@ -92,6 +101,7 @@ async function mountDetail(
       children: [
         { path: 'servers/new', name: 'server-new', component: RouterView },
         { path: 'ssh-keys', name: 'ssh-keys', component: RouterView },
+        { path: 'alerts', name: 'alerts', component: RouterView },
         ...routes,
       ],
     },
@@ -128,6 +138,21 @@ afterEach(() => {
 })
 
 describe('ServerDetailShell', () => {
+  it('says when the server is over the limit of an alert, and links to alerts', async () => {
+    serve(makeServer({ id: 5 }))
+    incidents = [makeIncident({ target: 'server:5' })]
+    const { wrapper } = await mountDetail('/p/1/servers/5')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('CPU 97.4%, limit 90%'))
+    expect(wrapper.text()).toContain('High CPU')
+    expect(wrapper.find('a[href="/p/1/alerts"]').text()).toBe('View alerts')
+  })
+
+  it('shows no alert notice while nothing is over a limit', async () => {
+    serve(makeServer({ id: 5 }))
+    const { wrapper } = await mountDetail('/p/1/servers/5')
+    expect(wrapper.text()).not.toContain('View alerts')
+  })
+
   it('starting a rebuild returns to Overview with progress', async () => {
     serve(makeServer({ id: 5 }))
     server.use(
