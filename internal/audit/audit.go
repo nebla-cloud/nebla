@@ -184,8 +184,12 @@ func Record(ctx context.Context, tx *ent.Client, e Entry) error {
 	if e.ErrorCode != "" {
 		c.SetErrorCode(e.ErrorCode)
 	}
-	if err := c.Exec(ctx); err != nil {
+	saved, err := c.Save(ctx)
+	if err != nil {
 		return fmt.Errorf("audit: record %s: %w", e.Event, err)
+	}
+	if err := queueDeliveries(ctx, tx, saved); err != nil {
+		return fmt.Errorf("audit: webhooks for %s: %w", e.Event, err)
 	}
 	return nil
 }

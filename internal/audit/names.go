@@ -44,6 +44,7 @@ var nameColumns = map[string][2]string{
 	"ssh_key":             {"ssh_keys", "name"},
 	"user":                {"users", "email"},
 	"volume":              {"volumes", "name"},
+	"webhook":             {"webhooks", "name"},
 }
 
 // NamedTypes lists the resource types whose names Record can look up.

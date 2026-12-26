@@ -100,14 +100,15 @@ type Row struct {
 	ErrorCode  *string     `json:"error_code"`
 }
 
-func (f Filter) row(e *ent.AuditEntry) Row {
+// RowFor is e as the owners of projectID may see it, without the IP address of a panel admin; 0 is a panel admin's view.
+func RowFor(e *ent.AuditEntry, projectID int64) Row {
 	r := Row{ID: e.ID, CreatedAt: e.CreatedAt, Event: Event(e.Event), Outcome: string(e.Outcome),
 		Actor: RowActor{Kind: string(e.ActorKind), ID: e.ActorID, Name: e.ActorName}, IP: e.IP, PanelAdmin: e.PanelAdmin,
 		Resources: e.Resources, Changes: e.Changes, ActionID: e.ActionID, ErrorCode: e.ErrorCode}
 	if e.ProjectID != nil {
 		r.Project = &RowProject{ID: *e.ProjectID, Name: e.ProjectName}
 	}
-	if f.ProjectID != 0 && e.PanelAdmin {
+	if projectID != 0 && e.PanelAdmin {
 		r.IP = nil
 	}
 	if r.Resources == nil {
@@ -127,7 +128,7 @@ func List(ctx context.Context, db *ent.Client, f Filter, limit int) ([]Row, erro
 	}
 	out := make([]Row, len(es))
 	for i, e := range es {
-		out[i] = f.row(e)
+		out[i] = RowFor(e, f.ProjectID)
 	}
 	return out, nil
 }

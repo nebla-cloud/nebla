@@ -49,6 +49,8 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/volume"
 	"github.com/nebla-cloud/nebla/internal/ent/webauthnchallenge"
 	"github.com/nebla-cloud/nebla/internal/ent/webauthncredential"
+	"github.com/nebla-cloud/nebla/internal/ent/webhook"
+	"github.com/nebla-cloud/nebla/internal/ent/webhookdelivery"
 )
 
 // ent aliases to avoid import conflicts in user's code.
@@ -146,6 +148,8 @@ func checkColumn(t, c string) error {
 			volume.Table:             volume.ValidColumn,
 			webauthnchallenge.Table:  webauthnchallenge.ValidColumn,
 			webauthncredential.Table: webauthncredential.ValidColumn,
+			webhook.Table:            webhook.ValidColumn,
+			webhookdelivery.Table:    webhookdelivery.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

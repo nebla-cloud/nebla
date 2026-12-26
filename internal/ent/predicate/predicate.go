@@ -116,3 +116,9 @@ type WebauthnChallenge func(*sql.Selector)
 
 // WebauthnCredential is the predicate function for webauthncredential builders.
 type WebauthnCredential func(*sql.Selector)
+
+// Webhook is the predicate function for webhook builders.
+type Webhook func(*sql.Selector)
+
+// WebhookDelivery is the predicate function for webhookdelivery builders.
+type WebhookDelivery func(*sql.Selector)
