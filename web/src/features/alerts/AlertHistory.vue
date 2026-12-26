@@ -16,7 +16,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -->
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import { errorMessage } from '@/api/errors'
@@ -24,11 +24,17 @@ import ListGroup from '@/components/ListGroup.vue'
 import { formatDateTime } from '@/lib/format'
 import IncidentTarget from './IncidentTarget.vue'
 import { condition, ending, howLong, peak } from './metrics'
-import { usePastIncidents } from './queries'
+import { useActiveIncidents, usePastIncidents } from './queries'
 
 const props = defineProps<{ panel?: boolean }>()
 const q = usePastIncidents(props.panel)
 const incidents = computed(() => q.data.value?.pages.flatMap((p) => p.incidents) ?? [])
+
+// What is no longer active has moved here.
+const { data: active } = useActiveIncidents(props.panel)
+watch(active, (now, before) => {
+  if (before?.some((b) => !now?.some((n) => n.id === b.id))) void q.refetch()
+})
 </script>
 
 <template>

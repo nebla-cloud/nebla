@@ -30,13 +30,13 @@ import ActiveAlerts from './ActiveAlerts.vue'
 import AlertForm from './AlertForm.vue'
 import AlertHistory from './AlertHistory.vue'
 import { condition, count, kindOf, plural, unreadable } from './metrics'
-import { ALERT_LIMIT, useAlerts, useDeleteAlert, useUpdateAlert, type Alert } from './queries'
+import { ALERT_LIMIT, useAlerts, useDeleteAlert, useEnableAlert, type Alert } from './queries'
 
 const props = defineProps<{ writable: boolean; panel?: boolean }>()
 
 const toast = useToast()
 const { data, isPending, error } = useAlerts(props.panel)
-const update = useUpdateAlert(props.panel)
+const enable = useEnableAlert(props.panel)
 const remove = useDeleteAlert(props.panel)
 
 const alerts = computed(() => data.value?.alerts)
@@ -90,16 +90,9 @@ function openForm(a?: Alert) {
   formOpen.value = true
 }
 
-async function setEnabled(a: Alert, enabled: boolean) {
-  const { name, metric, limit, for_minutes, scope, selector, targets, remind } = a
-  const recipients = a.recipients.map((r) => r.id)
-  const body = {
-    ...{ name, metric, limit, for_minutes, scope, selector, targets, remind },
-    recipients,
-    enabled,
-  }
+async function setEnabled({ id, name }: Alert, enabled: boolean) {
   const ok = await attempt(`Couldn't ${enabled ? 'resume' : 'pause'} ${name}`, () =>
-    update.mutateAsync({ id: a.id, body }),
+    enable(id, enabled),
   )
   if (ok) toast.add({ title: `${enabled ? 'Resumed' : 'Paused'} ${name}`, color: 'success' })
 }

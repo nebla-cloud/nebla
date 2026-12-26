@@ -146,9 +146,10 @@ beforeEach(() => {
       return json(200, past(q.get('before')))
     }),
     http.all(/\/v1\/alerts(\/\d+)?$/, async ({ request }) => {
-      if (request.method === 'GET') return json(200, { alerts })
       const path = new URL(request.url).pathname.replace(/^.*\/v1/, '')
       const id = Number(path.split('/')[2])
+      if (request.method === 'GET')
+        return json(200, id ? alerts.find((a) => a.id === id) : { alerts })
       const raw = await request.text()
       const body = raw ? JSON.parse(raw) : null
       calls.push({ method: request.method, path, body })
@@ -320,6 +321,36 @@ describe('alerts page', () => {
     await press('Delete alert')
     await shows('No alerts yet')
     expect(sent('DELETE')[0]!.path).toBe('/alerts/1')
+  })
+
+  it("keeps a colleague's edit when pausing", async () => {
+    await open()
+    alerts = [makeAlert({ limit: 75 })]
+    await menu()
+    await press('Pause')
+    await vi.waitFor(() => expect(sent('PUT')).toHaveLength(1))
+    expect(sent('PUT')[0]!.body).toMatchObject({ limit: 75, enabled: false })
+  })
+
+  it('moves what recovered to the history by itself', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] })
+    active = [makeIncident()]
+    await open()
+    await vi.waitFor(() => expect(section('Active now').textContent).toContain('web-1'))
+    active = []
+    past = () => ({
+      incidents: [makeIncident({ ended_at: '2026-12-25T11:26:00Z', end_reason: 'recovered' })],
+      next_before: null,
+    })
+    await vi.advanceTimersByTimeAsync(31_000)
+    await vi.waitFor(() => expect(section('History').textContent).toContain('web-1'))
+    expect(section('Active now').textContent).toContain('Nothing is over its limit')
+  })
+
+  it('says when there is more over its limit than it shows', async () => {
+    active = [...Array(100).keys()].map((i) => makeIncident({ id: i + 1 }))
+    await open()
+    await shows('Showing the newest 100.')
   })
 
   it('is only for looking at with read-only access', async () => {

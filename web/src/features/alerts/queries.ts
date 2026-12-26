@@ -32,6 +32,9 @@ export type AlertIncident = S['AlertIncident']
 // The API's limit for a project.
 export const ALERT_LIMIT = 20
 
+// The most the API returns at once.
+export const ACTIVE_LIMIT = 100
+
 const REFRESH_MS = 30_000
 
 // Whose alerts: the panel's own, or those of the project that is open.
@@ -63,7 +66,7 @@ export function useActiveIncidents(panel = false, serverId?: Ref<number>) {
   return useQuery({
     queryKey: computed(() => ['alert-incidents', owner.value, 'active', serverId?.value ?? 0]),
     queryFn: async ({ signal }): Promise<AlertIncident[]> => {
-      const query = { active: true, limit: 100 }
+      const query = { active: true, limit: ACTIVE_LIMIT }
       if (panel)
         return unwrap(await api.GET('/admin/alert_incidents', { signal, params: { query } }))
           .incidents
@@ -213,6 +216,27 @@ export function useUpdateAlert(panel = false) {
         : api.PUT('/alerts/{id}', { params, body })),
     )
   })
+}
+
+// Pauses or resumes an alert as it is now, so that an edit someone else just made is kept.
+export function useEnableAlert(panel = false) {
+  const update = useUpdateAlert(panel)
+  return async (id: number, enabled: boolean) => {
+    const params = { path: { id } }
+    const a = unwrap(
+      await (panel
+        ? api.GET('/admin/alerts/{id}', { params })
+        : api.GET('/alerts/{id}', { params })),
+    )
+    const { name, metric, limit, for_minutes, scope, selector, targets, remind } = a
+    const recipients = a.recipients.map((r) => r.id)
+    const body = {
+      ...{ name, metric, limit, for_minutes, scope, selector, targets, remind },
+      recipients,
+      enabled,
+    }
+    return update.mutateAsync({ id, body })
+  }
 }
 
 export function useDeleteAlert(panel = false) {

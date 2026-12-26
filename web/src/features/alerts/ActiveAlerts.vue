@@ -22,7 +22,7 @@ import ListGroup from '@/components/ListGroup.vue'
 import { formatDateTime } from '@/lib/format'
 import IncidentTarget from './IncidentTarget.vue'
 import { reading } from './metrics'
-import { useActiveIncidents } from './queries'
+import { ACTIVE_LIMIT, useActiveIncidents } from './queries'
 
 const props = defineProps<{ panel?: boolean }>()
 const { data: incidents, isPending, error } = useActiveIncidents(props.panel)
@@ -54,5 +54,8 @@ const { data: incidents, isPending, error } = useActiveIncidents(props.panel)
         <span class="shrink-0 text-muted">since {{ formatDateTime(i.started_at) }}</span>
       </li>
     </ListGroup>
+    <p v-if="incidents && incidents.length >= ACTIVE_LIMIT" class="text-sm text-muted">
+      Showing the newest {{ ACTIVE_LIMIT }}.
+    </p>
   </section>
 </template>
