@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/nebla-cloud/nebla/internal/ent/image"
 	"github.com/nebla-cloud/nebla/internal/ent/location"
+	"github.com/nebla-cloud/nebla/internal/ent/placementgroup"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
@@ -124,6 +125,20 @@ func (_c *ServerCreate) SetRebuildSnapshotID(v int64) *ServerCreate {
 func (_c *ServerCreate) SetNillableRebuildSnapshotID(v *int64) *ServerCreate {
 	if v != nil {
 		_c.SetRebuildSnapshotID(*v)
+	}
+	return _c
+}
+
+// SetPlacementGroupID sets the "placement_group_id" field.
+func (_c *ServerCreate) SetPlacementGroupID(v int64) *ServerCreate {
+	_c.mutation.SetPlacementGroupID(v)
+	return _c
+}
+
+// SetNillablePlacementGroupID sets the "placement_group_id" field if the given value is not nil.
+func (_c *ServerCreate) SetNillablePlacementGroupID(v *int64) *ServerCreate {
+	if v != nil {
+		_c.SetPlacementGroupID(*v)
 	}
 	return _c
 }
@@ -619,6 +634,11 @@ func (_c *ServerCreate) SetImage(v *Image) *ServerCreate {
 // SetSnapshot sets the "snapshot" edge to the Snapshot entity.
 func (_c *ServerCreate) SetSnapshot(v *Snapshot) *ServerCreate {
 	return _c.SetSnapshotID(v.ID)
+}
+
+// SetPlacementGroup sets the "placement_group" edge to the PlacementGroup entity.
+func (_c *ServerCreate) SetPlacementGroup(v *PlacementGroup) *ServerCreate {
+	return _c.SetPlacementGroupID(v.ID)
 }
 
 // SetRebuildSnapshot sets the "rebuild_snapshot" edge to the Snapshot entity.
@@ -1136,6 +1156,23 @@ func (_c *ServerCreate) createSpec() (*Server, *sqlgraph.CreateSpec) {
 		_node.SnapshotID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
+	if nodes := _c.mutation.PlacementGroupIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   server.PlacementGroupTable,
+			Columns: []string{server.PlacementGroupColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(placementgroup.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.PlacementGroupID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
 	if nodes := _c.mutation.RebuildSnapshotIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
@@ -1334,6 +1371,24 @@ func (u *ServerUpsert) UpdateRebuildSnapshotID() *ServerUpsert {
 // ClearRebuildSnapshotID clears the value of the "rebuild_snapshot_id" field.
 func (u *ServerUpsert) ClearRebuildSnapshotID() *ServerUpsert {
 	u.SetNull(server.FieldRebuildSnapshotID)
+	return u
+}
+
+// SetPlacementGroupID sets the "placement_group_id" field.
+func (u *ServerUpsert) SetPlacementGroupID(v int64) *ServerUpsert {
+	u.Set(server.FieldPlacementGroupID, v)
+	return u
+}
+
+// UpdatePlacementGroupID sets the "placement_group_id" field to the value that was provided on create.
+func (u *ServerUpsert) UpdatePlacementGroupID() *ServerUpsert {
+	u.SetExcluded(server.FieldPlacementGroupID)
+	return u
+}
+
+// ClearPlacementGroupID clears the value of the "placement_group_id" field.
+func (u *ServerUpsert) ClearPlacementGroupID() *ServerUpsert {
+	u.SetNull(server.FieldPlacementGroupID)
 	return u
 }
 
@@ -2091,6 +2146,27 @@ func (u *ServerUpsertOne) UpdateRebuildSnapshotID() *ServerUpsertOne {
 func (u *ServerUpsertOne) ClearRebuildSnapshotID() *ServerUpsertOne {
 	return u.Update(func(s *ServerUpsert) {
 		s.ClearRebuildSnapshotID()
+	})
+}
+
+// SetPlacementGroupID sets the "placement_group_id" field.
+func (u *ServerUpsertOne) SetPlacementGroupID(v int64) *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetPlacementGroupID(v)
+	})
+}
+
+// UpdatePlacementGroupID sets the "placement_group_id" field to the value that was provided on create.
+func (u *ServerUpsertOne) UpdatePlacementGroupID() *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdatePlacementGroupID()
+	})
+}
+
+// ClearPlacementGroupID clears the value of the "placement_group_id" field.
+func (u *ServerUpsertOne) ClearPlacementGroupID() *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.ClearPlacementGroupID()
 	})
 }
 
@@ -3104,6 +3180,27 @@ func (u *ServerUpsertBulk) UpdateRebuildSnapshotID() *ServerUpsertBulk {
 func (u *ServerUpsertBulk) ClearRebuildSnapshotID() *ServerUpsertBulk {
 	return u.Update(func(s *ServerUpsert) {
 		s.ClearRebuildSnapshotID()
+	})
+}
+
+// SetPlacementGroupID sets the "placement_group_id" field.
+func (u *ServerUpsertBulk) SetPlacementGroupID(v int64) *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetPlacementGroupID(v)
+	})
+}
+
+// UpdatePlacementGroupID sets the "placement_group_id" field to the value that was provided on create.
+func (u *ServerUpsertBulk) UpdatePlacementGroupID() *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdatePlacementGroupID()
+	})
+}
+
+// ClearPlacementGroupID clears the value of the "placement_group_id" field.
+func (u *ServerUpsertBulk) ClearPlacementGroupID() *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.ClearPlacementGroupID()
 	})
 }
 

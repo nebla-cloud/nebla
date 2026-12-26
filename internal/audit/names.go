@@ -37,6 +37,7 @@ var nameColumns = map[string][2]string{
 	"network":             {"networks", "name"},
 	"node":                {"nodes", "name"},
 	"passkey":             {"webauthn_credentials", "name"},
+	"placement_group":     {"placement_groups", "name"},
 	"primary_ip":          {"ip_addresses", "name"},
 	"project":             {"projects", "name"},
 	"server":              {"servers", "name"},

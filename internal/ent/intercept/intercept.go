@@ -34,6 +34,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/network"
 	"github.com/nebla-cloud/nebla/internal/ent/node"
 	"github.com/nebla-cloud/nebla/internal/ent/passwordreset"
+	"github.com/nebla-cloud/nebla/internal/ent/placementgroup"
 	"github.com/nebla-cloud/nebla/internal/ent/predicate"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
 	"github.com/nebla-cloud/nebla/internal/ent/projectmember"
@@ -813,6 +814,33 @@ func (f TraversePasswordReset) Traverse(ctx context.Context, q ent.Query) error 
 	return fmt.Errorf("unexpected query type %T. expect *ent.PasswordResetQuery", q)
 }
 
+// The PlacementGroupFunc type is an adapter to allow the use of ordinary function as a Querier.
+type PlacementGroupFunc func(context.Context, *ent.PlacementGroupQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f PlacementGroupFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.PlacementGroupQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.PlacementGroupQuery", q)
+}
+
+// The TraversePlacementGroup type is an adapter to allow the use of ordinary function as Traverser.
+type TraversePlacementGroup func(context.Context, *ent.PlacementGroupQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraversePlacementGroup) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraversePlacementGroup) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.PlacementGroupQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.PlacementGroupQuery", q)
+}
+
 // The ProjectFunc type is an adapter to allow the use of ordinary function as a Querier.
 type ProjectFunc func(context.Context, *ent.ProjectQuery) (ent.Value, error)
 
@@ -1354,6 +1382,8 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.NodeQuery, predicate.Node, node.OrderOption]{typ: ent.TypeNode, tq: q}, nil
 	case *ent.PasswordResetQuery:
 		return &query[*ent.PasswordResetQuery, predicate.PasswordReset, passwordreset.OrderOption]{typ: ent.TypePasswordReset, tq: q}, nil
+	case *ent.PlacementGroupQuery:
+		return &query[*ent.PlacementGroupQuery, predicate.PlacementGroup, placementgroup.OrderOption]{typ: ent.TypePlacementGroup, tq: q}, nil
 	case *ent.ProjectQuery:
 		return &query[*ent.ProjectQuery, predicate.Project, project.OrderOption]{typ: ent.TypeProject, tq: q}, nil
 	case *ent.ProjectMemberQuery:

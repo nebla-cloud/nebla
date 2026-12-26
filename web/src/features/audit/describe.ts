@@ -118,6 +118,18 @@ const events = {
   'network.create': ['Created network[ {network}]', 'creating network[ {network}]'],
   'network.update': ['Changed network[ {network}]', 'changing network[ {network}]'],
   'network.delete': ['Deleted network[ {network}]', 'deleting network[ {network}]'],
+  'placement_group.create': [
+    'Created placement group[ {placement_group}]',
+    'creating placement group[ {placement_group}]',
+  ],
+  'placement_group.update': [
+    'Changed placement group[ {placement_group}]',
+    'changing placement group[ {placement_group}]',
+  ],
+  'placement_group.delete': [
+    'Deleted placement group[ {placement_group}]',
+    'deleting placement group[ {placement_group}]',
+  ],
   'firewall.create': ['Created firewall[ {firewall}]', 'creating firewall[ {firewall}]'],
   'firewall.update': ['Changed firewall[ {firewall}]', 'changing firewall[ {firewall}]'],
   'firewall.delete': ['Deleted firewall[ {firewall}]', 'deleting firewall[ {firewall}]'],
@@ -299,6 +311,7 @@ export const eventGroups = [
   group('backups', 'Backups', ['backup']),
   group('ips', 'IP addresses', ['floating_ip', 'primary_ip']),
   group('networks', 'Networks', ['network']),
+  group('placement-groups', 'Placement groups', ['placement_group']),
   group('firewalls', 'Firewalls', ['firewall']),
   group('access', 'SSH keys and API tokens', ['ssh_key', 'api_token']),
   group('members', 'Members and invites', ['member', 'invite']),

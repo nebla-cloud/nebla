@@ -12,6 +12,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"github.com/nebla-cloud/nebla/internal/ent/image"
 	"github.com/nebla-cloud/nebla/internal/ent/location"
+	"github.com/nebla-cloud/nebla/internal/ent/placementgroup"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
@@ -44,6 +45,8 @@ type Server struct {
 	SnapshotID *int64 `json:"snapshot_id,omitempty"`
 	// RebuildSnapshotID holds the value of the "rebuild_snapshot_id" field.
 	RebuildSnapshotID *int64 `json:"rebuild_snapshot_id,omitempty"`
+	// PlacementGroupID holds the value of the "placement_group_id" field.
+	PlacementGroupID *int64 `json:"placement_group_id,omitempty"`
 	// OsFlavor holds the value of the "os_flavor" field.
 	OsFlavor string `json:"os_flavor,omitempty"`
 	// OsVersion holds the value of the "os_version" field.
@@ -136,11 +139,13 @@ type ServerEdges struct {
 	Image *Image `json:"image,omitempty"`
 	// Snapshot holds the value of the snapshot edge.
 	Snapshot *Snapshot `json:"snapshot,omitempty"`
+	// PlacementGroup holds the value of the placement_group edge.
+	PlacementGroup *PlacementGroup `json:"placement_group,omitempty"`
 	// RebuildSnapshot holds the value of the rebuild_snapshot edge.
 	RebuildSnapshot *Snapshot `json:"rebuild_snapshot,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [6]bool
+	loadedTypes [7]bool
 }
 
 // ProjectOrErr returns the Project value or an error if the edge
@@ -198,12 +203,23 @@ func (e ServerEdges) SnapshotOrErr() (*Snapshot, error) {
 	return nil, &NotLoadedError{edge: "snapshot"}
 }
 
+// PlacementGroupOrErr returns the PlacementGroup value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e ServerEdges) PlacementGroupOrErr() (*PlacementGroup, error) {
+	if e.PlacementGroup != nil {
+		return e.PlacementGroup, nil
+	} else if e.loadedTypes[5] {
+		return nil, &NotFoundError{label: placementgroup.Label}
+	}
+	return nil, &NotLoadedError{edge: "placement_group"}
+}
+
 // RebuildSnapshotOrErr returns the RebuildSnapshot value or an error if the edge
 // was not loaded in eager-loading, or loaded but was not found.
 func (e ServerEdges) RebuildSnapshotOrErr() (*Snapshot, error) {
 	if e.RebuildSnapshot != nil {
 		return e.RebuildSnapshot, nil
-	} else if e.loadedTypes[5] {
+	} else if e.loadedTypes[6] {
 		return nil, &NotFoundError{label: snapshot.Label}
 	}
 	return nil, &NotLoadedError{edge: "rebuild_snapshot"}
@@ -218,7 +234,7 @@ func (*Server) scanValues(columns []string) ([]any, error) {
 			values[i] = new([]byte)
 		case server.FieldBackupsEnabled, server.FieldNetRefresh, server.FieldInstanceBumpPending, server.FieldDeleteProtected, server.FieldRebuildProtected:
 			values[i] = new(sql.NullBool)
-		case server.FieldID, server.FieldProjectID, server.FieldLocationID, server.FieldVmid, server.FieldTemplateVmid, server.FieldServerTypeID, server.FieldImageID, server.FieldSnapshotID, server.FieldRebuildSnapshotID, server.FieldIsoGeneration, server.FieldInstanceGeneration, server.FieldCreateStep, server.FieldRebuildVmid, server.FieldRebuildStep, server.FieldCores, server.FieldMemoryMB, server.FieldDiskGB, server.FieldFirewallGenDesired, server.FieldFirewallGenApplied, server.FieldBackupKeep, server.FieldBackupSlot:
+		case server.FieldID, server.FieldProjectID, server.FieldLocationID, server.FieldVmid, server.FieldTemplateVmid, server.FieldServerTypeID, server.FieldImageID, server.FieldSnapshotID, server.FieldRebuildSnapshotID, server.FieldPlacementGroupID, server.FieldIsoGeneration, server.FieldInstanceGeneration, server.FieldCreateStep, server.FieldRebuildVmid, server.FieldRebuildStep, server.FieldCores, server.FieldMemoryMB, server.FieldDiskGB, server.FieldFirewallGenDesired, server.FieldFirewallGenApplied, server.FieldBackupKeep, server.FieldBackupSlot:
 			values[i] = new(sql.NullInt64)
 		case server.FieldName, server.FieldNode, server.FieldOsFlavor, server.FieldOsVersion, server.FieldStatus, server.FieldMAC, server.FieldRescueState, server.FieldIsoVolid, server.FieldCloneUpid, server.FieldCloneNonce, server.FieldRebuildCloneUpid, server.FieldRebuildCloneNonce, server.FieldUserData, server.FieldIsoKey, server.FieldIsoNetHash:
 			values[i] = new(sql.NullString)
@@ -308,6 +324,13 @@ func (_m *Server) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.RebuildSnapshotID = new(int64)
 				*_m.RebuildSnapshotID = value.Int64
+			}
+		case server.FieldPlacementGroupID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field placement_group_id", values[i])
+			} else if value.Valid {
+				_m.PlacementGroupID = new(int64)
+				*_m.PlacementGroupID = value.Int64
 			}
 		case server.FieldOsFlavor:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -584,6 +607,11 @@ func (_m *Server) QuerySnapshot() *SnapshotQuery {
 	return NewServerClient(_m.config).QuerySnapshot(_m)
 }
 
+// QueryPlacementGroup queries the "placement_group" edge of the Server entity.
+func (_m *Server) QueryPlacementGroup() *PlacementGroupQuery {
+	return NewServerClient(_m.config).QueryPlacementGroup(_m)
+}
+
 // QueryRebuildSnapshot queries the "rebuild_snapshot" edge of the Server entity.
 func (_m *Server) QueryRebuildSnapshot() *SnapshotQuery {
 	return NewServerClient(_m.config).QueryRebuildSnapshot(_m)
@@ -647,6 +675,11 @@ func (_m *Server) String() string {
 	builder.WriteString(", ")
 	if v := _m.RebuildSnapshotID; v != nil {
 		builder.WriteString("rebuild_snapshot_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.PlacementGroupID; v != nil {
+		builder.WriteString("placement_group_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteString(", ")

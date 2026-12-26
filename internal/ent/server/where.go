@@ -105,6 +105,11 @@ func RebuildSnapshotID(v int64) predicate.Server {
 	return predicate.Server(sql.FieldEQ(FieldRebuildSnapshotID, v))
 }
 
+// PlacementGroupID applies equality check predicate on the "placement_group_id" field. It's identical to PlacementGroupIDEQ.
+func PlacementGroupID(v int64) predicate.Server {
+	return predicate.Server(sql.FieldEQ(FieldPlacementGroupID, v))
+}
+
 // OsFlavor applies equality check predicate on the "os_flavor" field. It's identical to OsFlavorEQ.
 func OsFlavor(v string) predicate.Server {
 	return predicate.Server(sql.FieldEQ(FieldOsFlavor, v))
@@ -638,6 +643,36 @@ func RebuildSnapshotIDIsNil() predicate.Server {
 // RebuildSnapshotIDNotNil applies the NotNil predicate on the "rebuild_snapshot_id" field.
 func RebuildSnapshotIDNotNil() predicate.Server {
 	return predicate.Server(sql.FieldNotNull(FieldRebuildSnapshotID))
+}
+
+// PlacementGroupIDEQ applies the EQ predicate on the "placement_group_id" field.
+func PlacementGroupIDEQ(v int64) predicate.Server {
+	return predicate.Server(sql.FieldEQ(FieldPlacementGroupID, v))
+}
+
+// PlacementGroupIDNEQ applies the NEQ predicate on the "placement_group_id" field.
+func PlacementGroupIDNEQ(v int64) predicate.Server {
+	return predicate.Server(sql.FieldNEQ(FieldPlacementGroupID, v))
+}
+
+// PlacementGroupIDIn applies the In predicate on the "placement_group_id" field.
+func PlacementGroupIDIn(vs ...int64) predicate.Server {
+	return predicate.Server(sql.FieldIn(FieldPlacementGroupID, vs...))
+}
+
+// PlacementGroupIDNotIn applies the NotIn predicate on the "placement_group_id" field.
+func PlacementGroupIDNotIn(vs ...int64) predicate.Server {
+	return predicate.Server(sql.FieldNotIn(FieldPlacementGroupID, vs...))
+}
+
+// PlacementGroupIDIsNil applies the IsNil predicate on the "placement_group_id" field.
+func PlacementGroupIDIsNil() predicate.Server {
+	return predicate.Server(sql.FieldIsNull(FieldPlacementGroupID))
+}
+
+// PlacementGroupIDNotNil applies the NotNil predicate on the "placement_group_id" field.
+func PlacementGroupIDNotNil() predicate.Server {
+	return predicate.Server(sql.FieldNotNull(FieldPlacementGroupID))
 }
 
 // OsFlavorEQ applies the EQ predicate on the "os_flavor" field.
@@ -2337,6 +2372,29 @@ func HasSnapshot() predicate.Server {
 func HasSnapshotWith(preds ...predicate.Snapshot) predicate.Server {
 	return predicate.Server(func(s *sql.Selector) {
 		step := newSnapshotStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasPlacementGroup applies the HasEdge predicate on the "placement_group" edge.
+func HasPlacementGroup() predicate.Server {
+	return predicate.Server(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, PlacementGroupTable, PlacementGroupColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasPlacementGroupWith applies the HasEdge predicate on the "placement_group" edge with a given conditions (other predicates).
+func HasPlacementGroupWith(preds ...predicate.PlacementGroup) predicate.Server {
+	return predicate.Server(func(s *sql.Selector) {
+		step := newPlacementGroupStep()
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

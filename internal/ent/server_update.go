@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
 	"github.com/nebla-cloud/nebla/internal/ent/image"
+	"github.com/nebla-cloud/nebla/internal/ent/placementgroup"
 	"github.com/nebla-cloud/nebla/internal/ent/predicate"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
@@ -181,6 +182,26 @@ func (_u *ServerUpdate) SetNillableRebuildSnapshotID(v *int64) *ServerUpdate {
 // ClearRebuildSnapshotID clears the value of the "rebuild_snapshot_id" field.
 func (_u *ServerUpdate) ClearRebuildSnapshotID() *ServerUpdate {
 	_u.mutation.ClearRebuildSnapshotID()
+	return _u
+}
+
+// SetPlacementGroupID sets the "placement_group_id" field.
+func (_u *ServerUpdate) SetPlacementGroupID(v int64) *ServerUpdate {
+	_u.mutation.SetPlacementGroupID(v)
+	return _u
+}
+
+// SetNillablePlacementGroupID sets the "placement_group_id" field if the given value is not nil.
+func (_u *ServerUpdate) SetNillablePlacementGroupID(v *int64) *ServerUpdate {
+	if v != nil {
+		_u.SetPlacementGroupID(*v)
+	}
+	return _u
+}
+
+// ClearPlacementGroupID clears the value of the "placement_group_id" field.
+func (_u *ServerUpdate) ClearPlacementGroupID() *ServerUpdate {
+	_u.mutation.ClearPlacementGroupID()
 	return _u
 }
 
@@ -801,6 +822,11 @@ func (_u *ServerUpdate) SetSnapshot(v *Snapshot) *ServerUpdate {
 	return _u.SetSnapshotID(v.ID)
 }
 
+// SetPlacementGroup sets the "placement_group" edge to the PlacementGroup entity.
+func (_u *ServerUpdate) SetPlacementGroup(v *PlacementGroup) *ServerUpdate {
+	return _u.SetPlacementGroupID(v.ID)
+}
+
 // SetRebuildSnapshot sets the "rebuild_snapshot" edge to the Snapshot entity.
 func (_u *ServerUpdate) SetRebuildSnapshot(v *Snapshot) *ServerUpdate {
 	return _u.SetRebuildSnapshotID(v.ID)
@@ -826,6 +852,12 @@ func (_u *ServerUpdate) ClearImage() *ServerUpdate {
 // ClearSnapshot clears the "snapshot" edge to the Snapshot entity.
 func (_u *ServerUpdate) ClearSnapshot() *ServerUpdate {
 	_u.mutation.ClearSnapshot()
+	return _u
+}
+
+// ClearPlacementGroup clears the "placement_group" edge to the PlacementGroup entity.
+func (_u *ServerUpdate) ClearPlacementGroup() *ServerUpdate {
+	_u.mutation.ClearPlacementGroup()
 	return _u
 }
 
@@ -1180,6 +1212,35 @@ func (_u *ServerUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.PlacementGroupCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   server.PlacementGroupTable,
+			Columns: []string{server.PlacementGroupColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(placementgroup.FieldID, field.TypeInt64),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.PlacementGroupIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   server.PlacementGroupTable,
+			Columns: []string{server.PlacementGroupColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(placementgroup.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _u.mutation.RebuildSnapshotCleared() {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
@@ -1378,6 +1439,26 @@ func (_u *ServerUpdateOne) SetNillableRebuildSnapshotID(v *int64) *ServerUpdateO
 // ClearRebuildSnapshotID clears the value of the "rebuild_snapshot_id" field.
 func (_u *ServerUpdateOne) ClearRebuildSnapshotID() *ServerUpdateOne {
 	_u.mutation.ClearRebuildSnapshotID()
+	return _u
+}
+
+// SetPlacementGroupID sets the "placement_group_id" field.
+func (_u *ServerUpdateOne) SetPlacementGroupID(v int64) *ServerUpdateOne {
+	_u.mutation.SetPlacementGroupID(v)
+	return _u
+}
+
+// SetNillablePlacementGroupID sets the "placement_group_id" field if the given value is not nil.
+func (_u *ServerUpdateOne) SetNillablePlacementGroupID(v *int64) *ServerUpdateOne {
+	if v != nil {
+		_u.SetPlacementGroupID(*v)
+	}
+	return _u
+}
+
+// ClearPlacementGroupID clears the value of the "placement_group_id" field.
+func (_u *ServerUpdateOne) ClearPlacementGroupID() *ServerUpdateOne {
+	_u.mutation.ClearPlacementGroupID()
 	return _u
 }
 
@@ -1998,6 +2079,11 @@ func (_u *ServerUpdateOne) SetSnapshot(v *Snapshot) *ServerUpdateOne {
 	return _u.SetSnapshotID(v.ID)
 }
 
+// SetPlacementGroup sets the "placement_group" edge to the PlacementGroup entity.
+func (_u *ServerUpdateOne) SetPlacementGroup(v *PlacementGroup) *ServerUpdateOne {
+	return _u.SetPlacementGroupID(v.ID)
+}
+
 // SetRebuildSnapshot sets the "rebuild_snapshot" edge to the Snapshot entity.
 func (_u *ServerUpdateOne) SetRebuildSnapshot(v *Snapshot) *ServerUpdateOne {
 	return _u.SetRebuildSnapshotID(v.ID)
@@ -2023,6 +2109,12 @@ func (_u *ServerUpdateOne) ClearImage() *ServerUpdateOne {
 // ClearSnapshot clears the "snapshot" edge to the Snapshot entity.
 func (_u *ServerUpdateOne) ClearSnapshot() *ServerUpdateOne {
 	_u.mutation.ClearSnapshot()
+	return _u
+}
+
+// ClearPlacementGroup clears the "placement_group" edge to the PlacementGroup entity.
+func (_u *ServerUpdateOne) ClearPlacementGroup() *ServerUpdateOne {
+	_u.mutation.ClearPlacementGroup()
 	return _u
 }
 
@@ -2400,6 +2492,35 @@ func (_u *ServerUpdateOne) sqlSave(ctx context.Context) (_node *Server, err erro
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(snapshot.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.PlacementGroupCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   server.PlacementGroupTable,
+			Columns: []string{server.PlacementGroupColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(placementgroup.FieldID, field.TypeInt64),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.PlacementGroupIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   server.PlacementGroupTable,
+			Columns: []string{server.PlacementGroupColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(placementgroup.FieldID, field.TypeInt64),
 			},
 		}
 		for _, k := range nodes {

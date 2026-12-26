@@ -28,6 +28,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/network"
 	"github.com/nebla-cloud/nebla/internal/ent/node"
 	"github.com/nebla-cloud/nebla/internal/ent/passwordreset"
+	"github.com/nebla-cloud/nebla/internal/ent/placementgroup"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
 	"github.com/nebla-cloud/nebla/internal/ent/projectmember"
 	"github.com/nebla-cloud/nebla/internal/ent/rescuemedia"
@@ -391,6 +392,12 @@ func init() {
 	passwordresetDescCreatedAt := passwordresetFields[3].Descriptor()
 	// passwordreset.DefaultCreatedAt holds the default value on creation for the created_at field.
 	passwordreset.DefaultCreatedAt = passwordresetDescCreatedAt.Default.(func() time.Time)
+	placementgroupFields := schema.PlacementGroup{}.Fields()
+	_ = placementgroupFields
+	// placementgroupDescCreatedAt is the schema descriptor for created_at field.
+	placementgroupDescCreatedAt := placementgroupFields[4].Descriptor()
+	// placementgroup.DefaultCreatedAt holds the default value on creation for the created_at field.
+	placementgroup.DefaultCreatedAt = placementgroupDescCreatedAt.Default.(func() time.Time)
 	projectFields := schema.Project{}.Fields()
 	_ = projectFields
 	// projectDescMaxServers is the schema descriptor for max_servers field.
@@ -470,83 +477,83 @@ func init() {
 	// server.DefaultNode holds the default value on creation for the node field.
 	server.DefaultNode = serverDescNode.Default.(string)
 	// serverDescOsFlavor is the schema descriptor for os_flavor field.
-	serverDescOsFlavor := serverFields[11].Descriptor()
+	serverDescOsFlavor := serverFields[12].Descriptor()
 	// server.DefaultOsFlavor holds the default value on creation for the os_flavor field.
 	server.DefaultOsFlavor = serverDescOsFlavor.Default.(string)
 	// serverDescOsVersion is the schema descriptor for os_version field.
-	serverDescOsVersion := serverFields[12].Descriptor()
+	serverDescOsVersion := serverFields[13].Descriptor()
 	// server.DefaultOsVersion holds the default value on creation for the os_version field.
 	server.DefaultOsVersion = serverDescOsVersion.Default.(string)
 	// serverDescRescueState is the schema descriptor for rescue_state field.
-	serverDescRescueState := serverFields[15].Descriptor()
+	serverDescRescueState := serverFields[16].Descriptor()
 	// server.DefaultRescueState holds the default value on creation for the rescue_state field.
 	server.DefaultRescueState = serverDescRescueState.Default.(string)
 	// serverDescIsoGeneration is the schema descriptor for iso_generation field.
-	serverDescIsoGeneration := serverFields[19].Descriptor()
+	serverDescIsoGeneration := serverFields[20].Descriptor()
 	// server.DefaultIsoGeneration holds the default value on creation for the iso_generation field.
 	server.DefaultIsoGeneration = serverDescIsoGeneration.Default.(int)
 	// serverDescInstanceGeneration is the schema descriptor for instance_generation field.
-	serverDescInstanceGeneration := serverFields[20].Descriptor()
+	serverDescInstanceGeneration := serverFields[21].Descriptor()
 	// server.DefaultInstanceGeneration holds the default value on creation for the instance_generation field.
 	server.DefaultInstanceGeneration = serverDescInstanceGeneration.Default.(int)
 	// serverDescCreateStep is the schema descriptor for create_step field.
-	serverDescCreateStep := serverFields[23].Descriptor()
+	serverDescCreateStep := serverFields[24].Descriptor()
 	// server.DefaultCreateStep holds the default value on creation for the create_step field.
 	server.DefaultCreateStep = serverDescCreateStep.Default.(int)
 	// serverDescRebuildStep is the schema descriptor for rebuild_step field.
-	serverDescRebuildStep := serverFields[27].Descriptor()
+	serverDescRebuildStep := serverFields[28].Descriptor()
 	// server.DefaultRebuildStep holds the default value on creation for the rebuild_step field.
 	server.DefaultRebuildStep = serverDescRebuildStep.Default.(int)
 	// serverDescUserData is the schema descriptor for user_data field.
-	serverDescUserData := serverFields[31].Descriptor()
+	serverDescUserData := serverFields[32].Descriptor()
 	// server.DefaultUserData holds the default value on creation for the user_data field.
 	server.DefaultUserData = serverDescUserData.Default.(string)
 	// serverDescFirewallGenDesired is the schema descriptor for firewall_gen_desired field.
-	serverDescFirewallGenDesired := serverFields[33].Descriptor()
+	serverDescFirewallGenDesired := serverFields[34].Descriptor()
 	// server.DefaultFirewallGenDesired holds the default value on creation for the firewall_gen_desired field.
 	server.DefaultFirewallGenDesired = serverDescFirewallGenDesired.Default.(int64)
 	// serverDescFirewallGenApplied is the schema descriptor for firewall_gen_applied field.
-	serverDescFirewallGenApplied := serverFields[34].Descriptor()
+	serverDescFirewallGenApplied := serverFields[35].Descriptor()
 	// server.DefaultFirewallGenApplied holds the default value on creation for the firewall_gen_applied field.
 	server.DefaultFirewallGenApplied = serverDescFirewallGenApplied.Default.(int64)
 	// serverDescBackupsEnabled is the schema descriptor for backups_enabled field.
-	serverDescBackupsEnabled := serverFields[36].Descriptor()
+	serverDescBackupsEnabled := serverFields[37].Descriptor()
 	// server.DefaultBackupsEnabled holds the default value on creation for the backups_enabled field.
 	server.DefaultBackupsEnabled = serverDescBackupsEnabled.Default.(bool)
 	// serverDescBackupKeep is the schema descriptor for backup_keep field.
-	serverDescBackupKeep := serverFields[37].Descriptor()
+	serverDescBackupKeep := serverFields[38].Descriptor()
 	// server.DefaultBackupKeep holds the default value on creation for the backup_keep field.
 	server.DefaultBackupKeep = serverDescBackupKeep.Default.(int)
 	// serverDescBackupSlot is the schema descriptor for backup_slot field.
-	serverDescBackupSlot := serverFields[38].Descriptor()
+	serverDescBackupSlot := serverFields[39].Descriptor()
 	// server.DefaultBackupSlot holds the default value on creation for the backup_slot field.
 	server.DefaultBackupSlot = serverDescBackupSlot.Default.(int)
 	// serverDescNetRefresh is the schema descriptor for net_refresh field.
-	serverDescNetRefresh := serverFields[40].Descriptor()
+	serverDescNetRefresh := serverFields[41].Descriptor()
 	// server.DefaultNetRefresh holds the default value on creation for the net_refresh field.
 	server.DefaultNetRefresh = serverDescNetRefresh.Default.(bool)
 	// serverDescIsoKey is the schema descriptor for iso_key field.
-	serverDescIsoKey := serverFields[41].Descriptor()
+	serverDescIsoKey := serverFields[42].Descriptor()
 	// server.DefaultIsoKey holds the default value on creation for the iso_key field.
 	server.DefaultIsoKey = serverDescIsoKey.Default.(string)
 	// serverDescIsoNetHash is the schema descriptor for iso_net_hash field.
-	serverDescIsoNetHash := serverFields[42].Descriptor()
+	serverDescIsoNetHash := serverFields[43].Descriptor()
 	// server.DefaultIsoNetHash holds the default value on creation for the iso_net_hash field.
 	server.DefaultIsoNetHash = serverDescIsoNetHash.Default.(string)
 	// serverDescInstanceBumpPending is the schema descriptor for instance_bump_pending field.
-	serverDescInstanceBumpPending := serverFields[44].Descriptor()
+	serverDescInstanceBumpPending := serverFields[45].Descriptor()
 	// server.DefaultInstanceBumpPending holds the default value on creation for the instance_bump_pending field.
 	server.DefaultInstanceBumpPending = serverDescInstanceBumpPending.Default.(bool)
 	// serverDescDeleteProtected is the schema descriptor for delete_protected field.
-	serverDescDeleteProtected := serverFields[45].Descriptor()
+	serverDescDeleteProtected := serverFields[46].Descriptor()
 	// server.DefaultDeleteProtected holds the default value on creation for the delete_protected field.
 	server.DefaultDeleteProtected = serverDescDeleteProtected.Default.(bool)
 	// serverDescRebuildProtected is the schema descriptor for rebuild_protected field.
-	serverDescRebuildProtected := serverFields[46].Descriptor()
+	serverDescRebuildProtected := serverFields[47].Descriptor()
 	// server.DefaultRebuildProtected holds the default value on creation for the rebuild_protected field.
 	server.DefaultRebuildProtected = serverDescRebuildProtected.Default.(bool)
 	// serverDescCreatedAt is the schema descriptor for created_at field.
-	serverDescCreatedAt := serverFields[47].Descriptor()
+	serverDescCreatedAt := serverFields[48].Descriptor()
 	// server.DefaultCreatedAt holds the default value on creation for the created_at field.
 	server.DefaultCreatedAt = serverDescCreatedAt.Default.(func() time.Time)
 	serverdiskreadingFields := schema.ServerDiskReading{}.Fields()

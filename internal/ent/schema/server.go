@@ -41,6 +41,7 @@ func (Server) Fields() []ent.Field {
 		// snapshot_id is the snapshot the server was last built from; rebuild_snapshot_id is set while a rebuild from one is queued or running.
 		field.Int64("snapshot_id").Optional().Nillable(),
 		field.Int64("rebuild_snapshot_id").Optional().Nillable(),
+		field.Int64("placement_group_id").Optional().Nillable(),
 		// os_flavor and os_version are the server's own OS facts; "" means read them from the image.
 		field.Text("os_flavor").Default(""),
 		field.Text("os_version").Default(""),
@@ -113,6 +114,8 @@ func (Server) Edges() []ent.Edge {
 			Annotations(entsql.OnDelete(entsql.NoAction)),
 		edge.To("snapshot", Snapshot.Type).Field("snapshot_id").Unique().
 			Annotations(entsql.OnDelete(entsql.SetNull)),
+		edge.To("placement_group", PlacementGroup.Type).Field("placement_group_id").Unique().
+			Annotations(entsql.OnDelete(entsql.SetNull)),
 		edge.To("rebuild_snapshot", Snapshot.Type).Field("rebuild_snapshot_id").Unique().
 			Annotations(entsql.OnDelete(entsql.SetNull)),
 	}
@@ -125,5 +128,6 @@ func (Server) Indexes() []ent.Index {
 		index.Fields("location_id", "node").StorageKey("servers_location_node_idx"),
 		index.Fields("server_type_id").StorageKey("servers_server_type_id_idx"),
 		index.Fields("image_id").StorageKey("servers_image_id_idx"),
+		index.Fields("placement_group_id").StorageKey("servers_placement_group_id_idx"),
 	}
 }

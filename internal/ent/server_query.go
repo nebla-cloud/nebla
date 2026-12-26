@@ -14,6 +14,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/nebla-cloud/nebla/internal/ent/image"
 	"github.com/nebla-cloud/nebla/internal/ent/location"
+	"github.com/nebla-cloud/nebla/internal/ent/placementgroup"
 	"github.com/nebla-cloud/nebla/internal/ent/predicate"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
@@ -33,6 +34,7 @@ type ServerQuery struct {
 	withServerType      *ServerTypeQuery
 	withImage           *ImageQuery
 	withSnapshot        *SnapshotQuery
+	withPlacementGroup  *PlacementGroupQuery
 	withRebuildSnapshot *SnapshotQuery
 	modifiers           []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
@@ -174,6 +176,28 @@ func (_q *ServerQuery) QuerySnapshot() *SnapshotQuery {
 			sqlgraph.From(server.Table, server.FieldID, selector),
 			sqlgraph.To(snapshot.Table, snapshot.FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, false, server.SnapshotTable, server.SnapshotColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryPlacementGroup chains the current query on the "placement_group" edge.
+func (_q *ServerQuery) QueryPlacementGroup() *PlacementGroupQuery {
+	query := (&PlacementGroupClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(server.Table, server.FieldID, selector),
+			sqlgraph.To(placementgroup.Table, placementgroup.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, server.PlacementGroupTable, server.PlacementGroupColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -400,6 +424,7 @@ func (_q *ServerQuery) Clone() *ServerQuery {
 		withServerType:      _q.withServerType.Clone(),
 		withImage:           _q.withImage.Clone(),
 		withSnapshot:        _q.withSnapshot.Clone(),
+		withPlacementGroup:  _q.withPlacementGroup.Clone(),
 		withRebuildSnapshot: _q.withRebuildSnapshot.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
@@ -460,6 +485,17 @@ func (_q *ServerQuery) WithSnapshot(opts ...func(*SnapshotQuery)) *ServerQuery {
 		opt(query)
 	}
 	_q.withSnapshot = query
+	return _q
+}
+
+// WithPlacementGroup tells the query-builder to eager-load the nodes that are connected to
+// the "placement_group" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *ServerQuery) WithPlacementGroup(opts ...func(*PlacementGroupQuery)) *ServerQuery {
+	query := (&PlacementGroupClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withPlacementGroup = query
 	return _q
 }
 
@@ -552,12 +588,13 @@ func (_q *ServerQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Serve
 	var (
 		nodes       = []*Server{}
 		_spec       = _q.querySpec()
-		loadedTypes = [6]bool{
+		loadedTypes = [7]bool{
 			_q.withProject != nil,
 			_q.withLocation != nil,
 			_q.withServerType != nil,
 			_q.withImage != nil,
 			_q.withSnapshot != nil,
+			_q.withPlacementGroup != nil,
 			_q.withRebuildSnapshot != nil,
 		}
 	)
@@ -609,6 +646,12 @@ func (_q *ServerQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Serve
 	if query := _q.withSnapshot; query != nil {
 		if err := _q.loadSnapshot(ctx, query, nodes, nil,
 			func(n *Server, e *Snapshot) { n.Edges.Snapshot = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withPlacementGroup; query != nil {
+		if err := _q.loadPlacementGroup(ctx, query, nodes, nil,
+			func(n *Server, e *PlacementGroup) { n.Edges.PlacementGroup = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -772,6 +815,38 @@ func (_q *ServerQuery) loadSnapshot(ctx context.Context, query *SnapshotQuery, n
 	}
 	return nil
 }
+func (_q *ServerQuery) loadPlacementGroup(ctx context.Context, query *PlacementGroupQuery, nodes []*Server, init func(*Server), assign func(*Server, *PlacementGroup)) error {
+	ids := make([]int64, 0, len(nodes))
+	nodeids := make(map[int64][]*Server)
+	for i := range nodes {
+		if nodes[i].PlacementGroupID == nil {
+			continue
+		}
+		fk := *nodes[i].PlacementGroupID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(placementgroup.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "placement_group_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
 func (_q *ServerQuery) loadRebuildSnapshot(ctx context.Context, query *SnapshotQuery, nodes []*Server, init func(*Server), assign func(*Server, *Snapshot)) error {
 	ids := make([]int64, 0, len(nodes))
 	nodeids := make(map[int64][]*Server)
@@ -847,6 +922,9 @@ func (_q *ServerQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withSnapshot != nil {
 			_spec.Node.AddColumnOnce(server.FieldSnapshotID)
+		}
+		if _q.withPlacementGroup != nil {
+			_spec.Node.AddColumnOnce(server.FieldPlacementGroupID)
 		}
 		if _q.withRebuildSnapshot != nil {
 			_spec.Node.AddColumnOnce(server.FieldRebuildSnapshotID)

@@ -25,13 +25,14 @@ import (
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
+	"github.com/nebla-cloud/nebla/internal/placementgroups"
 	"github.com/nebla-cloud/nebla/internal/pve"
 )
 
 // PromisedMemory is the full memory of the location's servers by node, in bytes; error servers without a VM don't count.
 func PromisedMemory(ctx context.Context, c *ent.Client, locationID int64) (map[string]int64, error) {
-	rows, err := c.Server.Query().Where(server.LocationID(locationID), server.NodeNEQ(""),
-		server.Or(server.StatusNEQ(StatusError), server.VmidNotNil())).Select(server.FieldNode, server.FieldMemoryMB).All(ctx)
+	rows, err := c.Server.Query().Where(server.LocationID(locationID), placementgroups.HoldsNode()).
+		Select(server.FieldNode, server.FieldMemoryMB).All(ctx)
 	if err != nil {
 		return nil, err
 	}

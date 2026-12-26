@@ -1123,6 +1123,35 @@ var (
 			},
 		},
 	}
+	// PlacementGroupsColumns holds the columns for the "placement_groups" table.
+	PlacementGroupsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "name", Type: field.TypeString, Size: 2147483647},
+		{Name: "labels", Type: field.TypeJSON},
+		{Name: "created_at", Type: field.TypeTime, Default: schema.Expr("now()")},
+		{Name: "project_id", Type: field.TypeInt64},
+	}
+	// PlacementGroupsTable holds the schema information for the "placement_groups" table.
+	PlacementGroupsTable = &schema.Table{
+		Name:       "placement_groups",
+		Columns:    PlacementGroupsColumns,
+		PrimaryKey: []*schema.Column{PlacementGroupsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "placement_groups_projects_project",
+				Columns:    []*schema.Column{PlacementGroupsColumns[4]},
+				RefColumns: []*schema.Column{ProjectsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "placement_groups_project_name_key",
+				Unique:  true,
+				Columns: []*schema.Column{PlacementGroupsColumns[4], PlacementGroupsColumns[1]},
+			},
+		},
+	}
 	// ProjectsColumns holds the columns for the "projects" table.
 	ProjectsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true},
@@ -1317,6 +1346,7 @@ var (
 		{Name: "server_type_id", Type: field.TypeInt64},
 		{Name: "image_id", Type: field.TypeInt64, Nullable: true},
 		{Name: "snapshot_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "placement_group_id", Type: field.TypeInt64, Nullable: true},
 		{Name: "rebuild_snapshot_id", Type: field.TypeInt64, Nullable: true},
 	}
 	// ServersTable holds the schema information for the "servers" table.
@@ -1356,8 +1386,14 @@ var (
 				OnDelete:   schema.SetNull,
 			},
 			{
-				Symbol:     "servers_snapshots_rebuild_snapshot",
+				Symbol:     "servers_placement_groups_placement_group",
 				Columns:    []*schema.Column{ServersColumns[47]},
+				RefColumns: []*schema.Column{PlacementGroupsColumns[0]},
+				OnDelete:   schema.SetNull,
+			},
+			{
+				Symbol:     "servers_snapshots_rebuild_snapshot",
+				Columns:    []*schema.Column{ServersColumns[48]},
 				RefColumns: []*schema.Column{SnapshotsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
@@ -1387,6 +1423,11 @@ var (
 				Name:    "servers_image_id_idx",
 				Unique:  false,
 				Columns: []*schema.Column{ServersColumns[45]},
+			},
+			{
+				Name:    "servers_placement_group_id_idx",
+				Unique:  false,
+				Columns: []*schema.Column{ServersColumns[47]},
 			},
 		},
 	}
@@ -1974,6 +2015,7 @@ var (
 		NetworksTable,
 		NodesTable,
 		PasswordResetsTable,
+		PlacementGroupsTable,
 		ProjectsTable,
 		ProjectMembersTable,
 		RescueMediaTable,
@@ -2041,6 +2083,7 @@ func init() {
 	NetworksTable.ForeignKeys[1].RefTable = LocationsTable
 	NodesTable.ForeignKeys[0].RefTable = LocationsTable
 	PasswordResetsTable.ForeignKeys[0].RefTable = UsersTable
+	PlacementGroupsTable.ForeignKeys[0].RefTable = ProjectsTable
 	ProjectsTable.ForeignKeys[0].RefTable = UsersTable
 	ProjectMembersTable.ForeignKeys[0].RefTable = ProjectsTable
 	ProjectMembersTable.ForeignKeys[1].RefTable = UsersTable
@@ -2053,7 +2096,8 @@ func init() {
 	ServersTable.ForeignKeys[2].RefTable = ServerTypesTable
 	ServersTable.ForeignKeys[3].RefTable = ImagesTable
 	ServersTable.ForeignKeys[4].RefTable = SnapshotsTable
-	ServersTable.ForeignKeys[5].RefTable = SnapshotsTable
+	ServersTable.ForeignKeys[5].RefTable = PlacementGroupsTable
+	ServersTable.ForeignKeys[6].RefTable = SnapshotsTable
 	ServerDiskReadingsTable.ForeignKeys[0].RefTable = ServersTable
 	ServerNetworksTable.ForeignKeys[0].RefTable = ServersTable
 	ServerNetworksTable.ForeignKeys[1].RefTable = NetworksTable

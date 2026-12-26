@@ -35,6 +35,8 @@ const (
 	FieldSnapshotID = "snapshot_id"
 	// FieldRebuildSnapshotID holds the string denoting the rebuild_snapshot_id field in the database.
 	FieldRebuildSnapshotID = "rebuild_snapshot_id"
+	// FieldPlacementGroupID holds the string denoting the placement_group_id field in the database.
+	FieldPlacementGroupID = "placement_group_id"
 	// FieldOsFlavor holds the string denoting the os_flavor field in the database.
 	FieldOsFlavor = "os_flavor"
 	// FieldOsVersion holds the string denoting the os_version field in the database.
@@ -119,6 +121,8 @@ const (
 	EdgeImage = "image"
 	// EdgeSnapshot holds the string denoting the snapshot edge name in mutations.
 	EdgeSnapshot = "snapshot"
+	// EdgePlacementGroup holds the string denoting the placement_group edge name in mutations.
+	EdgePlacementGroup = "placement_group"
 	// EdgeRebuildSnapshot holds the string denoting the rebuild_snapshot edge name in mutations.
 	EdgeRebuildSnapshot = "rebuild_snapshot"
 	// Table holds the table name of the server in the database.
@@ -158,6 +162,13 @@ const (
 	SnapshotInverseTable = "snapshots"
 	// SnapshotColumn is the table column denoting the snapshot relation/edge.
 	SnapshotColumn = "snapshot_id"
+	// PlacementGroupTable is the table that holds the placement_group relation/edge.
+	PlacementGroupTable = "servers"
+	// PlacementGroupInverseTable is the table name for the PlacementGroup entity.
+	// It exists in this package in order to avoid circular dependency with the "placementgroup" package.
+	PlacementGroupInverseTable = "placement_groups"
+	// PlacementGroupColumn is the table column denoting the placement_group relation/edge.
+	PlacementGroupColumn = "placement_group_id"
 	// RebuildSnapshotTable is the table that holds the rebuild_snapshot relation/edge.
 	RebuildSnapshotTable = "servers"
 	// RebuildSnapshotInverseTable is the table name for the Snapshot entity.
@@ -180,6 +191,7 @@ var Columns = []string{
 	FieldImageID,
 	FieldSnapshotID,
 	FieldRebuildSnapshotID,
+	FieldPlacementGroupID,
 	FieldOsFlavor,
 	FieldOsVersion,
 	FieldStatus,
@@ -363,6 +375,11 @@ func BySnapshotID(opts ...sql.OrderTermOption) OrderOption {
 // ByRebuildSnapshotID orders the results by the rebuild_snapshot_id field.
 func ByRebuildSnapshotID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldRebuildSnapshotID, opts...).ToFunc()
+}
+
+// ByPlacementGroupID orders the results by the placement_group_id field.
+func ByPlacementGroupID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPlacementGroupID, opts...).ToFunc()
 }
 
 // ByOsFlavor orders the results by the os_flavor field.
@@ -570,6 +587,13 @@ func BySnapshotField(field string, opts ...sql.OrderTermOption) OrderOption {
 	}
 }
 
+// ByPlacementGroupField orders the results by placement_group field.
+func ByPlacementGroupField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newPlacementGroupStep(), sql.OrderByField(field, opts...))
+	}
+}
+
 // ByRebuildSnapshotField orders the results by rebuild_snapshot field.
 func ByRebuildSnapshotField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -609,6 +633,13 @@ func newSnapshotStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(SnapshotInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, false, SnapshotTable, SnapshotColumn),
+	)
+}
+func newPlacementGroupStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(PlacementGroupInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, false, PlacementGroupTable, PlacementGroupColumn),
 	)
 }
 func newRebuildSnapshotStep() *sqlgraph.Step {

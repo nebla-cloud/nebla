@@ -38,6 +38,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/network"
 	"github.com/nebla-cloud/nebla/internal/ent/node"
 	"github.com/nebla-cloud/nebla/internal/ent/passwordreset"
+	"github.com/nebla-cloud/nebla/internal/ent/placementgroup"
 	"github.com/nebla-cloud/nebla/internal/ent/predicate"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
 	"github.com/nebla-cloud/nebla/internal/ent/projectmember"
@@ -96,6 +97,7 @@ const (
 	TypeNetwork            = "Network"
 	TypeNode               = "Node"
 	TypePasswordReset      = "PasswordReset"
+	TypePlacementGroup     = "PlacementGroup"
 	TypeProject            = "Project"
 	TypeProjectMember      = "ProjectMember"
 	TypeRescueMedia        = "RescueMedia"
@@ -26082,6 +26084,557 @@ func (m *PasswordResetMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown PasswordReset edge %s", name)
 }
 
+// PlacementGroupMutation represents an operation that mutates the PlacementGroup nodes in the graph.
+type PlacementGroupMutation struct {
+	config
+	op             Op
+	typ            string
+	id             *int64
+	name           *string
+	labels         *map[string]string
+	created_at     *time.Time
+	clearedFields  map[string]struct{}
+	project        *int64
+	clearedproject bool
+	done           bool
+	oldValue       func(context.Context) (*PlacementGroup, error)
+	predicates     []predicate.PlacementGroup
+}
+
+var _ ent.Mutation = (*PlacementGroupMutation)(nil)
+
+// placementgroupOption allows management of the mutation configuration using functional options.
+type placementgroupOption func(*PlacementGroupMutation)
+
+// newPlacementGroupMutation creates new mutation for the PlacementGroup entity.
+func newPlacementGroupMutation(c config, op Op, opts ...placementgroupOption) *PlacementGroupMutation {
+	m := &PlacementGroupMutation{
+		config:        c,
+		op:            op,
+		typ:           TypePlacementGroup,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withPlacementGroupID sets the ID field of the mutation.
+func withPlacementGroupID(id int64) placementgroupOption {
+	return func(m *PlacementGroupMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *PlacementGroup
+		)
+		m.oldValue = func(ctx context.Context) (*PlacementGroup, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().PlacementGroup.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withPlacementGroup sets the old PlacementGroup of the mutation.
+func withPlacementGroup(node *PlacementGroup) placementgroupOption {
+	return func(m *PlacementGroupMutation) {
+		m.oldValue = func(context.Context) (*PlacementGroup, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m PlacementGroupMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m PlacementGroupMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of PlacementGroup entities.
+func (m *PlacementGroupMutation) SetID(id int64) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *PlacementGroupMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *PlacementGroupMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().PlacementGroup.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetProjectID sets the "project_id" field.
+func (m *PlacementGroupMutation) SetProjectID(i int64) {
+	m.project = &i
+}
+
+// ProjectID returns the value of the "project_id" field in the mutation.
+func (m *PlacementGroupMutation) ProjectID() (r int64, exists bool) {
+	v := m.project
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProjectID returns the old "project_id" field's value of the PlacementGroup entity.
+// If the PlacementGroup object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PlacementGroupMutation) OldProjectID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProjectID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProjectID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProjectID: %w", err)
+	}
+	return oldValue.ProjectID, nil
+}
+
+// ResetProjectID resets all changes to the "project_id" field.
+func (m *PlacementGroupMutation) ResetProjectID() {
+	m.project = nil
+}
+
+// SetName sets the "name" field.
+func (m *PlacementGroupMutation) SetName(s string) {
+	m.name = &s
+}
+
+// Name returns the value of the "name" field in the mutation.
+func (m *PlacementGroupMutation) Name() (r string, exists bool) {
+	v := m.name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldName returns the old "name" field's value of the PlacementGroup entity.
+// If the PlacementGroup object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PlacementGroupMutation) OldName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldName: %w", err)
+	}
+	return oldValue.Name, nil
+}
+
+// ResetName resets all changes to the "name" field.
+func (m *PlacementGroupMutation) ResetName() {
+	m.name = nil
+}
+
+// SetLabels sets the "labels" field.
+func (m *PlacementGroupMutation) SetLabels(value map[string]string) {
+	m.labels = &value
+}
+
+// Labels returns the value of the "labels" field in the mutation.
+func (m *PlacementGroupMutation) Labels() (r map[string]string, exists bool) {
+	v := m.labels
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLabels returns the old "labels" field's value of the PlacementGroup entity.
+// If the PlacementGroup object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PlacementGroupMutation) OldLabels(ctx context.Context) (v map[string]string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLabels is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLabels requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLabels: %w", err)
+	}
+	return oldValue.Labels, nil
+}
+
+// ResetLabels resets all changes to the "labels" field.
+func (m *PlacementGroupMutation) ResetLabels() {
+	m.labels = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *PlacementGroupMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *PlacementGroupMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the PlacementGroup entity.
+// If the PlacementGroup object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PlacementGroupMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *PlacementGroupMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// ClearProject clears the "project" edge to the Project entity.
+func (m *PlacementGroupMutation) ClearProject() {
+	m.clearedproject = true
+	m.clearedFields[placementgroup.FieldProjectID] = struct{}{}
+}
+
+// ProjectCleared reports if the "project" edge to the Project entity was cleared.
+func (m *PlacementGroupMutation) ProjectCleared() bool {
+	return m.clearedproject
+}
+
+// ProjectIDs returns the "project" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ProjectID instead. It exists only for internal usage by the builders.
+func (m *PlacementGroupMutation) ProjectIDs() (ids []int64) {
+	if id := m.project; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetProject resets all changes to the "project" edge.
+func (m *PlacementGroupMutation) ResetProject() {
+	m.project = nil
+	m.clearedproject = false
+}
+
+// Where appends a list predicates to the PlacementGroupMutation builder.
+func (m *PlacementGroupMutation) Where(ps ...predicate.PlacementGroup) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the PlacementGroupMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *PlacementGroupMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.PlacementGroup, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *PlacementGroupMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *PlacementGroupMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (PlacementGroup).
+func (m *PlacementGroupMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *PlacementGroupMutation) Fields() []string {
+	fields := make([]string, 0, 4)
+	if m.project != nil {
+		fields = append(fields, placementgroup.FieldProjectID)
+	}
+	if m.name != nil {
+		fields = append(fields, placementgroup.FieldName)
+	}
+	if m.labels != nil {
+		fields = append(fields, placementgroup.FieldLabels)
+	}
+	if m.created_at != nil {
+		fields = append(fields, placementgroup.FieldCreatedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *PlacementGroupMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case placementgroup.FieldProjectID:
+		return m.ProjectID()
+	case placementgroup.FieldName:
+		return m.Name()
+	case placementgroup.FieldLabels:
+		return m.Labels()
+	case placementgroup.FieldCreatedAt:
+		return m.CreatedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *PlacementGroupMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case placementgroup.FieldProjectID:
+		return m.OldProjectID(ctx)
+	case placementgroup.FieldName:
+		return m.OldName(ctx)
+	case placementgroup.FieldLabels:
+		return m.OldLabels(ctx)
+	case placementgroup.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown PlacementGroup field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *PlacementGroupMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case placementgroup.FieldProjectID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProjectID(v)
+		return nil
+	case placementgroup.FieldName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetName(v)
+		return nil
+	case placementgroup.FieldLabels:
+		v, ok := value.(map[string]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLabels(v)
+		return nil
+	case placementgroup.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown PlacementGroup field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *PlacementGroupMutation) AddedFields() []string {
+	var fields []string
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *PlacementGroupMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *PlacementGroupMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown PlacementGroup numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *PlacementGroupMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *PlacementGroupMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *PlacementGroupMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown PlacementGroup nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *PlacementGroupMutation) ResetField(name string) error {
+	switch name {
+	case placementgroup.FieldProjectID:
+		m.ResetProjectID()
+		return nil
+	case placementgroup.FieldName:
+		m.ResetName()
+		return nil
+	case placementgroup.FieldLabels:
+		m.ResetLabels()
+		return nil
+	case placementgroup.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown PlacementGroup field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *PlacementGroupMutation) AddedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.project != nil {
+		edges = append(edges, placementgroup.EdgeProject)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *PlacementGroupMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case placementgroup.EdgeProject:
+		if id := m.project; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *PlacementGroupMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 1)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *PlacementGroupMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *PlacementGroupMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.clearedproject {
+		edges = append(edges, placementgroup.EdgeProject)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *PlacementGroupMutation) EdgeCleared(name string) bool {
+	switch name {
+	case placementgroup.EdgeProject:
+		return m.clearedproject
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *PlacementGroupMutation) ClearEdge(name string) error {
+	switch name {
+	case placementgroup.EdgeProject:
+		m.ClearProject()
+		return nil
+	}
+	return fmt.Errorf("unknown PlacementGroup unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *PlacementGroupMutation) ResetEdge(name string) error {
+	switch name {
+	case placementgroup.EdgeProject:
+		m.ResetProject()
+		return nil
+	}
+	return fmt.Errorf("unknown PlacementGroup edge %s", name)
+}
+
 // ProjectMutation represents an operation that mutates the Project nodes in the graph.
 type ProjectMutation struct {
 	config
@@ -29764,6 +30317,8 @@ type ServerMutation struct {
 	clearedimage            bool
 	snapshot                *int64
 	clearedsnapshot         bool
+	placement_group         *int64
+	clearedplacement_group  bool
 	rebuild_snapshot        *int64
 	clearedrebuild_snapshot bool
 	done                    bool
@@ -30326,6 +30881,55 @@ func (m *ServerMutation) RebuildSnapshotIDCleared() bool {
 func (m *ServerMutation) ResetRebuildSnapshotID() {
 	m.rebuild_snapshot = nil
 	delete(m.clearedFields, server.FieldRebuildSnapshotID)
+}
+
+// SetPlacementGroupID sets the "placement_group_id" field.
+func (m *ServerMutation) SetPlacementGroupID(i int64) {
+	m.placement_group = &i
+}
+
+// PlacementGroupID returns the value of the "placement_group_id" field in the mutation.
+func (m *ServerMutation) PlacementGroupID() (r int64, exists bool) {
+	v := m.placement_group
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPlacementGroupID returns the old "placement_group_id" field's value of the Server entity.
+// If the Server object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMutation) OldPlacementGroupID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPlacementGroupID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPlacementGroupID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPlacementGroupID: %w", err)
+	}
+	return oldValue.PlacementGroupID, nil
+}
+
+// ClearPlacementGroupID clears the value of the "placement_group_id" field.
+func (m *ServerMutation) ClearPlacementGroupID() {
+	m.placement_group = nil
+	m.clearedFields[server.FieldPlacementGroupID] = struct{}{}
+}
+
+// PlacementGroupIDCleared returns if the "placement_group_id" field was cleared in this mutation.
+func (m *ServerMutation) PlacementGroupIDCleared() bool {
+	_, ok := m.clearedFields[server.FieldPlacementGroupID]
+	return ok
+}
+
+// ResetPlacementGroupID resets all changes to the "placement_group_id" field.
+func (m *ServerMutation) ResetPlacementGroupID() {
+	m.placement_group = nil
+	delete(m.clearedFields, server.FieldPlacementGroupID)
 }
 
 // SetOsFlavor sets the "os_flavor" field.
@@ -32181,6 +32785,33 @@ func (m *ServerMutation) ResetSnapshot() {
 	m.clearedsnapshot = false
 }
 
+// ClearPlacementGroup clears the "placement_group" edge to the PlacementGroup entity.
+func (m *ServerMutation) ClearPlacementGroup() {
+	m.clearedplacement_group = true
+	m.clearedFields[server.FieldPlacementGroupID] = struct{}{}
+}
+
+// PlacementGroupCleared reports if the "placement_group" edge to the PlacementGroup entity was cleared.
+func (m *ServerMutation) PlacementGroupCleared() bool {
+	return m.PlacementGroupIDCleared() || m.clearedplacement_group
+}
+
+// PlacementGroupIDs returns the "placement_group" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// PlacementGroupID instead. It exists only for internal usage by the builders.
+func (m *ServerMutation) PlacementGroupIDs() (ids []int64) {
+	if id := m.placement_group; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetPlacementGroup resets all changes to the "placement_group" edge.
+func (m *ServerMutation) ResetPlacementGroup() {
+	m.placement_group = nil
+	m.clearedplacement_group = false
+}
+
 // ClearRebuildSnapshot clears the "rebuild_snapshot" edge to the Snapshot entity.
 func (m *ServerMutation) ClearRebuildSnapshot() {
 	m.clearedrebuild_snapshot = true
@@ -32242,7 +32873,7 @@ func (m *ServerMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ServerMutation) Fields() []string {
-	fields := make([]string, 0, 47)
+	fields := make([]string, 0, 48)
 	if m.project != nil {
 		fields = append(fields, server.FieldProjectID)
 	}
@@ -32272,6 +32903,9 @@ func (m *ServerMutation) Fields() []string {
 	}
 	if m.rebuild_snapshot != nil {
 		fields = append(fields, server.FieldRebuildSnapshotID)
+	}
+	if m.placement_group != nil {
+		fields = append(fields, server.FieldPlacementGroupID)
 	}
 	if m.os_flavor != nil {
 		fields = append(fields, server.FieldOsFlavor)
@@ -32412,6 +33046,8 @@ func (m *ServerMutation) Field(name string) (ent.Value, bool) {
 		return m.SnapshotID()
 	case server.FieldRebuildSnapshotID:
 		return m.RebuildSnapshotID()
+	case server.FieldPlacementGroupID:
+		return m.PlacementGroupID()
 	case server.FieldOsFlavor:
 		return m.OsFlavor()
 	case server.FieldOsVersion:
@@ -32515,6 +33151,8 @@ func (m *ServerMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldSnapshotID(ctx)
 	case server.FieldRebuildSnapshotID:
 		return m.OldRebuildSnapshotID(ctx)
+	case server.FieldPlacementGroupID:
+		return m.OldPlacementGroupID(ctx)
 	case server.FieldOsFlavor:
 		return m.OldOsFlavor(ctx)
 	case server.FieldOsVersion:
@@ -32667,6 +33305,13 @@ func (m *ServerMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetRebuildSnapshotID(v)
+		return nil
+	case server.FieldPlacementGroupID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPlacementGroupID(v)
 		return nil
 	case server.FieldOsFlavor:
 		v, ok := value.(string)
@@ -33140,6 +33785,9 @@ func (m *ServerMutation) ClearedFields() []string {
 	if m.FieldCleared(server.FieldRebuildSnapshotID) {
 		fields = append(fields, server.FieldRebuildSnapshotID)
 	}
+	if m.FieldCleared(server.FieldPlacementGroupID) {
+		fields = append(fields, server.FieldPlacementGroupID)
+	}
 	if m.FieldCleared(server.FieldRescueSession) {
 		fields = append(fields, server.FieldRescueSession)
 	}
@@ -33195,6 +33843,9 @@ func (m *ServerMutation) ClearField(name string) error {
 		return nil
 	case server.FieldRebuildSnapshotID:
 		m.ClearRebuildSnapshotID()
+		return nil
+	case server.FieldPlacementGroupID:
+		m.ClearPlacementGroupID()
 		return nil
 	case server.FieldRescueSession:
 		m.ClearRescueSession()
@@ -33263,6 +33914,9 @@ func (m *ServerMutation) ResetField(name string) error {
 		return nil
 	case server.FieldRebuildSnapshotID:
 		m.ResetRebuildSnapshotID()
+		return nil
+	case server.FieldPlacementGroupID:
+		m.ResetPlacementGroupID()
 		return nil
 	case server.FieldOsFlavor:
 		m.ResetOsFlavor()
@@ -33381,7 +34035,7 @@ func (m *ServerMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *ServerMutation) AddedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	if m.project != nil {
 		edges = append(edges, server.EdgeProject)
 	}
@@ -33396,6 +34050,9 @@ func (m *ServerMutation) AddedEdges() []string {
 	}
 	if m.snapshot != nil {
 		edges = append(edges, server.EdgeSnapshot)
+	}
+	if m.placement_group != nil {
+		edges = append(edges, server.EdgePlacementGroup)
 	}
 	if m.rebuild_snapshot != nil {
 		edges = append(edges, server.EdgeRebuildSnapshot)
@@ -33427,6 +34084,10 @@ func (m *ServerMutation) AddedIDs(name string) []ent.Value {
 		if id := m.snapshot; id != nil {
 			return []ent.Value{*id}
 		}
+	case server.EdgePlacementGroup:
+		if id := m.placement_group; id != nil {
+			return []ent.Value{*id}
+		}
 	case server.EdgeRebuildSnapshot:
 		if id := m.rebuild_snapshot; id != nil {
 			return []ent.Value{*id}
@@ -33437,7 +34098,7 @@ func (m *ServerMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *ServerMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	return edges
 }
 
@@ -33449,7 +34110,7 @@ func (m *ServerMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *ServerMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	if m.clearedproject {
 		edges = append(edges, server.EdgeProject)
 	}
@@ -33464,6 +34125,9 @@ func (m *ServerMutation) ClearedEdges() []string {
 	}
 	if m.clearedsnapshot {
 		edges = append(edges, server.EdgeSnapshot)
+	}
+	if m.clearedplacement_group {
+		edges = append(edges, server.EdgePlacementGroup)
 	}
 	if m.clearedrebuild_snapshot {
 		edges = append(edges, server.EdgeRebuildSnapshot)
@@ -33485,6 +34149,8 @@ func (m *ServerMutation) EdgeCleared(name string) bool {
 		return m.clearedimage
 	case server.EdgeSnapshot:
 		return m.clearedsnapshot
+	case server.EdgePlacementGroup:
+		return m.clearedplacement_group
 	case server.EdgeRebuildSnapshot:
 		return m.clearedrebuild_snapshot
 	}
@@ -33509,6 +34175,9 @@ func (m *ServerMutation) ClearEdge(name string) error {
 		return nil
 	case server.EdgeSnapshot:
 		m.ClearSnapshot()
+		return nil
+	case server.EdgePlacementGroup:
+		m.ClearPlacementGroup()
 		return nil
 	case server.EdgeRebuildSnapshot:
 		m.ClearRebuildSnapshot()
@@ -33535,6 +34204,9 @@ func (m *ServerMutation) ResetEdge(name string) error {
 		return nil
 	case server.EdgeSnapshot:
 		m.ResetSnapshot()
+		return nil
+	case server.EdgePlacementGroup:
+		m.ResetPlacementGroup()
 		return nil
 	case server.EdgeRebuildSnapshot:
 		m.ResetRebuildSnapshot()

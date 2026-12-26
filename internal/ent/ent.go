@@ -38,6 +38,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/network"
 	"github.com/nebla-cloud/nebla/internal/ent/node"
 	"github.com/nebla-cloud/nebla/internal/ent/passwordreset"
+	"github.com/nebla-cloud/nebla/internal/ent/placementgroup"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
 	"github.com/nebla-cloud/nebla/internal/ent/projectmember"
 	"github.com/nebla-cloud/nebla/internal/ent/rescuemedia"
@@ -142,6 +143,7 @@ func checkColumn(t, c string) error {
 			network.Table:            network.ValidColumn,
 			node.Table:               node.ValidColumn,
 			passwordreset.Table:      passwordreset.ValidColumn,
+			placementgroup.Table:     placementgroup.ValidColumn,
 			project.Table:            project.ValidColumn,
 			projectmember.Table:      projectmember.ValidColumn,
 			rescuemedia.Table:        rescuemedia.ValidColumn,

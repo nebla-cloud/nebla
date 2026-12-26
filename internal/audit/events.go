@@ -72,6 +72,10 @@ const (
 	NetworkUpdate Event = "network.update"
 	NetworkDelete Event = "network.delete"
 
+	PlacementGroupCreate Event = "placement_group.create"
+	PlacementGroupUpdate Event = "placement_group.update"
+	PlacementGroupDelete Event = "placement_group.delete"
+
 	FirewallCreate   Event = "firewall.create"
 	FirewallUpdate   Event = "firewall.update"
 	FirewallDelete   Event = "firewall.delete"
@@ -172,6 +176,7 @@ var events = []Event{
 	FloatingIPCreate, FloatingIPUpdate, FloatingIPDelete, FloatingIPAssign, FloatingIPUnassign,
 	PrimaryIPCreate, PrimaryIPUpdate, PrimaryIPDelete, PrimaryIPAssign, PrimaryIPUnassign,
 	NetworkCreate, NetworkUpdate, NetworkDelete,
+	PlacementGroupCreate, PlacementGroupUpdate, PlacementGroupDelete,
 	FirewallCreate, FirewallUpdate, FirewallDelete, FirewallSetRules, FirewallApply, FirewallRemove,
 	SSHKeyCreate, SSHKeyUpdate, SSHKeyDelete,
 	APITokenCreate, APITokenDelete,
