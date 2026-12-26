@@ -15,7 +15,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/kdomanski/iso9660 v0.4.0
-	github.com/nebla-cloud/nebla/sdk v0.0.0-20261226011845-d56bb9c1cbd5
+	github.com/nebla-cloud/nebla/sdk v0.0.0-20261226170045-d20b66725637
 	github.com/oapi-codegen/runtime v1.10.0
 	github.com/openwall/yescrypt-go v1.0.0
 	github.com/pquerna/otp v1.5.0
