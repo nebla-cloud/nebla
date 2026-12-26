@@ -61,7 +61,11 @@ const key = (sym: number): [number, null, undefined] => [sym, null, undefined]
 
 function mountScreen() {
   const w = mount(VncScreen, { props: { url: 'wss://panel/v1/console/t', password: 'pw' } })
-  const vm = w.vm as unknown as { typeText: (t: string) => boolean }
+  const vm = w.vm as unknown as {
+    typeText: (t: string) => boolean
+    press: (keysym: number, mods?: string[]) => void
+    setFullSize: (on: boolean) => void
+  }
   return { w, vm, rfb: fake.instances.at(-1)! }
 }
 
@@ -150,5 +154,25 @@ describe('VncScreen', () => {
     fake.throwOnCreate = true
     const w = mount(VncScreen, { props: { url: 'nope', password: 'pw' } })
     expect(w.emitted('disconnect')).toEqual([[false]])
+  })
+
+  it('holds modifiers around a pressed key and lets go in reverse', () => {
+    const { vm, rfb } = mountScreen()
+    vm.press(0x63, ['ctrl', 'alt'])
+    expect(rfb.keys).toEqual([
+      [0xffe3, 'ControlLeft', true],
+      [0xffe9, 'AltLeft', true],
+      key(0x63),
+      [0xffe9, 'AltLeft', false],
+      [0xffe3, 'ControlLeft', false],
+    ])
+  })
+
+  it('swaps fitting the screen for dragging around it at full size', () => {
+    const { vm, rfb } = mountScreen()
+    vm.setFullSize(true)
+    expect(rfb).toMatchObject({ scaleViewport: false, clipViewport: true, dragViewport: true })
+    vm.setFullSize(false)
+    expect(rfb).toMatchObject({ scaleViewport: true, clipViewport: false, dragViewport: false })
   })
 })

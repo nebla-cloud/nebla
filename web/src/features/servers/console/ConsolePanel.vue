@@ -17,17 +17,28 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, toRef } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
+import type { DropdownMenuItem } from '@nuxt/ui'
 import UButton from '@nuxt/ui/components/Button.vue'
+import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import PasteDialog from './PasteDialog.vue'
+import TouchKeyboard from './TouchKeyboard.vue'
 import VncScreen from './VncScreen.vue'
 import { useConsole } from './useConsole'
 
 const props = withDefaults(
-  defineProps<{ serverId: number; autoConnect?: boolean; fill?: boolean }>(),
+  defineProps<{
+    serverId: number
+    autoConnect?: boolean
+    fill?: boolean
+    // The #actions slot is hidden on phones; these go in the menu there instead.
+    menu?: DropdownMenuItem[]
+  }>(),
   {
     autoConnect: true,
     fill: false,
+    menu: () => [],
   },
 )
 
@@ -36,6 +47,10 @@ const { state, error, grant } = con
 const screen = ref<InstanceType<typeof VncScreen> | null>(null)
 const root = ref<HTMLElement | null>(null)
 const pasteOpen = ref(false)
+const keyboard = ref<InstanceType<typeof TouchKeyboard> | null>(null)
+const typing = ref(false)
+const touch = useMediaQuery('(pointer: coarse)')
+const fullSize = ref(false)
 
 const label = computed(
   () =>
@@ -53,6 +68,7 @@ const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnab
 async function onConnect() {
   con.opened()
   await nextTick()
+  if (fullSize.value) screen.value?.setFullSize(true)
   screen.value?.focus()
 }
 
@@ -70,6 +86,36 @@ function typeText(text: string) {
   screen.value?.focus()
 }
 
+function toggleKeyboard() {
+  if (typing.value) keyboard.value?.hide()
+  else keyboard.value?.show()
+}
+
+function toggleSize() {
+  fullSize.value = !fullSize.value
+  screen.value?.setFullSize(fullSize.value)
+}
+
+const phoneMenu = computed<DropdownMenuItem[][]>(() => {
+  const own: DropdownMenuItem[] = [
+    {
+      label: 'Ctrl+Alt+Del',
+      icon: 'i-lucide-keyboard',
+      disabled: !live.value,
+      onSelect: ctrlAltDel,
+    },
+    {
+      label: 'Paste text',
+      icon: 'i-lucide-clipboard-paste',
+      disabled: !live.value,
+      onSelect: () => (pasteOpen.value = true),
+    },
+  ]
+  if (canFullscreen)
+    own.push({ label: 'Fullscreen', icon: 'i-lucide-maximize', onSelect: fullscreen })
+  return props.menu.length ? [own, props.menu] : [own]
+})
+
 function fullscreen() {
   void root.value?.requestFullscreen().catch(() => {})
 }
@@ -83,7 +129,13 @@ onMounted(() => {
   <div
     ref="root"
     class="flex flex-col overflow-hidden rounded-(--nb-radius-panel) border border-default bg-elevated [&:fullscreen]:h-screen [&:fullscreen]:rounded-none [&:fullscreen]:border-0"
-    :class="fill ? 'h-full' : 'h-[70vh] min-h-80'"
+    :class="[
+      typing
+        ? 'fixed inset-x-0 top-(--nb-viewport-top,0px) z-50 h-[calc(100dvh-var(--nb-keyboard))] rounded-none border-0'
+        : fill
+          ? 'h-full'
+          : 'h-[70dvh] min-h-80',
+    ]"
   >
     <div class="flex flex-wrap items-center gap-2 border-b border-default px-3 py-2">
       <span class="mr-auto inline-flex items-center gap-1.5 text-sm font-medium" role="status">
@@ -94,11 +146,43 @@ onMounted(() => {
         />
         {{ label }}
       </span>
+      <div v-if="touch && live" class="flex gap-2" @mousedown.prevent>
+        <UButton
+          size="sm"
+          color="neutral"
+          :variant="fullSize ? 'solid' : 'outline'"
+          icon="i-lucide-zoom-in"
+          aria-label="Full size"
+          :aria-pressed="fullSize"
+          @click="toggleSize"
+        />
+        <UButton
+          size="sm"
+          color="neutral"
+          :variant="typing ? 'solid' : 'outline'"
+          icon="i-lucide-keyboard"
+          :aria-pressed="typing"
+          @click="toggleKeyboard"
+        >
+          Keyboard
+        </UButton>
+      </div>
+      <UDropdownMenu :items="phoneMenu" :content="{ align: 'end' }">
+        <UButton
+          size="sm"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-ellipsis"
+          aria-label="More console actions"
+          class="sm:hidden"
+        />
+      </UDropdownMenu>
       <UButton
         size="sm"
         color="neutral"
         variant="outline"
         icon="i-lucide-keyboard"
+        class="max-sm:hidden"
         :disabled="!live"
         @click="ctrlAltDel"
       >
@@ -109,12 +193,13 @@ onMounted(() => {
         color="neutral"
         variant="outline"
         icon="i-lucide-clipboard-paste"
+        class="max-sm:hidden"
         :disabled="!live"
         @click="pasteOpen = true"
       >
         Paste text
       </UButton>
-      <slot name="actions" />
+      <div v-if="$slots.actions" class="contents max-sm:hidden"><slot name="actions" /></div>
       <UButton
         v-if="canFullscreen"
         size="sm"
@@ -123,6 +208,7 @@ onMounted(() => {
         icon="i-lucide-maximize"
         aria-label="Fullscreen"
         title="Fullscreen"
+        class="max-sm:hidden"
         @click="fullscreen"
       />
     </div>
@@ -170,7 +256,16 @@ onMounted(() => {
       </div>
     </div>
 
-    <p v-if="live" class="border-t border-default px-3 py-1.5 text-xs text-muted">
+    <TouchKeyboard
+      v-if="touch && live"
+      ref="keyboard"
+      v-model:open="typing"
+      class="relative"
+      @press="(keysym, mods) => screen?.press(keysym, mods)"
+      @type="(text) => screen?.typeText(text)"
+    />
+
+    <p v-if="live && !touch" class="border-t border-default px-3 py-1.5 text-xs text-muted">
       Keys go to the server while the screen has focus. Click outside it to get them back.
     </p>
 

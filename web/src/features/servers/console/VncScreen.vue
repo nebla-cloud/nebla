@@ -18,7 +18,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import RFB from '@novnc/novnc'
-import { XK_SHIFT_L, keystrokes } from './keys'
+import { MODIFIERS, XK_SHIFT_L, keystrokes, type Modifier } from './keys'
 
 const props = defineProps<{ url: string; password: string }>()
 const emit = defineEmits<{
@@ -52,6 +52,27 @@ function typeText(text: string): boolean {
   return true
 }
 
+// Sends one key with modifiers held around it.
+function press(keysym: number, mods: Modifier[] = []): void {
+  const r = rfb
+  if (!r || closed) return
+  const held = mods.map((m) => MODIFIERS[m])
+  for (const m of held) r.sendKey(m.keysym, m.code, true)
+  try {
+    r.sendKey(keysym, null)
+  } finally {
+    for (const m of held.reverse()) r.sendKey(m.keysym, m.code, false)
+  }
+}
+
+// Full size shows one screen pixel per point, and a drag moves around it.
+function setFullSize(on: boolean): void {
+  if (!rfb) return
+  rfb.scaleViewport = !on
+  rfb.clipViewport = on
+  rfb.dragViewport = on
+}
+
 function sendCtrlAltDel(): void {
   rfb?.sendCtrlAltDel()
 }
@@ -73,6 +94,8 @@ onMounted(() => {
   r.scaleViewport = true
   r.resizeSession = false
   r.background = 'transparent'
+  // On touch screens a tap would take focus from the text field that holds the keyboard open.
+  r.focusOnClick = !window.matchMedia?.('(pointer: coarse)').matches
   // Events from a session this screen already dropped are ignored.
   r.addEventListener('connect', () => {
     if (rfb === r) emit('connect')
@@ -94,7 +117,7 @@ onBeforeUnmount(() => {
   if (r && !closed) r.disconnect()
 })
 
-defineExpose({ sendCtrlAltDel, typeText, focus })
+defineExpose({ sendCtrlAltDel, typeText, press, setFullSize, focus })
 </script>
 
 <template>

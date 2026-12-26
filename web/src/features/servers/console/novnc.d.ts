@@ -15,6 +15,9 @@ declare module '@novnc/novnc' {
     sendCtrlAltDel(): void
     sendKey(keysym: number, code: string | null, down?: boolean): void
     sendCredentials(credentials: { username?: string; password?: string }): void
+    clipViewport: boolean
+    dragViewport: boolean
+    focusOnClick: boolean
     focus(options?: FocusOptions): void
   }
 }

@@ -100,7 +100,20 @@ onBeforeUnmount(stopWatching)
       </div>
     </Panel>
 
-    <ConsolePanel v-else :key="server.id" :server-id="server.id" :auto-connect="popped === 'no'">
+    <ConsolePanel
+      v-else
+      :key="server.id"
+      :server-id="server.id"
+      :auto-connect="popped === 'no'"
+      :menu="[
+        {
+          label: 'Reset root password',
+          icon: 'i-lucide-key-round',
+          disabled: server.rescue.state !== 'inactive',
+          onSelect: () => (resetOpen = true),
+        },
+      ]"
+    >
       <template #actions>
         <UButton
           size="sm"
