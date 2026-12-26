@@ -206,7 +206,8 @@ type env struct {
 	log    *slog.Logger
 }
 
-func newEnv(t *testing.T) env {
+// newEnv builds an env; more adds job workers to the usual ones.
+func newEnv(t *testing.T, more ...func(*river.Workers, *httpapi.Deps)) env {
 	tg := loadTarget(t)
 	// Job and Proxmox logs go to stderr so a failed run shows how far each step got.
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
@@ -216,6 +217,9 @@ func newEnv(t *testing.T) env {
 		volumes.RegisterWorkers(w, volumes.WorkerOptions{SQL: d.SQL, Ent: d.Ent, Catalog: d.Catalog, Bus: d.Bus, Logger: log})
 		backups.RegisterWorkers(w, backups.WorkerOptions{SQL: d.SQL, Ent: d.Ent, Catalog: d.Catalog, Bus: d.Bus, Logger: log,
 			Jobs: func() *jobs.Jobs { return d.Jobs }})
+		for _, add := range more {
+			add(w, d)
+		}
 	}
 	app := testutil.NewAppWithWorkers(t, workers, func(d *httpapi.Deps) {
 		d.Logger = log
