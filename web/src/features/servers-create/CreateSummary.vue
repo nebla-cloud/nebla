@@ -16,10 +16,12 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -->
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { useElementSize } from '@vueuse/core'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UFormField from '@nuxt/ui/components/FormField.vue'
+import UIcon from '@nuxt/ui/components/Icon.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
 import Meter from '@/components/Meter.vue'
 import Panel from '@/components/Panel.vue'
@@ -75,7 +77,8 @@ const rows = computed(() => [
 
 const oneLine = computed(() => {
   if (!props.type || !props.location) return 'Pick an image and a type'
-  return `${props.type.name} in ${props.location.name}`
+  const os = props.snapshot?.name ?? (props.image && osLabel(props.image))
+  return [props.type.name, os, props.location.name].filter(Boolean).join(', ')
 })
 
 function amount(l: QuotaLine, v: number): string {
@@ -89,47 +92,65 @@ function quotaText(l: QuotaLine): string {
   return `${l.label}: ${amount(l, l.used)} of ${amount(l, l.max)}, ${amount(l, l.after)} after this`
 }
 
+// Below lg this is a bar on the bottom edge; tapping its summary opens the rest.
+const open = ref(false)
+const bar = useTemplateRef<HTMLElement>('bar')
+const { height } = useElementSize(bar, undefined, { box: 'border-box' })
+const root = document.documentElement.style
+watch(height, (h) => {
+  if (!open.value) root.setProperty('--nb-bottom-bar', `${Math.round(h)}px`)
+})
+onBeforeUnmount(() => root.removeProperty('--nb-bottom-bar'))
+
 const over = (l: QuotaLine) => l.max > 0 && l.after > l.used && l.after > l.max
 </script>
 
 <template>
   <aside
     aria-label="Summary"
-    class="fixed inset-x-0 bottom-0 z-10 flex flex-col gap-2 border-t border-default bg-default px-4 py-3 shadow-lg lg:sticky lg:inset-auto lg:top-10 lg:block lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
+    ref="bar"
+    class="fixed inset-x-0 bottom-(--nb-keyboard) z-30 flex max-h-[calc(92dvh-var(--nb-keyboard))] flex-col gap-3 border-t border-default bg-default px-4 py-3 shadow-lg lg:sticky lg:inset-auto lg:top-10 lg:z-10 lg:block lg:max-h-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
+    @keydown.esc="open = false"
   >
-    <Panel as="div" class="flex flex-col gap-2 max-lg:contents lg:gap-4">
-      <h2 class="nb-h2 hidden text-highlighted lg:block">Summary</h2>
-      <dl class="hidden grid-cols-[5.5rem_1fr] gap-x-3 gap-y-3 text-sm lg:grid">
-        <template v-for="r in rows" :key="r.label">
-          <dt class="text-muted">{{ r.label }}</dt>
-          <dd class="text-right font-medium wrap-anywhere text-default">{{ r.value }}</dd>
-        </template>
-      </dl>
-
+    <div
+      v-if="open"
+      class="fixed inset-0 -z-10 bg-elevated/75 lg:hidden"
+      aria-hidden="true"
+      @click="open = false"
+    />
+    <Panel as="div" class="max-lg:contents">
       <div
-        v-if="quota.length"
-        class="hidden flex-col gap-3 border-t border-default pt-4 text-sm lg:flex"
+        id="create-summary-details"
+        class="flex min-h-0 flex-col gap-4 max-lg:overflow-y-auto"
+        :class="{ 'max-lg:hidden': !open }"
       >
-        <h3 class="font-semibold text-highlighted">Project quota</h3>
-        <ul class="flex flex-col gap-2.5">
-          <li v-for="l in quota" :key="l.label">
-            <Meter
-              v-if="l.max > 0"
-              class="flex-col-reverse"
-              :value="l.after"
-              :max="l.max"
-              :label="l.label"
-            >
-              <span :class="over(l) ? 'text-error' : ''">{{ quotaText(l) }}</span>
-            </Meter>
-            <span v-else class="text-muted">{{ quotaText(l) }}</span>
-          </li>
-        </ul>
-      </div>
+        <h2 class="nb-h2 text-highlighted">Summary</h2>
+        <dl class="grid grid-cols-[5.5rem_1fr] gap-x-3 gap-y-3 text-sm">
+          <template v-for="r in rows" :key="r.label">
+            <dt class="text-muted">{{ r.label }}</dt>
+            <dd class="text-right font-medium wrap-anywhere text-default">{{ r.value }}</dd>
+          </template>
+        </dl>
 
-      <p class="truncate text-sm text-muted lg:hidden">{{ oneLine }}</p>
-      <div class="flex items-end gap-2 lg:flex-col lg:items-stretch">
-        <UFormField label="Name" name="name" class="min-w-0 flex-1">
+        <div v-if="quota.length" class="flex flex-col gap-3 border-t border-default pt-4 text-sm">
+          <h3 class="font-semibold text-highlighted">Project quota</h3>
+          <ul class="flex flex-col gap-2.5">
+            <li v-for="l in quota" :key="l.label">
+              <Meter
+                v-if="l.max > 0"
+                class="flex-col-reverse"
+                :value="l.after"
+                :max="l.max"
+                :label="l.label"
+              >
+                <span :class="over(l) ? 'text-error' : ''">{{ quotaText(l) }}</span>
+              </Meter>
+              <span v-else class="text-muted">{{ quotaText(l) }}</span>
+            </li>
+          </ul>
+        </div>
+
+        <UFormField label="Name" name="name">
           <UInput
             v-model="name"
             name="name"
@@ -140,18 +161,41 @@ const over = (l: QuotaLine) => l.max > 0 && l.after > l.used && l.after > l.max
             @update:model-value="emit('nameInput', String($event))"
           />
         </UFormField>
+      </div>
+
+      <div class="flex items-center gap-3 lg:mt-2">
+        <button
+          type="button"
+          class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[8px] text-left focus-visible:outline-2 focus-visible:outline-(--nb-focus) lg:hidden"
+          aria-controls="create-summary-details"
+          :aria-expanded="open"
+          @click="open = !open"
+        >
+          <UIcon
+            name="i-lucide-chevron-down"
+            class="size-5 shrink-0 text-muted transition-transform"
+            :class="{ 'rotate-180': !open }"
+            aria-hidden="true"
+          />
+          <span class="min-w-0">
+            <span class="block truncate text-sm font-semibold text-highlighted">{{
+              name || 'No name yet'
+            }}</span>
+            <span class="block truncate text-sm text-muted">{{ oneLine }}</span>
+          </span>
+        </button>
         <UButton
           type="submit"
           :form="formId"
           :disabled="blocker !== null"
           :loading="submitting"
-          class="shrink-0 justify-center lg:h-10"
+          class="shrink-0 justify-center lg:h-10 lg:w-full"
         >
           Create server
         </UButton>
       </div>
-      <UAlert v-if="error" color="error" variant="subtle" :description="error" />
-      <p v-else-if="blocker" class="text-sm text-muted">{{ blocker }}</p>
+      <UAlert v-if="error" color="error" variant="subtle" :description="error" class="lg:mt-4" />
+      <p v-else-if="blocker" class="text-sm text-muted lg:mt-4">{{ blocker }}</p>
     </Panel>
   </aside>
 </template>

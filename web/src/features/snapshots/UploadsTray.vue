@@ -58,7 +58,7 @@ const detail = (e: UploadEntry) =>
   <section
     v-if="uploads.length"
     aria-label="Uploads"
-    class="fixed right-4 bottom-4 z-40 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2"
+    class="fixed right-4 bottom-[calc(1rem+var(--nb-bottom-bar))] z-40 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2"
   >
     <div
       v-for="e in uploads"

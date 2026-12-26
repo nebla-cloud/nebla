@@ -350,7 +350,7 @@ const cards = 'flex flex-wrap gap-2.5'
 </script>
 
 <template>
-  <div class="flex flex-col gap-6 pb-40 lg:pb-0">
+  <div class="flex flex-col gap-6 max-lg:pb-(--nb-bottom-bar)">
     <PageHeader title="Create server" />
 
     <UAlert
@@ -617,7 +617,7 @@ const cards = 'flex flex-wrap gap-2.5'
                       rows="8"
                       spellcheck="false"
                       placeholder="#cloud-config"
-                      class="block w-full resize-y bg-transparent outline-none placeholder:text-(--nb-term-muted)"
+                      class="block w-full resize-y bg-transparent outline-none pointer-coarse:text-base placeholder:text-(--nb-term-muted)"
                     />
                   </TerminalBlock>
                   <p

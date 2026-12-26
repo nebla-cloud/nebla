@@ -82,6 +82,10 @@
   --nb-term-fg: #DCE1E6;
   --nb-term-muted: #98A2AE;
   --nb-term-border: var(--color-ink-700);
+  /* Height of the on-screen keyboard, set by useKeyboardInset where the page doesn't shrink for it. */
+  --nb-keyboard: 0px;
+  /* Height of a bar fixed to the bottom of the page, so floating things sit above it. */
+  --nb-bottom-bar: 0px;
 }
 
 .dark {

@@ -106,4 +106,29 @@ describe('CreateSummary', () => {
     expect(dds).toContain('Debian 13')
     expect(dds).not.toContain('debian-13')
   })
+
+  it('opens and closes its details from the phone bar', async () => {
+    const { wrapper } = mountApp(CreateSummary, {
+      props: {
+        formId: 'f',
+        ipv4: true,
+        ipv6: false,
+        keyCount: 0,
+        quota: [],
+        blocker: null,
+        error: null,
+        submitting: false,
+        name: 'web1',
+      },
+    })
+    const toggle = wrapper.get('[aria-controls="create-summary-details"]')
+    const details = wrapper.get('#create-summary-details')
+    expect(toggle.text()).toContain('web1')
+    expect(details.classes()).toContain('max-lg:hidden')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(details.classes()).not.toContain('max-lg:hidden')
+    await toggle.trigger('keydown', { key: 'Escape' })
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+  })
 })
