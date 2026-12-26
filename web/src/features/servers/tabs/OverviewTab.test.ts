@@ -20,6 +20,7 @@ import { http } from 'msw'
 import { json, server as msw } from '@/test/server'
 import { mountApp, testRouter } from '@/test/mount'
 import type { Action, Server } from '@/api/types'
+import { makePlacementGroup, serveGroups } from '@/features/placement-groups/fixtures'
 import { makePrimaryIP } from '@/features/primary-ips/fixtures'
 import type { PrimaryIp } from '@/api/types'
 import { makeServer } from '../fixtures'
@@ -96,6 +97,7 @@ beforeEach(() => {
   primaryIps = []
   puts = []
   deletes = 0
+  serveGroups([])
   msw.use(
     http.get('*/v1/primary_ips', () =>
       json(200, {
@@ -133,6 +135,11 @@ async function mountTab(s: Server) {
       component: RouterView,
     },
     { path: '/p/:projectId/primary-ips/:primaryIpId', name: 'primary-ip', component: RouterView },
+    {
+      path: '/p/:projectId/placement-groups/:groupId',
+      name: 'placement-group',
+      component: RouterView,
+    },
     {
       path: '/p/:projectId/floating-ips/:floatingIpId',
       name: 'floating-ip',
@@ -193,6 +200,13 @@ describe('OverviewTab', () => {
     const buttons = facts!.findAll('button').map((b) => b.text())
     expect(buttons).toContain('Rename')
     expect(buttons).toContain('Edit labels')
+  })
+
+  it('shows the placement group in the facts', async () => {
+    serveGroups([makePlacementGroup({ id: 6, name: 'db' })])
+    const w = await mountTab(makeServer({ placement_group: { id: 6, name: 'db' } }))
+    const term = w.findAll('dt').find((d) => d.text() === 'Placement group')!
+    expect(term.element.nextElementSibling!.textContent).toContain('db')
   })
 
   it('lists each floating IP with a link to it', async () => {

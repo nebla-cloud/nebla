@@ -45,6 +45,16 @@ suite('describe', () => {
     )
   })
 
+  it('names placement groups, and the groups a server moved between', () => {
+    const resources = [{ type: 'placement_group', id: 6, name: 'db' }]
+    const text = (event: 'create' | 'update' | 'delete') =>
+      describe(entry({ event: `placement_group.${event}`, resources })).text
+    expect(text('create')).toBe('Created placement group db')
+    expect(text('update')).toBe('Changed placement group db')
+    expect(text('delete')).toBe('Deleted placement group db')
+    expect(change('placement_group', 'web', 'db')).toBe('Placement group: web → db')
+  })
+
   it('names each resource, and falls back to its number', () => {
     const resources = [
       { type: 'server', id: 9, name: 'web-1' },

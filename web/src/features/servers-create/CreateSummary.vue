@@ -42,6 +42,7 @@ const props = defineProps<{
   ipv4Name?: string | null
   ipv6Name?: string | null
   keyCount: number
+  placementGroup?: string
   quota: QuotaLine[]
   blocker: string | null
   error: string | null
@@ -73,6 +74,9 @@ const rows = computed(() => [
     label: 'SSH keys',
     value: props.keyCount ? `${props.keyCount} ${props.keyCount === 1 ? 'key' : 'keys'}` : 'None',
   },
+  ...(props.placementGroup
+    ? [{ label: 'Placement group', value: props.placementGroup }]
+    : []),
 ])
 
 const oneLine = computed(() => {

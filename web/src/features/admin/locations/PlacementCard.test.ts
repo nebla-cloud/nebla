@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { http } from 'msw'
 import { json, server } from '@/test/server'
 import { mountApp } from '@/test/mount'
@@ -46,8 +47,8 @@ afterEach(() => {
 })
 
 const radio = (value: string) =>
-  document.body.querySelector<HTMLButtonElement>(`button[role="radio"][value="${value}"]`)!
-const checked = (value: string) => radio(value).getAttribute('aria-checked') === 'true'
+  document.body.querySelector<HTMLInputElement>(`input[type="radio"][value="${value}"]`)!
+const checked = (value: string) => radio(value).checked
 
 describe('PlacementCard', () => {
   it('shows the current choice and saves another', async () => {
@@ -65,6 +66,15 @@ describe('PlacementCard', () => {
     await vi.waitFor(() => expect(checked('spread')).toBe(true))
     radio('fill').click()
     await vi.waitFor(() => expect(document.body.textContent).toContain("Couldn't save placement"))
+    expect(checked('spread')).toBe(true)
+  })
+
+  it('saves the last choice when it changes again during a save', async () => {
+    await vi.waitFor(() => expect(checked('spread')).toBe(true))
+    radio('fill').click()
+    await nextTick()
+    radio('spread').click()
+    await vi.waitFor(() => expect(puts).toEqual([{ strategy: 'fill' }, { strategy: 'spread' }]))
     expect(checked('spread')).toBe(true)
   })
 })

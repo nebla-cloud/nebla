@@ -71,6 +71,7 @@ test('core pages have no serious or critical accessibility violations', async ({
   const seed = await adminPage(browser)
   let serverName: string
   let detail: string
+  let groupId: number
   try {
     await seed.goto('/projects')
     await seed.getByRole('link', { name: /^Home lab/ }).click()
@@ -95,6 +96,12 @@ test('core pages have no serious or critical accessibility violations', async ({
       },
     })
     expect(alert.status()).toBe(201)
+    const group = await seed.request.post('/v1/placement_groups', {
+      headers: { 'Project-ID': project! },
+      data: { name: 'web', labels: { env: 'prod' } },
+    })
+    expect(group.status()).toBe(201)
+    groupId = ((await group.json()) as { placement_group: { id: number } }).placement_group.id
     const { check_alerts } = JSON.parse(process.env.NEBLA_E2E_HARNESS!) as { check_alerts: string }
     const check = { server_id: Number(server), cpu: 0.97, minutes: 7 }
     expect((await seed.request.post(check_alerts, { data: check })).status()).toBe(204)
@@ -103,6 +110,7 @@ test('core pages have no serious or critical accessibility violations', async ({
   }
 
   const servers = detail.replace(/\/\d+$/, '')
+  const groups = servers.replace(/servers$/, 'placement-groups')
   const pages = [
     { path: '/projects', heading: 'Projects', ready: 'Recent activity' },
     { path: '/account', heading: 'Account settings', ready: 'Password' },
@@ -113,9 +121,19 @@ test('core pages have no serious or critical accessibility violations', async ({
     { path: '/admin/locations', heading: 'Locations', ready: 'home' },
     { path: servers.replace(/servers$/, 'audit-log'), heading: 'Audit log', ready: 'Today' },
     { path: '/admin/audit-log', heading: 'Audit log', ready: 'Today' },
-    { path: servers.replace(/servers$/, 'webhooks'), heading: 'Webhooks', ready: 'No webhooks yet' },
+    {
+      path: servers.replace(/servers$/, 'webhooks'),
+      heading: 'Webhooks',
+      ready: 'No webhooks yet',
+    },
     { path: servers.replace(/servers$/, 'alerts'), heading: 'Alerts', ready: 'Active now' },
     { path: '/admin/alerts', heading: 'Alerts', ready: 'Active now' },
+    { path: groups, heading: 'Placement groups', ready: 'web' },
+    {
+      path: `${groups}/${groupId}`,
+      heading: 'web',
+      ready: 'Servers in this group never share a host.',
+    },
     { path: '/admin/webhooks', heading: 'Webhooks', ready: 'Local tool' },
     { path: '/admin/settings/general', heading: 'Settings', ready: 'Keep entries for' },
     { path: '/admin/settings/email', heading: 'Settings', ready: 'Host' },

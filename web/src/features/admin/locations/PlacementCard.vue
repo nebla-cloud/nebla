@@ -16,11 +16,11 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -->
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import URadioGroup from '@nuxt/ui/components/RadioGroup.vue'
+import { computed, ref, watch } from 'vue'
 import { useToast } from '@nuxt/ui/composables/useToast'
 import { errorMessage } from '@/api/errors'
 import type { AdminLocation } from '@/api/types'
+import ChoiceCard from '@/components/ChoiceCard.vue'
 import Panel from '@/components/Panel.vue'
 import { useSetPlacement, type PlacementStrategy } from './queries'
 
@@ -43,21 +43,31 @@ const toast = useToast()
 const save = useSetPlacement(props.location.id)
 const strategy = ref<PlacementStrategy>(props.location.placement_strategy)
 
+const saved = ref<PlacementStrategy>(props.location.placement_strategy)
+
 watch(
   () => props.location.placement_strategy,
-  (s) => (strategy.value = s),
+  (s) => {
+    saved.value = s
+    if (!save.isPending.value) strategy.value = s
+  },
 )
 
+const picked = computed({ get: () => strategy.value, set: (v) => void choose(v) })
+
+// Saves one choice at a time; a change made during a save is saved right after it.
 async function choose(next: PlacementStrategy) {
-  // Not disabled while saving: that would drop keyboard focus.
-  if (save.isPending.value) return
-  const old = strategy.value
   strategy.value = next
+  if (save.isPending.value) return
   try {
-    await save.mutateAsync(next)
+    while (strategy.value !== saved.value) {
+      const sending = strategy.value
+      await save.mutateAsync(sending)
+      saved.value = sending
+    }
     toast.add({ title: 'Placement saved', color: 'success' })
   } catch (e) {
-    strategy.value = old
+    strategy.value = saved.value
     toast.add({ title: "Couldn't save placement", description: errorMessage(e), color: 'error' })
   }
 }
@@ -65,11 +75,19 @@ async function choose(next: PlacementStrategy) {
 
 <template>
   <Panel title="Placement">
-    <URadioGroup
-      :model-value="strategy"
-      :items="items"
-      legend="How Nebla picks a node for a new server."
-      @update:model-value="(v) => choose(v as PlacementStrategy)"
-    />
+    <fieldset class="grid gap-2.5 sm:grid-cols-2">
+      <legend class="mb-2.5 text-sm text-muted">How Nebla picks a node for a new server.</legend>
+      <ChoiceCard
+        v-for="i in items"
+        :key="i.value"
+        v-model="picked"
+        type="radio"
+        name="placement_strategy"
+        :value="i.value"
+      >
+        {{ i.label }}
+        <template #meta>{{ i.description }}</template>
+      </ChoiceCard>
+    </fieldset>
   </Panel>
 </template>

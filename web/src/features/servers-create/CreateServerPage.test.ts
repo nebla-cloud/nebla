@@ -22,6 +22,7 @@ import { mountApp, testRouter } from '@/test/mount'
 import { createAppRouter } from '@/router'
 import type { Action, PrimaryIp } from '@/api/types'
 import { makeServer } from '@/features/servers/fixtures'
+import { makePlacementGroup, serveGroups } from '@/features/placement-groups/fixtures'
 import { makePrimaryIP } from '@/features/primary-ips/fixtures'
 import serverRoutes from '@/features/servers/routes'
 import { useCurrentCrumbs } from '@/lib/crumbs'
@@ -250,6 +251,7 @@ beforeEach(() => {
   privateNets = []
   primaryIps = []
   snapshots = []
+  serveGroups([])
 })
 afterEach(() => {
   document.body.innerHTML = ''
@@ -414,6 +416,44 @@ describe('CreateServerPage', () => {
     await pick('input[name="location"][value="2"]')
     expect($('input[name="network"]')).toBeNull()
     expect(wrapper.findAll('[data-step] h2').map((h) => h.text())).not.toContain('Private networks')
+  })
+
+  it('sends the picked placement group, and nothing for None', async () => {
+    serveCatalog()
+    serveGroups([makePlacementGroup({ id: 6, name: 'db' })])
+    const bodies: Record<string, unknown>[] = []
+    server.use(
+      http.post('*/v1/servers', async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>)
+        return json(422, {
+          error: { code: 'placement_group_full', message: 'Every host already has one.' },
+        })
+      }),
+    )
+    await mountCreate()
+    const group = () => $<HTMLSelectElement>('select[name="placement_group"]')
+    expect(Array.from(group().options).map((o) => o.text)).toEqual(['None', 'db'])
+    createButton().click()
+    await settle()
+    expect(bodies[0]).not.toHaveProperty('placement_group')
+
+    group().value = '6'
+    group().dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(summary().textContent).toContain('db')
+    createButton().click()
+    await settle()
+    expect(bodies[1]!.placement_group).toBe('6')
+    const step = group().closest('li')!
+    expect(step.querySelector('[role="alert"]')!.textContent).toContain('Every host already has one.')
+    expect(group().getAttribute('aria-invalid')).toBe('true')
+    expect(summary().textContent).toContain('Every host already has one.')
+  })
+
+  it('hides the placement group picker when the project has none', async () => {
+    serveCatalog()
+    await mountCreate()
+    expect($('select[name="placement_group"]')).toBeNull()
   })
 
   it('hides the firewall picker when the project has none', async () => {

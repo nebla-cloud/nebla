@@ -16,11 +16,17 @@
 import { HttpResponse, http } from 'msw'
 import { setupServer } from 'msw/node'
 
-// Every page that lists servers also asks for primary IPs; tests override this.
+// Every page that lists servers also asks for primary IPs and placement groups; tests override this.
 export const server = setupServer(
   http.get('*/v1/primary_ips', () =>
     HttpResponse.json({
       primary_ips: [],
+      meta: { pagination: { page: 1, per_page: 50, total_entries: 0 } },
+    }),
+  ),
+  http.get('*/v1/placement_groups', () =>
+    HttpResponse.json({
+      placement_groups: [],
       meta: { pagination: { page: 1, per_page: 50, total_entries: 0 } },
     }),
   ),

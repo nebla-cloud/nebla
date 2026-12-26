@@ -26,7 +26,7 @@ import UCheckbox from '@nuxt/ui/components/Checkbox.vue'
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import { api } from '@/api/client'
-import { errorMessage, unwrap } from '@/api/errors'
+import { ApiError, errorMessage, unwrap } from '@/api/errors'
 import type { components } from '@/api/schema'
 import ChoiceCard from '@/components/ChoiceCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -49,6 +49,8 @@ import { snapshotSummary } from '@/features/snapshots/copy'
 import { useSnapshots } from '@/features/snapshots/queries'
 import FirewallPicker from '@/features/firewalls/FirewallPicker.vue'
 import NetworkPicker from '@/features/networks/NetworkPicker.vue'
+import PlacementGroupPicker from '@/features/placement-groups/PlacementGroupPicker.vue'
+import { usePlacementGroups } from '@/features/placement-groups/queries'
 import CreateSummary from './CreateSummary.vue'
 import {
   MAX_USER_DATA,
@@ -86,6 +88,7 @@ const snapshotsQ = useSnapshots({ enabled: snapshotsOffered })
 const { data: sshKeys } = useSshKeys()
 const { data: servers } = useServers()
 const { data: primaryIps } = usePrimaryIPs()
+const { data: placementGroups } = usePlacementGroups()
 
 useCrumbs(() => [
   { label: 'Servers', to: { name: 'servers', params: { projectId: projectId.value } } },
@@ -110,6 +113,9 @@ const ipTouched = ref(false)
 const backups = ref(false)
 const firewallIds = ref<number[]>([])
 const networkIds = ref<number[]>([])
+const groupId = ref<number | null>(null)
+const groupError = ref<string | null>(null)
+watch(groupId, () => (groupError.value = null))
 const submitting = ref(false)
 const submitError = ref<string | null>(null)
 
@@ -309,7 +315,7 @@ function keyCreated(k: SshKey) {
 async function submit() {
   if (submitting.value || blocker.value) return
   submitting.value = true
-  submitError.value = null
+  submitError.value = groupError.value = null
   const body = {
     name: form.name.trim(),
     location: String(form.locationId),
@@ -327,6 +333,7 @@ async function submit() {
     ...(networkIds.value.length
       ? { networks: networkIds.value.map((network) => ({ network: String(network) })) }
       : {}),
+    ...(groupId.value !== null ? { placement_group: String(groupId.value) } : {}),
   } as components['schemas']['ServerInput']
   try {
     const res = unwrap(await api.POST('/servers', { body }))
@@ -334,6 +341,9 @@ async function submit() {
     qc.setQueryData(['server', projectId.value, res.server.id], res.server)
     void qc.invalidateQueries({ queryKey: ['servers', projectId.value] })
     void qc.invalidateQueries({ queryKey: ['project', projectId.value] })
+    if (groupId.value !== null)
+      for (const k of ['placement-groups', 'placement-group'])
+        void qc.invalidateQueries({ queryKey: [k, projectId.value] })
     await router.push({
       name: 'server',
       params: { projectId: projectId.value, serverId: res.server.id },
@@ -341,6 +351,8 @@ async function submit() {
     })
   } catch (e) {
     submitError.value = errorMessage(e)
+    if (e instanceof ApiError && e.code === 'placement_group_full')
+      groupError.value = submitError.value
   } finally {
     submitting.value = false
   }
@@ -590,6 +602,8 @@ const cards = 'flex flex-wrap gap-2.5'
 
           <NetworkPicker v-model="networkIds" :location="location" />
 
+          <PlacementGroupPicker v-model="groupId" :error="groupError" />
+
           <Step title="Cloud-init" :done="form.userData.trim() !== ''">
             <UCollapsible :unmount-on-hide="false">
               <UButton
@@ -645,6 +659,7 @@ const cards = 'flex flex-wrap gap-2.5'
         :ipv6="form.ipv6"
         :ipv4-name="pickedName('ipv4')"
         :ipv6-name="pickedName('ipv6')"
+        :placement-group="placementGroups?.find((g) => g.id === groupId)?.name"
         :key-count="form.sshKeyIds.length"
         :quota="quota.lines"
         :blocker="blocker"

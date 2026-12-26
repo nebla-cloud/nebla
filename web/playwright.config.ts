@@ -59,11 +59,17 @@ export default defineConfig({
     },
     // Creates a network, joins two of the servers left behind, then detaches and deletes it.
     { name: 'networks', testMatch: /networks\.spec\.ts/, dependencies: ['floating-ips'] },
+    // Fills a placement group with a server on each host, then removes the group and its servers.
+    {
+      name: 'placement-groups',
+      testMatch: /placement-groups\.spec\.ts/,
+      dependencies: ['networks'],
+    },
     // Reserves a primary IP and moves it between two servers it creates itself.
     {
       name: 'primary-ips',
       testMatch: /primary-ips\.spec\.ts/,
-      dependencies: ['networks'],
+      dependencies: ['placement-groups'],
     },
     // Needs the Home lab project that first-run creates; runs last so it can't disturb server specs.
     { name: 'people', testMatch: /people\.spec\.ts/, dependencies: ['primary-ips'] },

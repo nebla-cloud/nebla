@@ -34,6 +34,7 @@ import Panel from '@/components/Panel.vue'
 import ProtectedTip from '@/components/ProtectedTip.vue'
 import Sparkline from '@/components/Sparkline.vue'
 import { useActions } from '@/features/activity/queries'
+import ServerPlacementGroup from '@/features/placement-groups/ServerPlacementGroup.vue'
 import ServerPrimaryIPs from '@/features/primary-ips/ServerPrimaryIPs.vue'
 import { KEPT_NOTE, updatePrimaryIP, usePrimaryIPs } from '@/features/primary-ips/queries'
 import { formatDate, typeSpec } from '@/lib/format'
@@ -313,6 +314,7 @@ async function confirmDelete() {
                   {{ r.sub }}
                 </dd>
               </template>
+              <ServerPlacementGroup :server="server" />
               <dt class="text-muted">Labels</dt>
               <dd class="flex flex-wrap items-center gap-2">
                 <template v-if="!editingLabels">
