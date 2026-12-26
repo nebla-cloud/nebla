@@ -19,6 +19,8 @@ const (
 	FieldCreatedAt = "created_at"
 	// FieldWebhookID holds the string denoting the webhook_id field in the database.
 	FieldWebhookID = "webhook_id"
+	// FieldMessageID holds the string denoting the message_id field in the database.
+	FieldMessageID = "message_id"
 	// FieldEntryID holds the string denoting the entry_id field in the database.
 	FieldEntryID = "entry_id"
 	// FieldEvent holds the string denoting the event field in the database.
@@ -57,6 +59,7 @@ var Columns = []string{
 	FieldID,
 	FieldCreatedAt,
 	FieldWebhookID,
+	FieldMessageID,
 	FieldEntryID,
 	FieldEvent,
 	FieldBody,
@@ -132,6 +135,11 @@ func ByCreatedAt(opts ...sql.OrderTermOption) OrderOption {
 // ByWebhookID orders the results by the webhook_id field.
 func ByWebhookID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldWebhookID, opts...).ToFunc()
+}
+
+// ByMessageID orders the results by the message_id field.
+func ByMessageID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldMessageID, opts...).ToFunc()
 }
 
 // ByEntryID orders the results by the entry_id field.

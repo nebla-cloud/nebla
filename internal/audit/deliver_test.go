@@ -67,7 +67,7 @@ func TestRecordQueuesDeliveries(t *testing.T) {
 	}
 	d := c.WebhookDelivery.Query().Where(webhookdelivery.WebhookID(ofA.ID)).OnlyX(bg)
 	require.Equal(t, webhookdelivery.StatusPending, d.Status)
-	require.Equal(t, c.AuditEntry.Query().FirstIDX(bg), d.EntryID)
+	require.Equal(t, c.AuditEntry.Query().FirstIDX(bg), *d.EntryID)
 	require.WithinDuration(t, time.Now(), d.NextAttemptAt, time.Minute)
 }
 

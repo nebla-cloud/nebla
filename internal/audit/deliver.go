@@ -77,40 +77,71 @@ func MessageID(entryID int64) string { return "evt_" + strconv.FormatInt(entryID
 
 // Payload is the body webhooks get for r.
 func Payload(r Row) ([]byte, error) {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
 	// The database keeps microseconds; a fresh entry may still have more.
 	at := r.CreatedAt.UTC().Truncate(time.Microsecond)
-	err := enc.Encode(payload{ID: MessageID(r.ID), Type: r.Event, Outcome: r.Outcome, CreatedAt: at, Project: r.Project,
+	return Encode(payload{ID: MessageID(r.ID), Type: r.Event, Outcome: r.Outcome, CreatedAt: at, Project: r.Project,
 		Actor: r.Actor, IP: r.IP, PanelAdmin: r.PanelAdmin, Resources: r.Resources, Changes: r.Changes, ActionID: r.ActionID, ErrorCode: r.ErrorCode})
-	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), err
 }
 
-type target struct{ id, projectID int64 }
+// Follower is an active webhook that follows a topic. ProjectID is 0 for one of the panel.
+type Follower struct{ ID, ProjectID int64 }
 
-// queueDeliveries saves e for every active webhook that follows it.
-func queueDeliveries(ctx context.Context, tx *ent.Client, e *ent.AuditEntry) error {
+// Followers returns the webhooks of the project, and of the panel, that follow the topic. projectID is nil for what
+// happens outside projects. They stay locked until the transaction ends.
+func Followers(ctx context.Context, tx *ent.Client, projectID *int64, topic string) ([]Follower, error) {
 	// The lock makes a webhook that is being deleted drop out here instead of failing the insert, and with it the change.
 	rows, err := tx.QueryContext(ctx, `SELECT id, coalesce(project_id, 0) FROM webhooks
 		WHERE status = 'active' AND (project_id IS NULL OR project_id = $1) AND (topics = '[]' OR topics ? $2)
-		ORDER BY id FOR KEY SHARE`, e.ProjectID, Event(e.Event).Topic())
+		ORDER BY id FOR KEY SHARE`, projectID, topic)
+	if err != nil {
+		return nil, err
+	}
+	var to []Follower
+	for rows.Next() {
+		var f Follower
+		if err := rows.Scan(&f.ID, &f.ProjectID); err != nil {
+			return nil, errors.Join(err, rows.Close())
+		}
+		to = append(to, f)
+	}
+	return to, errors.Join(rows.Err(), rows.Close())
+}
+
+// Message is an event as webhooks get it.
+type Message struct {
+	ID    string // the same on every retry, and never used for another event
+	Event string
+	Body  []byte
+}
+
+// Encode writes a webhook body.
+func Encode(v any) ([]byte, error) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	err := enc.Encode(v)
+	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), err
+}
+
+// Deliver saves m for a webhook, unless it is already saved. The sender picks it up when the transaction commits.
+func Deliver(ctx context.Context, tx *ent.Client, webhookID int64, m Message) error {
+	return deliver(ctx, tx, webhookID, nil, m)
+}
+
+func deliver(ctx context.Context, tx *ent.Client, webhookID int64, entryID *int64, m Message) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO webhook_deliveries (webhook_id, message_id, entry_id, event, body) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (webhook_id, message_id) DO NOTHING`, webhookID, m.ID, entryID, m.Event, string(m.Body))
+	return err
+}
+
+// queueDeliveries saves e for every active webhook that follows it.
+func queueDeliveries(ctx context.Context, tx *ent.Client, e *ent.AuditEntry) error {
+	to, err := Followers(ctx, tx, e.ProjectID, Event(e.Event).Topic())
 	if err != nil {
 		return err
 	}
-	var to []target
-	for rows.Next() {
-		var t target
-		if err := rows.Scan(&t.id, &t.projectID); err != nil {
-			return errors.Join(err, rows.Close())
-		}
-		to = append(to, t)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return err
-	}
-	for _, t := range to {
-		if err := queueDelivery(ctx, tx, e, t.id, t.projectID); err != nil {
+	for _, f := range to {
+		if err := queueDelivery(ctx, tx, e, f.ID, f.ProjectID); err != nil {
 			return err
 		}
 	}
@@ -123,7 +154,5 @@ func queueDelivery(ctx context.Context, tx *ent.Client, e *ent.AuditEntry, webho
 	if err != nil {
 		return fmt.Errorf("audit: webhook body: %w", err)
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO webhook_deliveries (webhook_id, entry_id, event, body) VALUES ($1, $2, $3, $4)
-		ON CONFLICT (webhook_id, entry_id) DO NOTHING`, webhookID, e.ID, e.Event, string(body))
-	return err
+	return deliver(ctx, tx, webhookID, &e.ID, Message{ID: MessageID(e.ID), Event: e.Event, Body: body})
 }

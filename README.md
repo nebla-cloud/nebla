@@ -194,7 +194,7 @@ The API, jobs, reconciler, console proxy and metrics are done, and the web panel
 - backups: daily copies of a server's boot disk that you can restore in place ([guide](https://nebla.dev/docs/backups))
 - an audit log of who changed what, for project owners and panel admins, with CSV and JSON Lines export
 - webhooks: signed messages to your own tools when something changes, for a project or the whole panel
-- alerts: emails and a notice in the panel when a server's CPU, memory, network or disk speed stays over a limit you set
+- alerts: emails, webhooks and a notice in the panel when a server's CPU, memory, network or disk speed stays over a limit you set, when its disk is almost full, and for panel admins when a node or storage runs short
 - [Rescue mode](https://nebla.dev/docs/rescue) boots a temporary Linux system for disk repairs. See [operator setup](https://nebla.dev/docs/rescue-operations).
 - snapshots: saved copies of a server's boot disk, to build servers from or restore ([guide](https://nebla.dev/docs/snapshots))
 - firewalls: inbound and outbound rules, applied to servers directly or by label

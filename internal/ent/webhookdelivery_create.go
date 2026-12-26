@@ -43,9 +43,23 @@ func (_c *WebhookDeliveryCreate) SetWebhookID(v int64) *WebhookDeliveryCreate {
 	return _c
 }
 
+// SetMessageID sets the "message_id" field.
+func (_c *WebhookDeliveryCreate) SetMessageID(v string) *WebhookDeliveryCreate {
+	_c.mutation.SetMessageID(v)
+	return _c
+}
+
 // SetEntryID sets the "entry_id" field.
 func (_c *WebhookDeliveryCreate) SetEntryID(v int64) *WebhookDeliveryCreate {
 	_c.mutation.SetEntryID(v)
+	return _c
+}
+
+// SetNillableEntryID sets the "entry_id" field if the given value is not nil.
+func (_c *WebhookDeliveryCreate) SetNillableEntryID(v *int64) *WebhookDeliveryCreate {
+	if v != nil {
+		_c.SetEntryID(*v)
+	}
 	return _c
 }
 
@@ -228,8 +242,8 @@ func (_c *WebhookDeliveryCreate) check() error {
 	if _, ok := _c.mutation.WebhookID(); !ok {
 		return &ValidationError{Name: "webhook_id", err: errors.New(`ent: missing required field "WebhookDelivery.webhook_id"`)}
 	}
-	if _, ok := _c.mutation.EntryID(); !ok {
-		return &ValidationError{Name: "entry_id", err: errors.New(`ent: missing required field "WebhookDelivery.entry_id"`)}
+	if _, ok := _c.mutation.MessageID(); !ok {
+		return &ValidationError{Name: "message_id", err: errors.New(`ent: missing required field "WebhookDelivery.message_id"`)}
 	}
 	if _, ok := _c.mutation.Event(); !ok {
 		return &ValidationError{Name: "event", err: errors.New(`ent: missing required field "WebhookDelivery.event"`)}
@@ -288,9 +302,13 @@ func (_c *WebhookDeliveryCreate) createSpec() (*WebhookDelivery, *sqlgraph.Creat
 		_spec.SetField(webhookdelivery.FieldCreatedAt, field.TypeTime, value)
 		_node.CreatedAt = value
 	}
+	if value, ok := _c.mutation.MessageID(); ok {
+		_spec.SetField(webhookdelivery.FieldMessageID, field.TypeString, value)
+		_node.MessageID = value
+	}
 	if value, ok := _c.mutation.EntryID(); ok {
 		_spec.SetField(webhookdelivery.FieldEntryID, field.TypeInt64, value)
-		_node.EntryID = value
+		_node.EntryID = &value
 	}
 	if value, ok := _c.mutation.Event(); ok {
 		_spec.SetField(webhookdelivery.FieldEvent, field.TypeString, value)
@@ -539,6 +557,9 @@ func (u *WebhookDeliveryUpsertOne) UpdateNewValues() *WebhookDeliveryUpsertOne {
 		}
 		if _, exists := u.create.mutation.WebhookID(); exists {
 			s.SetIgnore(webhookdelivery.FieldWebhookID)
+		}
+		if _, exists := u.create.mutation.MessageID(); exists {
+			s.SetIgnore(webhookdelivery.FieldMessageID)
 		}
 		if _, exists := u.create.mutation.EntryID(); exists {
 			s.SetIgnore(webhookdelivery.FieldEntryID)
@@ -907,6 +928,9 @@ func (u *WebhookDeliveryUpsertBulk) UpdateNewValues() *WebhookDeliveryUpsertBulk
 			}
 			if _, exists := b.mutation.WebhookID(); exists {
 				s.SetIgnore(webhookdelivery.FieldWebhookID)
+			}
+			if _, exists := b.mutation.MessageID(); exists {
+				s.SetIgnore(webhookdelivery.FieldMessageID)
 			}
 			if _, exists := b.mutation.EntryID(); exists {
 				s.SetIgnore(webhookdelivery.FieldEntryID)

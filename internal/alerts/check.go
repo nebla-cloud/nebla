@@ -277,7 +277,9 @@ func (c *Checker) save(ctx context.Context, tx *sql.Tx, etx *ent.Client, locatio
 		}
 		n, err := checkAlert(ctx, etx, a, covers, byProject[deref(a.ProjectID)], states[a.ID], locationID, at)
 		if err == nil && now != nil { // nobody is reminded of what can't be confirmed
-			err = c.notify(ctx, tx, etx, a, n, at)
+			if err = publish(ctx, etx, a, n, at); err == nil {
+				err = c.notify(ctx, tx, etx, a, n, at)
+			}
 		}
 		if err != nil {
 			return fmt.Errorf("alert %d: %w", a.ID, err)

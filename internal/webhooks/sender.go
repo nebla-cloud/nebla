@@ -30,7 +30,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
@@ -159,7 +158,7 @@ func (s *Sender) Run(ctx context.Context) {
 type due struct {
 	id, webhookID, owner int64
 	failing              bool
-	entryID              int64
+	messageID            string
 	attempts             int
 	event, body, url     string
 	secret               []byte
@@ -251,13 +250,13 @@ func (s *Sender) claim(ctx context.Context, d *due, now time.Time) (bool, error)
 	rows, err := s.o.Ent.QueryContext(ctx, `UPDATE webhook_deliveries d SET leased_until = $2 FROM webhooks w
 		WHERE d.id = $1 AND w.id = d.webhook_id AND w.status = 'active' AND d.status = 'pending' AND d.next_attempt_at <= $3
 			AND (d.leased_until IS NULL OR d.leased_until <= $3)
-		RETURNING d.entry_id, d.attempts, d.event, d.body, w.url, w.secret`, d.id, now.Add(lease), now)
+		RETURNING d.message_id, d.attempts, d.event, d.body, w.url, w.secret`, d.id, now.Add(lease), now)
 	if err != nil {
 		return false, err
 	}
 	ok := rows.Next()
 	if ok {
-		err = rows.Scan(&d.entryID, &d.attempts, &d.event, &d.body, &d.url, &d.secret)
+		err = rows.Scan(&d.messageID, &d.attempts, &d.event, &d.body, &d.url, &d.secret)
 	}
 	return ok, errors.Join(err, rows.Err(), rows.Close())
 }
@@ -296,7 +295,7 @@ func (s *Sender) post(d due) (int, string) {
 	if err != nil {
 		return 0, errConnection
 	}
-	id, at := audit.MessageID(d.entryID), s.o.Now()
+	id, at := d.messageID, s.o.Now()
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("webhook-id", id)
 	req.Header.Set("webhook-timestamp", strconv.FormatInt(at.Unix(), 10))

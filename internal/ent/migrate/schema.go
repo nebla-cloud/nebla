@@ -1867,7 +1867,8 @@ var (
 	WebhookDeliveriesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true},
 		{Name: "created_at", Type: field.TypeTime, Default: schema.Expr("now()")},
-		{Name: "entry_id", Type: field.TypeInt64},
+		{Name: "message_id", Type: field.TypeString, Size: 2147483647},
+		{Name: "entry_id", Type: field.TypeInt64, Nullable: true},
 		{Name: "event", Type: field.TypeString, Size: 2147483647},
 		{Name: "body", Type: field.TypeString, Size: 2147483647},
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"pending", "delivered", "failed", "cancelled"}, Default: "pending"},
@@ -1887,26 +1888,26 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "webhook_deliveries_webhooks_webhook",
-				Columns:    []*schema.Column{WebhookDeliveriesColumns[12]},
+				Columns:    []*schema.Column{WebhookDeliveriesColumns[13]},
 				RefColumns: []*schema.Column{WebhooksColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
 			{
-				Name:    "webhook_deliveries_webhook_entry_key",
+				Name:    "webhook_deliveries_webhook_message_key",
 				Unique:  true,
-				Columns: []*schema.Column{WebhookDeliveriesColumns[12], WebhookDeliveriesColumns[2]},
+				Columns: []*schema.Column{WebhookDeliveriesColumns[13], WebhookDeliveriesColumns[2]},
 			},
 			{
 				Name:    "webhook_deliveries_webhook_id_idx",
 				Unique:  false,
-				Columns: []*schema.Column{WebhookDeliveriesColumns[12], WebhookDeliveriesColumns[0]},
+				Columns: []*schema.Column{WebhookDeliveriesColumns[13], WebhookDeliveriesColumns[0]},
 			},
 			{
 				Name:    "webhook_deliveries_due_idx",
 				Unique:  false,
-				Columns: []*schema.Column{WebhookDeliveriesColumns[12], WebhookDeliveriesColumns[7]},
+				Columns: []*schema.Column{WebhookDeliveriesColumns[13], WebhookDeliveriesColumns[8]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "status = 'pending'",
 				},

@@ -368,7 +368,7 @@ func TestResend(t *testing.T) {
 	require.Empty(t, got.Error)
 	require.WithinDuration(t, time.Now(), *got.NextAttemptAt, time.Minute)
 	after := e.c.WebhookDelivery.Query().OnlyX(bg)
-	require.Equal(t, d.EntryID, after.EntryID)
+	require.Equal(t, d.MessageID, after.MessageID)
 	require.Equal(t, d.Body, after.Body)
 
 	// One being sent right now is left alone.

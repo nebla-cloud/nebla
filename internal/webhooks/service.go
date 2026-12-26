@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Package webhooks manages webhooks and sends them the audit entries that audit.Record saved for them.
+// Package webhooks manages webhooks and sends them what was saved for them: audit entries, by audit.Record, and alerts.
 package webhooks
 
 import (

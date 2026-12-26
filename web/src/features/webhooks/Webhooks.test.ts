@@ -258,6 +258,19 @@ describe('webhook form', () => {
     ])
   })
 
+  it('says that Alerts covers both kinds of event', async () => {
+    await open()
+    await press('Add webhook')
+    const note = 'Alerts covers alerts that trigger or recover, and changes to alerts.'
+    expect(document.body.textContent).not.toContain(note)
+    box('Only these').click()
+    await flushPromises()
+    expect(document.body.textContent).toContain(note)
+    const described = box('Alerts').getAttribute('aria-describedby')!
+    expect(document.getElementById(described)!.textContent!.trim()).toBe(note)
+    expect(box('Servers').hasAttribute('aria-describedby')).toBe(false)
+  })
+
   it('offers panel events only to the panel', async () => {
     await open()
     await press('Add webhook')

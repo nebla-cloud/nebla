@@ -16,19 +16,29 @@
 import { expect, test } from '@playwright/test'
 import { adminPage, createServer, expectNoLeaks } from './helpers'
 import { plainText, startSmtpCatcher } from './smtp'
+import { signed, startReceiver } from './webhook'
 
 test('alerts: a busy server is emailed about, shown, and cleared when it recovers', async ({
   browser,
 }) => {
   const { check_alerts } = JSON.parse(process.env.NEBLA_E2E_HARNESS!) as { check_alerts: string }
   const catcher = await startSmtpCatcher()
+  const tool = await startReceiver()
   const page = await adminPage(browser)
+  let hook: number | undefined
   let server: { id: number; project: string } | undefined
   try {
     const saved = await page.request.put('/v1/admin/settings/email', {
       data: { host: '127.0.0.1', port: catcher.port, security: 'none', username: '', from: '' },
     })
     expect(saved.ok()).toBe(true)
+    const added = await page.request.post('/v1/admin/webhooks', {
+      data: { name: 'Alert tool', url: tool.url, topics: ['alert'] },
+    })
+    expect(added.ok()).toBe(true)
+    const { webhook, secret } = await added.json()
+    hook = webhook.id
+    const events = (type: string) => tool.got.filter((m) => JSON.parse(m.body).type === type)
     await page.goto('/projects')
     await page.getByRole('link', { name: /^Home lab/ }).click()
     const name = await createServer(page)
@@ -71,6 +81,17 @@ test('alerts: a busy server is emailed about, shown, and cleared when it recover
     expect(catcher.messages[0]!.to).toBe('admin@example.test')
     expect(mails()[0]).toContain(name)
     expect(mails()[0]).toContain('97%')
+    await expect.poll(() => events('alert.triggered')).toHaveLength(1)
+    const triggered = events('alert.triggered')[0]!
+    expect(signed(triggered, secret)).toBe(true)
+    expect(JSON.parse(triggered.body)).toMatchObject({
+      id: triggered.headers['webhook-id'],
+      project: { id: Number(server.project) },
+      alert: { name: 'High CPU', metric: 'server_cpu', limit: 90, unit: '%', for_minutes: 5 },
+      resource: { type: 'server', id: server.id, name },
+      value: 97,
+      ended_at: null,
+    })
     await expectNoLeaks(page)
 
     await active.getByRole('link', { name }).click()
@@ -85,6 +106,9 @@ test('alerts: a busy server is emailed about, shown, and cleared when it recover
     await expect(past).toContainText('highest 97%')
     await expect.poll(mails).toHaveLength(2)
     expect(mails()[1]).toContain(name)
+    await expect.poll(() => events('alert.recovered')).toHaveLength(1)
+    expect(signed(events('alert.recovered')[0]!, secret)).toBe(true)
+    expect(events('alert.triggered')).toHaveLength(1)
 
     await page.getByRole('button', { name: 'More actions for High CPU' }).click()
     await page.getByRole('menuitem', { name: 'Delete' }).click()
@@ -96,9 +120,11 @@ test('alerts: a busy server is emailed about, shown, and cleared when it recover
       await page.request.delete(`/v1/servers/${server.id}`, {
         headers: { 'Project-ID': server.project },
       })
+    if (hook) await page.request.delete(`/v1/admin/webhooks/${hook}`)
     // Saved settings also turn verification on, so never leave them behind for other projects.
     expect((await page.request.delete('/v1/admin/settings/email')).ok()).toBe(true)
     await page.context().close()
     await catcher.close()
+    tool.close()
   }
 })

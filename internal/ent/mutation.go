@@ -44725,6 +44725,7 @@ type WebhookDeliveryMutation struct {
 	typ              string
 	id               *int64
 	created_at       *time.Time
+	message_id       *string
 	entry_id         *int64
 	addentry_id      *int64
 	event            *string
@@ -44922,6 +44923,42 @@ func (m *WebhookDeliveryMutation) ResetWebhookID() {
 	m.webhook = nil
 }
 
+// SetMessageID sets the "message_id" field.
+func (m *WebhookDeliveryMutation) SetMessageID(s string) {
+	m.message_id = &s
+}
+
+// MessageID returns the value of the "message_id" field in the mutation.
+func (m *WebhookDeliveryMutation) MessageID() (r string, exists bool) {
+	v := m.message_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMessageID returns the old "message_id" field's value of the WebhookDelivery entity.
+// If the WebhookDelivery object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WebhookDeliveryMutation) OldMessageID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMessageID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMessageID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMessageID: %w", err)
+	}
+	return oldValue.MessageID, nil
+}
+
+// ResetMessageID resets all changes to the "message_id" field.
+func (m *WebhookDeliveryMutation) ResetMessageID() {
+	m.message_id = nil
+}
+
 // SetEntryID sets the "entry_id" field.
 func (m *WebhookDeliveryMutation) SetEntryID(i int64) {
 	m.entry_id = &i
@@ -44940,7 +44977,7 @@ func (m *WebhookDeliveryMutation) EntryID() (r int64, exists bool) {
 // OldEntryID returns the old "entry_id" field's value of the WebhookDelivery entity.
 // If the WebhookDelivery object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *WebhookDeliveryMutation) OldEntryID(ctx context.Context) (v int64, err error) {
+func (m *WebhookDeliveryMutation) OldEntryID(ctx context.Context) (v *int64, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldEntryID is only allowed on UpdateOne operations")
 	}
@@ -44972,10 +45009,24 @@ func (m *WebhookDeliveryMutation) AddedEntryID() (r int64, exists bool) {
 	return *v, true
 }
 
+// ClearEntryID clears the value of the "entry_id" field.
+func (m *WebhookDeliveryMutation) ClearEntryID() {
+	m.entry_id = nil
+	m.addentry_id = nil
+	m.clearedFields[webhookdelivery.FieldEntryID] = struct{}{}
+}
+
+// EntryIDCleared returns if the "entry_id" field was cleared in this mutation.
+func (m *WebhookDeliveryMutation) EntryIDCleared() bool {
+	_, ok := m.clearedFields[webhookdelivery.FieldEntryID]
+	return ok
+}
+
 // ResetEntryID resets all changes to the "entry_id" field.
 func (m *WebhookDeliveryMutation) ResetEntryID() {
 	m.entry_id = nil
 	m.addentry_id = nil
+	delete(m.clearedFields, webhookdelivery.FieldEntryID)
 }
 
 // SetEvent sets the "event" field.
@@ -45456,12 +45507,15 @@ func (m *WebhookDeliveryMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *WebhookDeliveryMutation) Fields() []string {
-	fields := make([]string, 0, 12)
+	fields := make([]string, 0, 13)
 	if m.created_at != nil {
 		fields = append(fields, webhookdelivery.FieldCreatedAt)
 	}
 	if m.webhook != nil {
 		fields = append(fields, webhookdelivery.FieldWebhookID)
+	}
+	if m.message_id != nil {
+		fields = append(fields, webhookdelivery.FieldMessageID)
 	}
 	if m.entry_id != nil {
 		fields = append(fields, webhookdelivery.FieldEntryID)
@@ -45505,6 +45559,8 @@ func (m *WebhookDeliveryMutation) Field(name string) (ent.Value, bool) {
 		return m.CreatedAt()
 	case webhookdelivery.FieldWebhookID:
 		return m.WebhookID()
+	case webhookdelivery.FieldMessageID:
+		return m.MessageID()
 	case webhookdelivery.FieldEntryID:
 		return m.EntryID()
 	case webhookdelivery.FieldEvent:
@@ -45538,6 +45594,8 @@ func (m *WebhookDeliveryMutation) OldField(ctx context.Context, name string) (en
 		return m.OldCreatedAt(ctx)
 	case webhookdelivery.FieldWebhookID:
 		return m.OldWebhookID(ctx)
+	case webhookdelivery.FieldMessageID:
+		return m.OldMessageID(ctx)
 	case webhookdelivery.FieldEntryID:
 		return m.OldEntryID(ctx)
 	case webhookdelivery.FieldEvent:
@@ -45580,6 +45638,13 @@ func (m *WebhookDeliveryMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetWebhookID(v)
+		return nil
+	case webhookdelivery.FieldMessageID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMessageID(v)
 		return nil
 	case webhookdelivery.FieldEntryID:
 		v, ok := value.(int64)
@@ -45720,6 +45785,9 @@ func (m *WebhookDeliveryMutation) AddField(name string, value ent.Value) error {
 // mutation.
 func (m *WebhookDeliveryMutation) ClearedFields() []string {
 	var fields []string
+	if m.FieldCleared(webhookdelivery.FieldEntryID) {
+		fields = append(fields, webhookdelivery.FieldEntryID)
+	}
 	if m.FieldCleared(webhookdelivery.FieldLeasedUntil) {
 		fields = append(fields, webhookdelivery.FieldLeasedUntil)
 	}
@@ -45746,6 +45814,9 @@ func (m *WebhookDeliveryMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *WebhookDeliveryMutation) ClearField(name string) error {
 	switch name {
+	case webhookdelivery.FieldEntryID:
+		m.ClearEntryID()
+		return nil
 	case webhookdelivery.FieldLeasedUntil:
 		m.ClearLeasedUntil()
 		return nil
@@ -45771,6 +45842,9 @@ func (m *WebhookDeliveryMutation) ResetField(name string) error {
 		return nil
 	case webhookdelivery.FieldWebhookID:
 		m.ResetWebhookID()
+		return nil
+	case webhookdelivery.FieldMessageID:
+		m.ResetMessageID()
 		return nil
 	case webhookdelivery.FieldEntryID:
 		m.ResetEntryID()

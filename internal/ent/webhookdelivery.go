@@ -22,8 +22,10 @@ type WebhookDelivery struct {
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	// WebhookID holds the value of the "webhook_id" field.
 	WebhookID int64 `json:"webhook_id,omitempty"`
+	// MessageID holds the value of the "message_id" field.
+	MessageID string `json:"message_id,omitempty"`
 	// EntryID holds the value of the "entry_id" field.
-	EntryID int64 `json:"entry_id,omitempty"`
+	EntryID *int64 `json:"entry_id,omitempty"`
 	// Event holds the value of the "event" field.
 	Event string `json:"event,omitempty"`
 	// Body holds the value of the "body" field.
@@ -75,7 +77,7 @@ func (*WebhookDelivery) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case webhookdelivery.FieldID, webhookdelivery.FieldWebhookID, webhookdelivery.FieldEntryID, webhookdelivery.FieldAttempts, webhookdelivery.FieldResponseCode:
 			values[i] = new(sql.NullInt64)
-		case webhookdelivery.FieldEvent, webhookdelivery.FieldBody, webhookdelivery.FieldStatus, webhookdelivery.FieldError:
+		case webhookdelivery.FieldMessageID, webhookdelivery.FieldEvent, webhookdelivery.FieldBody, webhookdelivery.FieldStatus, webhookdelivery.FieldError:
 			values[i] = new(sql.NullString)
 		case webhookdelivery.FieldCreatedAt, webhookdelivery.FieldNextAttemptAt, webhookdelivery.FieldLeasedUntil, webhookdelivery.FieldLastAttemptAt:
 			values[i] = new(sql.NullTime)
@@ -112,11 +114,18 @@ func (_m *WebhookDelivery) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.WebhookID = value.Int64
 			}
+		case webhookdelivery.FieldMessageID:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field message_id", values[i])
+			} else if value.Valid {
+				_m.MessageID = value.String
+			}
 		case webhookdelivery.FieldEntryID:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for field entry_id", values[i])
 			} else if value.Valid {
-				_m.EntryID = value.Int64
+				_m.EntryID = new(int64)
+				*_m.EntryID = value.Int64
 			}
 		case webhookdelivery.FieldEvent:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -223,8 +232,13 @@ func (_m *WebhookDelivery) String() string {
 	builder.WriteString("webhook_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.WebhookID))
 	builder.WriteString(", ")
-	builder.WriteString("entry_id=")
-	builder.WriteString(fmt.Sprintf("%v", _m.EntryID))
+	builder.WriteString("message_id=")
+	builder.WriteString(_m.MessageID)
+	builder.WriteString(", ")
+	if v := _m.EntryID; v != nil {
+		builder.WriteString("entry_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("event=")
 	builder.WriteString(_m.Event)

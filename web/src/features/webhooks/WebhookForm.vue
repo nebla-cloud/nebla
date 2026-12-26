@@ -178,11 +178,15 @@ async function submit() {
                 :checked="chosen(g) === g.topics.length"
                 :indeterminate="chosen(g) > 0 && chosen(g) < g.topics.length"
                 :class="checkboxClass"
+                :aria-describedby="g.key === 'alerts' ? 'webhook-alerts-note' : undefined"
                 @change="toggle(g, ($event.target as HTMLInputElement).checked)"
               />
               {{ g.label }}
             </label>
           </div>
+          <p v-if="!everything" id="webhook-alerts-note" class="pl-6 text-sm text-muted">
+            Alerts covers alerts that trigger or recover, and changes to alerts.
+          </p>
         </fieldset>
       </form>
     </template>

@@ -25,7 +25,7 @@ import (
 	"entgo.io/ent/schema/index"
 )
 
-// WebhookDelivery is one audit entry on its way to one webhook.
+// WebhookDelivery is one event, an audit entry or an alert, on its way to one webhook.
 type WebhookDelivery struct{ ent.Schema }
 
 func (WebhookDelivery) Fields() []ent.Field {
@@ -33,8 +33,10 @@ func (WebhookDelivery) Fields() []ent.Field {
 		field.Int64("id"),
 		createdAt(),
 		field.Int64("webhook_id").Immutable(),
-		// entry_id has no foreign key: the entry may expire first.
-		field.Int64("entry_id").Immutable(),
+		// message_id tells receivers which event it is, the same on every retry.
+		field.Text("message_id").Immutable(),
+		// entry_id is set for audit entries. It has no foreign key: the entry may expire first.
+		field.Int64("entry_id").Optional().Nillable().Immutable(),
 		field.Text("event").Immutable(),
 		// body is kept so that every retry sends the same bytes.
 		field.Text("body").Immutable(),
@@ -59,7 +61,7 @@ func (WebhookDelivery) Edges() []ent.Edge {
 
 func (WebhookDelivery) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("webhook_id", "entry_id").Unique().StorageKey("webhook_deliveries_webhook_entry_key"),
+		index.Fields("webhook_id", "message_id").Unique().StorageKey("webhook_deliveries_webhook_message_key"),
 		index.Fields("webhook_id", "id").StorageKey("webhook_deliveries_webhook_id_idx"),
 		index.Fields("webhook_id", "next_attempt_at").StorageKey("webhook_deliveries_due_idx").
 			Annotations(entsql.IndexWhere("status = 'pending'")),

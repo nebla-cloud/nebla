@@ -22,6 +22,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -216,7 +217,7 @@ func TestDelivers(t *testing.T) {
 	require.Equal(t, d.Body, g.body)
 	require.Equal(t, "application/json", g.h.Get("Content-Type"))
 	require.Equal(t, "nebla/t (webhook)", g.h.Get("User-Agent"))
-	require.Equal(t, "evt_"+strconv.FormatInt(d.EntryID, 10), g.h.Get("webhook-id"))
+	require.Equal(t, "evt_"+strconv.FormatInt(*d.EntryID, 10), g.h.Get("webhook-id"))
 	at, err := strconv.ParseInt(g.h.Get("webhook-timestamp"), 10, 64)
 	require.NoError(t, err)
 	require.WithinDuration(t, e.clock.now(), time.Unix(at, 0), 10*time.Second)
@@ -607,7 +608,7 @@ func TestCleanup(t *testing.T) {
 	id, _ := e.put(t, 0, "https://hooks.example.com", "server")
 	add := func(n int, age time.Duration) {
 		for i := range n {
-			e.c.WebhookDelivery.Create().SetWebhookID(id).SetEntryID(int64(age) + int64(i)).SetEvent("server.update").SetBody("{}").
+			e.c.WebhookDelivery.Create().SetWebhookID(id).SetMessageID(fmt.Sprint("evt_", int64(age)+int64(i))).SetEvent("server.update").SetBody("{}").
 				SetCreatedAt(time.Now().Add(-age)).ExecX(bg)
 		}
 	}
