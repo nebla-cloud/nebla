@@ -410,6 +410,7 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 		}
 	}
 
+	disks := s.readDisks(ctx, loc)
 	var id int64
 	var act actions.Action
 	var created []*ent.IPAddress
@@ -425,7 +426,7 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 			if err := lockFirewalls(ctx, etx, projectID, fwIDs); err != nil {
 				return err
 			}
-			loads, err := lockNodes(ctx, etx, loc.ID)
+			loads, err := lockNodes(ctx, etx, loc.ID, disks)
 			if err != nil {
 				return err
 			}
@@ -438,7 +439,11 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 				tmpls = []catalog.Template{{Node: snap.Node, VMID: *snap.Vmid}}
 				src = sourceFacts{imageID: snap.ImageID, flavor: snap.OsFlavor, version: snap.OsVersion, snapshotID: &snap.ID}
 			}
-			place, _, err := Place(loads, PlaceRequest{MemoryMB: typ.MemoryMB, DiskGB: typ.DiskGB, Templates: tmpls})
+			req := PlaceRequest{Strategy: loc.PlacementStrategy, MemoryMB: typ.MemoryMB, DiskGB: typ.DiskGB, Templates: tmpls}
+			place, rejects, err := Place(loads, req)
+			if errors.Is(err, errNoCapacity) {
+				s.o.Logger.WarnContext(ctx, "placement: no node fits", "location_id", loc.ID, "memory_mb", req.MemoryMB, "disk_gb", req.DiskGB, "nodes", rejects)
+			}
 			if errors.Is(err, errNoCapacity) && pre != nil && tmpls[0].Node != "" {
 				err = errSnapshotHostFull
 			}
@@ -671,8 +676,8 @@ func (s *Service) resolveKeys(ctx context.Context, projectID int64, refs []strin
 	return out, nil
 }
 
-// lockNodes locks the location's nodes in name order, as syncNodes does, and returns their loads.
-func lockNodes(ctx context.Context, tx *ent.Client, locationID int64) ([]NodeLoad, error) {
+// lockNodes locks the location's nodes in name order, as syncNodes does, and returns their loads; disks is from readDisks.
+func lockNodes(ctx context.Context, tx *ent.Client, locationID int64, disks map[string]nodeDisk) ([]NodeLoad, error) {
 	if _, err := tx.Location.Query().Where(location.ID(locationID)).ForShare().Only(ctx); err != nil {
 		return nil, notFound(err)
 	}
@@ -691,9 +696,21 @@ func lockNodes(ctx context.Context, tx *ent.Client, locationID int64) ([]NodeLoa
 	for _, p := range placed {
 		reserved[p.Node] += int64(p.MemoryMB) << 20
 	}
+	promised, err := PromisedMemory(ctx, tx, locationID)
+	if err != nil {
+		return nil, err
+	}
+	free, err := diskFree(ctx, tx, locationID, disks)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]NodeLoad, len(nodes))
 	for i, n := range nodes {
-		out[i] = NodeLoad{Name: n.Name, Enabled: n.Enabled, Status: n.Status, MaxMem: n.Maxmem, Mem: n.Mem, Reserved: reserved[n.Name]}
+		out[i] = NodeLoad{Name: n.Name, Enabled: n.Enabled, Status: n.Status, MaxMem: n.Maxmem, Mem: n.Mem, Reserved: reserved[n.Name],
+			Promised: promised[n.Name], MemoryLimit: n.MemoryLimitPercent}
+		if b, ok := free[n.Name]; ok {
+			out[i].DiskFree = &b
+		}
 	}
 	return out, nil
 }
