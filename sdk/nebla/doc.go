@@ -5,7 +5,7 @@
 //
 // A Client signs in with a project API token and has one service per resource:
 // Locations, ServerTypes, Images, SSHKeys, Servers, Backups, Volumes, Snapshots,
-// Networks, Firewalls, FloatingIPs, PrimaryIPs and Actions.
+// Networks, PlacementGroups, Firewalls, FloatingIPs, PrimaryIPs and Actions.
 //
 //	c := nebla.NewClient(
 //		nebla.WithEndpoint("https://panel.example"),

@@ -66,6 +66,8 @@ const (
 	CodePasskeyInvalid             ErrorCode = "passkey_invalid"
 	CodePasskeyLimit               ErrorCode = "passkey_limit"
 	CodePasswordRequired           ErrorCode = "password_required"
+	CodePlacementGroupConflict     ErrorCode = "placement_group_conflict"
+	CodePlacementGroupFull         ErrorCode = "placement_group_full"
 	CodePoolInUse                  ErrorCode = "pool_in_use"
 	CodePoolOverlap                ErrorCode = "pool_overlap"
 	CodeProjectNotEmpty            ErrorCode = "project_not_empty"
@@ -208,6 +210,8 @@ var (
 	ErrPasskeyInvalid             = &Error{Code: CodePasskeyInvalid}
 	ErrPasskeyLimit               = &Error{Code: CodePasskeyLimit}
 	ErrPasswordRequired           = &Error{Code: CodePasswordRequired}
+	ErrPlacementGroupConflict     = &Error{Code: CodePlacementGroupConflict}
+	ErrPlacementGroupFull         = &Error{Code: CodePlacementGroupFull}
 	ErrPoolInUse                  = &Error{Code: CodePoolInUse}
 	ErrPoolOverlap                = &Error{Code: CodePoolOverlap}
 	ErrProjectNotEmpty            = &Error{Code: CodeProjectNotEmpty}
@@ -353,6 +357,8 @@ func KnownCodes() []ErrorCode {
 		CodePasskeyInvalid,
 		CodePasskeyLimit,
 		CodePasswordRequired,
+		CodePlacementGroupConflict,
+		CodePlacementGroupFull,
 		CodePoolInUse,
 		CodePoolOverlap,
 		CodeProjectNotEmpty,

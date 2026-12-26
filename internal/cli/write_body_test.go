@@ -30,7 +30,7 @@ import (
 )
 
 const (
-	stubServerJSON = `{"id":5,"name":"web","status":"running","backups":{"enabled":true,"keep":9,"count":0},"protection":{"delete":false,"rebuild":false},"public_net":{"floating_ips":[]},"server_type":{"id":1,"name":"cx"},"location":{"id":1,"name":"fsn1"},"labels":{},"firewalls":[],"private_net":[],"volumes":[],"created":"2026-01-01T00:00:00Z"}`
+	stubServerJSON = `{"id":5,"name":"web","status":"running","backups":{"enabled":true,"keep":9,"count":0},"protection":{"delete":false,"rebuild":false},"public_net":{"floating_ips":[]},"server_type":{"id":1,"name":"cx"},"location":{"id":1,"name":"fsn1"},"labels":{},"firewalls":[],"private_net":[],"placement_group":{"id":6,"name":"db"},"volumes":[],"created":"2026-01-01T00:00:00Z"}`
 	stubActionJSON = `{"id":9,"command":"x","status":"running","progress":0,"resources":[],"started":"2026-01-01T00:00:00Z"}`
 	// Firewall 8 carries rules the way the panel prints them: an empty description and an empty destination list.
 	stubFirewallJSON = `{"id":8,"name":"fw","rules":[{"direction":"in","protocol":"tcp","port":"22","source_ips":["0.0.0.0/0"],"description":""},{"direction":"out","protocol":"udp","port":"53","destination_ips":[],"description":"dns"}],"applied_to":[]}`
@@ -111,6 +111,13 @@ func runWriteStub(t *testing.T, args ...string) (method string, body map[string]
 		case r.Method == http.MethodPut && r.URL.Path == "/v1/networks/3":
 			fmt.Fprint(w, `{"id":3,"name":"net"}`)
 		case r.Method == http.MethodDelete && (r.URL.Path == "/v1/networks/3" || r.URL.Path == "/v1/primary_ips/6"):
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/placement_groups":
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, `{"placement_group":{"id":6,"name":"db","separated":true}}`)
+		case (r.Method == http.MethodGet || r.Method == http.MethodPut) && r.URL.Path == "/v1/placement_groups/6":
+			fmt.Fprint(w, `{"id":6,"name":"db","separated":true}`)
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1/placement_groups/6":
 			w.WriteHeader(http.StatusNoContent)
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/floating_ips":
 			w.WriteHeader(http.StatusCreated)
@@ -273,6 +280,15 @@ func TestWriteRequestBodiesResources(t *testing.T) {
 		{"snapshot update", []string{"snapshot", "update", "2", "--name", "x", "--description", "", "--label", "a=b", "--protect-delete=false"},
 			"PUT /v1/snapshots/2", m{"name": "x", "description": "", "labels": m{"a": "b"}, "protection": m{"delete": false}}},
 		{"snapshot delete", []string{"snapshot", "delete", "2", "--no-wait"}, "DELETE /v1/snapshots/2", nil},
+
+		{"create in a placement group", []string{"server", "create", "--name", "n", "--type", "cx", "--snapshot", "s", "--placement-group", "db", "--no-wait"},
+			"POST /v1/servers", m{"name": "n", "server_type": "cx", "snapshot": "s", "start_after_create": true, "public_net": m{"ipv4": true, "ipv6": false}, "placement_group": "db"}},
+		{"join a placement group", []string{"server", "add-to-placement-group", "5", "--placement-group", "db"}, "PUT /v1/servers/5", m{"placement_group": "db"}},
+		{"leave a placement group", []string{"server", "remove-from-placement-group", "5"}, "PUT /v1/servers/5", m{"placement_group": ""}},
+		{"placement group create", []string{"placement-group", "create", "--name", "n", "--label", "a=b"}, "POST /v1/placement_groups", m{"name": "n", "labels": m{"a": "b"}}},
+		{"placement group update name", []string{"placement-group", "update", "6", "--name", "x"}, "PUT /v1/placement_groups/6", m{"name": "x"}},
+		{"placement group update labels", []string{"placement-group", "update", "6", "--label", "a=b"}, "PUT /v1/placement_groups/6", m{"labels": m{"a": "b"}}},
+		{"placement group delete", []string{"placement-group", "delete", "6"}, "DELETE /v1/placement_groups/6", nil},
 
 		{"network create", []string{"network", "create", "--name", "n", "--location", "fsn1", "--ip-range", "10.1.0.0/16", "--label", "a=b"},
 			"POST /v1/networks", m{"name": "n", "location": "fsn1", "ip_range": "10.1.0.0/16", "labels": m{"a": "b"}}},

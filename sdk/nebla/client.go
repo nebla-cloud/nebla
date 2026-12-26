@@ -53,6 +53,8 @@ type Client struct {
 	Snapshots *SnapshotsService
 	// Networks manages private networks.
 	Networks *NetworksService
+	// PlacementGroups manages placement groups.
+	PlacementGroups *PlacementGroupsService
 	// Firewalls manages firewalls.
 	Firewalls *FirewallsService
 	// FloatingIPs manages floating IPs.
@@ -109,6 +111,7 @@ func NewClient(opts ...Option) *Client {
 	c.Volumes = &VolumesService{c: c}
 	c.Snapshots = &SnapshotsService{c: c}
 	c.Networks = &NetworksService{c: c}
+	c.PlacementGroups = &PlacementGroupsService{c: c}
 	c.Firewalls = &FirewallsService{c: c}
 	c.FloatingIPs = &FloatingIPsService{c: c}
 	c.PrimaryIPs = &PrimaryIPsService{c: c}

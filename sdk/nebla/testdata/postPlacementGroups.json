@@ -1,0 +1,1 @@
+{"placement_group":{"id":6,"name":"db","labels":{"env":"prod"},"servers":[{"server":7,"name":"db-1"},{"server":8,"name":"db-2"}],"separated":false,"conflicts":[[{"server":7,"name":"db-1"},{"server":8,"name":"db-2"}]],"created":"2026-01-01T00:00:00Z"}}

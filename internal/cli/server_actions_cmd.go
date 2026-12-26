@@ -86,7 +86,8 @@ func serverActionCmds(a *app) []*cobra.Command {
 	}
 	return append(cmds, serverRescueCmd(a, true), serverRescueCmd(a, false), serverRebuildCmd(a), serverChangeTypeCmd(a), serverResetPasswordCmd(a),
 		serverNetworkCmd(a, "attach-to-network", "Attach a server to a private network", "attached to", true),
-		serverNetworkCmd(a, "detach-from-network", "Detach a server from a private network", "detached from", false))
+		serverNetworkCmd(a, "detach-from-network", "Detach a server from a private network", "detached from", false),
+		serverJoinPlacementGroupCmd(a), serverLeavePlacementGroupCmd(a))
 }
 
 func serverRebuildCmd(a *app) *cobra.Command {

@@ -243,6 +243,18 @@ var calls = map[string]call{
 		return two(c.Networks.Actions(ctx, 1, nebla.ActionListOpts{}))
 	},
 
+	"getPlacementGroups": func(ctx context.Context, c *nebla.Client) error {
+		return two(c.PlacementGroups.List(ctx, nebla.PlacementGroupListOpts{}))
+	},
+	"postPlacementGroups": func(ctx context.Context, c *nebla.Client) error {
+		return one(c.PlacementGroups.Create(ctx, nebla.PlacementGroupCreateOpts{Name: "n", Labels: map[string]string{"a": "b"}}))
+	},
+	"getPlacementGroup": func(ctx context.Context, c *nebla.Client) error { return one(c.PlacementGroups.Get(ctx, 1)) },
+	"putPlacementGroup": func(ctx context.Context, c *nebla.Client) error {
+		return one(c.PlacementGroups.Update(ctx, 1, nebla.PlacementGroupUpdateOpts{Name: nebla.Ptr("n2")}))
+	},
+	"deletePlacementGroup": func(ctx context.Context, c *nebla.Client) error { return c.PlacementGroups.Delete(ctx, 1) },
+
 	"getPrimaryIps": func(ctx context.Context, c *nebla.Client) error {
 		return two(c.PrimaryIPs.List(ctx, nebla.PrimaryIPListOpts{}))
 	},

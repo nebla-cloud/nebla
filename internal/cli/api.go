@@ -182,6 +182,11 @@ func (a *API) FloatingIPs(ctx context.Context, opts nebla.FloatingIPListOpts) ([
 	return a.C.FloatingIPs.All(ctx, opts)
 }
 
+// PlacementGroups lists every placement group matching opts.
+func (a *API) PlacementGroups(ctx context.Context, opts nebla.PlacementGroupListOpts) ([]nebla.PlacementGroup, error) {
+	return a.C.PlacementGroups.All(ctx, opts)
+}
+
 // Networks lists every private network matching opts.
 func (a *API) Networks(ctx context.Context, opts nebla.NetworkListOpts) ([]nebla.Network, error) {
 	return a.C.Networks.All(ctx, opts)
@@ -354,6 +359,19 @@ func (a *API) Network(ctx context.Context, ref string) (nebla.Network, error) {
 			return nil, err
 		}
 		return named(list, func(n nebla.Network) string { return n.Name }, name), nil
+	})
+}
+
+// PlacementGroup finds a placement group by id or name.
+func (a *API) PlacementGroup(ctx context.Context, ref string) (nebla.PlacementGroup, error) {
+	return resolve(ref, "placement group", "placement_groups", a, func(id int64) (*nebla.PlacementGroup, error) {
+		return a.C.PlacementGroups.Get(ctx, id)
+	}, func(name string) (*nebla.PlacementGroup, error) {
+		list, err := a.PlacementGroups(ctx, nebla.PlacementGroupListOpts{Name: name})
+		if err != nil {
+			return nil, err
+		}
+		return named(list, func(g nebla.PlacementGroup) string { return g.Name }, name), nil
 	})
 }
 

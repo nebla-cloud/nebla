@@ -100,6 +100,12 @@ type ServerRescue struct {
 	State     string     `json:"state"`
 }
 
+// PlacementGroupRef identifies the placement group a server is in.
+type PlacementGroupRef struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
 // Server is a virtual machine.
 type Server struct {
 	Backups                 ServerBackups      `json:"backups"`
@@ -114,6 +120,7 @@ type Server struct {
 	Name                    string             `json:"name"`
 	OSFlavor                string             `json:"os_flavor"`
 	OSVersion               string             `json:"os_version"`
+	PlacementGroup          *PlacementGroupRef `json:"placement_group"`
 	PrivateNet              []ServerPrivateNet `json:"private_net"`
 	Protection              ServerProtection   `json:"protection"`
 	PublicNet               ServerPublicNet    `json:"public_net"`
@@ -155,6 +162,9 @@ func serverFromWire(w wire.Server) Server {
 	if w.Image != nil {
 		img := imageFromWire(*w.Image)
 		s.Image = &img
+	}
+	if w.PlacementGroup != nil {
+		s.PlacementGroup = &PlacementGroupRef{ID: w.PlacementGroup.ID, Name: w.PlacementGroup.Name}
 	}
 	if w.Snapshot != nil {
 		s.Snapshot = &ServerSnapshot{ID: w.Snapshot.ID, Name: w.Snapshot.Name}
@@ -211,6 +221,8 @@ type ServerCreateOpts struct {
 	Backups                                     *BackupSettings
 	Networks                                    []ServerNetworkOpts
 	Protection                                  *ServerProtectionOpts
+	// PlacementGroup is a placement group id or name.
+	PlacementGroup string
 }
 
 // ServerCreateResult is the outcome of creating a server.
@@ -226,6 +238,8 @@ type ServerUpdateOpts struct {
 	Labels     *map[string]string
 	Backups    *BackupSettings
 	Protection *ServerProtectionOpts
+	// PlacementGroup is a placement group id or name to join; "" leaves the group.
+	PlacementGroup *string
 }
 
 // ServerListOpts filters a list of servers.
@@ -273,6 +287,7 @@ type serverCreateBody struct {
 	Backups          *backupSettingsBody   `json:"backups,omitempty"`
 	Networks         []serverNetworkBody   `json:"networks,omitempty"`
 	Protection       *ServerProtectionOpts `json:"protection,omitempty"`
+	PlacementGroup   string                `json:"placement_group,omitempty"`
 }
 
 type serverPublicNetReq struct {
@@ -293,7 +308,7 @@ func (o ServerCreateOpts) body() serverCreateBody {
 	b := serverCreateBody{
 		Name: o.Name, ServerType: o.ServerType, Image: o.Image, Snapshot: o.Snapshot, Location: o.Location,
 		SSHKeys: o.SSHKeys, UserData: o.UserData, Labels: o.Labels, StartAfterCreate: o.StartAfterCreate,
-		Backups: backupSettingsBodyOf(o.Backups), Protection: o.Protection,
+		Backups: backupSettingsBodyOf(o.Backups), Protection: o.Protection, PlacementGroup: o.PlacementGroup,
 	}
 	if o.PublicIPv4 != nil || o.PublicIPv6 != nil {
 		b.PublicNet = &serverPublicNetReq{IPv4: o.PublicIPv4, IPv6: o.PublicIPv6}
@@ -308,10 +323,11 @@ func (o ServerCreateOpts) body() serverCreateBody {
 }
 
 type serverUpdateBody struct {
-	Name       *string               `json:"name,omitempty"`
-	Labels     *map[string]string    `json:"labels,omitempty"`
-	Backups    *backupSettingsBody   `json:"backups,omitempty"`
-	Protection *ServerProtectionOpts `json:"protection,omitempty"`
+	Name           *string               `json:"name,omitempty"`
+	Labels         *map[string]string    `json:"labels,omitempty"`
+	Backups        *backupSettingsBody   `json:"backups,omitempty"`
+	Protection     *ServerProtectionOpts `json:"protection,omitempty"`
+	PlacementGroup *string               `json:"placement_group,omitempty"`
 }
 
 // ServersService works with servers.
@@ -364,7 +380,7 @@ func (s *ServersService) Create(ctx context.Context, opts ServerCreateOpts) (Ser
 func (s *ServersService) Update(ctx context.Context, id int64, opts ServerUpdateOpts) (*Server, error) {
 	opts.Labels = clearable(opts.Labels)
 	var w wire.Server
-	body := serverUpdateBody{Name: opts.Name, Labels: opts.Labels, Backups: backupSettingsBodyOf(opts.Backups), Protection: opts.Protection}
+	body := serverUpdateBody{Name: opts.Name, Labels: opts.Labels, Backups: backupSettingsBodyOf(opts.Backups), Protection: opts.Protection, PlacementGroup: opts.PlacementGroup}
 	if err := s.c.do(ctx, "PUT", serverPath(id, ""), nil, body, &w); err != nil {
 		return nil, err
 	}

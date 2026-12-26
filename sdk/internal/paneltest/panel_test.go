@@ -232,6 +232,34 @@ func TestPanel(t *testing.T) {
 		require.NoError(t, p.c.Networks.Delete(ctx, n.ID))
 	})
 
+	t.Run("placement groups", func(t *testing.T) {
+		p := &panel{t: t, c: p.c, env: p.env}
+		g, err := p.c.PlacementGroups.Create(ctx, nebla.PlacementGroupCreateOpts{Name: "db"})
+		require.NoError(t, err)
+		assert.True(t, g.Separated)
+		// The panel has two hosts, so the group holds two servers.
+		opts := nebla.ServerCreateOpts{ServerType: "small", Image: "ubuntu", Location: "eu-1", PlacementGroup: g.Name}
+		var last nebla.ServerCreateResult
+		for _, name := range []string{"db-1", "db-2"} {
+			opts.Name = name
+			last, err = p.c.Servers.Create(ctx, opts)
+			require.NoError(t, err)
+			p.wait(append([]nebla.Action{last.Action}, last.NextActions...)...)
+			assert.Equal(t, &nebla.PlacementGroupRef{ID: g.ID, Name: "db"}, last.Server.PlacementGroup)
+		}
+		opts.Name = "db-3"
+		_, err = p.c.Servers.Create(ctx, opts)
+		assert.True(t, errors.Is(err, nebla.ErrPlacementGroupFull), "got %v", err)
+		other := p.server("db-4")
+		_, err = p.c.Servers.Update(ctx, other.ID, nebla.ServerUpdateOpts{PlacementGroup: nebla.Ptr("db")})
+		assert.True(t, errors.Is(err, nebla.ErrPlacementGroupConflict), "got %v", err)
+
+		s, err := p.c.Servers.Update(ctx, last.Server.ID, nebla.ServerUpdateOpts{PlacementGroup: nebla.Ptr("")})
+		require.NoError(t, err)
+		assert.Nil(t, s.PlacementGroup)
+		require.NoError(t, p.c.PlacementGroups.Delete(ctx, g.ID))
+	})
+
 	t.Run("firewalls", func(t *testing.T) {
 		p := &panel{t: t, c: p.c, env: p.env}
 		s := p.server("fw-srv")

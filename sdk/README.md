@@ -89,6 +89,7 @@ first.
 | `Volumes` | `List`, `All`, `Get`, `GetByName`, `Create`, `Update`, `Delete`, `Actions`, `AllActions`, `Attach`, `Detach`, `Resize` |
 | `Snapshots` | `List`, `All`, `Get`, `GetByName`, `Create`, `Import`, `Update`, `Delete`, `Actions`, `AllActions` |
 | `Networks` | `List`, `All`, `Get`, `GetByName`, `Create`, `Update`, `Delete`, `Actions`, `AllActions` |
+| `PlacementGroups` | `List`, `All`, `Get`, `GetByName`, `Create`, `Update`, `Delete` |
 | `Firewalls` | `List`, `All`, `Get`, `GetByName`, `Create`, `Update`, `Delete`, `Actions`, `AllActions`, `SetRules`, `ApplyToResources`, `RemoveFromResources` |
 | `FloatingIPs` | `List`, `All`, `Get`, `GetByName`, `Create`, `Update`, `Delete`, `Actions`, `AllActions`, `Assign`, `Unassign` |
 | `PrimaryIPs` | `List`, `All`, `Get`, `GetByName`, `Create`, `Update`, `Delete`, `Actions`, `AllActions`, `Assign`, `Unassign` |

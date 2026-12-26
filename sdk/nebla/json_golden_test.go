@@ -185,6 +185,14 @@ func TestJSONMatchesWire_Network(t *testing.T) {
 	assertWireJSON(t, "getNetworkActions", field("actions"), func(ws []wire.Action) []Action { return mapSlice(ws, actionFromWire) })
 }
 
+func TestJSONMatchesWire_PlacementGroup(t *testing.T) {
+	for _, f := range []string{"getPlacementGroup", "getPlacementGroup_empty", "getPlacementGroup_null", "putPlacementGroup"} {
+		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, nil, placementGroupFromWire) })
+	}
+	assertWireJSON(t, "postPlacementGroups", field("placement_group"), placementGroupFromWire)
+	assertWireJSON(t, "getPlacementGroups", field("placement_groups"), func(ws []wire.PlacementGroup) []PlacementGroup { return mapSlice(ws, placementGroupFromWire) })
+}
+
 func TestJSONMatchesWire_Firewall(t *testing.T) {
 	for _, f := range []string{"getFirewall", "getFirewall_empty", "getFirewall_null", "getFirewall_panel", "putFirewall"} {
 		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, nil, firewallFromWire) })

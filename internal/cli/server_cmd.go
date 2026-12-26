@@ -127,6 +127,7 @@ func ipFlagValue(v string, fromBool func(bool) error, fromRef func(string) error
 func serverCreateCmd(a *app) *cobra.Command {
 	var (
 		name, typ, image, snapshot, location, userDataFile string
+		placementGroup                                     string
 		sshKeys, labels, firewalls, networks               []string
 		withoutIPv4, withIPv6, start                       bool
 		backups                                            bool
@@ -153,7 +154,7 @@ func serverCreateCmd(a *app) *cobra.Command {
 		}
 		opts := nebla.ServerCreateOpts{
 			Name: name, ServerType: typ, Location: location, Image: image, Snapshot: snapshot,
-			StartAfterCreate: &start, Labels: lbl, SSHKeys: sshKeys,
+			StartAfterCreate: &start, Labels: lbl, SSHKeys: sshKeys, PlacementGroup: placementGroup,
 		}
 		fl := cmd.Flags()
 		if fl.Changed("ipv4") && fl.Changed("without-ipv4") {
@@ -264,6 +265,7 @@ func serverCreateCmd(a *app) *cobra.Command {
 	f.StringArrayVar(&sshKeys, "ssh-key", nil, "SSH key id or name (repeatable)")
 	f.StringArrayVar(&firewalls, "firewall", nil, "firewall id or name to apply (repeatable)")
 	f.StringArrayVar(&networks, "network", nil, "private network id or name, optionally name=ip (repeatable)")
+	f.StringVar(&placementGroup, "placement-group", "", "placement group id or name; its servers never share a host")
 	f.StringVar(&userDataFile, "user-data-from-file", "", "read cloud-init user data from a file")
 	f.StringArrayVar(&labels, "label", nil, "label as key=value (repeatable)")
 	f.StringVar(&ipv4, "ipv4", "true", "IPv4 address: true for a new one, false for none, or a primary IP id or name")
@@ -343,6 +345,7 @@ func serverDescribeCmd(a *app) *cobra.Command {
 				{"Labels", labelString(s.Labels)},
 				{"Firewalls", serverFirewalls(s.Firewalls)},
 				{"Private networks", serverPrivateNets(s)},
+				{"Placement group", serverPlacementGroup(s)},
 				{"Protection", protectionLine(s.Protection.Delete, &s.Protection.Rebuild)},
 			})
 			return nil
@@ -499,6 +502,14 @@ func serverRenameCmd(a *app) *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// serverPlacementGroup is the name of the server's placement group, or "-".
+func serverPlacementGroup(s nebla.Server) string {
+	if s.PlacementGroup == nil {
+		return "-"
+	}
+	return s.PlacementGroup.Name
 }
 
 // serverImageName is the server's image, or "-" when it was built from a snapshot whose image is gone.
