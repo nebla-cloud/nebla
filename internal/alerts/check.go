@@ -74,6 +74,8 @@ type target struct {
 	labels    map[string]string
 	stopped   bool // its incidents close, and it isn't measured
 	figures   map[Metric]*float64
+	disk      diskReading
+	unread    *Unread // set only for pages
 }
 
 func serverKey(id int64) string { return "server:" + strconv.FormatInt(id, 10) }
@@ -187,6 +189,10 @@ func (c *Checker) serverTargets(ctx context.Context, etx *ent.Client, locationID
 	if err != nil {
 		return nil, err
 	}
+	disks, err := diskReadings(ctx, etx, rows)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]target, len(rows))
 	for i, s := range rows {
 		t := target{key: serverKey(s.ID), name: s.Name, project: s.ProjectID, labels: s.Labels}
@@ -198,7 +204,7 @@ func (c *Checker) serverTargets(ctx context.Context, etx *ent.Client, locationID
 				break
 			}
 			if v, ok := vms[*s.Vmid]; ok && servers.OwnedBy(v.VM, s.ID) {
-				t.figures = v.figures
+				t.figures, t.disk = v.figures, disks[s.ID]
 			}
 		}
 		out[i] = t
@@ -322,11 +328,18 @@ func checkAlert(ctx context.Context, etx *ent.Client, a *ent.Alert, covers func(
 			}
 			continue
 		}
-		value, change := t.figures[rule.Metric], None
+		value, when, detail, change := t.figures[rule.Metric], at, "", None
+		if rule.Metric == ServerDiskFull {
+			value, when, detail = t.disk.percent, t.disk.at, t.disk.mount
+			// It is read less often than it is checked: each reading counts once, and not for long.
+			if at.Sub(when) > diskFresh || row != nil && !when.After(row.LastSeen) {
+				value = nil
+			}
+		}
 		if value != nil {
 			var next State
-			next, change = Step(rule, stateOf(row), value, at)
-			incident, err := saveStep(ctx, etx, a, t, locationID, row, next, change)
+			next, change = Step(rule, stateOf(row), value, when)
+			incident, err := saveStep(ctx, etx, a, t, detail, locationID, row, next, change)
 			if err != nil {
 				return out, err
 			}
@@ -355,7 +368,7 @@ func checkAlert(ctx context.Context, etx *ent.Client, a *ent.Alert, covers func(
 }
 
 // saveStep stores the outcome of one step, and returns the incident it opened or ended. row is nil when nothing was remembered.
-func saveStep(ctx context.Context, etx *ent.Client, a *ent.Alert, t target, locationID int64, row *ent.AlertState, next State, change Change) (*ent.AlertIncident, error) {
+func saveStep(ctx context.Context, etx *ent.Client, a *ent.Alert, t target, detail string, locationID int64, row *ent.AlertState, next State, change Change) (*ent.AlertIncident, error) {
 	var changed *ent.AlertIncident
 	if next.Phase == OK {
 		if row == nil {
@@ -363,7 +376,7 @@ func saveStep(ctx context.Context, etx *ent.Client, a *ent.Alert, t target, loca
 		}
 		if change == Recovered {
 			var err error
-			if changed, err = etx.AlertIncident.UpdateOneID(*row.IncidentID).SetValue(next.Value).SetEndedAt(next.LastSeen).
+			if changed, err = etx.AlertIncident.UpdateOneID(*row.IncidentID).SetValue(next.Value).SetDetail(detail).SetEndedAt(next.LastSeen).
 				SetEndReason(alertincident.EndReasonRecovered).Save(ctx); err != nil {
 				return nil, err
 			}
@@ -375,14 +388,14 @@ func saveStep(ctx context.Context, etx *ent.Client, a *ent.Alert, t target, loca
 	case change == Triggered:
 		var err error
 		if changed, err = etx.AlertIncident.Create().SetAlertID(a.ID).SetNillableProjectID(a.ProjectID).SetAlertName(a.Name).SetMetric(a.Metric).
-			SetLimitValue(a.LimitValue).SetForMinutes(a.ForMinutes).SetTarget(t.key).SetTargetName(t.name).
+			SetLimitValue(a.LimitValue).SetForMinutes(a.ForMinutes).SetTarget(t.key).SetTargetName(t.name).SetDetail(detail).
 			SetValue(next.Value).SetPeak(next.Value).SetStartedAt(next.Since).SetLastNotifiedAt(next.LastSeen).Save(ctx); err != nil {
 			return nil, err
 		}
 		incident = &changed.ID
 	case row != nil && row.IncidentID != nil:
 		incident = row.IncidentID
-		if _, err := etx.ExecContext(ctx, `UPDATE alert_incidents SET value = $1, peak = GREATEST(peak, $1) WHERE id = $2`, next.Value, *incident); err != nil {
+		if _, err := etx.ExecContext(ctx, `UPDATE alert_incidents SET value = $1, peak = GREATEST(peak, $1), detail = $3 WHERE id = $2`, next.Value, *incident, detail); err != nil {
 			return nil, err
 		}
 	}

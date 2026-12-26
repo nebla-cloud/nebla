@@ -33,6 +33,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/rescuemedia"
 	"github.com/nebla-cloud/nebla/internal/ent/schema"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
+	"github.com/nebla-cloud/nebla/internal/ent/serverdiskreading"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
 	"github.com/nebla-cloud/nebla/internal/ent/session"
@@ -536,6 +537,12 @@ func init() {
 	serverDescCreatedAt := serverFields[47].Descriptor()
 	// server.DefaultCreatedAt holds the default value on creation for the created_at field.
 	server.DefaultCreatedAt = serverDescCreatedAt.Default.(func() time.Time)
+	serverdiskreadingFields := schema.ServerDiskReading{}.Fields()
+	_ = serverdiskreadingFields
+	// serverdiskreadingDescMount is the schema descriptor for mount field.
+	serverdiskreadingDescMount := serverdiskreadingFields[3].Descriptor()
+	// serverdiskreading.DefaultMount holds the default value on creation for the mount field.
+	serverdiskreading.DefaultMount = serverdiskreadingDescMount.Default.(string)
 	servernetworkFields := schema.ServerNetwork{}.Fields()
 	_ = servernetworkFields
 	// servernetworkDescNic is the schema descriptor for nic field.

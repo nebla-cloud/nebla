@@ -126,8 +126,7 @@ func SetISOBeforeUpdate(t interface{ Cleanup(func()) }, f func(serverID int64)) 
 var GeneratePassword = generatePassword
 
 var (
-	AgentEnabled = agentEnabled
-	EnableAgent  = enableAgent
+	EnableAgent = enableAgent
 )
 
 // SettleSuccess finishes act as a successful reset.

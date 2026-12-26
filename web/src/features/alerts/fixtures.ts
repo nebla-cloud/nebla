@@ -31,6 +31,7 @@ export function makeAlert(over: Partial<Alert> = {}): Alert {
     enabled: true,
     covered: 3,
     active_count: 0,
+    unreadable: [],
     ...over,
   }
 }

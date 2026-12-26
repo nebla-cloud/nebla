@@ -39,6 +39,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/projectmember"
 	"github.com/nebla-cloud/nebla/internal/ent/rescuemedia"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
+	"github.com/nebla-cloud/nebla/internal/ent/serverdiskreading"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
 	"github.com/nebla-cloud/nebla/internal/ent/session"
@@ -947,6 +948,33 @@ func (f TraverseServer) Traverse(ctx context.Context, q ent.Query) error {
 	return fmt.Errorf("unexpected query type %T. expect *ent.ServerQuery", q)
 }
 
+// The ServerDiskReadingFunc type is an adapter to allow the use of ordinary function as a Querier.
+type ServerDiskReadingFunc func(context.Context, *ent.ServerDiskReadingQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f ServerDiskReadingFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.ServerDiskReadingQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.ServerDiskReadingQuery", q)
+}
+
+// The TraverseServerDiskReading type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseServerDiskReading func(context.Context, *ent.ServerDiskReadingQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseServerDiskReading) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseServerDiskReading) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.ServerDiskReadingQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.ServerDiskReadingQuery", q)
+}
+
 // The ServerNetworkFunc type is an adapter to allow the use of ordinary function as a Querier.
 type ServerNetworkFunc func(context.Context, *ent.ServerNetworkQuery) (ent.Value, error)
 
@@ -1336,6 +1364,8 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.SSHKeyQuery, predicate.SSHKey, sshkey.OrderOption]{typ: ent.TypeSSHKey, tq: q}, nil
 	case *ent.ServerQuery:
 		return &query[*ent.ServerQuery, predicate.Server, server.OrderOption]{typ: ent.TypeServer, tq: q}, nil
+	case *ent.ServerDiskReadingQuery:
+		return &query[*ent.ServerDiskReadingQuery, predicate.ServerDiskReading, serverdiskreading.OrderOption]{typ: ent.TypeServerDiskReading, tq: q}, nil
 	case *ent.ServerNetworkQuery:
 		return &query[*ent.ServerNetworkQuery, predicate.ServerNetwork, servernetwork.OrderOption]{typ: ent.TypeServerNetwork, tq: q}, nil
 	case *ent.ServerTypeQuery:

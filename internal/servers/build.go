@@ -385,7 +385,7 @@ func (b *builder) configure(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !agentEnabled(cfg["agent"]) {
+	if !AgentEnabled(cfg["agent"]) {
 		kv["agent"] = enableAgent(cfg["agent"])
 	}
 	// A template's Proxmox cloud-init drive would clash with our cidata seed ISO.

@@ -109,6 +109,12 @@ type StorageUsage struct {
 	Used, Total *float64
 }
 
+// Filesystem is one filesystem a server has mounted, in bytes. Total leaves out what only root may fill, as df does.
+type Filesystem struct {
+	Mount, Type string
+	Used, Total int64
+}
+
 type CloneParams struct {
 	NewID       int
 	Name        string
@@ -203,6 +209,8 @@ type Client interface {
 	CurrentConfig(ctx context.Context, node string, vmid int) (map[string]string, error)
 	// AgentPing fails with ErrAgentNotConfigured or ErrAgentNotRunning when the agent cannot answer.
 	AgentPing(ctx context.Context, node string, vmid int) error
+	// GuestFilesystems asks the guest agent what is mounted. It fails like AgentPing, or with a 403 the token isn't allowed to ask.
+	GuestFilesystems(ctx context.Context, node string, vmid int) ([]Filesystem, error)
 	// SetUserPassword sets a guest user's password through the agent. The password goes in the form body only.
 	SetUserPassword(ctx context.Context, node string, vmid int, user, password string) error
 	SetConfig(ctx context.Context, node string, vmid int, kv map[string]string) error

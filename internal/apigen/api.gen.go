@@ -280,6 +280,27 @@ func (e AlertTargetKind) Valid() bool {
 	}
 }
 
+// Defines values for AlertUnreadableReason.
+const (
+	AgentNotAnswering AlertUnreadableReason = "agent_not_answering"
+	AgentOff          AlertUnreadableReason = "agent_off"
+	NotAllowed        AlertUnreadableReason = "not_allowed"
+)
+
+// Valid indicates whether the value is a known member of the AlertUnreadableReason enum.
+func (e AlertUnreadableReason) Valid() bool {
+	switch e {
+	case AgentNotAnswering:
+		return true
+	case AgentOff:
+		return true
+	case NotAllowed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuditActorKind.
 const (
 	AuditActorKindSystem AuditActorKind = "system"
@@ -1813,6 +1834,9 @@ type Alert struct {
 	Scope    AlertScope `json:"scope"`
 	Selector string     `json:"selector"`
 	Targets  []string   `json:"targets"`
+
+	// Unreadable With server_disk_full, the running servers it covers whose disks can't be read. They don't trigger it.
+	Unreadable []AlertUnreadable `json:"unreadable"`
 }
 
 // AlertIncident defines model for AlertIncident.
@@ -1929,6 +1953,18 @@ type AlertTargets struct {
 	// Unreachable Names of locations that can't be reached now; what they had before is still listed
 	Unreachable []string `json:"unreachable"`
 }
+
+// AlertUnreadable defines model for AlertUnreadable.
+type AlertUnreadable struct {
+	Name string `json:"name"`
+
+	// Reason The server's guest agent option is off, its agent doesn't answer, or the location's Proxmox token may not ask it
+	Reason   AlertUnreadableReason `json:"reason"`
+	ServerId int64                 `json:"server_id"`
+}
+
+// AlertUnreadableReason The server's guest agent option is off, its agent doesn't answer, or the location's Proxmox token may not ask it
+type AlertUnreadableReason string
 
 // Alerts defines model for Alerts.
 type Alerts struct {

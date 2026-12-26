@@ -216,3 +216,18 @@ func (o options) covered(a *ent.Alert) int {
 	}
 	return n
 }
+
+// unreadable lists the servers that a disk alert covers but can't read.
+func (o options) unreadable(a *ent.Alert) []Unread {
+	covers, err := scopeOf(a)
+	if err != nil || Metric(a.Metric) != ServerDiskFull {
+		return nil
+	}
+	var out []Unread
+	for _, t := range o.targets {
+		if t.unread != nil && covers(t) {
+			out = append(out, *t.unread)
+		}
+	}
+	return out
+}

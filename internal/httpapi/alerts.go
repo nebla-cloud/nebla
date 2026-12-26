@@ -31,7 +31,11 @@ const (
 func apiAlert(a alerts.Alert, emails bool) apigen.Alert {
 	out := apigen.Alert{Id: a.ID, CreatedAt: a.CreatedAt, Name: a.Name, Metric: apigen.AlertMetric(a.Metric), Limit: a.Limit, ForMinutes: a.ForMinutes,
 		Scope: apigen.AlertScope(a.Scope), Selector: a.Selector, Targets: a.Targets, Remind: apigen.AlertRemind(a.Remind),
-		Recipients: make([]apigen.AlertRecipient, len(a.People)), Enabled: a.Enabled, Covered: a.Covered, ActiveCount: a.ActiveCount}
+		Recipients: make([]apigen.AlertRecipient, len(a.People)), Enabled: a.Enabled, Covered: a.Covered, ActiveCount: a.ActiveCount,
+		Unreadable: make([]apigen.AlertUnreadable, len(a.Unreadable))}
+	for i, u := range a.Unreadable {
+		out.Unreadable[i] = apigen.AlertUnreadable{ServerId: u.ServerID, Name: u.Name, Reason: apigen.AlertUnreadableReason(u.Reason)}
+	}
 	for i, p := range a.People {
 		out.Recipients[i] = apigen.AlertRecipient{Id: p.ID, Name: p.Name}
 		if emails {

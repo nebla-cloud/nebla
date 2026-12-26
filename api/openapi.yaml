@@ -5265,7 +5265,7 @@ components:
         email: { type: string, nullable: true, description: Null with read-only access }
     Alert:
       type: object
-      required: [id, created_at, name, metric, limit, for_minutes, scope, selector, targets, remind, recipients, enabled, covered, active_count]
+      required: [id, created_at, name, metric, limit, for_minutes, scope, selector, targets, remind, recipients, enabled, covered, active_count, unreadable]
       properties:
         id: { type: integer, format: int64 }
         created_at: { type: string, format: date-time }
@@ -5281,11 +5281,25 @@ components:
         enabled: { type: boolean }
         covered: { type: integer, description: "How many servers, nodes or storages it covers now" }
         active_count: { type: integer, description: How many of them are over the limit now }
+        unreadable:
+          type: array
+          description: With server_disk_full, the running servers it covers whose disks can't be read. They don't trigger it.
+          items: { $ref: "#/components/schemas/AlertUnreadable" }
     Alerts:
       type: object
       required: [alerts]
       properties:
         alerts: { type: array, items: { $ref: "#/components/schemas/Alert" } }
+    AlertUnreadable:
+      type: object
+      required: [server_id, name, reason]
+      properties:
+        server_id: { type: integer, format: int64 }
+        name: { type: string }
+        reason:
+          type: string
+          enum: [agent_off, agent_not_answering, not_allowed]
+          description: The server's guest agent option is off, its agent doesn't answer, or the location's Proxmox token may not ask it
     AdminAlerts:
       type: object
       required: [alerts, unreachable]

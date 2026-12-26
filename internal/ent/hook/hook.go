@@ -381,6 +381,18 @@ func (f ServerFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, erro
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ServerMutation", m)
 }
 
+// The ServerDiskReadingFunc type is an adapter to allow the use of ordinary
+// function as ServerDiskReading mutator.
+type ServerDiskReadingFunc func(context.Context, *ent.ServerDiskReadingMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f ServerDiskReadingFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.ServerDiskReadingMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ServerDiskReadingMutation", m)
+}
+
 // The ServerNetworkFunc type is an adapter to allow the use of ordinary
 // function as ServerNetwork mutator.
 type ServerNetworkFunc func(context.Context, *ent.ServerNetworkMutation) (ent.Value, error)

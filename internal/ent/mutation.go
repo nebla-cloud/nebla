@@ -44,6 +44,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/rescuemedia"
 	"github.com/nebla-cloud/nebla/internal/ent/schema"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
+	"github.com/nebla-cloud/nebla/internal/ent/serverdiskreading"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
 	"github.com/nebla-cloud/nebla/internal/ent/session"
@@ -100,6 +101,7 @@ const (
 	TypeRescueMedia        = "RescueMedia"
 	TypeSSHKey             = "SSHKey"
 	TypeServer             = "Server"
+	TypeServerDiskReading  = "ServerDiskReading"
 	TypeServerNetwork      = "ServerNetwork"
 	TypeServerType         = "ServerType"
 	TypeSession            = "Session"
@@ -33344,6 +33346,686 @@ func (m *ServerMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown Server edge %s", name)
+}
+
+// ServerDiskReadingMutation represents an operation that mutates the ServerDiskReading nodes in the graph.
+type ServerDiskReadingMutation struct {
+	config
+	op            Op
+	typ           string
+	id            *int64
+	percent       *float64
+	addpercent    *float64
+	mount         *string
+	reason        *serverdiskreading.Reason
+	checked_at    *time.Time
+	clearedFields map[string]struct{}
+	server        *int64
+	clearedserver bool
+	done          bool
+	oldValue      func(context.Context) (*ServerDiskReading, error)
+	predicates    []predicate.ServerDiskReading
+}
+
+var _ ent.Mutation = (*ServerDiskReadingMutation)(nil)
+
+// serverdiskreadingOption allows management of the mutation configuration using functional options.
+type serverdiskreadingOption func(*ServerDiskReadingMutation)
+
+// newServerDiskReadingMutation creates new mutation for the ServerDiskReading entity.
+func newServerDiskReadingMutation(c config, op Op, opts ...serverdiskreadingOption) *ServerDiskReadingMutation {
+	m := &ServerDiskReadingMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeServerDiskReading,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withServerDiskReadingID sets the ID field of the mutation.
+func withServerDiskReadingID(id int64) serverdiskreadingOption {
+	return func(m *ServerDiskReadingMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *ServerDiskReading
+		)
+		m.oldValue = func(ctx context.Context) (*ServerDiskReading, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().ServerDiskReading.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withServerDiskReading sets the old ServerDiskReading of the mutation.
+func withServerDiskReading(node *ServerDiskReading) serverdiskreadingOption {
+	return func(m *ServerDiskReadingMutation) {
+		m.oldValue = func(context.Context) (*ServerDiskReading, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m ServerDiskReadingMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m ServerDiskReadingMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of ServerDiskReading entities.
+func (m *ServerDiskReadingMutation) SetID(id int64) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *ServerDiskReadingMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *ServerDiskReadingMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().ServerDiskReading.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetServerID sets the "server_id" field.
+func (m *ServerDiskReadingMutation) SetServerID(i int64) {
+	m.server = &i
+}
+
+// ServerID returns the value of the "server_id" field in the mutation.
+func (m *ServerDiskReadingMutation) ServerID() (r int64, exists bool) {
+	v := m.server
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldServerID returns the old "server_id" field's value of the ServerDiskReading entity.
+// If the ServerDiskReading object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerDiskReadingMutation) OldServerID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldServerID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldServerID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldServerID: %w", err)
+	}
+	return oldValue.ServerID, nil
+}
+
+// ResetServerID resets all changes to the "server_id" field.
+func (m *ServerDiskReadingMutation) ResetServerID() {
+	m.server = nil
+}
+
+// SetPercent sets the "percent" field.
+func (m *ServerDiskReadingMutation) SetPercent(f float64) {
+	m.percent = &f
+	m.addpercent = nil
+}
+
+// Percent returns the value of the "percent" field in the mutation.
+func (m *ServerDiskReadingMutation) Percent() (r float64, exists bool) {
+	v := m.percent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPercent returns the old "percent" field's value of the ServerDiskReading entity.
+// If the ServerDiskReading object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerDiskReadingMutation) OldPercent(ctx context.Context) (v *float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPercent is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPercent requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPercent: %w", err)
+	}
+	return oldValue.Percent, nil
+}
+
+// AddPercent adds f to the "percent" field.
+func (m *ServerDiskReadingMutation) AddPercent(f float64) {
+	if m.addpercent != nil {
+		*m.addpercent += f
+	} else {
+		m.addpercent = &f
+	}
+}
+
+// AddedPercent returns the value that was added to the "percent" field in this mutation.
+func (m *ServerDiskReadingMutation) AddedPercent() (r float64, exists bool) {
+	v := m.addpercent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearPercent clears the value of the "percent" field.
+func (m *ServerDiskReadingMutation) ClearPercent() {
+	m.percent = nil
+	m.addpercent = nil
+	m.clearedFields[serverdiskreading.FieldPercent] = struct{}{}
+}
+
+// PercentCleared returns if the "percent" field was cleared in this mutation.
+func (m *ServerDiskReadingMutation) PercentCleared() bool {
+	_, ok := m.clearedFields[serverdiskreading.FieldPercent]
+	return ok
+}
+
+// ResetPercent resets all changes to the "percent" field.
+func (m *ServerDiskReadingMutation) ResetPercent() {
+	m.percent = nil
+	m.addpercent = nil
+	delete(m.clearedFields, serverdiskreading.FieldPercent)
+}
+
+// SetMount sets the "mount" field.
+func (m *ServerDiskReadingMutation) SetMount(s string) {
+	m.mount = &s
+}
+
+// Mount returns the value of the "mount" field in the mutation.
+func (m *ServerDiskReadingMutation) Mount() (r string, exists bool) {
+	v := m.mount
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMount returns the old "mount" field's value of the ServerDiskReading entity.
+// If the ServerDiskReading object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerDiskReadingMutation) OldMount(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMount is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMount requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMount: %w", err)
+	}
+	return oldValue.Mount, nil
+}
+
+// ResetMount resets all changes to the "mount" field.
+func (m *ServerDiskReadingMutation) ResetMount() {
+	m.mount = nil
+}
+
+// SetReason sets the "reason" field.
+func (m *ServerDiskReadingMutation) SetReason(s serverdiskreading.Reason) {
+	m.reason = &s
+}
+
+// Reason returns the value of the "reason" field in the mutation.
+func (m *ServerDiskReadingMutation) Reason() (r serverdiskreading.Reason, exists bool) {
+	v := m.reason
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReason returns the old "reason" field's value of the ServerDiskReading entity.
+// If the ServerDiskReading object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerDiskReadingMutation) OldReason(ctx context.Context) (v *serverdiskreading.Reason, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReason is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReason requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReason: %w", err)
+	}
+	return oldValue.Reason, nil
+}
+
+// ClearReason clears the value of the "reason" field.
+func (m *ServerDiskReadingMutation) ClearReason() {
+	m.reason = nil
+	m.clearedFields[serverdiskreading.FieldReason] = struct{}{}
+}
+
+// ReasonCleared returns if the "reason" field was cleared in this mutation.
+func (m *ServerDiskReadingMutation) ReasonCleared() bool {
+	_, ok := m.clearedFields[serverdiskreading.FieldReason]
+	return ok
+}
+
+// ResetReason resets all changes to the "reason" field.
+func (m *ServerDiskReadingMutation) ResetReason() {
+	m.reason = nil
+	delete(m.clearedFields, serverdiskreading.FieldReason)
+}
+
+// SetCheckedAt sets the "checked_at" field.
+func (m *ServerDiskReadingMutation) SetCheckedAt(t time.Time) {
+	m.checked_at = &t
+}
+
+// CheckedAt returns the value of the "checked_at" field in the mutation.
+func (m *ServerDiskReadingMutation) CheckedAt() (r time.Time, exists bool) {
+	v := m.checked_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCheckedAt returns the old "checked_at" field's value of the ServerDiskReading entity.
+// If the ServerDiskReading object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerDiskReadingMutation) OldCheckedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCheckedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCheckedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCheckedAt: %w", err)
+	}
+	return oldValue.CheckedAt, nil
+}
+
+// ResetCheckedAt resets all changes to the "checked_at" field.
+func (m *ServerDiskReadingMutation) ResetCheckedAt() {
+	m.checked_at = nil
+}
+
+// ClearServer clears the "server" edge to the Server entity.
+func (m *ServerDiskReadingMutation) ClearServer() {
+	m.clearedserver = true
+	m.clearedFields[serverdiskreading.FieldServerID] = struct{}{}
+}
+
+// ServerCleared reports if the "server" edge to the Server entity was cleared.
+func (m *ServerDiskReadingMutation) ServerCleared() bool {
+	return m.clearedserver
+}
+
+// ServerIDs returns the "server" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ServerID instead. It exists only for internal usage by the builders.
+func (m *ServerDiskReadingMutation) ServerIDs() (ids []int64) {
+	if id := m.server; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetServer resets all changes to the "server" edge.
+func (m *ServerDiskReadingMutation) ResetServer() {
+	m.server = nil
+	m.clearedserver = false
+}
+
+// Where appends a list predicates to the ServerDiskReadingMutation builder.
+func (m *ServerDiskReadingMutation) Where(ps ...predicate.ServerDiskReading) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the ServerDiskReadingMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *ServerDiskReadingMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.ServerDiskReading, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *ServerDiskReadingMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *ServerDiskReadingMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (ServerDiskReading).
+func (m *ServerDiskReadingMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *ServerDiskReadingMutation) Fields() []string {
+	fields := make([]string, 0, 5)
+	if m.server != nil {
+		fields = append(fields, serverdiskreading.FieldServerID)
+	}
+	if m.percent != nil {
+		fields = append(fields, serverdiskreading.FieldPercent)
+	}
+	if m.mount != nil {
+		fields = append(fields, serverdiskreading.FieldMount)
+	}
+	if m.reason != nil {
+		fields = append(fields, serverdiskreading.FieldReason)
+	}
+	if m.checked_at != nil {
+		fields = append(fields, serverdiskreading.FieldCheckedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *ServerDiskReadingMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case serverdiskreading.FieldServerID:
+		return m.ServerID()
+	case serverdiskreading.FieldPercent:
+		return m.Percent()
+	case serverdiskreading.FieldMount:
+		return m.Mount()
+	case serverdiskreading.FieldReason:
+		return m.Reason()
+	case serverdiskreading.FieldCheckedAt:
+		return m.CheckedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *ServerDiskReadingMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case serverdiskreading.FieldServerID:
+		return m.OldServerID(ctx)
+	case serverdiskreading.FieldPercent:
+		return m.OldPercent(ctx)
+	case serverdiskreading.FieldMount:
+		return m.OldMount(ctx)
+	case serverdiskreading.FieldReason:
+		return m.OldReason(ctx)
+	case serverdiskreading.FieldCheckedAt:
+		return m.OldCheckedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown ServerDiskReading field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ServerDiskReadingMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case serverdiskreading.FieldServerID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetServerID(v)
+		return nil
+	case serverdiskreading.FieldPercent:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPercent(v)
+		return nil
+	case serverdiskreading.FieldMount:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMount(v)
+		return nil
+	case serverdiskreading.FieldReason:
+		v, ok := value.(serverdiskreading.Reason)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReason(v)
+		return nil
+	case serverdiskreading.FieldCheckedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCheckedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ServerDiskReading field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *ServerDiskReadingMutation) AddedFields() []string {
+	var fields []string
+	if m.addpercent != nil {
+		fields = append(fields, serverdiskreading.FieldPercent)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *ServerDiskReadingMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case serverdiskreading.FieldPercent:
+		return m.AddedPercent()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ServerDiskReadingMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case serverdiskreading.FieldPercent:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddPercent(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ServerDiskReading numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *ServerDiskReadingMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(serverdiskreading.FieldPercent) {
+		fields = append(fields, serverdiskreading.FieldPercent)
+	}
+	if m.FieldCleared(serverdiskreading.FieldReason) {
+		fields = append(fields, serverdiskreading.FieldReason)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *ServerDiskReadingMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *ServerDiskReadingMutation) ClearField(name string) error {
+	switch name {
+	case serverdiskreading.FieldPercent:
+		m.ClearPercent()
+		return nil
+	case serverdiskreading.FieldReason:
+		m.ClearReason()
+		return nil
+	}
+	return fmt.Errorf("unknown ServerDiskReading nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *ServerDiskReadingMutation) ResetField(name string) error {
+	switch name {
+	case serverdiskreading.FieldServerID:
+		m.ResetServerID()
+		return nil
+	case serverdiskreading.FieldPercent:
+		m.ResetPercent()
+		return nil
+	case serverdiskreading.FieldMount:
+		m.ResetMount()
+		return nil
+	case serverdiskreading.FieldReason:
+		m.ResetReason()
+		return nil
+	case serverdiskreading.FieldCheckedAt:
+		m.ResetCheckedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown ServerDiskReading field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *ServerDiskReadingMutation) AddedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.server != nil {
+		edges = append(edges, serverdiskreading.EdgeServer)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *ServerDiskReadingMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case serverdiskreading.EdgeServer:
+		if id := m.server; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *ServerDiskReadingMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 1)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *ServerDiskReadingMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *ServerDiskReadingMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.clearedserver {
+		edges = append(edges, serverdiskreading.EdgeServer)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *ServerDiskReadingMutation) EdgeCleared(name string) bool {
+	switch name {
+	case serverdiskreading.EdgeServer:
+		return m.clearedserver
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *ServerDiskReadingMutation) ClearEdge(name string) error {
+	switch name {
+	case serverdiskreading.EdgeServer:
+		m.ClearServer()
+		return nil
+	}
+	return fmt.Errorf("unknown ServerDiskReading unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *ServerDiskReadingMutation) ResetEdge(name string) error {
+	switch name {
+	case serverdiskreading.EdgeServer:
+		m.ResetServer()
+		return nil
+	}
+	return fmt.Errorf("unknown ServerDiskReading edge %s", name)
 }
 
 // ServerNetworkMutation represents an operation that mutates the ServerNetwork nodes in the graph.

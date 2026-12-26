@@ -102,8 +102,36 @@ bootcmd:
   - [systemd-run, --no-block, --unit=busy, timeout, "480", sh, -c, "while :; do :; done"]
 `
 
+// fillUserData fills most of the disk a while after the boot, and frees it again 5 minutes later.
+const fillUserData = `#cloud-config
+bootcmd:
+  - |
+    cat > /run/fill.sh <<'EOF'
+    sleep 90
+    fallocate -l $(($(df --output=avail -B1 / | tail -1) * 92 / 100)) /fill
+    sync
+    sleep 300
+    rm /fill
+    EOF
+    systemd-run --no-block --unit=fill sh /run/fill.sh
+`
+
 // TestAlerts loads a real server's CPU and waits for both emails. It runs in real time and takes about 15 minutes.
 func TestAlerts(t *testing.T) {
+	i := watchAlert(t, busyUserData, map[string]any{"name": "Busy", "metric": "server_cpu", "limit": 80, "for_minutes": 5})
+	require.Greater(t, i.Peak, 80.0)
+}
+
+// TestDiskAlert fills a real server's disk, as its guest agent sees it, and waits for both emails. It takes about 10 minutes.
+func TestDiskAlert(t *testing.T) {
+	i := watchAlert(t, fillUserData, map[string]any{"name": "Full", "metric": "server_disk_full", "limit": 85, "for_minutes": 0})
+	require.Greater(t, i.Peak, 85.0)
+	require.Equal(t, "/", i.Detail)
+}
+
+// watchAlert creates a server and an alert for it, and checks every minute until it was emailed about twice.
+func watchAlert(t *testing.T, userData string, alert map[string]any) *ent.AlertIncident {
+	t.Helper()
 	var checker *alerts.Checker
 	e := newEnv(t, func(w *river.Workers, d *httpapi.Deps) {
 		checker = alerts.NewChecker(alerts.CheckerOptions{SQL: d.SQL, Ent: d.Ent, Logger: d.Logger, Proxmox: d.Catalog.ProxmoxFor,
@@ -126,21 +154,27 @@ func TestAlerts(t *testing.T) {
 	}
 	call(t, e.app, e.c, http.MethodPost, "/v1/servers", map[string]any{"name": fmt.Sprintf("nebla-e2e-%d", time.Now().Unix()),
 		"server_type": "e2e-small", "image": "e2e-debian", "location": "e2e", "ssh_keys": []string{"e2e"}, "public_net": e.pubNet,
-		"user_data": busyUserData}, http.StatusCreated, &created)
+		"user_data": userData}, http.StatusCreated, &created)
 	t.Cleanup(func() { cleanupServer(t, e.app, e.c, created.Server.ID) })
 	waitAction(t, e.app, e.c, created.Action.ID)
-	call(t, e.app, e.c, http.MethodPost, "/v1/alerts", map[string]any{"name": "Busy", "metric": "server_cpu", "limit": 80,
-		"for_minutes": 5, "scope": "all", "remind": "never", "recipients": []int64{me.ID}, "enabled": true}, http.StatusCreated, nil)
+	for k, v := range map[string]any{"scope": "all", "remind": "never", "recipients": []int64{me.ID}, "enabled": true} {
+		alert[k] = v
+	}
+	call(t, e.app, e.c, http.MethodPost, "/v1/alerts", alert, http.StatusCreated, nil)
 
+	ctx := context.Background()
 	var incidents []*ent.AlertIncident
 	for deadline := time.Now().Add(25 * time.Minute); ; {
-		require.NoError(t, checker.Run(context.Background(), e.loc))
+		require.NoError(t, checker.ReadDisks(ctx, e.loc))
+		require.NoError(t, checker.Run(ctx, e.loc))
 		var err error
-		incidents, err = e.app.Ent.AlertIncident.Query().All(context.Background())
+		incidents, err = e.app.Ent.AlertIncident.Query().All(ctx)
 		require.NoError(t, err)
-		usage, err := e.pc.Usage(context.Background())
+		usage, err := e.pc.Usage(ctx)
 		require.NoError(t, err)
-		t.Logf("%s incidents=%d mails=%d usage=%s", time.Now().Format(time.TimeOnly), len(incidents), len(box.all()), readings(usage))
+		disks, err := e.app.Ent.ServerDiskReading.Query().All(ctx)
+		require.NoError(t, err)
+		t.Logf("%s incidents=%d mails=%d cpu=%s disks=%v", time.Now().Format(time.TimeOnly), len(incidents), len(box.all()), readings(usage), disks)
 		if len(box.all()) == 2 {
 			break
 		}
@@ -150,10 +184,10 @@ func TestAlerts(t *testing.T) {
 	require.Len(t, incidents, 1)
 	require.NotNil(t, incidents[0].EndedAt)
 	require.EqualValues(t, "recovered", *incidents[0].EndReason)
-	require.Greater(t, incidents[0].Peak, 80.0)
 	for _, m := range box.all() {
-		require.Contains(t, m, "Busy")
+		require.Contains(t, m, alert["name"])
 	}
+	return incidents[0]
 }
 
 func readings(u pve.Usage) string {

@@ -236,6 +236,34 @@ describe('alerts page', () => {
     expect(d).toContain('Paused')
   })
 
+  it('lists the servers whose disks it cannot read, with what to do for each reason', async () => {
+    const disk = { metric: 'server_disk_full', limit: 85, for_minutes: 0 } as const
+    const unread = (server_id: number, reason: Alert['unreadable'][number]['reason']) => ({
+      ...{ server_id, name: `s${server_id}`, reason },
+    })
+    alerts = [
+      makeAlert({
+        ...{ ...disk, id: 1, name: 'some', covered: 9 },
+        unreadable: [unread(1, 'agent_off'), unread(2, 'agent_off'), unread(3, 'not_allowed')],
+      }),
+      makeAlert({
+        ...{ ...disk, id: 2, name: 'none', covered: 1 },
+        unreadable: [unread(4, 'agent_not_answering')],
+      }),
+    ]
+    await open()
+    const [some, none] = all('section[aria-label="Alerts"] li').map((l) => l.textContent!)
+    expect(some).toContain('Disk usage above 85%')
+    expect(some).toContain("Can't read 3 servers")
+    expect(some).toContain('s1, s2: the guest agent option is off')
+    expect(some).toContain("s3: Nebla isn't allowed to ask the guest agent")
+    expect(some).toContain('VM.GuestAgent.Audit')
+    expect(some).toContain('OK')
+    expect(none).toContain("s4: the guest agent doesn't answer")
+    expect(none).toContain('Not watching')
+    expect(none).not.toContain('OK')
+  })
+
   it('shows how long something lasted, why it ended, and loads older ones', async () => {
     past = (before) =>
       before
@@ -255,6 +283,7 @@ describe('alerts page', () => {
               makeIncident({
                 id: 5,
                 target_name: 'web-3',
+                detail: '/var',
                 ended_at: '2026-12-25T11:26:00Z',
                 end_reason: 'recovered',
               }),
@@ -264,7 +293,7 @@ describe('alerts page', () => {
     await open()
     await shows('web-3')
     expect(section('History').textContent).toContain('for 22 minutes')
-    expect(section('History').textContent).toContain('highest 99%')
+    expect(section('History').textContent).toContain('highest 99% (/var)')
     await press('Load more')
     await shows('old-1')
     expect(section('History').textContent).toContain('Server deleted')
@@ -315,6 +344,19 @@ describe('alerts page', () => {
 })
 
 describe('alert form', () => {
+  it('has a preset for a full disk, which triggers at once and needs the guest agent', async () => {
+    await add()
+    await choose('preset', 'Disk almost full')
+    expect(field('metric').value).toBe('server_disk_full')
+    expect(field('for_minutes')).toBeNull()
+    expect(text()).toContain('guest agent')
+    await submit()
+    await shows('Added Disk almost full')
+    expect(sent('POST')[0]!.body).toMatchObject({
+      ...{ metric: 'server_disk_full', limit: 85, for_minutes: 0, scope: 'all' },
+    })
+  })
+
   it('starts from high CPU and emails whoever adds it', async () => {
     await add()
     expect(field('name').value).toBe('High CPU')

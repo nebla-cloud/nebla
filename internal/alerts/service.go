@@ -86,10 +86,19 @@ func (s *Service) options(ctx context.Context, projectID int64) (options, error)
 	if projectID == 0 {
 		return s.targets.options(ctx)
 	}
-	rows, err := s.db.Server.Query().Where(server.ProjectID(projectID)).Select(server.FieldID, server.FieldLabels).All(ctx)
+	rows, err := s.db.Server.Query().Where(server.ProjectID(projectID)).Select(server.FieldID, server.FieldName, server.FieldStatus, server.FieldLabels).
+		Order(server.ByName()).All(ctx)
+	if err != nil {
+		return options{}, err
+	}
+	disks, err := diskReadings(ctx, s.db, rows)
 	out := options{targets: make([]target, len(rows))}
 	for i, r := range rows {
-		out.targets[i] = target{key: serverKey(r.ID), labels: r.Labels}
+		t := target{key: serverKey(r.ID), labels: r.Labels}
+		if d := disks[r.ID]; d.reason != "" && r.Status == server.StatusRunning && time.Since(d.at) <= diskFresh {
+			t.unread = &Unread{ServerID: r.ID, Name: r.Name, Reason: d.reason}
+		}
+		out.targets[i] = t
 	}
 	return out, err
 }
@@ -117,6 +126,14 @@ type Alert struct {
 	People    []Person // the recipients who can still see the alert
 	// Covered is how many targets it covers now, ActiveCount how many of them are over the limit.
 	Covered, ActiveCount int
+	// Unreadable are the servers a disk alert covers but can't read.
+	Unreadable []Unread
+}
+
+// Unread is a server whose disks can't be read, and why.
+type Unread struct {
+	ServerID     int64
+	Name, Reason string
 }
 
 // Incident is one time a target was over an alert's limit.
@@ -146,7 +163,7 @@ func check(ctx context.Context, tx *ent.Client, projectID int64, can options, in
 	if input.Name == "" || len(input.Name) > 100 {
 		return input, invalid("name must be 1-100 characters")
 	}
-	if !input.Metric.known() || input.Metric.Panel() != (projectID == 0) || input.Metric == ServerDiskFull {
+	if !input.Metric.known() || input.Metric.Panel() != (projectID == 0) {
 		return input, invalid("unknown metric " + strconv.Quote(string(input.Metric)))
 	}
 	most := maxRate
@@ -278,7 +295,7 @@ func view(ctx context.Context, tx *ent.Client, projectID int64, can options, row
 		if err != nil {
 			return nil, err
 		}
-		out[i] = Alert{ID: a.ID, CreatedAt: a.CreatedAt, People: people, ActiveCount: active, Covered: can.covered(a), Input: Input{Name: a.Name, Metric: Metric(a.Metric),
+		out[i] = Alert{ID: a.ID, CreatedAt: a.CreatedAt, People: people, ActiveCount: active, Covered: can.covered(a), Unreadable: can.unreadable(a), Input: Input{Name: a.Name, Metric: Metric(a.Metric),
 			Limit: a.LimitValue, ForMinutes: a.ForMinutes, Scope: string(a.Scope), Selector: a.Selector, Targets: a.Targets,
 			Remind: string(a.Remind), Enabled: a.Enabled}}
 		for _, p := range people {

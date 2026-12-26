@@ -175,9 +175,9 @@ func (s *Service) resetRun(ctx context.Context, row *ent.Server) (string, *failu
 	if strings.HasPrefix(cur["ostype"], "win") {
 		return "", &failure{actions.CodeUnsupportedOS, "guest is windows"}
 	}
-	if !agentEnabled(cur["agent"]) {
+	if !AgentEnabled(cur["agent"]) {
 		cfg, err := pc.Config(ctx, v.Node, vmid)
-		if err == nil && !agentEnabled(cfg["agent"]) {
+		if err == nil && !AgentEnabled(cfg["agent"]) {
 			err = pc.SetConfig(ctx, v.Node, vmid, map[string]string{"agent": enableAgent(cfg["agent"])})
 		}
 		if err != nil {

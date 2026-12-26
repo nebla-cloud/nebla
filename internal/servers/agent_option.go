@@ -28,8 +28,8 @@ func agentBool(v string) (val, ok bool) {
 	return false, false
 }
 
-// agentEnabled reports whether a VM's agent option turns the guest agent on, with or without sub-options.
-func agentEnabled(v string) bool {
+// AgentEnabled reports whether a VM's agent option turns the guest agent on, with or without sub-options.
+func AgentEnabled(v string) bool {
 	for i, part := range strings.Split(v, ",") {
 		if rest, ok := strings.CutPrefix(part, "enabled="); ok {
 			part = rest

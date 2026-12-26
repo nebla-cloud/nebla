@@ -3388,9 +3388,21 @@ export interface components {
             covered: number;
             /** @description How many of them are over the limit now */
             active_count: number;
+            /** @description With server_disk_full, the running servers it covers whose disks can't be read. They don't trigger it. */
+            unreadable: components["schemas"]["AlertUnreadable"][];
         };
         Alerts: {
             alerts: components["schemas"]["Alert"][];
+        };
+        AlertUnreadable: {
+            /** Format: int64 */
+            server_id: number;
+            name: string;
+            /**
+             * @description The server's guest agent option is off, its agent doesn't answer, or the location's Proxmox token may not ask it
+             * @enum {string}
+             */
+            reason: "agent_off" | "agent_not_answering" | "not_allowed";
         };
         AdminAlerts: {
             alerts: components["schemas"]["Alert"][];

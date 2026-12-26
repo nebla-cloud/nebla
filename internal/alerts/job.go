@@ -31,18 +31,21 @@ import (
 const (
 	KindAll      = "alerts_all"
 	KindLocation = "alerts_location"
+	KindDisks    = "alerts_disks"
 	KindCleanup  = "alerts_cleanup"
 	// Interval is how often every location is checked.
 	Interval = time.Minute
 	// locationTimeout bounds one location's check so a hung Proxmox only holds its own job.
 	locationTimeout = 45 * time.Second
+	// disksTimeout ends reading a location's disks before the next round.
+	disksTimeout = diskInterval - time.Minute
 
 	cleanupInterval = 24 * time.Hour
 	cleanupBatch    = 5000
 	keepFor         = 30 * 24 * time.Hour
 )
 
-// AllArgs fans out one LocationArgs job per location.
+// AllArgs fans out one LocationArgs and one DisksArgs job per location.
 type AllArgs struct{}
 
 func (AllArgs) Kind() string { return KindAll }
@@ -60,6 +63,18 @@ func (LocationArgs) Kind() string { return KindLocation }
 
 func (LocationArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: jobs.QueueAlerts, MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: jobs.LiveStates}}
+}
+
+// DisksArgs reads the disks of one location's servers, at most once in every diskInterval.
+type DisksArgs struct {
+	LocationID int64 `json:"location_id"`
+}
+
+func (DisksArgs) Kind() string { return KindDisks }
+
+func (DisksArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: jobs.QueueAlertDisks, MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByArgs: true, ByPeriod: diskInterval,
+		ByState: append(slices.Clone(jobs.LiveStates), rivertype.JobStateCompleted)}}
 }
 
 // CleanupArgs is the daily job that deletes old incidents.
@@ -88,6 +103,7 @@ func CleanupPeriodicJob() *river.PeriodicJob {
 func Register(w *river.Workers, c *Checker) {
 	river.AddWorker(w, &allWorker{c: c})
 	river.AddWorker(w, NewLocationWorker(c))
+	river.AddWorker(w, &disksWorker{c: c})
 	river.AddWorker(w, &cleanupWorker{db: c.o.Ent})
 }
 
@@ -104,9 +120,9 @@ func (w *allWorker) Work(ctx context.Context, _ *river.Job[AllArgs]) error {
 	if err != nil || len(ids) == 0 {
 		return err
 	}
-	params := make([]river.InsertManyParams, len(ids))
-	for i, id := range ids {
-		params[i] = river.InsertManyParams{Args: LocationArgs{LocationID: id}}
+	params := make([]river.InsertManyParams, 0, 2*len(ids))
+	for _, id := range ids {
+		params = append(params, river.InsertManyParams{Args: LocationArgs{LocationID: id}}, river.InsertManyParams{Args: DisksArgs{LocationID: id}})
 	}
 	_, err = river.ClientFromContext[pgx.Tx](ctx).InsertMany(ctx, params)
 	return err
@@ -126,6 +142,21 @@ func (*LocationWorker) Timeout(*river.Job[LocationArgs]) time.Duration { return 
 func (w *LocationWorker) Work(ctx context.Context, job *river.Job[LocationArgs]) error {
 	if err := w.c.Run(ctx, job.Args.LocationID); err != nil {
 		w.c.o.Logger.Warn("alert check failed", "location_id", job.Args.LocationID, "err", err)
+	}
+	return nil
+}
+
+// disksWorker reads one location's disks.
+type disksWorker struct {
+	river.WorkerDefaults[DisksArgs]
+	c *Checker
+}
+
+func (*disksWorker) Timeout(*river.Job[DisksArgs]) time.Duration { return disksTimeout }
+
+func (w *disksWorker) Work(ctx context.Context, job *river.Job[DisksArgs]) error {
+	if err := w.c.ReadDisks(ctx, job.Args.LocationID); err != nil {
+		w.c.o.Logger.Warn("reading server disks for alerts failed", "location_id", job.Args.LocationID, "err", err)
 	}
 	return nil
 }

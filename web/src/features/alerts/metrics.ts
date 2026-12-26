@@ -31,7 +31,12 @@ const metrics: Record<AlertMetric, Metric> = {
   server_network_out: { label: 'Outgoing traffic', unit: 'Mbit/s', lasts: true },
   server_disk_read: { label: 'Disk read', unit: 'MB/s', lasts: true },
   server_disk_write: { label: 'Disk write', unit: 'MB/s', lasts: true },
-  server_disk_full: { label: 'Disk usage', unit: PERCENT, lasts: false },
+  server_disk_full: {
+    label: 'Disk usage',
+    unit: PERCENT,
+    lasts: false,
+    note: 'Looks at the fullest disk every 5 minutes, through the guest agent. Nebla installs it on new servers.',
+  },
   node_cpu: { label: 'Node CPU', unit: PERCENT, lasts: true },
   node_memory: { label: 'Node memory', unit: PERCENT, lasts: true },
   storage_full: { label: 'Storage usage', unit: PERCENT, lasts: false },
@@ -44,6 +49,7 @@ export const serverMetrics: AlertMetric[] = [
   'server_network_out',
   'server_disk_read',
   'server_disk_write',
+  'server_disk_full',
 ]
 
 // What the panel's own alerts can watch.
@@ -67,6 +73,7 @@ export type Preset = Pick<AlertInput, 'name' | 'metric' | 'limit' | 'for_minutes
 
 export const presets: Preset[] = [
   { name: 'High CPU', metric: 'server_cpu', limit: 90, for_minutes: 10 },
+  { name: 'Disk almost full', metric: 'server_disk_full', limit: 85, for_minutes: 0 },
 ]
 
 export const panelPresets: Preset[] = [
@@ -102,6 +109,28 @@ export function condition(a: Pick<Alert, 'metric' | 'limit' | 'for_minutes'>): s
 export function reading(i: AlertIncident): string {
   const where = i.detail ? ` (${i.detail})` : ''
   return `${metrics[i.metric].label} ${formatValue(i.metric, i.value)}${where}, limit ${formatValue(i.metric, i.limit)}`
+}
+
+// The highest reading, and which disk it was.
+export const peak = (i: AlertIncident): string =>
+  `highest ${formatValue(i.metric, i.peak)}${i.detail ? ` (${i.detail})` : ''}`
+
+const fixes: Record<Alert['unreadable'][number]['reason'], string> = {
+  agent_off:
+    'the guest agent option is off. An admin has to turn on QEMU Guest Agent in Proxmox, then power the server off and on.',
+  agent_not_answering:
+    "the guest agent doesn't answer. Install and start qemu-guest-agent on the server.",
+  not_allowed:
+    "Nebla isn't allowed to ask the guest agent. An admin has to give its Proxmox token VM.GuestAgent.Audit, or VM.Monitor on Proxmox 8.",
+}
+
+// What to do about the servers a disk alert can't read: one line per reason.
+export function unreadable(a: Alert): string[] {
+  return Object.entries(fixes).flatMap(([reason, fix]) => {
+    const names = a.unreadable.filter((u) => u.reason === reason).map((u) => u.name)
+    const more = names.length > 5 ? ` and ${names.length - 5} more` : ''
+    return names.length ? [`${names.slice(0, 5).join(', ')}${more}: ${fix}`] : []
+  })
 }
 
 export const count = (n: number, one: string, many = `${one}s`): string =>

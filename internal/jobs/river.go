@@ -44,6 +44,9 @@ const (
 	// QueueAlerts checks alerts every minute, apart from the upkeep that also waits on Proxmox.
 	QueueAlerts     = "alerts"
 	MaxAlertWorkers = 4
+	// QueueAlertDisks asks guest agents about disks. One that hangs is waited for, so it is kept from the alerts themselves.
+	QueueAlertDisks     = "alert_disks"
+	MaxAlertDiskWorkers = 2
 	// QueueMail sends bulk email, so that a slow mail server can't hold up user actions.
 	QueueMail      = "mail"
 	MaxMailWorkers = 3
@@ -111,7 +114,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, workers *river.Workers, opts ...Opti
 	}
 	cfg := &river.Config{
 		Queues: map[string]river.QueueConfig{QueueDefault: {MaxWorkers: MaxWorkers}, QueueMaintenance: {MaxWorkers: MaxMaintenanceWorkers},
-			QueueAlerts: {MaxWorkers: MaxAlertWorkers}, QueueMail: {MaxWorkers: MaxMailWorkers}},
+			QueueAlerts: {MaxWorkers: MaxAlertWorkers}, QueueAlertDisks: {MaxWorkers: MaxAlertDiskWorkers},
+			QueueMail: {MaxWorkers: MaxMailWorkers}},
 		Workers:              workers,
 		PeriodicJobs:         o.periodic,
 		Logger:               o.logger,

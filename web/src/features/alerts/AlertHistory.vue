@@ -23,7 +23,7 @@ import { errorMessage } from '@/api/errors'
 import ListGroup from '@/components/ListGroup.vue'
 import { formatDateTime } from '@/lib/format'
 import IncidentTarget from './IncidentTarget.vue'
-import { condition, ending, formatValue, howLong } from './metrics'
+import { condition, ending, howLong, peak } from './metrics'
 import { usePastIncidents } from './queries'
 
 const props = defineProps<{ panel?: boolean }>()
@@ -46,9 +46,7 @@ const incidents = computed(() => q.data.value?.pages.flatMap((p) => p.incidents)
       >
         <IncidentTarget :incident="i" />
         <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span class="text-default"
-            >{{ condition(i) }}, highest {{ formatValue(i.metric, i.peak) }}</span
-          >
+          <span class="text-default">{{ condition(i) }}, {{ peak(i) }}</span>
           <span v-if="ending(i)" class="text-muted">{{ ending(i) }}</span>
         </span>
         <span class="shrink-0 text-muted">

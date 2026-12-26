@@ -1387,6 +1387,36 @@ var (
 			},
 		},
 	}
+	// ServerDiskReadingsColumns holds the columns for the "server_disk_readings" table.
+	ServerDiskReadingsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "percent", Type: field.TypeFloat64, Nullable: true},
+		{Name: "mount", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "reason", Type: field.TypeEnum, Nullable: true, Enums: []string{"agent_off", "agent_not_answering", "not_allowed"}},
+		{Name: "checked_at", Type: field.TypeTime},
+		{Name: "server_id", Type: field.TypeInt64},
+	}
+	// ServerDiskReadingsTable holds the schema information for the "server_disk_readings" table.
+	ServerDiskReadingsTable = &schema.Table{
+		Name:       "server_disk_readings",
+		Columns:    ServerDiskReadingsColumns,
+		PrimaryKey: []*schema.Column{ServerDiskReadingsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "server_disk_readings_servers_server",
+				Columns:    []*schema.Column{ServerDiskReadingsColumns[5]},
+				RefColumns: []*schema.Column{ServersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "server_disk_readings_server_id_key",
+				Unique:  true,
+				Columns: []*schema.Column{ServerDiskReadingsColumns[5]},
+			},
+		},
+	}
 	// ServerNetworksColumns holds the columns for the "server_networks" table.
 	ServerNetworksColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true},
@@ -1945,6 +1975,7 @@ var (
 		RescueMediaTable,
 		SSHKeysTable,
 		ServersTable,
+		ServerDiskReadingsTable,
 		ServerNetworksTable,
 		ServerTypesTable,
 		SessionsTable,
@@ -2019,6 +2050,7 @@ func init() {
 	ServersTable.ForeignKeys[3].RefTable = ImagesTable
 	ServersTable.ForeignKeys[4].RefTable = SnapshotsTable
 	ServersTable.ForeignKeys[5].RefTable = SnapshotsTable
+	ServerDiskReadingsTable.ForeignKeys[0].RefTable = ServersTable
 	ServerNetworksTable.ForeignKeys[0].RefTable = ServersTable
 	ServerNetworksTable.ForeignKeys[1].RefTable = NetworksTable
 	SessionsTable.ForeignKeys[0].RefTable = UsersTable

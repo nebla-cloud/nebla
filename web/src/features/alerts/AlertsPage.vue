@@ -29,7 +29,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import ActiveAlerts from './ActiveAlerts.vue'
 import AlertForm from './AlertForm.vue'
 import AlertHistory from './AlertHistory.vue'
-import { condition, count, kindOf, plural } from './metrics'
+import { condition, count, kindOf, plural, unreadable } from './metrics'
 import { ALERT_LIMIT, useAlerts, useDeleteAlert, useUpdateAlert, type Alert } from './queries'
 
 const props = defineProps<{ writable: boolean; panel?: boolean }>()
@@ -70,7 +70,8 @@ function status(a: Alert): { label: string; dot: string; text: string } {
     }
   if (!a.covered && unreachable.value.length)
     return { label: 'Unknown', dot: 'bg-(--nb-off)', text: 'text-default' }
-  if (!a.covered) return { label: 'Not watching', dot: 'bg-(--nb-off)', text: 'text-default' }
+  if (a.covered <= a.unreadable.length)
+    return { label: 'Not watching', dot: 'bg-(--nb-off)', text: 'text-default' }
   return { label: 'OK', dot: 'bg-(--nb-run)', text: 'text-default' }
 }
 
@@ -187,7 +188,7 @@ function menu(a: Alert) {
           <li
             v-for="a in alerts"
             :key="a.id"
-            class="relative flex flex-col gap-3 px-4 py-3.5 text-sm sm:flex-row sm:items-center"
+            class="relative flex flex-col gap-3 px-4 py-3.5 text-sm sm:flex-row sm:flex-wrap sm:items-center"
           >
             <div class="flex min-w-0 flex-1 flex-col gap-0.5 pr-8 sm:pr-0">
               <span class="font-semibold wrap-anywhere text-highlighted">{{ a.name }}</span>
@@ -216,6 +217,10 @@ function menu(a: Alert) {
                 :aria-label="`More actions for ${a.name}`"
               />
             </UDropdownMenu>
+            <div v-if="a.unreadable.length" class="flex w-full flex-col gap-0.5 text-muted">
+              <p class="text-warning">Can't read {{ count(a.unreadable.length, 'server') }}</p>
+              <p v-for="line in unreadable(a)" :key="line" class="wrap-anywhere">{{ line }}</p>
+            </div>
           </li>
         </ListGroup>
       </template>

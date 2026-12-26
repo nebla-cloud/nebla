@@ -45,6 +45,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/projectmember"
 	"github.com/nebla-cloud/nebla/internal/ent/rescuemedia"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
+	"github.com/nebla-cloud/nebla/internal/ent/serverdiskreading"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
 	"github.com/nebla-cloud/nebla/internal/ent/session"
@@ -129,6 +130,8 @@ type Client struct {
 	SSHKey *SSHKeyClient
 	// Server is the client for interacting with the Server builders.
 	Server *ServerClient
+	// ServerDiskReading is the client for interacting with the ServerDiskReading builders.
+	ServerDiskReading *ServerDiskReadingClient
 	// ServerNetwork is the client for interacting with the ServerNetwork builders.
 	ServerNetwork *ServerNetworkClient
 	// ServerType is the client for interacting with the ServerType builders.
@@ -195,6 +198,7 @@ func (c *Client) init() {
 	c.RescueMedia = NewRescueMediaClient(c.config)
 	c.SSHKey = NewSSHKeyClient(c.config)
 	c.Server = NewServerClient(c.config)
+	c.ServerDiskReading = NewServerDiskReadingClient(c.config)
 	c.ServerNetwork = NewServerNetworkClient(c.config)
 	c.ServerType = NewServerTypeClient(c.config)
 	c.Session = NewSessionClient(c.config)
@@ -330,6 +334,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		RescueMedia:        NewRescueMediaClient(cfg),
 		SSHKey:             NewSSHKeyClient(cfg),
 		Server:             NewServerClient(cfg),
+		ServerDiskReading:  NewServerDiskReadingClient(cfg),
 		ServerNetwork:      NewServerNetworkClient(cfg),
 		ServerType:         NewServerTypeClient(cfg),
 		Session:            NewSessionClient(cfg),
@@ -392,6 +397,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		RescueMedia:        NewRescueMediaClient(cfg),
 		SSHKey:             NewSSHKeyClient(cfg),
 		Server:             NewServerClient(cfg),
+		ServerDiskReading:  NewServerDiskReadingClient(cfg),
 		ServerNetwork:      NewServerNetworkClient(cfg),
 		ServerType:         NewServerTypeClient(cfg),
 		Session:            NewSessionClient(cfg),
@@ -438,9 +444,10 @@ func (c *Client) Use(hooks ...Hook) {
 		c.EmailVerification, c.Firewall, c.FirewallResource, c.FirewallRule,
 		c.IPAddress, c.IPAllocation, c.IPPool, c.Image, c.ImageTemplate, c.Invite,
 		c.Location, c.LocationEnrollment, c.Network, c.Node, c.PasswordReset,
-		c.Project, c.ProjectMember, c.RescueMedia, c.SSHKey, c.Server, c.ServerNetwork,
-		c.ServerType, c.Session, c.Setting, c.Snapshot, c.User, c.VNetSlot, c.Volume,
-		c.WebauthnChallenge, c.WebauthnCredential, c.Webhook, c.WebhookDelivery,
+		c.Project, c.ProjectMember, c.RescueMedia, c.SSHKey, c.Server,
+		c.ServerDiskReading, c.ServerNetwork, c.ServerType, c.Session, c.Setting,
+		c.Snapshot, c.User, c.VNetSlot, c.Volume, c.WebauthnChallenge,
+		c.WebauthnCredential, c.Webhook, c.WebhookDelivery,
 	} {
 		n.Use(hooks...)
 	}
@@ -455,9 +462,10 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.EmailVerification, c.Firewall, c.FirewallResource, c.FirewallRule,
 		c.IPAddress, c.IPAllocation, c.IPPool, c.Image, c.ImageTemplate, c.Invite,
 		c.Location, c.LocationEnrollment, c.Network, c.Node, c.PasswordReset,
-		c.Project, c.ProjectMember, c.RescueMedia, c.SSHKey, c.Server, c.ServerNetwork,
-		c.ServerType, c.Session, c.Setting, c.Snapshot, c.User, c.VNetSlot, c.Volume,
-		c.WebauthnChallenge, c.WebauthnCredential, c.Webhook, c.WebhookDelivery,
+		c.Project, c.ProjectMember, c.RescueMedia, c.SSHKey, c.Server,
+		c.ServerDiskReading, c.ServerNetwork, c.ServerType, c.Session, c.Setting,
+		c.Snapshot, c.User, c.VNetSlot, c.Volume, c.WebauthnChallenge,
+		c.WebauthnCredential, c.Webhook, c.WebhookDelivery,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -528,6 +536,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.SSHKey.mutate(ctx, m)
 	case *ServerMutation:
 		return c.Server.mutate(ctx, m)
+	case *ServerDiskReadingMutation:
+		return c.ServerDiskReading.mutate(ctx, m)
 	case *ServerNetworkMutation:
 		return c.ServerNetwork.mutate(ctx, m)
 	case *ServerTypeMutation:
@@ -5608,6 +5618,155 @@ func (c *ServerClient) mutate(ctx context.Context, m *ServerMutation) (Value, er
 	}
 }
 
+// ServerDiskReadingClient is a client for the ServerDiskReading schema.
+type ServerDiskReadingClient struct {
+	config
+}
+
+// NewServerDiskReadingClient returns a client for the ServerDiskReading from the given config.
+func NewServerDiskReadingClient(c config) *ServerDiskReadingClient {
+	return &ServerDiskReadingClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `serverdiskreading.Hooks(f(g(h())))`.
+func (c *ServerDiskReadingClient) Use(hooks ...Hook) {
+	c.hooks.ServerDiskReading = append(c.hooks.ServerDiskReading, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `serverdiskreading.Intercept(f(g(h())))`.
+func (c *ServerDiskReadingClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ServerDiskReading = append(c.inters.ServerDiskReading, interceptors...)
+}
+
+// Create returns a builder for creating a ServerDiskReading entity.
+func (c *ServerDiskReadingClient) Create() *ServerDiskReadingCreate {
+	mutation := newServerDiskReadingMutation(c.config, OpCreate)
+	return &ServerDiskReadingCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ServerDiskReading entities.
+func (c *ServerDiskReadingClient) CreateBulk(builders ...*ServerDiskReadingCreate) *ServerDiskReadingCreateBulk {
+	return &ServerDiskReadingCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ServerDiskReadingClient) MapCreateBulk(slice any, setFunc func(*ServerDiskReadingCreate, int)) *ServerDiskReadingCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ServerDiskReadingCreateBulk{err: fmt.Errorf("calling to ServerDiskReadingClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ServerDiskReadingCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ServerDiskReadingCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ServerDiskReading.
+func (c *ServerDiskReadingClient) Update() *ServerDiskReadingUpdate {
+	mutation := newServerDiskReadingMutation(c.config, OpUpdate)
+	return &ServerDiskReadingUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ServerDiskReadingClient) UpdateOne(_m *ServerDiskReading) *ServerDiskReadingUpdateOne {
+	mutation := newServerDiskReadingMutation(c.config, OpUpdateOne, withServerDiskReading(_m))
+	return &ServerDiskReadingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ServerDiskReadingClient) UpdateOneID(id int64) *ServerDiskReadingUpdateOne {
+	mutation := newServerDiskReadingMutation(c.config, OpUpdateOne, withServerDiskReadingID(id))
+	return &ServerDiskReadingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ServerDiskReading.
+func (c *ServerDiskReadingClient) Delete() *ServerDiskReadingDelete {
+	mutation := newServerDiskReadingMutation(c.config, OpDelete)
+	return &ServerDiskReadingDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ServerDiskReadingClient) DeleteOne(_m *ServerDiskReading) *ServerDiskReadingDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ServerDiskReadingClient) DeleteOneID(id int64) *ServerDiskReadingDeleteOne {
+	builder := c.Delete().Where(serverdiskreading.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ServerDiskReadingDeleteOne{builder}
+}
+
+// Query returns a query builder for ServerDiskReading.
+func (c *ServerDiskReadingClient) Query() *ServerDiskReadingQuery {
+	return &ServerDiskReadingQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeServerDiskReading},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ServerDiskReading entity by its id.
+func (c *ServerDiskReadingClient) Get(ctx context.Context, id int64) (*ServerDiskReading, error) {
+	return c.Query().Where(serverdiskreading.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ServerDiskReadingClient) GetX(ctx context.Context, id int64) *ServerDiskReading {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryServer queries the server edge of a ServerDiskReading.
+func (c *ServerDiskReadingClient) QueryServer(_m *ServerDiskReading) *ServerQuery {
+	query := (&ServerClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(serverdiskreading.Table, serverdiskreading.FieldID, id),
+			sqlgraph.To(server.Table, server.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, serverdiskreading.ServerTable, serverdiskreading.ServerColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ServerDiskReadingClient) Hooks() []Hook {
+	return c.hooks.ServerDiskReading
+}
+
+// Interceptors returns the client interceptors.
+func (c *ServerDiskReadingClient) Interceptors() []Interceptor {
+	return c.inters.ServerDiskReading
+}
+
+func (c *ServerDiskReadingClient) mutate(ctx context.Context, m *ServerDiskReadingMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ServerDiskReadingCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ServerDiskReadingUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ServerDiskReadingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ServerDiskReadingDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ServerDiskReading mutation op: %q", m.Op())
+	}
+}
+
 // ServerNetworkClient is a client for the ServerNetwork schema.
 type ServerNetworkClient struct {
 	config
@@ -7484,8 +7643,9 @@ type (
 		Firewall, FirewallResource, FirewallRule, IPAddress, IPAllocation, IPPool,
 		Image, ImageTemplate, Invite, Location, LocationEnrollment, Network, Node,
 		PasswordReset, Project, ProjectMember, RescueMedia, SSHKey, Server,
-		ServerNetwork, ServerType, Session, Setting, Snapshot, User, VNetSlot, Volume,
-		WebauthnChallenge, WebauthnCredential, Webhook, WebhookDelivery []ent.Hook
+		ServerDiskReading, ServerNetwork, ServerType, Session, Setting, Snapshot, User,
+		VNetSlot, Volume, WebauthnChallenge, WebauthnCredential, Webhook,
+		WebhookDelivery []ent.Hook
 	}
 	inters struct {
 		APIToken, Action, Alert, AlertIncident, AlertRecipient, AlertState, AuditEntry,
@@ -7493,8 +7653,8 @@ type (
 		Firewall, FirewallResource, FirewallRule, IPAddress, IPAllocation, IPPool,
 		Image, ImageTemplate, Invite, Location, LocationEnrollment, Network, Node,
 		PasswordReset, Project, ProjectMember, RescueMedia, SSHKey, Server,
-		ServerNetwork, ServerType, Session, Setting, Snapshot, User, VNetSlot, Volume,
-		WebauthnChallenge, WebauthnCredential, Webhook,
+		ServerDiskReading, ServerNetwork, ServerType, Session, Setting, Snapshot, User,
+		VNetSlot, Volume, WebauthnChallenge, WebauthnCredential, Webhook,
 		WebhookDelivery []ent.Interceptor
 	}
 )

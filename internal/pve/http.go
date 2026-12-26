@@ -497,6 +497,30 @@ func (c *httpClient) AgentPing(ctx context.Context, node string, vmid int) error
 	return c.do(ctx, http.MethodPost, vmPath(node, vmid)+"/agent/ping", nil, nil)
 }
 
+func (c *httpClient) GuestFilesystems(ctx context.Context, node string, vmid int) ([]Filesystem, error) {
+	var out struct {
+		Result json.RawMessage `json:"result"`
+	}
+	if err := c.do(ctx, http.MethodGet, vmPath(node, vmid)+"/agent/get-fsinfo", nil, &out); err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		Mount string `json:"mountpoint"`
+		Type  string `json:"type"`
+		Used  num    `json:"used-bytes"`
+		Total num    `json:"total-bytes"`
+	}
+	// An agent that refuses the question answers with an object in place of the list.
+	if err := json.Unmarshal(out.Result, &rows); err != nil {
+		return nil, fmt.Errorf("pve: guest agent answered %.200s", out.Result)
+	}
+	fs := make([]Filesystem, len(rows))
+	for i, r := range rows {
+		fs[i] = Filesystem{Mount: r.Mount, Type: r.Type, Used: int64(r.Used), Total: int64(r.Total)}
+	}
+	return fs, nil
+}
+
 func (c *httpClient) SetUserPassword(ctx context.Context, node string, vmid int, user, password string) error {
 	f := url.Values{"username": {user}, "password": {password}, "crypted": {"0"}}
 	return c.do(ctx, http.MethodPost, vmPath(node, vmid)+"/agent/set-user-password", f, nil)

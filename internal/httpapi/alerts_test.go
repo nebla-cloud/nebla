@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/alertincident"
 	"github.com/nebla-cloud/nebla/internal/ent/alertstate"
+	"github.com/nebla-cloud/nebla/internal/ent/serverdiskreading"
 	"github.com/nebla-cloud/nebla/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
@@ -46,6 +48,10 @@ type apiAlert struct {
 	Recipients  []apiRecipient `json:"recipients"`
 	Covered     int            `json:"covered"`
 	ActiveCount int            `json:"active_count"`
+	Unreadable  []struct {
+		ServerID     int64 `json:"server_id"`
+		Name, Reason string
+	} `json:"unreadable"`
 }
 
 type apiRecipient struct {
@@ -196,23 +202,23 @@ func TestAlertInput(t *testing.T) {
 	}
 
 	for name, bad := range map[string]map[string]any{
-		"no name":            {"name": "  "},
-		"long name":          {"name": string(make([]byte, 101))},
-		"panel metric":       {"metric": "node_cpu"},
-		"unknown metric":     {"metric": "vibes"},
-		"over 100%":          {"limit": 101},
-		"zero":               {"limit": 0},
-		"rate too high":      {"metric": "server_network_in", "limit": 1000001},
-		"7 minutes":          {"for_minutes": 7},
-		"no time":            {"for_minutes": 0},
-		"scope":              {"scope": "some"},
-		"bad selector":       {"scope": "label", "selector": "=x"},
-		"no selector":        {"scope": "label"},
-		"none chosen":        {"scope": "chosen"},
-		"malformed target":   {"scope": "chosen", "targets": []string{"12"}},
-		"someone else's":     {"scope": "chosen", "targets": server(theirs)},
-		"remind":             {"remind": "weekly"},
-		"disk full, for now": {"metric": "server_disk_full", "limit": 85, "for_minutes": 0},
+		"no name":               {"name": "  "},
+		"long name":             {"name": string(make([]byte, 101))},
+		"panel metric":          {"metric": "node_cpu"},
+		"unknown metric":        {"metric": "vibes"},
+		"over 100%":             {"limit": 101},
+		"zero":                  {"limit": 0},
+		"rate too high":         {"metric": "server_network_in", "limit": 1000001},
+		"7 minutes":             {"for_minutes": 7},
+		"no time":               {"for_minutes": 0},
+		"scope":                 {"scope": "some"},
+		"bad selector":          {"scope": "label", "selector": "=x"},
+		"no selector":           {"scope": "label"},
+		"none chosen":           {"scope": "chosen"},
+		"malformed target":      {"scope": "chosen", "targets": []string{"12"}},
+		"someone else's":        {"scope": "chosen", "targets": server(theirs)},
+		"remind":                {"remind": "weekly"},
+		"disk full with a time": {"metric": "server_disk_full", "limit": 85, "for_minutes": 10},
 	} {
 		t.Run(name, func(t *testing.T) {
 			requireErr(t, e.App, e.C.Send("POST", "/v1/alerts", alertBody(bad)), 422, "invalid_input")
@@ -357,4 +363,37 @@ func TestIncidentsPaging(t *testing.T) {
 
 	other := e.Admin.WithProject(e.Admin.CreateProject("other"))
 	require.JSONEq(t, `{"incidents":[],"next_before":null}`, e.App.Body(other.Get("/v1/alert_incidents")))
+}
+
+// A disk alert says which of the servers it covers can't be read; it must not look as if they were fine.
+func TestDiskAlertListsUnreadable(t *testing.T) {
+	e := testutil.NewServerEnv(testutil.NewApp(t))
+	app, now := e.App, time.Now()
+	add := func(name, reason string, at time.Time, labels map[string]string) int64 {
+		s := e.CreateServer(strings.ReplaceAll(name, " ", "-"), map[string]any{"labels": labels}).ServerID
+		require.NoError(t, app.Ent.Server.UpdateOneID(s).SetStatus("running").Exec(t.Context()))
+		c := app.Ent.ServerDiskReading.Create().SetServerID(s).SetCheckedAt(at)
+		if reason == "" {
+			c.SetPercent(50).SetMount("/")
+		} else {
+			c.SetReason(serverdiskreading.Reason(reason))
+		}
+		require.NoError(t, c.Exec(t.Context()))
+		return s
+	}
+	prod := map[string]string{"env": "prod"}
+	add("fine", "", now, prod)
+	off := add("off", "agent_off", now, prod)
+	add("long ago", "agent_off", now.Add(-time.Hour), prod)
+	add("not covered", "not_allowed", now, map[string]string{})
+	stopped := add("stopped", "agent_not_answering", now, prod)
+	require.NoError(t, app.Ent.Server.UpdateOneID(stopped).SetStatus("off").Exec(t.Context()))
+
+	disk := map[string]any{"metric": "server_disk_full", "limit": 85, "for_minutes": 0, "scope": "label", "selector": "env=prod"}
+	a := addAlert(t, app, e.C, disk)
+	require.Len(t, a.Unreadable, 1)
+	require.Equal(t, off, a.Unreadable[0].ServerID)
+	require.Equal(t, "off", a.Unreadable[0].Name)
+	require.Equal(t, "agent_off", a.Unreadable[0].Reason)
+	require.Empty(t, addAlert(t, app, e.C, nil).Unreadable, "only disk alerts need the agent")
 }

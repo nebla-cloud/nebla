@@ -1366,3 +1366,38 @@ func TestFakeUsage(t *testing.T) {
 		t.Errorf("vms = %+v err=%v", vms, err)
 	}
 }
+
+// Taken from Debian 13, Ubuntu 26.04 and AlmaLinux 10 servers on Proxmox VE 9.
+func TestGuestFilesystems(t *testing.T) {
+	for name, tc := range map[string]struct {
+		body string
+		want []pve.Filesystem
+	}{
+		"debian": {`{"data":{"result":[{"name":"sda15","total-bytes-privileged":129718272,"total-bytes":129718272,"type":"vfat","used-bytes":9322496,"mountpoint":"/boot/efi"},
+			{"type":"ext4","used-bytes":889061376,"mountpoint":"/","total-bytes-privileged":10356146176,"name":"sda1","total-bytes":9884434432}]}}`,
+			[]pve.Filesystem{{Mount: "/boot/efi", Type: "vfat", Used: 9322496, Total: 129718272}, {Mount: "/", Type: "ext4", Used: 889061376, Total: 9884434432}}},
+		"alma": {`{"data":{"result":[{"disk":[{"bus-type":"scsi","dev":"/dev/sda4"}],"mountpoint":"/","name":"sda4","total-bytes":9383706624,"total-bytes-privileged":9383706624,"type":"xfs","used-bytes":937512960}]}}`,
+			[]pve.Filesystem{{Mount: "/", Type: "xfs", Used: 937512960, Total: 9383706624}}},
+		"no size": {`{"data":{"result":[{"mountpoint":"/mnt","name":"sr0","type":"iso9660","disk":[]}]}}`, []pve.Filesystem{{Mount: "/mnt", Type: "iso9660"}}},
+		"refused by the agent": {`{"data":{"result":{"error":{"class":"CommandNotFound","desc":"Command guest-get-fsinfo has been disabled"}}}}`, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var asked string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				asked = r.Method + " " + r.URL.Path
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer srv.Close()
+			got, err := pve.New(pve.Conn{BaseURL: srv.URL}).GuestFilesystems(ctx(t), "pve1", 104)
+			if (err != nil) != (tc.want == nil) {
+				t.Fatalf("err = %v", err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got %+v", got)
+			}
+			if asked != "GET /api2/json/nodes/pve1/qemu/104/agent/get-fsinfo" {
+				t.Errorf("asked %s", asked)
+			}
+		})
+	}
+}

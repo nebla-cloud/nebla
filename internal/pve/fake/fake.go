@@ -104,6 +104,8 @@ type vm struct {
 	unplug    map[string]int               // delete=<key> writes that stay pending
 	passwords map[string]string            // agent-set guest passwords by user
 	usage     pve.VMUsage                  // figures for /cluster/resources
+	disks     []pve.Filesystem             // what get-fsinfo lists
+	hung      bool                         // get-fsinfo never answers
 }
 
 // lxcGuest is a container the fake serves config and snapshots for.
@@ -140,6 +142,8 @@ type Server struct {
 	LatePoweroff map[int]bool
 	// AgentDown makes the guest agent of that VMID not answer although the VM is running.
 	AgentDown map[int]bool
+	// DenyAgentRead makes get-fsinfo answer 403 like a token without VM.GuestAgent.Audit.
+	DenyAgentRead bool
 	// DenyGuestAgent makes set-user-password answer 403 like a token without VM.GuestAgent.Unrestricted.
 	DenyGuestAgent bool
 	// FailImport fails the next create task importing a disk into that VMID, once.
@@ -524,6 +528,24 @@ func (s *Server) SetVMUsage(vmid int, u pve.VMUsage) {
 	defer s.mu.Unlock()
 	if v, ok := s.vms[vmid]; ok {
 		v.usage = u
+	}
+}
+
+// SetFilesystems sets what the VM's guest agent lists.
+func (s *Server) SetFilesystems(vmid int, fs ...pve.Filesystem) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if v, ok := s.vms[vmid]; ok {
+		v.disks = fs
+	}
+}
+
+// HangFilesystems makes the VM's guest agent never answer get-fsinfo.
+func (s *Server) HangFilesystems(vmid int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if v, ok := s.vms[vmid]; ok {
+		v.hung = true
 	}
 }
 
@@ -1786,6 +1808,27 @@ func (s *Server) routes(mux *http.ServeMux) {
 			return nil, e
 		}
 		return nil, nil
+	})
+	s.handle(mux, "GET /nodes/{node}/qemu/{vmid}/agent/get-fsinfo", false, func(r *http.Request, _ bool) (any, *apiErr) {
+		s.mu.Lock()
+		v, e := agentFor(r)
+		if e == nil && v.hung {
+			s.mu.Unlock()
+			<-r.Context().Done()
+			return nil, &apiErr{500, "got timeout\n"}
+		}
+		defer s.mu.Unlock()
+		if s.DenyAgentRead {
+			return nil, &apiErr{403, "Permission check failed (/vms/" + r.PathValue("vmid") + ", VM.GuestAgent.Audit|VM.GuestAgent.Unrestricted)"}
+		}
+		if e != nil {
+			return nil, e
+		}
+		rows := []map[string]any{}
+		for _, f := range v.disks {
+			rows = append(rows, map[string]any{"mountpoint": f.Mount, "type": f.Type, "used-bytes": f.Used, "total-bytes": f.Total})
+		}
+		return map[string]any{"result": rows}, nil
 	})
 	s.handle(mux, "POST /nodes/{node}/qemu/{vmid}/agent/set-user-password", false, func(r *http.Request, _ bool) (any, *apiErr) {
 		s.mu.Lock()
