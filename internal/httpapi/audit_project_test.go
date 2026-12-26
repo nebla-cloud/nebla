@@ -174,6 +174,17 @@ func TestProjectRoutesRecord(t *testing.T) {
 	_, en = p.do(e.C, "network.delete", "DELETE", fmt.Sprintf("/networks/%d", nid), nil)
 	check(en, "network", nid, "lan2")
 
+	// Placement groups
+	out, en = p.do(e.C, "placement_group.create", "POST", "/placement_groups", map[string]any{"name": "ha"})
+	gid := num(t, out, "placement_group", "id")
+	check(en, "placement_group", gid, "ha")
+	_, en = p.do(e.C, "placement_group.update", "PUT", fmt.Sprintf("/placement_groups/%d", gid), map[string]any{"name": "ha2"})
+	check(en, "placement_group", gid, "ha2", "name")
+	_, en = p.do(e.C, "server.update", "PUT", fmt.Sprintf("/servers/%d", web.ServerID), map[string]any{"placement_group": "ha2"})
+	check(en, "server", web.ServerID, "web", "placement_group")
+	_, en = p.do(e.C, "placement_group.delete", "DELETE", fmt.Sprintf("/placement_groups/%d", gid), nil)
+	check(en, "placement_group", gid, "ha2")
+
 	// Primary and floating IPs
 	out, en = p.do(e.C, "primary_ip.create", "POST", "/primary_ips", map[string]any{"name": "pip", "type": "ipv4", "location": "eu-1"})
 	ip := num(t, out, "primary_ip", "id")

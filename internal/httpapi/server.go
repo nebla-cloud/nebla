@@ -49,6 +49,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/mailsettings"
 	"github.com/nebla-cloud/nebla/internal/networks"
 	"github.com/nebla-cloud/nebla/internal/osimages"
+	"github.com/nebla-cloud/nebla/internal/placementgroups"
 	"github.com/nebla-cloud/nebla/internal/primaryips"
 	"github.com/nebla-cloud/nebla/internal/projects"
 	"github.com/nebla-cloud/nebla/internal/ratelimit"
@@ -118,6 +119,7 @@ type server struct {
 	snapshots   *snapshots.Service
 	floatingIPs *floatingips.Service
 	networks    *networks.Service
+	groups      *placementgroups.Service
 	primaryIPs  *primaryips.Service
 	console     *console.Service
 	enroll      *enroll.Service
@@ -243,6 +245,7 @@ func New(deps Deps) http.Handler {
 		snapshots:   snapshots.New(snapshots.Options{SQL: deps.SQL, Ent: deps.Ent, Catalog: deps.Catalog, Projects: proj, Jobs: deps.Jobs, Logger: log, Box: box, Settings: st, Uploads: deps.Uploads}),
 		floatingIPs: newFloatingIPs(deps, proj, log),
 		networks:    nets,
+		groups:      placementgroups.New(placementgroups.Options{SQL: deps.SQL, Ent: deps.Ent}),
 		primaryIPs:  newPrimaryIPs(deps, proj, log),
 		enroll:      deps.Enroll,
 		webhooks:    webhooks.New(webhooks.Options{Ent: deps.Ent, Box: box}),

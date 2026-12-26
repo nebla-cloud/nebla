@@ -370,6 +370,9 @@ const (
 	AuditEventPasskeyCreate                 AuditEvent = "passkey.create"
 	AuditEventPasskeyDelete                 AuditEvent = "passkey.delete"
 	AuditEventPasskeyUpdate                 AuditEvent = "passkey.update"
+	AuditEventPlacementGroupCreate          AuditEvent = "placement_group.create"
+	AuditEventPlacementGroupDelete          AuditEvent = "placement_group.delete"
+	AuditEventPlacementGroupUpdate          AuditEvent = "placement_group.update"
 	AuditEventPrimaryIPAssign               AuditEvent = "primary_ip.assign"
 	AuditEventPrimaryIPCreate               AuditEvent = "primary_ip.create"
 	AuditEventPrimaryIPDelete               AuditEvent = "primary_ip.delete"
@@ -543,6 +546,12 @@ func (e AuditEvent) Valid() bool {
 	case AuditEventPasskeyDelete:
 		return true
 	case AuditEventPasskeyUpdate:
+		return true
+	case AuditEventPlacementGroupCreate:
+		return true
+	case AuditEventPlacementGroupDelete:
+		return true
+	case AuditEventPlacementGroupUpdate:
 		return true
 	case AuditEventPrimaryIPAssign:
 		return true
@@ -734,6 +743,7 @@ const (
 	AuditTopicNode               AuditTopic = "node"
 	AuditTopicOsTemplate         AuditTopic = "os_template"
 	AuditTopicPasskey            AuditTopic = "passkey"
+	AuditTopicPlacementGroup     AuditTopic = "placement_group"
 	AuditTopicPrimaryIP          AuditTopic = "primary_ip"
 	AuditTopicProject            AuditTopic = "project"
 	AuditTopicSSHKey             AuditTopic = "ssh_key"
@@ -786,6 +796,8 @@ func (e AuditTopic) Valid() bool {
 	case AuditTopicOsTemplate:
 		return true
 	case AuditTopicPasskey:
+		return true
+	case AuditTopicPlacementGroup:
 		return true
 	case AuditTopicPrimaryIP:
 		return true
@@ -2845,6 +2857,42 @@ type PasswordChange struct {
 	NewPassword     string `json:"new_password"`
 }
 
+// PlacementGroup Servers that are never placed on the same host
+type PlacementGroup struct {
+	// Conflicts The servers that share a host, one list per host
+	Conflicts [][]PlacementGroupMember `json:"conflicts"`
+	Created   time.Time                `json:"created"`
+	ID        int64                    `json:"id"`
+
+	// Labels At most 64; keys and values are 1-63 of [A-Za-z0-9._-] (keys may also use /), starting and ending alphanumeric; values may be empty
+	Labels Labels `json:"labels"`
+	Name   string `json:"name"`
+
+	// Separated False when servers share a host because one was moved outside Nebla
+	Separated bool                   `json:"separated"`
+	Servers   []PlacementGroupMember `json:"servers"`
+}
+
+// PlacementGroupInput defines model for PlacementGroupInput.
+type PlacementGroupInput struct {
+	// Labels At most 64; keys and values are 1-63 of [A-Za-z0-9._-] (keys may also use /), starting and ending alphanumeric; values may be empty
+	Labels *Labels `json:"labels,omitempty"`
+	Name   string  `json:"name"`
+}
+
+// PlacementGroupMember defines model for PlacementGroupMember.
+type PlacementGroupMember struct {
+	Name   string `json:"name"`
+	Server int64  `json:"server"`
+}
+
+// PlacementGroupUpdate defines model for PlacementGroupUpdate.
+type PlacementGroupUpdate struct {
+	// Labels At most 64; keys and values are 1-63 of [A-Za-z0-9._-] (keys may also use /), starting and ending alphanumeric; values may be empty
+	Labels *Labels `json:"labels,omitempty"`
+	Name   *string `json:"name,omitempty"`
+}
+
 // PlacementStrategy spread picks the node with the most free memory; fill picks the fullest node that still has room
 type PlacementStrategy string
 
@@ -3097,6 +3145,12 @@ type Server struct {
 	OsFlavor  string      `json:"os_flavor"`
 	OsVersion string      `json:"os_version"`
 
+	// PlacementGroup The placement group the server is in
+	PlacementGroup *struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+	} `json:"placement_group"`
+
 	// PrivateNet The private networks the server is on
 	PrivateNet []struct {
 		GuestConfig *NetworkGuestConfig `json:"guest_config"`
@@ -3179,6 +3233,9 @@ type ServerInput struct {
 		// Network Network id or name
 		Network string `json:"network"`
 	} `json:"networks,omitempty"`
+
+	// PlacementGroup Placement group id or name; its servers never share a host. Refused with 422 placement_group_full when every host with room holds one already
+	PlacementGroup *string `json:"placement_group,omitempty"`
 
 	// Protection A missing field keeps its current value; false on create
 	Protection *ServerProtectionInput `json:"protection,omitempty"`
@@ -3296,6 +3353,9 @@ type ServerUpdate struct {
 	// Labels At most 64; keys and values are 1-63 of [A-Za-z0-9._-] (keys may also use /), starting and ending alphanumeric; values may be empty
 	Labels *Labels `json:"labels,omitempty"`
 	Name   *string `json:"name,omitempty"`
+
+	// PlacementGroup Placement group id or name; empty leaves the group. Refused with 409 placement_group_conflict when the server shares a host with one of the group's servers
+	PlacementGroup *string `json:"placement_group,omitempty"`
 
 	// Protection A missing field keeps its current value; false on create
 	Protection *ServerProtectionInput `json:"protection,omitempty"`
@@ -4144,6 +4204,18 @@ type GetNetworkActionsParams struct {
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
 }
 
+// GetPlacementGroupsParams defines parameters for GetPlacementGroups.
+type GetPlacementGroupsParams struct {
+	Page    *Page    `form:"page,omitempty" json:"page,omitempty"`
+	PerPage *PerPage `form:"per_page,omitempty" json:"per_page,omitempty"`
+
+	// LabelSelector Comma-separated terms: k=v, k!=v, k (has key) or !k (lacks key)
+	LabelSelector *string `form:"label_selector,omitempty" json:"label_selector,omitempty"`
+
+	// Name Exact placement group name
+	Name *string `form:"name,omitempty" json:"name,omitempty"`
+}
+
 // GetPrimaryIpsParams defines parameters for GetPrimaryIps.
 type GetPrimaryIpsParams struct {
 	Page    *Page    `form:"page,omitempty" json:"page,omitempty"`
@@ -4548,6 +4620,12 @@ type PostNetworksJSONRequestBody = NetworkInput
 
 // PutNetworkJSONRequestBody defines body for PutNetwork for application/json ContentType.
 type PutNetworkJSONRequestBody = NetworkUpdate
+
+// PostPlacementGroupsJSONRequestBody defines body for PostPlacementGroups for application/json ContentType.
+type PostPlacementGroupsJSONRequestBody = PlacementGroupInput
+
+// PutPlacementGroupJSONRequestBody defines body for PutPlacementGroup for application/json ContentType.
+type PutPlacementGroupJSONRequestBody = PlacementGroupUpdate
 
 // PostPrimaryIpsJSONRequestBody defines body for PostPrimaryIps for application/json ContentType.
 type PostPrimaryIpsJSONRequestBody = PrimaryIPInput

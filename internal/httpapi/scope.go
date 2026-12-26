@@ -98,6 +98,12 @@ var projectScopedOps = map[string]bool{
 	"AttachServerToNetwork":   true,
 	"DetachServerFromNetwork": true,
 
+	"GetPlacementGroups":   true,
+	"PostPlacementGroups":  true,
+	"GetPlacementGroup":    true,
+	"PutPlacementGroup":    true,
+	"DeletePlacementGroup": true,
+
 	"GetPrimaryIps":       true,
 	"PostPrimaryIps":      true,
 	"GetPrimaryIp":        true,

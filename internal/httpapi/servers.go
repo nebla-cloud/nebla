@@ -57,6 +57,12 @@ func apiServer(s servers.Server, vols []int64, fips []floatingips.Ref, pn []priv
 			Name string `json:"name"`
 		}{Id: s.Snapshot.ID, Name: s.Snapshot.Name}
 	}
+	if s.PlacementGroup != nil {
+		out.PlacementGroup = &struct {
+			Id   int64  `json:"id"`
+			Name string `json:"name"`
+		}{Id: s.PlacementGroup.ID, Name: s.PlacementGroup.Name}
+	}
 	for i, f := range s.Firewalls {
 		out.Firewalls[i] = apigen.ServerFirewall{Id: f.FirewallID, Name: f.Name, Via: f.Via}
 	}
@@ -190,6 +196,7 @@ func (s *server) PostServers(ctx context.Context, req apigen.PostServersRequestO
 	for _, n := range deref(b.Networks) {
 		in.Networks = append(in.Networks, networks.CreateRef{Network: n.Network, IP: deref(n.Ip)})
 	}
+	in.PlacementGroup = deref(b.PlacementGroup)
 	if b.StartAfterCreate != nil {
 		in.StartAfter = *b.StartAfterCreate
 	}
@@ -225,7 +232,7 @@ func (s *server) PutServer(ctx context.Context, req apigen.PutServerRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	in := servers.UpdateInput{Name: req.Body.Name, Backups: backupSettings(req.Body.Backups)}
+	in := servers.UpdateInput{Name: req.Body.Name, Backups: backupSettings(req.Body.Backups), PlacementGroup: req.Body.PlacementGroup}
 	if req.Body.Labels != nil {
 		l := map[string]string(*req.Body.Labels)
 		in.Labels = &l

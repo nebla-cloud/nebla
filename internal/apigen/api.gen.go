@@ -377,6 +377,9 @@ const (
 	AuditEventPasskeyCreate                 AuditEvent = "passkey.create"
 	AuditEventPasskeyDelete                 AuditEvent = "passkey.delete"
 	AuditEventPasskeyUpdate                 AuditEvent = "passkey.update"
+	AuditEventPlacementGroupCreate          AuditEvent = "placement_group.create"
+	AuditEventPlacementGroupDelete          AuditEvent = "placement_group.delete"
+	AuditEventPlacementGroupUpdate          AuditEvent = "placement_group.update"
 	AuditEventPrimaryIpAssign               AuditEvent = "primary_ip.assign"
 	AuditEventPrimaryIpCreate               AuditEvent = "primary_ip.create"
 	AuditEventPrimaryIpDelete               AuditEvent = "primary_ip.delete"
@@ -550,6 +553,12 @@ func (e AuditEvent) Valid() bool {
 	case AuditEventPasskeyDelete:
 		return true
 	case AuditEventPasskeyUpdate:
+		return true
+	case AuditEventPlacementGroupCreate:
+		return true
+	case AuditEventPlacementGroupDelete:
+		return true
+	case AuditEventPlacementGroupUpdate:
 		return true
 	case AuditEventPrimaryIpAssign:
 		return true
@@ -741,6 +750,7 @@ const (
 	AuditTopicNode               AuditTopic = "node"
 	AuditTopicOsTemplate         AuditTopic = "os_template"
 	AuditTopicPasskey            AuditTopic = "passkey"
+	AuditTopicPlacementGroup     AuditTopic = "placement_group"
 	AuditTopicPrimaryIp          AuditTopic = "primary_ip"
 	AuditTopicProject            AuditTopic = "project"
 	AuditTopicServer             AuditTopic = "server"
@@ -793,6 +803,8 @@ func (e AuditTopic) Valid() bool {
 	case AuditTopicOsTemplate:
 		return true
 	case AuditTopicPasskey:
+		return true
+	case AuditTopicPlacementGroup:
 		return true
 	case AuditTopicPrimaryIp:
 		return true
@@ -2852,6 +2864,42 @@ type PasswordChange struct {
 	NewPassword     string `json:"new_password"`
 }
 
+// PlacementGroup Servers that are never placed on the same host
+type PlacementGroup struct {
+	// Conflicts The servers that share a host, one list per host
+	Conflicts [][]PlacementGroupMember `json:"conflicts"`
+	Created   time.Time                `json:"created"`
+	Id        int64                    `json:"id"`
+
+	// Labels At most 64; keys and values are 1-63 of [A-Za-z0-9._-] (keys may also use /), starting and ending alphanumeric; values may be empty
+	Labels Labels `json:"labels"`
+	Name   string `json:"name"`
+
+	// Separated False when servers share a host because one was moved outside Nebla
+	Separated bool                   `json:"separated"`
+	Servers   []PlacementGroupMember `json:"servers"`
+}
+
+// PlacementGroupInput defines model for PlacementGroupInput.
+type PlacementGroupInput struct {
+	// Labels At most 64; keys and values are 1-63 of [A-Za-z0-9._-] (keys may also use /), starting and ending alphanumeric; values may be empty
+	Labels *Labels `json:"labels,omitempty"`
+	Name   string  `json:"name"`
+}
+
+// PlacementGroupMember defines model for PlacementGroupMember.
+type PlacementGroupMember struct {
+	Name   string `json:"name"`
+	Server int64  `json:"server"`
+}
+
+// PlacementGroupUpdate defines model for PlacementGroupUpdate.
+type PlacementGroupUpdate struct {
+	// Labels At most 64; keys and values are 1-63 of [A-Za-z0-9._-] (keys may also use /), starting and ending alphanumeric; values may be empty
+	Labels *Labels `json:"labels,omitempty"`
+	Name   *string `json:"name,omitempty"`
+}
+
 // PlacementStrategy spread picks the node with the most free memory; fill picks the fullest node that still has room
 type PlacementStrategy string
 
@@ -3104,6 +3152,12 @@ type Server struct {
 	OsFlavor  string      `json:"os_flavor"`
 	OsVersion string      `json:"os_version"`
 
+	// PlacementGroup The placement group the server is in
+	PlacementGroup *struct {
+		Id   int64  `json:"id"`
+		Name string `json:"name"`
+	} `json:"placement_group"`
+
 	// PrivateNet The private networks the server is on
 	PrivateNet []struct {
 		GuestConfig *NetworkGuestConfig `json:"guest_config"`
@@ -3186,6 +3240,9 @@ type ServerInput struct {
 		// Network Network id or name
 		Network string `json:"network"`
 	} `json:"networks,omitempty"`
+
+	// PlacementGroup Placement group id or name; its servers never share a host. Refused with 422 placement_group_full when every host with room holds one already
+	PlacementGroup *string `json:"placement_group,omitempty"`
 
 	// Protection A missing field keeps its current value; false on create
 	Protection *ServerProtectionInput `json:"protection,omitempty"`
@@ -3303,6 +3360,9 @@ type ServerUpdate struct {
 	// Labels At most 64; keys and values are 1-63 of [A-Za-z0-9._-] (keys may also use /), starting and ending alphanumeric; values may be empty
 	Labels *Labels `json:"labels,omitempty"`
 	Name   *string `json:"name,omitempty"`
+
+	// PlacementGroup Placement group id or name; empty leaves the group. Refused with 409 placement_group_conflict when the server shares a host with one of the group's servers
+	PlacementGroup *string `json:"placement_group,omitempty"`
 
 	// Protection A missing field keeps its current value; false on create
 	Protection *ServerProtectionInput `json:"protection,omitempty"`
@@ -4151,6 +4211,18 @@ type GetNetworkActionsParams struct {
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
 }
 
+// GetPlacementGroupsParams defines parameters for GetPlacementGroups.
+type GetPlacementGroupsParams struct {
+	Page    *Page    `form:"page,omitempty" json:"page,omitempty"`
+	PerPage *PerPage `form:"per_page,omitempty" json:"per_page,omitempty"`
+
+	// LabelSelector Comma-separated terms: k=v, k!=v, k (has key) or !k (lacks key)
+	LabelSelector *string `form:"label_selector,omitempty" json:"label_selector,omitempty"`
+
+	// Name Exact placement group name
+	Name *string `form:"name,omitempty" json:"name,omitempty"`
+}
+
 // GetPrimaryIpsParams defines parameters for GetPrimaryIps.
 type GetPrimaryIpsParams struct {
 	Page    *Page    `form:"page,omitempty" json:"page,omitempty"`
@@ -4555,6 +4627,12 @@ type PostNetworksJSONRequestBody = NetworkInput
 
 // PutNetworkJSONRequestBody defines body for PutNetwork for application/json ContentType.
 type PutNetworkJSONRequestBody = NetworkUpdate
+
+// PostPlacementGroupsJSONRequestBody defines body for PostPlacementGroups for application/json ContentType.
+type PostPlacementGroupsJSONRequestBody = PlacementGroupInput
+
+// PutPlacementGroupJSONRequestBody defines body for PutPlacementGroup for application/json ContentType.
+type PutPlacementGroupJSONRequestBody = PlacementGroupUpdate
 
 // PostPrimaryIpsJSONRequestBody defines body for PostPrimaryIps for application/json ContentType.
 type PostPrimaryIpsJSONRequestBody = PrimaryIpInput
@@ -5183,6 +5261,21 @@ type ServerInterface interface {
 	// GetNetworkActions List a private network's actions
 	// (GET /networks/{id}/actions)
 	GetNetworkActions(w http.ResponseWriter, r *http.Request, id ID, params GetNetworkActionsParams)
+	// GetPlacementGroups List the project's placement groups
+	// (GET /placement_groups)
+	GetPlacementGroups(w http.ResponseWriter, r *http.Request, params GetPlacementGroupsParams)
+	// PostPlacementGroups Create a placement group
+	// (POST /placement_groups)
+	PostPlacementGroups(w http.ResponseWriter, r *http.Request)
+	// DeletePlacementGroup Delete a placement group; its servers stay
+	// (DELETE /placement_groups/{id})
+	DeletePlacementGroup(w http.ResponseWriter, r *http.Request, id ID)
+	// GetPlacementGroup Get a placement group
+	// (GET /placement_groups/{id})
+	GetPlacementGroup(w http.ResponseWriter, r *http.Request, id ID)
+	// PutPlacementGroup Rename a placement group or replace its labels
+	// (PUT /placement_groups/{id})
+	PutPlacementGroup(w http.ResponseWriter, r *http.Request, id ID)
 	// GetPrimaryIps List the project's primary IPs
 	// (GET /primary_ips)
 	GetPrimaryIps(w http.ResponseWriter, r *http.Request, params GetPrimaryIpsParams)
@@ -6278,6 +6371,36 @@ func (_ Unimplemented) PutNetwork(w http.ResponseWriter, r *http.Request, id ID)
 // GetNetworkActions List a private network's actions
 // (GET /networks/{id}/actions)
 func (_ Unimplemented) GetNetworkActions(w http.ResponseWriter, r *http.Request, id ID, params GetNetworkActionsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetPlacementGroups List the project's placement groups
+// (GET /placement_groups)
+func (_ Unimplemented) GetPlacementGroups(w http.ResponseWriter, r *http.Request, params GetPlacementGroupsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostPlacementGroups Create a placement group
+// (POST /placement_groups)
+func (_ Unimplemented) PostPlacementGroups(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeletePlacementGroup Delete a placement group; its servers stay
+// (DELETE /placement_groups/{id})
+func (_ Unimplemented) DeletePlacementGroup(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetPlacementGroup Get a placement group
+// (GET /placement_groups/{id})
+func (_ Unimplemented) GetPlacementGroup(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutPlacementGroup Rename a placement group or replace its labels
+// (PUT /placement_groups/{id})
+func (_ Unimplemented) PutPlacementGroup(w http.ResponseWriter, r *http.Request, id ID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10791,6 +10914,170 @@ func (siw *ServerInterfaceWrapper) GetNetworkActions(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// GetPlacementGroups operation middleware
+func (siw *ServerInterfaceWrapper) GetPlacementGroups(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetPlacementGroupsParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "per_page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "per_page", r.URL.Query(), &params.PerPage, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "per_page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "per_page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "label_selector" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "label_selector", r.URL.Query(), &params.LabelSelector, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "label_selector"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "label_selector", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "name", r.URL.Query(), &params.Name, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPlacementGroups(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostPlacementGroups operation middleware
+func (siw *ServerInterfaceWrapper) PostPlacementGroups(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostPlacementGroups(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeletePlacementGroup operation middleware
+func (siw *ServerInterfaceWrapper) DeletePlacementGroup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeletePlacementGroup(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPlacementGroup operation middleware
+func (siw *ServerInterfaceWrapper) GetPlacementGroup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPlacementGroup(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutPlacementGroup operation middleware
+func (siw *ServerInterfaceWrapper) PutPlacementGroup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutPlacementGroup(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPrimaryIps operation middleware
 func (siw *ServerInterfaceWrapper) GetPrimaryIps(w http.ResponseWriter, r *http.Request) {
 
@@ -14748,6 +15035,21 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/floating_ips/{id}/actions/unassign", wrapper.UnassignFloatingIp)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/placement_groups", wrapper.GetPlacementGroups)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/placement_groups", wrapper.PostPlacementGroups)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/placement_groups/{id}", wrapper.DeletePlacementGroup)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/placement_groups/{id}", wrapper.GetPlacementGroup)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/placement_groups/{id}", wrapper.PutPlacementGroup)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/networks", wrapper.GetNetworks)
@@ -26660,6 +26962,468 @@ func (response GetNetworkActionsdefaultJSONResponse) VisitGetNetworkActionsRespo
 	return err
 }
 
+type GetPlacementGroupsRequestObject struct {
+	Params GetPlacementGroupsParams
+}
+
+type GetPlacementGroupsResponseObject interface {
+	VisitGetPlacementGroupsResponse(w http.ResponseWriter) error
+}
+
+type GetPlacementGroups200JSONResponse struct {
+	Meta            Meta             `json:"meta"`
+	PlacementGroups []PlacementGroup `json:"placement_groups"`
+}
+
+func (response GetPlacementGroups200JSONResponse) VisitGetPlacementGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlacementGroups401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetPlacementGroups401JSONResponse) VisitGetPlacementGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlacementGroups404JSONResponse Error
+
+func (response GetPlacementGroups404JSONResponse) VisitGetPlacementGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlacementGroups422JSONResponse Error
+
+func (response GetPlacementGroups422JSONResponse) VisitGetPlacementGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlacementGroupsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetPlacementGroupsdefaultJSONResponse) VisitGetPlacementGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostPlacementGroupsRequestObject struct {
+	Body *PostPlacementGroupsJSONRequestBody
+}
+
+type PostPlacementGroupsResponseObject interface {
+	VisitPostPlacementGroupsResponse(w http.ResponseWriter) error
+}
+
+type PostPlacementGroups201JSONResponse struct {
+	// PlacementGroup Servers that are never placed on the same host
+	PlacementGroup PlacementGroup `json:"placement_group"`
+}
+
+func (response PostPlacementGroups201JSONResponse) VisitPostPlacementGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostPlacementGroups401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PostPlacementGroups401JSONResponse) VisitPostPlacementGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostPlacementGroups403JSONResponse Error
+
+func (response PostPlacementGroups403JSONResponse) VisitPostPlacementGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostPlacementGroups404JSONResponse Error
+
+func (response PostPlacementGroups404JSONResponse) VisitPostPlacementGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostPlacementGroups409JSONResponse Error
+
+func (response PostPlacementGroups409JSONResponse) VisitPostPlacementGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostPlacementGroups422JSONResponse Error
+
+func (response PostPlacementGroups422JSONResponse) VisitPostPlacementGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostPlacementGroupsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PostPlacementGroupsdefaultJSONResponse) VisitPostPlacementGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePlacementGroupRequestObject struct {
+	Id ID `json:"id"`
+}
+
+type DeletePlacementGroupResponseObject interface {
+	VisitDeletePlacementGroupResponse(w http.ResponseWriter) error
+}
+
+type DeletePlacementGroup204Response struct {
+}
+
+func (response DeletePlacementGroup204Response) VisitDeletePlacementGroupResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeletePlacementGroup401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeletePlacementGroup401JSONResponse) VisitDeletePlacementGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePlacementGroup403JSONResponse Error
+
+func (response DeletePlacementGroup403JSONResponse) VisitDeletePlacementGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePlacementGroup404JSONResponse Error
+
+func (response DeletePlacementGroup404JSONResponse) VisitDeletePlacementGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePlacementGroup409JSONResponse Error
+
+func (response DeletePlacementGroup409JSONResponse) VisitDeletePlacementGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePlacementGroupdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeletePlacementGroupdefaultJSONResponse) VisitDeletePlacementGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlacementGroupRequestObject struct {
+	Id ID `json:"id"`
+}
+
+type GetPlacementGroupResponseObject interface {
+	VisitGetPlacementGroupResponse(w http.ResponseWriter) error
+}
+
+type GetPlacementGroup200JSONResponse PlacementGroup
+
+func (response GetPlacementGroup200JSONResponse) VisitGetPlacementGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlacementGroup401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetPlacementGroup401JSONResponse) VisitGetPlacementGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlacementGroup404JSONResponse Error
+
+func (response GetPlacementGroup404JSONResponse) VisitGetPlacementGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPlacementGroupdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetPlacementGroupdefaultJSONResponse) VisitGetPlacementGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPlacementGroupRequestObject struct {
+	Id   ID `json:"id"`
+	Body *PutPlacementGroupJSONRequestBody
+}
+
+type PutPlacementGroupResponseObject interface {
+	VisitPutPlacementGroupResponse(w http.ResponseWriter) error
+}
+
+type PutPlacementGroup200JSONResponse PlacementGroup
+
+func (response PutPlacementGroup200JSONResponse) VisitPutPlacementGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPlacementGroup401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PutPlacementGroup401JSONResponse) VisitPutPlacementGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPlacementGroup403JSONResponse Error
+
+func (response PutPlacementGroup403JSONResponse) VisitPutPlacementGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPlacementGroup404JSONResponse Error
+
+func (response PutPlacementGroup404JSONResponse) VisitPutPlacementGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPlacementGroup409JSONResponse Error
+
+func (response PutPlacementGroup409JSONResponse) VisitPutPlacementGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPlacementGroup422JSONResponse Error
+
+func (response PutPlacementGroup422JSONResponse) VisitPutPlacementGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPlacementGroupdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PutPlacementGroupdefaultJSONResponse) VisitPutPlacementGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPrimaryIpsRequestObject struct {
 	Params GetPrimaryIpsParams
 }
@@ -35547,6 +36311,21 @@ type StrictServerInterface interface {
 	// GetNetworkActions List a private network's actions
 	// (GET /networks/{id}/actions)
 	GetNetworkActions(ctx context.Context, request GetNetworkActionsRequestObject) (GetNetworkActionsResponseObject, error)
+	// GetPlacementGroups List the project's placement groups
+	// (GET /placement_groups)
+	GetPlacementGroups(ctx context.Context, request GetPlacementGroupsRequestObject) (GetPlacementGroupsResponseObject, error)
+	// PostPlacementGroups Create a placement group
+	// (POST /placement_groups)
+	PostPlacementGroups(ctx context.Context, request PostPlacementGroupsRequestObject) (PostPlacementGroupsResponseObject, error)
+	// DeletePlacementGroup Delete a placement group; its servers stay
+	// (DELETE /placement_groups/{id})
+	DeletePlacementGroup(ctx context.Context, request DeletePlacementGroupRequestObject) (DeletePlacementGroupResponseObject, error)
+	// GetPlacementGroup Get a placement group
+	// (GET /placement_groups/{id})
+	GetPlacementGroup(ctx context.Context, request GetPlacementGroupRequestObject) (GetPlacementGroupResponseObject, error)
+	// PutPlacementGroup Rename a placement group or replace its labels
+	// (PUT /placement_groups/{id})
+	PutPlacementGroup(ctx context.Context, request PutPlacementGroupRequestObject) (PutPlacementGroupResponseObject, error)
 	// GetPrimaryIps List the project's primary IPs
 	// (GET /primary_ips)
 	GetPrimaryIps(ctx context.Context, request GetPrimaryIpsRequestObject) (GetPrimaryIpsResponseObject, error)
@@ -39724,6 +40503,148 @@ func (sh *strictHandler) GetNetworkActions(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetNetworkActionsResponseObject); ok {
 		if err := validResponse.VisitGetNetworkActionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPlacementGroups operation middleware
+func (sh *strictHandler) GetPlacementGroups(w http.ResponseWriter, r *http.Request, params GetPlacementGroupsParams) {
+	var request GetPlacementGroupsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPlacementGroups(ctx, request.(GetPlacementGroupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPlacementGroups")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPlacementGroupsResponseObject); ok {
+		if err := validResponse.VisitGetPlacementGroupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostPlacementGroups operation middleware
+func (sh *strictHandler) PostPlacementGroups(w http.ResponseWriter, r *http.Request) {
+	var request PostPlacementGroupsRequestObject
+
+	var body PostPlacementGroupsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostPlacementGroups(ctx, request.(PostPlacementGroupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostPlacementGroups")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostPlacementGroupsResponseObject); ok {
+		if err := validResponse.VisitPostPlacementGroupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeletePlacementGroup operation middleware
+func (sh *strictHandler) DeletePlacementGroup(w http.ResponseWriter, r *http.Request, id ID) {
+	var request DeletePlacementGroupRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeletePlacementGroup(ctx, request.(DeletePlacementGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeletePlacementGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeletePlacementGroupResponseObject); ok {
+		if err := validResponse.VisitDeletePlacementGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPlacementGroup operation middleware
+func (sh *strictHandler) GetPlacementGroup(w http.ResponseWriter, r *http.Request, id ID) {
+	var request GetPlacementGroupRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPlacementGroup(ctx, request.(GetPlacementGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPlacementGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPlacementGroupResponseObject); ok {
+		if err := validResponse.VisitGetPlacementGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutPlacementGroup operation middleware
+func (sh *strictHandler) PutPlacementGroup(w http.ResponseWriter, r *http.Request, id ID) {
+	var request PutPlacementGroupRequestObject
+
+	request.Id = id
+
+	var body PutPlacementGroupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutPlacementGroup(ctx, request.(PutPlacementGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutPlacementGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutPlacementGroupResponseObject); ok {
+		if err := validResponse.VisitPutPlacementGroupResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

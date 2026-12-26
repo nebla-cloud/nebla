@@ -2849,6 +2849,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/placement_groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the project's placement groups */
+        get: operations["getPlacementGroups"];
+        put?: never;
+        /** Create a placement group */
+        post: operations["postPlacementGroups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/placement_groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        /** Get a placement group */
+        get: operations["getPlacementGroup"];
+        /** Rename a placement group or replace its labels */
+        put: operations["putPlacementGroup"];
+        post?: never;
+        /** Delete a placement group; its servers stay */
+        delete: operations["deletePlacementGroup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/networks": {
         parameters: {
             query?: never;
@@ -3279,7 +3318,7 @@ export interface components {
             password: string;
         };
         /** @enum {string} */
-        AuditEvent: "server.create" | "server.update" | "server.delete" | "server.rebuild" | "server.change_type" | "server.start" | "server.stop" | "server.shutdown" | "server.reboot" | "server.reset" | "server.reset_password" | "server.enter_rescue" | "server.exit_rescue" | "server.attach_network" | "server.detach_network" | "server.sync_firewalls" | "server.console_open" | "volume.create" | "volume.update" | "volume.delete" | "volume.attach" | "volume.detach" | "volume.resize" | "snapshot.create" | "snapshot.import" | "snapshot.update" | "snapshot.delete" | "snapshot.cancel_upload" | "backup.create" | "backup.restore" | "backup.delete" | "floating_ip.create" | "floating_ip.update" | "floating_ip.delete" | "floating_ip.assign" | "floating_ip.unassign" | "primary_ip.create" | "primary_ip.update" | "primary_ip.delete" | "primary_ip.assign" | "primary_ip.unassign" | "network.create" | "network.update" | "network.delete" | "firewall.create" | "firewall.update" | "firewall.delete" | "firewall.set_rules" | "firewall.apply" | "firewall.remove" | "ssh_key.create" | "ssh_key.update" | "ssh_key.delete" | "api_token.create" | "api_token.delete" | "project.create" | "project.update" | "project.delete" | "project.quota_update" | "member.add" | "member.update" | "member.remove" | "invite.create" | "invite.revoke" | "invite.accept" | "alert.create" | "alert.update" | "alert.delete" | "webhook.create" | "webhook.update" | "webhook.delete" | "webhook.rotate_secret" | "webhook.test" | "session.login" | "session.logout" | "user.create" | "user.update" | "user.delete" | "user.password_change" | "user.password_reset" | "user.totp_enable" | "user.totp_disable" | "user.email_verify" | "user.sso_connect" | "user.sso_disconnect" | "passkey.create" | "passkey.update" | "passkey.delete" | "settings.update" | "email_settings.update" | "email_settings.delete" | "sso_settings.update" | "sso_settings.delete" | "location.create" | "location.update" | "location.delete" | "location.sync_nodes" | "node.update" | "location_enrollment.create" | "location_enrollment.delete" | "location_enrollment.token_create" | "location_enrollment.finish" | "server_type.create" | "server_type.update" | "server_type.delete" | "image.create" | "image.update" | "image.delete" | "os_template.enable" | "os_template.refresh" | "os_template.disable" | "ip_pool.create" | "ip_pool.update" | "ip_pool.delete" | "action.run" | "audit_log.export";
+        AuditEvent: "server.create" | "server.update" | "server.delete" | "server.rebuild" | "server.change_type" | "server.start" | "server.stop" | "server.shutdown" | "server.reboot" | "server.reset" | "server.reset_password" | "server.enter_rescue" | "server.exit_rescue" | "server.attach_network" | "server.detach_network" | "server.sync_firewalls" | "server.console_open" | "volume.create" | "volume.update" | "volume.delete" | "volume.attach" | "volume.detach" | "volume.resize" | "snapshot.create" | "snapshot.import" | "snapshot.update" | "snapshot.delete" | "snapshot.cancel_upload" | "backup.create" | "backup.restore" | "backup.delete" | "floating_ip.create" | "floating_ip.update" | "floating_ip.delete" | "floating_ip.assign" | "floating_ip.unassign" | "primary_ip.create" | "primary_ip.update" | "primary_ip.delete" | "primary_ip.assign" | "primary_ip.unassign" | "network.create" | "network.update" | "network.delete" | "placement_group.create" | "placement_group.update" | "placement_group.delete" | "firewall.create" | "firewall.update" | "firewall.delete" | "firewall.set_rules" | "firewall.apply" | "firewall.remove" | "ssh_key.create" | "ssh_key.update" | "ssh_key.delete" | "api_token.create" | "api_token.delete" | "project.create" | "project.update" | "project.delete" | "project.quota_update" | "member.add" | "member.update" | "member.remove" | "invite.create" | "invite.revoke" | "invite.accept" | "alert.create" | "alert.update" | "alert.delete" | "webhook.create" | "webhook.update" | "webhook.delete" | "webhook.rotate_secret" | "webhook.test" | "session.login" | "session.logout" | "user.create" | "user.update" | "user.delete" | "user.password_change" | "user.password_reset" | "user.totp_enable" | "user.totp_disable" | "user.email_verify" | "user.sso_connect" | "user.sso_disconnect" | "passkey.create" | "passkey.update" | "passkey.delete" | "settings.update" | "email_settings.update" | "email_settings.delete" | "sso_settings.update" | "sso_settings.delete" | "location.create" | "location.update" | "location.delete" | "location.sync_nodes" | "node.update" | "location_enrollment.create" | "location_enrollment.delete" | "location_enrollment.token_create" | "location_enrollment.finish" | "server_type.create" | "server_type.update" | "server_type.delete" | "image.create" | "image.update" | "image.delete" | "os_template.enable" | "os_template.refresh" | "os_template.disable" | "ip_pool.create" | "ip_pool.update" | "ip_pool.delete" | "action.run" | "audit_log.export";
         /** @enum {string} */
         AuditActorKind: "user" | "token" | "system";
         /** @enum {string} */
@@ -3347,7 +3386,7 @@ export interface components {
          * @description The part of an event name before the dot. A webhook that follows a topic gets every event in it.
          * @enum {string}
          */
-        AuditTopic: "server" | "volume" | "snapshot" | "backup" | "floating_ip" | "primary_ip" | "network" | "firewall" | "ssh_key" | "api_token" | "project" | "member" | "invite" | "alert" | "webhook" | "session" | "user" | "passkey" | "settings" | "email_settings" | "sso_settings" | "location" | "node" | "location_enrollment" | "server_type" | "image" | "os_template" | "ip_pool" | "action" | "audit_log";
+        AuditTopic: "server" | "volume" | "snapshot" | "backup" | "floating_ip" | "primary_ip" | "network" | "placement_group" | "firewall" | "ssh_key" | "api_token" | "project" | "member" | "invite" | "alert" | "webhook" | "session" | "user" | "passkey" | "settings" | "email_settings" | "sso_settings" | "location" | "node" | "location_enrollment" | "server_type" | "image" | "os_template" | "ip_pool" | "action" | "audit_log";
         /**
          * @description What is watched. CPU, memory and disk full are in %, network in and out in Mbit/s, disk read and write in MB/s.
          * @enum {string}
@@ -4317,6 +4356,8 @@ export interface components {
                 firewall: number;
             }[];
             backups?: components["schemas"]["BackupSettings"];
+            /** @description Placement group id or name; its servers never share a host. Refused with 422 placement_group_full when every host with room holds one already */
+            placement_group?: string;
             /** @description Private networks to join at creation, at most 3, all in the server's location */
             networks?: {
                 /** @description Network id or name */
@@ -4330,6 +4371,8 @@ export interface components {
             name?: string;
             labels?: components["schemas"]["Labels"];
             backups?: components["schemas"]["BackupSettings"];
+            /** @description Placement group id or name; empty leaves the group. Refused with 409 placement_group_conflict when the server shares a host with one of the group's servers */
+            placement_group?: string;
         };
         /** @description Give image or snapshot, not both */
         RebuildInput: {
@@ -4398,6 +4441,12 @@ export interface components {
                     ip: string;
                 }[];
             };
+            /** @description The placement group the server is in */
+            placement_group: {
+                /** Format: int64 */
+                id: number;
+                name: string;
+            } | null;
             /** @description The private networks the server is on */
             private_net: {
                 /** Format: int64 */
@@ -4460,6 +4509,33 @@ export interface components {
             status: "creating" | "available" | "attached" | "deleting" | "missing" | "error";
             /** @description Stable path inside the server, e.g. /dev/disk/by-id/virtio-nb-vol-1 */
             linux_device: string;
+            /** Format: date-time */
+            created: string;
+        };
+        PlacementGroupInput: {
+            name: string;
+            labels?: components["schemas"]["Labels"];
+        };
+        PlacementGroupUpdate: {
+            name?: string;
+            labels?: components["schemas"]["Labels"];
+        };
+        PlacementGroupMember: {
+            /** Format: int64 */
+            server: number;
+            name: string;
+        };
+        /** @description Servers that are never placed on the same host */
+        PlacementGroup: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            labels: components["schemas"]["Labels"];
+            servers: components["schemas"]["PlacementGroupMember"][];
+            /** @description False when servers share a host because one was moved outside Nebla */
+            separated: boolean;
+            /** @description The servers that share a host, one list per host */
+            conflicts: components["schemas"]["PlacementGroupMember"][][];
             /** Format: date-time */
             created: string;
         };
@@ -10786,6 +10862,154 @@ export interface operations {
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getPlacementGroups: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                per_page?: components["parameters"]["PerPage"];
+                /** @description Comma-separated terms: k=v, k!=v, k (has key) or !k (lacks key) */
+                label_selector?: string;
+                /** @description Exact placement group name */
+                name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        placement_groups: components["schemas"]["PlacementGroup"][];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    postPlacementGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlacementGroupInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        placement_group: components["schemas"]["PlacementGroup"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getPlacementGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacementGroup"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putPlacementGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlacementGroupUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacementGroup"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deletePlacementGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };
