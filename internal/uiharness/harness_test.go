@@ -35,6 +35,7 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/auth"
 	"github.com/nebla-cloud/nebla/internal/backups"
+	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/ent/location"
 	"github.com/nebla-cloud/nebla/internal/ext"
 	"github.com/nebla-cloud/nebla/internal/httpapi"
@@ -45,6 +46,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ratelimit"
 	"github.com/nebla-cloud/nebla/internal/testutil"
 	"github.com/nebla-cloud/nebla/internal/volumes"
+	"github.com/nebla-cloud/nebla/internal/webhooks"
 	"github.com/riverqueue/river"
 	"golang.org/x/time/rate"
 )
@@ -160,6 +162,7 @@ func TestUIHarness(t *testing.T) {
 		{Key: "ubuntu-24.04", Description: "Ubuntu 24.04", OSFlavor: "ubuntu", OSVersion: "24.04",
 			Dirs: []string{up.URL + "/ubuntu/"}, ChecksumName: "SHA256SUMS", File: regexp.MustCompile(`^ubuntu\.qcow2$`),
 			Algorithm: "sha256", Format: "qcow2"}}
+	var sender *webhooks.Sender
 	workers := func(w *river.Workers, d *httpapi.Deps, pv *fake.Server) {
 		testutil.ServerWorkers(w, d, pv)
 		volumes.RegisterWorkers(w, volumes.WorkerOptions{SQL: d.SQL, Ent: d.Ent, Catalog: d.Catalog, Bus: d.Bus,
@@ -167,6 +170,11 @@ func TestUIHarness(t *testing.T) {
 		backups.RegisterWorkers(w, backups.WorkerOptions{SQL: d.SQL, Ent: d.Ent, Catalog: d.Catalog, Bus: d.Bus,
 			Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Jobs: func() *jobs.Jobs { return d.Jobs }})
 		auth.RegisterResetJobs(w, auth.ResetJobOptions{Auth: auth.New(d.Ent, ext.Defaults(nil).Registration), Mail: d.MailSettings, BaseURL: d.Config.BaseURL})
+		box, err := crypto.NewBox(d.Config.SecretKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sender = webhooks.NewSender(webhooks.SenderOptions{Ent: d.Ent, Box: box, Mail: d.MailSettings, BaseURL: d.Config.BaseURL})
 	}
 	app = testutil.NewAppWithWorkers(t, workers, testutil.WithOSImages(entries, up.Client()), testutil.Localhost,
 		// The specs share one admin principal; the production limit would starve later specs.
@@ -181,6 +189,11 @@ func TestUIHarness(t *testing.T) {
 		app.PVE.AddStorage(n, "pbs", []string{"backup"}, true)
 		app.PVE.SetStorageType(n, "pbs", "pbs")
 	}
+
+	sctx, stopSender := context.WithCancel(context.Background())
+	senderDone := make(chan struct{})
+	t.Cleanup(func() { stopSender(); <-senderDone })
+	go func() { sender.Run(sctx); close(senderDone) }()
 
 	// Stands in for the reconciler's datacenter firewall read, which the harness doesn't run.
 	fwDone, fwExited := make(chan struct{}), make(chan struct{})

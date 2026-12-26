@@ -162,6 +162,9 @@ async function submit() {
             />
             Only these
           </label>
+          <p v-if="errors.topics" id="webhook-topics-error" role="alert" class="text-sm text-error">
+            {{ errors.topics }}
+          </p>
           <div v-if="!everything" class="grid gap-2 pl-6 sm:grid-cols-2">
             <label
               v-for="g in groups"
@@ -180,9 +183,6 @@ async function submit() {
               {{ g.label }}
             </label>
           </div>
-          <p v-if="errors.topics" id="webhook-topics-error" role="alert" class="text-sm text-error">
-            {{ errors.topics }}
-          </p>
         </fieldset>
       </form>
     </template>

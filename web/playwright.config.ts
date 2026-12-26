@@ -69,7 +69,9 @@ export default defineConfig({
     { name: 'people', testMatch: /people\.spec\.ts/, dependencies: ['primary-ips'] },
     // Creates a server and has a member delete it.
     { name: 'audit', testMatch: /audit\.spec\.ts/, dependencies: ['people'] },
-    { name: 'enroll', testMatch: /enroll\.spec\.ts/, dependencies: ['audit'] },
+    // Receives a panel webhook while it deletes a server of its own.
+    { name: 'webhooks', testMatch: /webhooks\.spec\.ts/, dependencies: ['audit'] },
+    { name: 'enroll', testMatch: /enroll\.spec\.ts/, dependencies: ['webhooks'] },
     { name: 'passkeys', testMatch: /passkeys\.spec\.ts/, dependencies: ['enroll'] },
     { name: 'admin', testMatch: /admin\.spec\.ts/, dependencies: ['passkeys'] },
     // Sets up a fake identity provider and removes it again.

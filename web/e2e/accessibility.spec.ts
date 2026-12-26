@@ -76,6 +76,10 @@ test('core pages have no serious or critical accessibility violations', async ({
     await seed.getByRole('link', { name: /^Home lab/ }).click()
     serverName = await createServer(seed)
     detail = new URL(seed.url()).pathname
+    const hook = await seed.request.post('/v1/admin/webhooks', {
+      data: { name: 'Local tool', url: 'http://127.0.0.1:9/x', topics: ['audit_log'] },
+    })
+    expect(hook.status()).toBe(201)
   } finally {
     await seed.context().close()
   }
@@ -91,6 +95,8 @@ test('core pages have no serious or critical accessibility violations', async ({
     { path: '/admin/locations', heading: 'Locations', ready: 'home' },
     { path: servers.replace(/servers$/, 'audit-log'), heading: 'Audit log', ready: 'Today' },
     { path: '/admin/audit-log', heading: 'Audit log', ready: 'Today' },
+    { path: servers.replace(/servers$/, 'webhooks'), heading: 'Webhooks', ready: 'No webhooks yet' },
+    { path: '/admin/webhooks', heading: 'Webhooks', ready: 'Local tool' },
     { path: '/admin/settings/general', heading: 'Settings', ready: 'Keep entries for' },
     { path: '/admin/settings/email', heading: 'Settings', ready: 'Host' },
     { path: '/admin/settings/sign-in', heading: 'Settings', ready: 'Allowed email domains' },
@@ -119,6 +125,40 @@ test('core pages have no serious or critical accessibility violations', async ({
           })
         }
       }
+    } finally {
+      await context.close()
+    }
+  }
+})
+
+test('webhook form, deliveries and secret are accessible', async ({ browser }) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    const context = await browser.newContext({ colorScheme, storageState: adminState() })
+    try {
+      const page = await context.newPage()
+      await page.goto('/admin/webhooks')
+      const more = page.getByRole('button', { name: 'More actions for Local tool' })
+      await more.click()
+      await page.getByRole('menuitem', { name: 'Send test' }).click()
+      await expect(page.getByText(/^Waiting to retry at/).first()).toBeVisible()
+      await expect(page.getByRole('menu')).toHaveCount(0)
+      await checkAccessibility(page)
+
+      await page.getByRole('button', { name: 'Add webhook' }).click()
+      const form = page.getByRole('dialog')
+      await form.getByLabel('Only these').check()
+      await form.getByRole('button', { name: 'Add webhook' }).click()
+      await expect(form.getByText('Choose at least one.')).toBeVisible()
+      await checkAccessibility(page)
+      await form.getByRole('button', { name: 'Cancel' }).click()
+      await expect(form).toHaveCount(0)
+
+      await more.click()
+      await page.getByRole('menuitem', { name: 'New secret' }).click()
+      await page.getByRole('button', { name: 'Replace secret' }).click()
+      await expect(page.getByLabel('Your signing secret')).toHaveValue(/^whsec_/)
+      await expect(page.getByText('The old secret stops working at once')).toHaveCount(0)
+      await checkAccessibility(page)
     } finally {
       await context.close()
     }
