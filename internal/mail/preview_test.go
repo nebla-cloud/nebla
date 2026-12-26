@@ -39,6 +39,7 @@ func TestPreviewMessages(t *testing.T) {
 		ResetLink(base + "/reset-password#token=example"),
 		RoleChanged(base+"/p/12/servers", "hexy-lab", "read_only"),
 		AccessRemoved("hexy-lab"),
+		WebhookPaused(base+"/p/12/webhooks", "Deploy bot", "https://hooks.example.com"),
 	}
 	for _, event := range []Event{PasswordChanged, PasswordReset, EmailChanged, TOTPEnabled, TOTPDisabled, TOTPReset, PasskeyAdded, PasskeyRemoved, PasskeysReset, SSOConnected, SSODisconnected} {
 		samples = append(samples, Security(event, when))

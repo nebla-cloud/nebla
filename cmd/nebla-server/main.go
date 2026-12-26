@@ -50,6 +50,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/settings"
 	"github.com/nebla-cloud/nebla/internal/snapshots"
 	"github.com/nebla-cloud/nebla/internal/volumes"
+	"github.com/nebla-cloud/nebla/internal/webhooks"
 	"github.com/riverqueue/river"
 )
 
@@ -155,9 +156,10 @@ func run() error {
 	auth.RegisterPasskeyJobs(workers, passkeys)
 	auth.RegisterResetJobs(workers, auth.ResetJobOptions{Auth: accounts, Mail: mailSettings, BaseURL: cfg.BaseURL})
 	retention.Register(workers, client)
+	webhooks.RegisterCleanup(workers, client)
 	runner, err = jobs.New(pool, sqlDB, workers, jobs.WithLogger(log),
 		jobs.WithPeriodicJobs(reconcile.PeriodicJob(), servers.UsagePeriodicJob(), volumes.UsagePeriodicJob(), snapshots.UsagePeriodicJob(), enroll.SweepPeriodicJob(),
-			auth.ChallengeCleanupPeriodicJob(), auth.ResetCleanupPeriodicJob(), retention.PeriodicJob(), backups.SchedulePeriodicJob(), backups.UsagePeriodicJob()))
+			auth.ChallengeCleanupPeriodicJob(), auth.ResetCleanupPeriodicJob(), retention.PeriodicJob(), webhooks.CleanupPeriodicJob(), backups.SchedulePeriodicJob(), backups.UsagePeriodicJob()))
 	if err != nil {
 		return err
 	}
@@ -252,6 +254,12 @@ func run() error {
 		bus.Close()
 		return err
 	}
+	// After migrations and before serving. What is left when it stops is sent after the next start.
+	sctx, stopSender := context.WithCancel(ctx)
+	defer stopSender()
+	senderDone := make(chan struct{})
+	sender := webhooks.NewSender(webhooks.SenderOptions{Ent: client, Box: box, Mail: mailSettings, BaseURL: cfg.BaseURL, Logger: log})
+	go func() { sender.Run(sctx); close(senderDone) }()
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: httpapi.New(httpapi.Deps{Pool: pool, SQL: sqlDB, Ent: client, Config: cfg, Logger: log, MailSettings: mailSettings, Jobs: runner,
@@ -271,7 +279,9 @@ func run() error {
 	case <-ctx.Done():
 		log.Info("shutting down")
 	}
+	stopSender()
 	shutdown(log, srv, runner, bus, uploads)
+	<-senderDone
 	if errors.Is(serveErr, http.ErrServerClosed) {
 		serveErr = nil
 	}

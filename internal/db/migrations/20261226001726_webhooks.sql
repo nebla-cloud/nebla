@@ -37,7 +37,7 @@ CREATE TABLE "webhook_deliveries" (
 -- create index "webhook_deliveries_created_at_idx" to table: "webhook_deliveries"
 CREATE INDEX "webhook_deliveries_created_at_idx" ON "webhook_deliveries" ("created_at");
 -- create index "webhook_deliveries_due_idx" to table: "webhook_deliveries"
-CREATE INDEX "webhook_deliveries_due_idx" ON "webhook_deliveries" ("next_attempt_at") WHERE ((status)::text = 'pending'::text);
+CREATE INDEX "webhook_deliveries_due_idx" ON "webhook_deliveries" ("webhook_id", "next_attempt_at") WHERE ((status)::text = 'pending'::text);
 -- create index "webhook_deliveries_webhook_entry_key" to table: "webhook_deliveries"
 CREATE UNIQUE INDEX "webhook_deliveries_webhook_entry_key" ON "webhook_deliveries" ("webhook_id", "entry_id");
 -- create index "webhook_deliveries_webhook_id_idx" to table: "webhook_deliveries"

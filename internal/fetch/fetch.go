@@ -156,6 +156,20 @@ func newClient(mode Mode, version string, idle time.Duration, allow func(netip.A
 	}
 }
 
+// NewWebhookClient refuses the same addresses as NewClient but never follows a redirect: it returns that response.
+func NewWebhookClient(mode Mode, version string) *http.Client {
+	c := newClient(mode, version, readIdle, nil)
+	t := c.Transport.(uaTransport)
+	t.ua = "nebla/" + version + " (webhook)"
+	tr := t.rt.(*http.Transport)
+	tr.IdleConnTimeout = 90 * time.Second
+	tr.MaxIdleConns = 100
+	tr.MaxResponseHeaderBytes = 64 << 10
+	c.Transport = t
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return c
+}
+
 type uaTransport struct {
 	rt http.RoundTripper
 	ua string

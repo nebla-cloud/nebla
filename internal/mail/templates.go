@@ -152,6 +152,17 @@ func AccessRemoved(project string) Message {
 	}
 }
 
+func WebhookPaused(link, name, host string) Message {
+	return Message{
+		Subject: "A webhook was paused on Nebla",
+		Title:   "Webhook paused",
+		Body:    "Nebla couldn’t deliver anything to this webhook for 3 days, so it was paused. Events that happen while it’s paused aren’t sent later. Once the receiver works again, resume the webhook.",
+		Details: []detail{{"Webhook", name}, {"Address", host}},
+		Action:  "Open webhooks",
+		URL:     link,
+	}
+}
+
 type Event struct{ Title, Body string }
 
 var (

@@ -1701,7 +1701,7 @@ var (
 			{
 				Name:    "webhook_deliveries_due_idx",
 				Unique:  false,
-				Columns: []*schema.Column{WebhookDeliveriesColumns[7]},
+				Columns: []*schema.Column{WebhookDeliveriesColumns[12], WebhookDeliveriesColumns[7]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "status = 'pending'",
 				},

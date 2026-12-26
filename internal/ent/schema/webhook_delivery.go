@@ -61,7 +61,7 @@ func (WebhookDelivery) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("webhook_id", "entry_id").Unique().StorageKey("webhook_deliveries_webhook_entry_key"),
 		index.Fields("webhook_id", "id").StorageKey("webhook_deliveries_webhook_id_idx"),
-		index.Fields("next_attempt_at").StorageKey("webhook_deliveries_due_idx").
+		index.Fields("webhook_id", "next_attempt_at").StorageKey("webhook_deliveries_due_idx").
 			Annotations(entsql.IndexWhere("status = 'pending'")),
 		index.Fields("created_at").StorageKey("webhook_deliveries_created_at_idx"),
 	}
