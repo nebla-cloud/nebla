@@ -32,6 +32,8 @@ import TerminalBlock from '@/components/TerminalBlock.vue'
 import { useCopy } from '@/lib/useCopy'
 import { useAdminLocations } from '@/lib/adminQueries'
 import LocationForm from './LocationForm.vue'
+import NodeMemoryLimit from './NodeMemoryLimit.vue'
+import PlacementCard from './PlacementCard.vue'
 import PrivateNetworksCard from './PrivateNetworksCard.vue'
 import {
   useDeleteLocation,
@@ -311,6 +313,8 @@ const gb = (bytes: number) => `${Math.round(bytes / 1024 ** 3)} GB`
         />
       </Panel>
 
+      <PlacementCard :location="location" />
+
       <PrivateNetworksCard :location="location" />
 
       <section class="flex flex-col gap-3">
@@ -375,6 +379,7 @@ const gb = (bytes: number) => `${Math.round(bytes / 1024 ** 3)} GB`
                 {{ location.disk_storage }}.
               </p>
             </form>
+            <NodeMemoryLimit :location-id="location.id" :node="n" />
           </li>
         </ListGroup>
       </section>

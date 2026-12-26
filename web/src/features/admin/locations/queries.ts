@@ -23,6 +23,7 @@ import { catalogKey } from '../catalog/queries'
 
 export type LocationInput = components['schemas']['LocationInput']
 export type NodeInput = components['schemas']['NodeInput']
+export type PlacementStrategy = components['schemas']['PlacementStrategy']
 
 export type EnrollmentInput = components['schemas']['LocationEnrollmentInput']
 export type EnrollmentCreated = components['schemas']['LocationEnrollmentCreated']
@@ -79,6 +80,20 @@ export function useUpdateNode(locationId: number) {
         await api.PUT('/admin/locations/{id}/nodes/{node_id}', {
           params: { path: { id: locationId, node_id: v.nodeId } },
           body: v.body,
+        }),
+      ),
+    onSuccess: () => refresh(qc),
+  })
+}
+
+export function useSetPlacement(locationId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (strategy: PlacementStrategy) =>
+      unwrap(
+        await api.PUT('/admin/locations/{id}/placement', {
+          params: { path: { id: locationId } },
+          body: { strategy },
         }),
       ),
     onSuccess: () => refresh(qc),

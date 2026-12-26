@@ -27,6 +27,8 @@ const node = (id: number, name: string) => ({
   status: 'online',
   enabled: true,
   disk_storage_override: '',
+  memory_limit_percent: 0,
+  memory_promised: 0,
   max_cpu: 8,
   max_mem: 1,
   cpu: 0,
