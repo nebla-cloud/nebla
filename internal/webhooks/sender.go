@@ -56,6 +56,13 @@ const (
 	perWebhook = 2
 	perOwner   = 4
 	inTotal    = 64
+	// A webhook that failed last time may make others wait for its timeout, so together those get half the places.
+	failingPerOwner = perOwner / 2
+	failingInTotal  = inTotal / 2
+
+	// pauseTries is how often a delivery must have failed before it can pause the webhook. A rarely used webhook would
+	// otherwise be paused by one short problem days after an earlier one.
+	pauseTries = 5
 )
 
 // Why a delivery failed. The network's own words could tell a project owner about the panel's network.
@@ -103,9 +110,10 @@ type Sender struct {
 	done chan struct{}
 
 	mu       sync.Mutex
-	total    int
 	webhooks map[int64]int
-	owners   map[int64]int
+	// The rest are counted for working webhooks and for failing ones.
+	total  [2]int
+	owners [2]map[int64]int
 }
 
 func NewSender(o SenderOptions) *Sender {
@@ -126,7 +134,7 @@ func NewSender(o SenderOptions) *Sender {
 	}
 	o.BaseURL = strings.TrimRight(o.BaseURL, "/")
 	return &Sender{o: o, public: o.client(fetch.ModePublic), inner: o.client(fetch.ModeAny), done: make(chan struct{}, 1),
-		webhooks: map[int64]int{}, owners: map[int64]int{}}
+		webhooks: map[int64]int{}, owners: [2]map[int64]int{{}, {}}}
 }
 
 // Run sends until ctx ends, then waits for the sends in progress.
@@ -150,6 +158,7 @@ func (s *Sender) Run(ctx context.Context) {
 // due is a delivery to send; owner is its project, or 0 for the panel.
 type due struct {
 	id, webhookID, owner int64
+	failing              bool
 	entryID              int64
 	attempts             int
 	event, body, url     string
@@ -159,18 +168,18 @@ type due struct {
 // round starts every send that is due and within the limits.
 func (s *Sender) round(ctx context.Context) error {
 	now := s.o.Now()
-	rows, err := s.o.Ent.QueryContext(ctx, `SELECT d.id, w.id, coalesce(w.project_id, 0) FROM webhooks w
+	rows, err := s.o.Ent.QueryContext(ctx, `SELECT d.id, w.id, coalesce(w.project_id, 0), w.failing_since IS NOT NULL FROM webhooks w
 		CROSS JOIN LATERAL (SELECT id, next_attempt_at FROM webhook_deliveries
 			WHERE webhook_id = w.id AND status = 'pending' AND next_attempt_at <= $1 AND (leased_until IS NULL OR leased_until <= $1)
 			ORDER BY next_attempt_at, id LIMIT $2) d
-		WHERE w.status = 'active' ORDER BY d.next_attempt_at, d.id`, now, perWebhook)
+		WHERE w.status = 'active' ORDER BY w.failing_since IS NOT NULL, d.next_attempt_at, d.id`, now, perWebhook)
 	if err != nil {
 		return err
 	}
 	var found []due
 	for rows.Next() {
 		var d due
-		if err := rows.Scan(&d.id, &d.webhookID, &d.owner); err != nil {
+		if err := rows.Scan(&d.id, &d.webhookID, &d.owner, &d.failing); err != nil {
 			return errors.Join(err, rows.Close())
 		}
 		found = append(found, d)
@@ -198,26 +207,37 @@ func (s *Sender) round(ctx context.Context) error {
 	return nil
 }
 
+// kind is the index of d in the counters.
+func (d due) kind() int {
+	if d.failing {
+		return 1
+	}
+	return 0
+}
+
 func (s *Sender) enter(d due) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.total >= inTotal || s.webhooks[d.webhookID] >= perWebhook || s.owners[d.owner] >= perOwner {
+	k := d.kind()
+	if s.webhooks[d.webhookID] >= perWebhook || s.total[0]+s.total[1] >= inTotal || s.owners[0][d.owner]+s.owners[1][d.owner] >= perOwner ||
+		d.failing && (s.total[k] >= failingInTotal || s.owners[k][d.owner] >= failingPerOwner) {
 		return false
 	}
-	s.total++
+	s.total[k]++
 	s.webhooks[d.webhookID]++
-	s.owners[d.owner]++
+	s.owners[k][d.owner]++
 	return true
 }
 
 func (s *Sender) leave(d due) {
 	s.mu.Lock()
-	s.total--
+	k := d.kind()
+	s.total[k]--
 	if s.webhooks[d.webhookID]--; s.webhooks[d.webhookID] == 0 {
 		delete(s.webhooks, d.webhookID)
 	}
-	if s.owners[d.owner]--; s.owners[d.owner] == 0 {
-		delete(s.owners, d.owner)
+	if s.owners[k][d.owner]--; s.owners[k][d.owner] == 0 {
+		delete(s.owners[k], d.owner)
 	}
 	s.mu.Unlock()
 	select {
@@ -287,6 +307,11 @@ func (s *Sender) post(d due) (int, string) {
 	}
 	res, err := c.Do(req)
 	if err != nil {
+		var dns *net.DNSError
+		if d.owner != 0 && errors.As(err, &dns) {
+			// A project mustn't learn which names exist inside the panel's network.
+			return 0, errAddress
+		}
 		return 0, reason(err)
 	}
 	// Reading a little lets the connection be used again.
@@ -376,7 +401,7 @@ func (s *Sender) save(ctx context.Context, d due, code int, fail string) (paused
 			return nil
 		case w.FailingSince == nil:
 			return tx.Webhook.UpdateOne(w).SetFailingSince(now).Exec(ctx)
-		case now.Sub(*w.FailingSince) < pauseAfter:
+		case now.Sub(*w.FailingSince) < pauseAfter, d.attempts+1 < pauseTries:
 			return nil
 		}
 		paused, err = pause(ctx, tx, w, webhook.PausedReasonFailing)

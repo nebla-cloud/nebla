@@ -329,6 +329,93 @@ func TestSlowReceiverDoesNotBlockOthers(t *testing.T) {
 	require.EqualValues(t, 4, most.Load())
 }
 
+// hanging accepts connections and never answers, until release.
+func hanging(t *testing.T) (srv *httptest.Server, release func()) {
+	stop := make(chan struct{})
+	srv = httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, q *http.Request) {
+		_, _ = io.Copy(io.Discard, q.Body)
+		select {
+		case <-stop:
+		case <-q.Context().Done():
+		}
+	}))
+	t.Cleanup(srv.Close)
+	release = sync.OnceFunc(func() { close(stop) })
+	t.Cleanup(release)
+	return srv, release
+}
+
+// Webhooks that are known to fail don't use up the places of the ones that work.
+func TestFailingWebhooksDoNotDelayOthers(t *testing.T) {
+	for _, x := range []struct {
+		name string
+		// The project of each failing webhook; the working one is in e.b.
+		projects func(*senv) []int64
+	}{
+		{"same project", func(e *senv) []int64 { return []int64{e.b, e.b, e.b, e.b} }},
+		{"many projects", func(e *senv) (out []int64) {
+			for i := range 40 {
+				out = append(out, e.c.Project.Create().SetName("p"+strconv.Itoa(i)).SaveX(bg).ID)
+			}
+			return out
+		}},
+	} {
+		t.Run(x.name, func(t *testing.T) {
+			e, r := newSendEnv(t), newReceiver(t, http.StatusOK)
+			dead, release := hanging(t)
+			defer release()
+			e.anyAddress()
+			projects := x.projects(e)
+			for _, p := range projects {
+				id, _ := e.put(t, p, dead.URL, "server")
+				e.c.Webhook.UpdateOneID(id).SetFailingSince(e.clock.now()).ExecX(bg)
+			}
+			// The working webhook is newer, and so is what it gets.
+			for _, p := range projects {
+				for range 3 {
+					e.change(t, p)
+				}
+			}
+			id, _ := e.put(t, e.b, r.URL, "server")
+			e.start(t)
+			time.Sleep(1500 * time.Millisecond)
+			at := time.Now()
+			for range 10 {
+				e.change(t, e.b)
+			}
+			eventually(t, func() bool { return len(r.got()) == 10 }, "all sent")
+			require.Less(t, time.Since(at), 5*time.Second)
+			require.Equal(t, webhookdelivery.StatusDelivered, e.waitAttempts(t, id, 1).Status)
+		})
+	}
+}
+
+// A webhook that is rarely used isn't paused by one short problem days after an earlier one.
+func TestQuietWebhookGetsItsRetries(t *testing.T) {
+	e, r := newSendEnv(t), newReceiver(t, http.StatusServiceUnavailable)
+	id, _ := e.put(t, 0, r.URL, "server")
+	e.c.Webhook.UpdateOneID(id).SetFailingSince(e.clock.now().Add(-4 * 24 * time.Hour)).ExecX(bg)
+	e.start(t)
+	e.change(t, e.a)
+	e.waitAttempts(t, id, 1)
+	require.Equal(t, webhook.StatusActive, e.c.Webhook.GetX(bg, id).Status)
+	r.status.Store(http.StatusOK)
+	e.clock.add(2 * time.Minute)
+	require.Equal(t, webhookdelivery.StatusDelivered, e.waitAttempts(t, id, 2).Status)
+	require.Nil(t, e.c.Webhook.GetX(bg, id).FailingSince)
+}
+
+// Otherwise a project owner could find out which names exist inside the panel's network.
+func TestUnknownHostLooksLikeARefusedOne(t *testing.T) {
+	e := newSendEnv(t)
+	project, _ := e.put(t, e.a, "https://nebla-test.invalid/x", "server")
+	panel, _ := e.put(t, 0, "https://nebla-test.invalid/x", "server")
+	e.start(t)
+	e.change(t, e.a)
+	require.Equal(t, "address_not_allowed", *e.waitAttempts(t, project, 1).Error)
+	require.Equal(t, "connection_failed", *e.waitAttempts(t, panel, 1).Error)
+}
+
 func TestTimeout(t *testing.T) {
 	e := newSendEnv(t)
 	e.o.Timeout = 200 * time.Millisecond
@@ -449,7 +536,10 @@ func TestAutoPause(t *testing.T) {
 			require.Empty(t, e.mail.to())
 			e.clock.add(2 * time.Hour)
 			e.change(t, e.a) // cancelled if a retry fails first and pauses the webhook
-			eventually(t, func() bool { return e.c.Webhook.GetX(bg, id).Status == webhook.StatusPaused }, "paused")
+			eventually(t, func() bool {
+				e.clock.add(time.Hour) // on to the next retry
+				return e.c.Webhook.GetX(bg, id).Status == webhook.StatusPaused
+			}, "paused")
 			require.Equal(t, webhook.PausedReasonFailing, *e.c.Webhook.GetX(bg, id).PausedReason)
 			require.Zero(t, e.c.WebhookDelivery.Query().Where(webhookdelivery.WebhookID(id), webhookdelivery.StatusEQ("pending")).CountX(bg))
 			eventually(t, func() bool { return len(e.mail.to()) == len(x.mails) }, "mailed")

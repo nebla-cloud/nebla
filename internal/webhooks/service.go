@@ -183,6 +183,10 @@ func (s *Service) check(ctx context.Context, projectID int64, in Input) (Input, 
 	}
 	var ue *fetch.URLError
 	if err := fetch.CheckURL(ctx, mode, in.URL, s.o.Resolver); errors.As(err, &ue) {
+		// Which names exist inside the panel's network is none of a project's business.
+		if projectID != 0 && (ue.Reason == fetch.ReasonUnresolvable || ue.Reason == fetch.ReasonForbidden) {
+			return in, badURL("the URL can't be used: its host can't be found or isn't public")
+		}
 		return in, badURL("the URL can't be used: " + ue.Reason)
 	} else if err != nil {
 		return in, err

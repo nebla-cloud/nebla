@@ -40,7 +40,7 @@ const reasons: Record<NonNullable<WebhookDelivery['error']>, string> = {
   timeout: 'No reply within 10 seconds.',
   connection_failed: "Couldn't connect.",
   tls_failed: "The certificate isn't valid.",
-  address_not_allowed: "The address isn't allowed.",
+  address_not_allowed: "The address isn't allowed, or its host can't be found.",
   redirect: "Answered with a redirect, which Nebla doesn't follow.",
   bad_status: 'Answered with an error.',
   secret_unreadable: "The signing secret can't be read. Replace it with a new one.",

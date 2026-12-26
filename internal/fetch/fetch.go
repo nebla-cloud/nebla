@@ -57,6 +57,12 @@ const (
 // ErrForbidden is wrapped by dial and redirect refusals.
 var ErrForbidden = errors.New("fetch: address not allowed")
 
+// Reasons that depend on where the host points.
+const (
+	ReasonForbidden    = "address not allowed"
+	ReasonUnresolvable = "host unresolvable"
+)
+
 // URLError is a request-time URL rejection.
 type URLError struct{ Reason string }
 
@@ -93,20 +99,20 @@ func CheckURL(ctx context.Context, mode Mode, raw string, r Resolver) error {
 	}
 	if ip, err := netip.ParseAddr(host); err == nil {
 		if Refused(ip) {
-			return &URLError{Reason: "address not allowed"}
+			return &URLError{Reason: ReasonForbidden}
 		}
 		return nil
 	}
 	ips, err := r.LookupNetIP(ctx, "ip", host)
 	if err != nil || len(ips) == 0 {
-		return &URLError{Reason: "host unresolvable"}
+		return &URLError{Reason: ReasonUnresolvable}
 	}
 	for _, ip := range ips {
 		if !Refused(ip) {
 			return nil
 		}
 	}
-	return &URLError{Reason: "address not allowed"}
+	return &URLError{Reason: ReasonForbidden}
 }
 
 // NewClient returns an HTTP client that refuses refused addresses (unless mode is any), follows at most 5

@@ -19,6 +19,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"errors"
 	"net/netip"
 	"strings"
 	"sync"
@@ -43,6 +44,9 @@ type resolver map[string]string
 
 func (r resolver) LookupNetIP(_ context.Context, _, host string) ([]netip.Addr, error) {
 	if ip, ok := r[host]; ok {
+		if ip == "" {
+			return nil, errors.New("no such host")
+		}
 		return []netip.Addr{netip.MustParseAddr(ip)}, nil
 	}
 	return []netip.Addr{netip.MustParseAddr("93.184.215.14")}, nil
@@ -65,7 +69,7 @@ func newBox(t *testing.T, secret string) *crypto.Box {
 func newEnv(t *testing.T) *wenv {
 	t.Helper()
 	c, sqlDB := testutil.NewEntSQL(t)
-	return &wenv{Service: webhooks.New(webhooks.Options{Ent: c, Box: newBox(t, "k"), Resolver: resolver{"inside.example.com": "10.0.0.5"}}),
+	return &wenv{Service: webhooks.New(webhooks.Options{Ent: c, Box: newBox(t, "k"), Resolver: resolver{"inside.example.com": "10.0.0.5", "unknown.example.com": ""}}),
 		c: c, sql: sqlDB, a: c.Project.Create().SetName("a").SaveX(bg).ID, b: c.Project.Create().SetName("b").SaveX(bg).ID}
 }
 
@@ -141,6 +145,15 @@ func TestURLRules(t *testing.T) {
 		_, err := e.Update(bg, e.a, w.ID, in(u))
 		requireCode(t, err, 422, "webhook_url_invalid")
 	}
+}
+
+// Otherwise a project owner could find out which names exist inside the panel's network.
+func TestUnknownHostIsRefusedLikeAnInsideOne(t *testing.T) {
+	e := newEnv(t)
+	_, _, inside := e.Create(bg, e.a, in("https://inside.example.com"))
+	_, _, unknown := e.Create(bg, e.a, in("https://unknown.example.com"))
+	requireCode(t, inside, 422, "webhook_url_invalid")
+	require.Equal(t, inside, unknown)
 }
 
 func TestInputRules(t *testing.T) {
