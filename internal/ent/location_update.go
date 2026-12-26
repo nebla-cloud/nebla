@@ -359,6 +359,20 @@ func (_u *LocationUpdate) SetNillableSnapshotStorage(v *string) *LocationUpdate 
 	return _u
 }
 
+// SetPlacementStrategy sets the "placement_strategy" field.
+func (_u *LocationUpdate) SetPlacementStrategy(v string) *LocationUpdate {
+	_u.mutation.SetPlacementStrategy(v)
+	return _u
+}
+
+// SetNillablePlacementStrategy sets the "placement_strategy" field if the given value is not nil.
+func (_u *LocationUpdate) SetNillablePlacementStrategy(v *string) *LocationUpdate {
+	if v != nil {
+		_u.SetPlacementStrategy(*v)
+	}
+	return _u
+}
+
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *LocationUpdate) SetUpdatedAt(v time.Time) *LocationUpdate {
 	_u.mutation.SetUpdatedAt(v)
@@ -642,6 +656,9 @@ func (_u *LocationUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.SnapshotStorage(); ok {
 		_spec.SetField(location.FieldSnapshotStorage, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.PlacementStrategy(); ok {
+		_spec.SetField(location.FieldPlacementStrategy, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(location.FieldUpdatedAt, field.TypeTime, value)
@@ -1174,6 +1191,20 @@ func (_u *LocationUpdateOne) SetNillableSnapshotStorage(v *string) *LocationUpda
 	return _u
 }
 
+// SetPlacementStrategy sets the "placement_strategy" field.
+func (_u *LocationUpdateOne) SetPlacementStrategy(v string) *LocationUpdateOne {
+	_u.mutation.SetPlacementStrategy(v)
+	return _u
+}
+
+// SetNillablePlacementStrategy sets the "placement_strategy" field if the given value is not nil.
+func (_u *LocationUpdateOne) SetNillablePlacementStrategy(v *string) *LocationUpdateOne {
+	if v != nil {
+		_u.SetPlacementStrategy(*v)
+	}
+	return _u
+}
+
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *LocationUpdateOne) SetUpdatedAt(v time.Time) *LocationUpdateOne {
 	_u.mutation.SetUpdatedAt(v)
@@ -1487,6 +1518,9 @@ func (_u *LocationUpdateOne) sqlSave(ctx context.Context) (_node *Location, err 
 	}
 	if value, ok := _u.mutation.SnapshotStorage(); ok {
 		_spec.SetField(location.FieldSnapshotStorage, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.PlacementStrategy(); ok {
+		_spec.SetField(location.FieldPlacementStrategy, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(location.FieldUpdatedAt, field.TypeTime, value)

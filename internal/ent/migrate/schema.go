@@ -938,6 +938,7 @@ var (
 		{Name: "vnet_prefix", Type: field.TypeString, Size: 2147483647, Default: "nb"},
 		{Name: "sdn_audit_ok", Type: field.TypeBool, Default: false},
 		{Name: "snapshot_storage", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "placement_strategy", Type: field.TypeString, Size: 2147483647, Default: "spread"},
 		{Name: "created_at", Type: field.TypeTime, Default: schema.Expr("now()")},
 		{Name: "updated_at", Type: field.TypeTime, Default: schema.Expr("now()")},
 	}
@@ -1058,6 +1059,7 @@ var (
 		{Name: "name", Type: field.TypeString, Size: 2147483647},
 		{Name: "enabled", Type: field.TypeBool, Default: true},
 		{Name: "disk_storage_override", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "memory_limit_percent", Type: field.TypeInt, Default: 0},
 		{Name: "status", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "maxcpu", Type: field.TypeInt, Default: 0},
 		{Name: "maxmem", Type: field.TypeInt64, Default: 0},
@@ -1075,7 +1077,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "nodes_locations_location",
-				Columns:    []*schema.Column{NodesColumns[11]},
+				Columns:    []*schema.Column{NodesColumns[12]},
 				RefColumns: []*schema.Column{LocationsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -1084,7 +1086,7 @@ var (
 			{
 				Name:    "nodes_location_name_key",
 				Unique:  true,
-				Columns: []*schema.Column{NodesColumns[11], NodesColumns[1]},
+				Columns: []*schema.Column{NodesColumns[12], NodesColumns[1]},
 			},
 		},
 	}

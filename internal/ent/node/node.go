@@ -22,6 +22,8 @@ const (
 	FieldEnabled = "enabled"
 	// FieldDiskStorageOverride holds the string denoting the disk_storage_override field in the database.
 	FieldDiskStorageOverride = "disk_storage_override"
+	// FieldMemoryLimitPercent holds the string denoting the memory_limit_percent field in the database.
+	FieldMemoryLimitPercent = "memory_limit_percent"
 	// FieldStatus holds the string denoting the status field in the database.
 	FieldStatus = "status"
 	// FieldMaxcpu holds the string denoting the maxcpu field in the database.
@@ -56,6 +58,7 @@ var Columns = []string{
 	FieldName,
 	FieldEnabled,
 	FieldDiskStorageOverride,
+	FieldMemoryLimitPercent,
 	FieldStatus,
 	FieldMaxcpu,
 	FieldMaxmem,
@@ -80,6 +83,8 @@ var (
 	DefaultEnabled bool
 	// DefaultDiskStorageOverride holds the default value on creation for the "disk_storage_override" field.
 	DefaultDiskStorageOverride string
+	// DefaultMemoryLimitPercent holds the default value on creation for the "memory_limit_percent" field.
+	DefaultMemoryLimitPercent int
 	// DefaultStatus holds the default value on creation for the "status" field.
 	DefaultStatus string
 	// DefaultMaxcpu holds the default value on creation for the "maxcpu" field.
@@ -124,6 +129,11 @@ func ByEnabled(opts ...sql.OrderTermOption) OrderOption {
 // ByDiskStorageOverride orders the results by the disk_storage_override field.
 func ByDiskStorageOverride(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldDiskStorageOverride, opts...).ToFunc()
+}
+
+// ByMemoryLimitPercent orders the results by the memory_limit_percent field.
+func ByMemoryLimitPercent(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldMemoryLimitPercent, opts...).ToFunc()
 }
 
 // ByStatus orders the results by the status field.

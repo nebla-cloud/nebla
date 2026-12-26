@@ -71,9 +71,11 @@ type Location struct {
 	PasswordResetOK bool
 	// SnapshotStorage "" means each node's disk storage.
 	SnapshotStorage string
-	Nodes           []Node
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// PlacementStrategy is "spread" or "fill".
+	PlacementStrategy string
+	Nodes             []Node
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
 // LocationRef is the member-facing reference to a location.
@@ -95,11 +97,13 @@ type Node struct {
 	Status              string
 	Enabled             bool
 	DiskStorageOverride string
-	MaxCPU              int
-	MaxMem              int64
-	CPU                 float64
-	Mem                 int64
-	UpdatedAt           time.Time
+	// MemoryLimitPercent caps the memory promised to servers here; 0 means no limit.
+	MemoryLimitPercent int
+	MaxCPU             int
+	MaxMem             int64
+	CPU                float64
+	Mem                int64
+	UpdatedAt          time.Time
 }
 
 // DiskStorage is the storage new disks on n go to.
@@ -141,13 +145,15 @@ type NodeUpdate struct {
 	Enabled *bool
 	// DiskStorageOverride "" clears the override.
 	DiskStorageOverride *string
+	// MemoryLimitPercent 0 removes the limit.
+	MemoryLimitPercent *int
 }
 
 var nameRE = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 
 func toNode(n *ent.Node) Node {
 	return Node{ID: n.ID, LocationID: n.LocationID, Name: n.Name, Status: n.Status, Enabled: n.Enabled,
-		DiskStorageOverride: n.DiskStorageOverride, MaxCPU: n.Maxcpu, MaxMem: n.Maxmem, CPU: n.CPU, Mem: n.Mem, UpdatedAt: n.UpdatedAt}
+		DiskStorageOverride: n.DiskStorageOverride, MemoryLimitPercent: n.MemoryLimitPercent, MaxCPU: n.Maxcpu, MaxMem: n.Maxmem, CPU: n.CPU, Mem: n.Mem, UpdatedAt: n.UpdatedAt}
 }
 
 func toLocation(l *ent.Location) Location {
@@ -156,8 +162,8 @@ func toLocation(l *ent.Location) Location {
 		DiskStorage: l.DiskStorage, ISOStorage: l.IsoStorage, ImportStorage: l.ImportStorage,
 		FirewallEnabled: l.FirewallEnabled, VolumeStorage: l.VolumeStorage, VolumeStorageOK: l.VolumeStorageOk,
 		BackupStorage: l.BackupStorage, BackupStorageOK: l.BackupStorageOk, PasswordResetOK: l.PasswordResetOk, BackupWindowStart: l.BackupWindowStart, BackupWindowEnd: l.BackupWindowEnd,
-		SnapshotStorage: l.SnapshotStorage,
-		Nodes:           []Node{}, CreatedAt: l.CreatedAt, UpdatedAt: l.UpdatedAt}
+		SnapshotStorage: l.SnapshotStorage, PlacementStrategy: l.PlacementStrategy,
+		Nodes: []Node{}, CreatedAt: l.CreatedAt, UpdatedAt: l.UpdatedAt}
 	for _, n := range l.Edges.Nodes {
 		out.Nodes = append(out.Nodes, toNode(n))
 	}
@@ -895,8 +901,32 @@ func (s *Service) Nodes(ctx context.Context, locationID int64) ([]Node, error) {
 	return out, nil
 }
 
-// UpdateNode toggles a node or sets its disk storage override, which must hold images on that node.
+// SetPlacementStrategy chooses how the location picks a node for new servers: "spread" or "fill".
+func (s *Service) SetPlacementStrategy(ctx context.Context, id int64, strategy string) (Location, error) {
+	if strategy != "spread" && strategy != "fill" {
+		return Location{}, invalid("strategy must be spread or fill")
+	}
+	err := s.withTx(ctx, func(tx *ent.Client) error {
+		old, err := tx.Location.Query().Where(location.ID(id)).ForUpdate().Only(ctx)
+		if err != nil {
+			return notFound(err)
+		}
+		if err := tx.Location.UpdateOneID(id).SetPlacementStrategy(strategy).Exec(ctx); err != nil {
+			return err
+		}
+		return record(ctx, tx, audit.LocationUpdate, "location", id, old.Name, audit.Diff("placement_strategy", old.PlacementStrategy, strategy))
+	})
+	if err != nil {
+		return Location{}, err
+	}
+	return s.GetLocation(ctx, id)
+}
+
+// UpdateNode toggles a node, sets its memory limit or sets its disk storage override, which must hold images on that node.
 func (s *Service) UpdateNode(ctx context.Context, locationID, nodeID int64, in NodeUpdate) (Node, error) {
+	if l := in.MemoryLimitPercent; l != nil && *l != 0 && (*l < 10 || *l > 400) {
+		return Node{}, invalid("memory limit must be between 10 and 400 percent")
+	}
 	n, err := s.db.Node.Query().Where(node.ID(nodeID), node.LocationID(locationID)).Only(ctx)
 	if err != nil {
 		return Node{}, notFound(err)
@@ -911,7 +941,7 @@ func (s *Service) UpdateNode(ctx context.Context, locationID, nodeID int64, in N
 		in.DiskStorageOverride = &st
 	}
 	old, n, err := s.updateNode(ctx, locationID, nodeID, func(u *ent.NodeUpdateOne) {
-		u.SetNillableEnabled(in.Enabled).SetNillableDiskStorageOverride(in.DiskStorageOverride)
+		u.SetNillableEnabled(in.Enabled).SetNillableDiskStorageOverride(in.DiskStorageOverride).SetNillableMemoryLimitPercent(in.MemoryLimitPercent)
 	})
 	if err != nil {
 		return Node{}, err

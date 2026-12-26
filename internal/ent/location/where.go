@@ -165,6 +165,11 @@ func SnapshotStorage(v string) predicate.Location {
 	return predicate.Location(sql.FieldEQ(FieldSnapshotStorage, v))
 }
 
+// PlacementStrategy applies equality check predicate on the "placement_strategy" field. It's identical to PlacementStrategyEQ.
+func PlacementStrategy(v string) predicate.Location {
+	return predicate.Location(sql.FieldEQ(FieldPlacementStrategy, v))
+}
+
 // CreatedAt applies equality check predicate on the "created_at" field. It's identical to CreatedAtEQ.
 func CreatedAt(v time.Time) predicate.Location {
 	return predicate.Location(sql.FieldEQ(FieldCreatedAt, v))
@@ -1218,6 +1223,71 @@ func SnapshotStorageEqualFold(v string) predicate.Location {
 // SnapshotStorageContainsFold applies the ContainsFold predicate on the "snapshot_storage" field.
 func SnapshotStorageContainsFold(v string) predicate.Location {
 	return predicate.Location(sql.FieldContainsFold(FieldSnapshotStorage, v))
+}
+
+// PlacementStrategyEQ applies the EQ predicate on the "placement_strategy" field.
+func PlacementStrategyEQ(v string) predicate.Location {
+	return predicate.Location(sql.FieldEQ(FieldPlacementStrategy, v))
+}
+
+// PlacementStrategyNEQ applies the NEQ predicate on the "placement_strategy" field.
+func PlacementStrategyNEQ(v string) predicate.Location {
+	return predicate.Location(sql.FieldNEQ(FieldPlacementStrategy, v))
+}
+
+// PlacementStrategyIn applies the In predicate on the "placement_strategy" field.
+func PlacementStrategyIn(vs ...string) predicate.Location {
+	return predicate.Location(sql.FieldIn(FieldPlacementStrategy, vs...))
+}
+
+// PlacementStrategyNotIn applies the NotIn predicate on the "placement_strategy" field.
+func PlacementStrategyNotIn(vs ...string) predicate.Location {
+	return predicate.Location(sql.FieldNotIn(FieldPlacementStrategy, vs...))
+}
+
+// PlacementStrategyGT applies the GT predicate on the "placement_strategy" field.
+func PlacementStrategyGT(v string) predicate.Location {
+	return predicate.Location(sql.FieldGT(FieldPlacementStrategy, v))
+}
+
+// PlacementStrategyGTE applies the GTE predicate on the "placement_strategy" field.
+func PlacementStrategyGTE(v string) predicate.Location {
+	return predicate.Location(sql.FieldGTE(FieldPlacementStrategy, v))
+}
+
+// PlacementStrategyLT applies the LT predicate on the "placement_strategy" field.
+func PlacementStrategyLT(v string) predicate.Location {
+	return predicate.Location(sql.FieldLT(FieldPlacementStrategy, v))
+}
+
+// PlacementStrategyLTE applies the LTE predicate on the "placement_strategy" field.
+func PlacementStrategyLTE(v string) predicate.Location {
+	return predicate.Location(sql.FieldLTE(FieldPlacementStrategy, v))
+}
+
+// PlacementStrategyContains applies the Contains predicate on the "placement_strategy" field.
+func PlacementStrategyContains(v string) predicate.Location {
+	return predicate.Location(sql.FieldContains(FieldPlacementStrategy, v))
+}
+
+// PlacementStrategyHasPrefix applies the HasPrefix predicate on the "placement_strategy" field.
+func PlacementStrategyHasPrefix(v string) predicate.Location {
+	return predicate.Location(sql.FieldHasPrefix(FieldPlacementStrategy, v))
+}
+
+// PlacementStrategyHasSuffix applies the HasSuffix predicate on the "placement_strategy" field.
+func PlacementStrategyHasSuffix(v string) predicate.Location {
+	return predicate.Location(sql.FieldHasSuffix(FieldPlacementStrategy, v))
+}
+
+// PlacementStrategyEqualFold applies the EqualFold predicate on the "placement_strategy" field.
+func PlacementStrategyEqualFold(v string) predicate.Location {
+	return predicate.Location(sql.FieldEqualFold(FieldPlacementStrategy, v))
+}
+
+// PlacementStrategyContainsFold applies the ContainsFold predicate on the "placement_strategy" field.
+func PlacementStrategyContainsFold(v string) predicate.Location {
+	return predicate.Location(sql.FieldContainsFold(FieldPlacementStrategy, v))
 }
 
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.

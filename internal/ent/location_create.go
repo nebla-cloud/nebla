@@ -286,6 +286,20 @@ func (_c *LocationCreate) SetNillableSnapshotStorage(v *string) *LocationCreate 
 	return _c
 }
 
+// SetPlacementStrategy sets the "placement_strategy" field.
+func (_c *LocationCreate) SetPlacementStrategy(v string) *LocationCreate {
+	_c.mutation.SetPlacementStrategy(v)
+	return _c
+}
+
+// SetNillablePlacementStrategy sets the "placement_strategy" field if the given value is not nil.
+func (_c *LocationCreate) SetNillablePlacementStrategy(v *string) *LocationCreate {
+	if v != nil {
+		_c.SetPlacementStrategy(*v)
+	}
+	return _c
+}
+
 // SetCreatedAt sets the "created_at" field.
 func (_c *LocationCreate) SetCreatedAt(v time.Time) *LocationCreate {
 	_c.mutation.SetCreatedAt(v)
@@ -471,6 +485,10 @@ func (_c *LocationCreate) defaults() {
 		v := location.DefaultSnapshotStorage
 		_c.mutation.SetSnapshotStorage(v)
 	}
+	if _, ok := _c.mutation.PlacementStrategy(); !ok {
+		v := location.DefaultPlacementStrategy
+		_c.mutation.SetPlacementStrategy(v)
+	}
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		v := location.DefaultCreatedAt()
 		_c.mutation.SetCreatedAt(v)
@@ -542,6 +560,9 @@ func (_c *LocationCreate) check() error {
 	}
 	if _, ok := _c.mutation.SnapshotStorage(); !ok {
 		return &ValidationError{Name: "snapshot_storage", err: errors.New(`ent: missing required field "Location.snapshot_storage"`)}
+	}
+	if _, ok := _c.mutation.PlacementStrategy(); !ok {
+		return &ValidationError{Name: "placement_strategy", err: errors.New(`ent: missing required field "Location.placement_strategy"`)}
 	}
 	return nil
 }
@@ -663,6 +684,10 @@ func (_c *LocationCreate) createSpec() (*Location, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.SnapshotStorage(); ok {
 		_spec.SetField(location.FieldSnapshotStorage, field.TypeString, value)
 		_node.SnapshotStorage = value
+	}
+	if value, ok := _c.mutation.PlacementStrategy(); ok {
+		_spec.SetField(location.FieldPlacementStrategy, field.TypeString, value)
+		_node.PlacementStrategy = value
 	}
 	if value, ok := _c.mutation.CreatedAt(); ok {
 		_spec.SetField(location.FieldCreatedAt, field.TypeTime, value)
@@ -1076,6 +1101,18 @@ func (u *LocationUpsert) UpdateSnapshotStorage() *LocationUpsert {
 	return u
 }
 
+// SetPlacementStrategy sets the "placement_strategy" field.
+func (u *LocationUpsert) SetPlacementStrategy(v string) *LocationUpsert {
+	u.Set(location.FieldPlacementStrategy, v)
+	return u
+}
+
+// UpdatePlacementStrategy sets the "placement_strategy" field to the value that was provided on create.
+func (u *LocationUpsert) UpdatePlacementStrategy() *LocationUpsert {
+	u.SetExcluded(location.FieldPlacementStrategy)
+	return u
+}
+
 // SetUpdatedAt sets the "updated_at" field.
 func (u *LocationUpsert) SetUpdatedAt(v time.Time) *LocationUpsert {
 	u.Set(location.FieldUpdatedAt, v)
@@ -1472,6 +1509,20 @@ func (u *LocationUpsertOne) SetSnapshotStorage(v string) *LocationUpsertOne {
 func (u *LocationUpsertOne) UpdateSnapshotStorage() *LocationUpsertOne {
 	return u.Update(func(s *LocationUpsert) {
 		s.UpdateSnapshotStorage()
+	})
+}
+
+// SetPlacementStrategy sets the "placement_strategy" field.
+func (u *LocationUpsertOne) SetPlacementStrategy(v string) *LocationUpsertOne {
+	return u.Update(func(s *LocationUpsert) {
+		s.SetPlacementStrategy(v)
+	})
+}
+
+// UpdatePlacementStrategy sets the "placement_strategy" field to the value that was provided on create.
+func (u *LocationUpsertOne) UpdatePlacementStrategy() *LocationUpsertOne {
+	return u.Update(func(s *LocationUpsert) {
+		s.UpdatePlacementStrategy()
 	})
 }
 
@@ -2039,6 +2090,20 @@ func (u *LocationUpsertBulk) SetSnapshotStorage(v string) *LocationUpsertBulk {
 func (u *LocationUpsertBulk) UpdateSnapshotStorage() *LocationUpsertBulk {
 	return u.Update(func(s *LocationUpsert) {
 		s.UpdateSnapshotStorage()
+	})
+}
+
+// SetPlacementStrategy sets the "placement_strategy" field.
+func (u *LocationUpsertBulk) SetPlacementStrategy(v string) *LocationUpsertBulk {
+	return u.Update(func(s *LocationUpsert) {
+		s.SetPlacementStrategy(v)
+	})
+}
+
+// UpdatePlacementStrategy sets the "placement_strategy" field to the value that was provided on create.
+func (u *LocationUpsertBulk) UpdatePlacementStrategy() *LocationUpsertBulk {
+	return u.Update(func(s *LocationUpsert) {
+		s.UpdatePlacementStrategy()
 	})
 }
 

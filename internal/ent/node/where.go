@@ -75,6 +75,11 @@ func DiskStorageOverride(v string) predicate.Node {
 	return predicate.Node(sql.FieldEQ(FieldDiskStorageOverride, v))
 }
 
+// MemoryLimitPercent applies equality check predicate on the "memory_limit_percent" field. It's identical to MemoryLimitPercentEQ.
+func MemoryLimitPercent(v int) predicate.Node {
+	return predicate.Node(sql.FieldEQ(FieldMemoryLimitPercent, v))
+}
+
 // Status applies equality check predicate on the "status" field. It's identical to StatusEQ.
 func Status(v string) predicate.Node {
 	return predicate.Node(sql.FieldEQ(FieldStatus, v))
@@ -268,6 +273,46 @@ func DiskStorageOverrideEqualFold(v string) predicate.Node {
 // DiskStorageOverrideContainsFold applies the ContainsFold predicate on the "disk_storage_override" field.
 func DiskStorageOverrideContainsFold(v string) predicate.Node {
 	return predicate.Node(sql.FieldContainsFold(FieldDiskStorageOverride, v))
+}
+
+// MemoryLimitPercentEQ applies the EQ predicate on the "memory_limit_percent" field.
+func MemoryLimitPercentEQ(v int) predicate.Node {
+	return predicate.Node(sql.FieldEQ(FieldMemoryLimitPercent, v))
+}
+
+// MemoryLimitPercentNEQ applies the NEQ predicate on the "memory_limit_percent" field.
+func MemoryLimitPercentNEQ(v int) predicate.Node {
+	return predicate.Node(sql.FieldNEQ(FieldMemoryLimitPercent, v))
+}
+
+// MemoryLimitPercentIn applies the In predicate on the "memory_limit_percent" field.
+func MemoryLimitPercentIn(vs ...int) predicate.Node {
+	return predicate.Node(sql.FieldIn(FieldMemoryLimitPercent, vs...))
+}
+
+// MemoryLimitPercentNotIn applies the NotIn predicate on the "memory_limit_percent" field.
+func MemoryLimitPercentNotIn(vs ...int) predicate.Node {
+	return predicate.Node(sql.FieldNotIn(FieldMemoryLimitPercent, vs...))
+}
+
+// MemoryLimitPercentGT applies the GT predicate on the "memory_limit_percent" field.
+func MemoryLimitPercentGT(v int) predicate.Node {
+	return predicate.Node(sql.FieldGT(FieldMemoryLimitPercent, v))
+}
+
+// MemoryLimitPercentGTE applies the GTE predicate on the "memory_limit_percent" field.
+func MemoryLimitPercentGTE(v int) predicate.Node {
+	return predicate.Node(sql.FieldGTE(FieldMemoryLimitPercent, v))
+}
+
+// MemoryLimitPercentLT applies the LT predicate on the "memory_limit_percent" field.
+func MemoryLimitPercentLT(v int) predicate.Node {
+	return predicate.Node(sql.FieldLT(FieldMemoryLimitPercent, v))
+}
+
+// MemoryLimitPercentLTE applies the LTE predicate on the "memory_limit_percent" field.
+func MemoryLimitPercentLTE(v int) predicate.Node {
+	return predicate.Node(sql.FieldLTE(FieldMemoryLimitPercent, v))
 }
 
 // StatusEQ applies the EQ predicate on the "status" field.

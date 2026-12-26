@@ -58,6 +58,8 @@ const (
 	FieldSdnAuditOk = "sdn_audit_ok"
 	// FieldSnapshotStorage holds the string denoting the snapshot_storage field in the database.
 	FieldSnapshotStorage = "snapshot_storage"
+	// FieldPlacementStrategy holds the string denoting the placement_strategy field in the database.
+	FieldPlacementStrategy = "placement_strategy"
 	// FieldCreatedAt holds the string denoting the created_at field in the database.
 	FieldCreatedAt = "created_at"
 	// FieldUpdatedAt holds the string denoting the updated_at field in the database.
@@ -125,6 +127,7 @@ var Columns = []string{
 	FieldVnetPrefix,
 	FieldSdnAuditOk,
 	FieldSnapshotStorage,
+	FieldPlacementStrategy,
 	FieldCreatedAt,
 	FieldUpdatedAt,
 }
@@ -174,6 +177,8 @@ var (
 	DefaultSdnAuditOk bool
 	// DefaultSnapshotStorage holds the default value on creation for the "snapshot_storage" field.
 	DefaultSnapshotStorage string
+	// DefaultPlacementStrategy holds the default value on creation for the "placement_strategy" field.
+	DefaultPlacementStrategy string
 	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
 	DefaultCreatedAt func() time.Time
 	// DefaultUpdatedAt holds the default value on creation for the "updated_at" field.
@@ -293,6 +298,11 @@ func BySdnAuditOk(opts ...sql.OrderTermOption) OrderOption {
 // BySnapshotStorage orders the results by the snapshot_storage field.
 func BySnapshotStorage(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldSnapshotStorage, opts...).ToFunc()
+}
+
+// ByPlacementStrategy orders the results by the placement_strategy field.
+func ByPlacementStrategy(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPlacementStrategy, opts...).ToFunc()
 }
 
 // ByCreatedAt orders the results by the created_at field.

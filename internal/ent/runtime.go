@@ -307,12 +307,16 @@ func init() {
 	locationDescSnapshotStorage := locationFields[22].Descriptor()
 	// location.DefaultSnapshotStorage holds the default value on creation for the snapshot_storage field.
 	location.DefaultSnapshotStorage = locationDescSnapshotStorage.Default.(string)
+	// locationDescPlacementStrategy is the schema descriptor for placement_strategy field.
+	locationDescPlacementStrategy := locationFields[23].Descriptor()
+	// location.DefaultPlacementStrategy holds the default value on creation for the placement_strategy field.
+	location.DefaultPlacementStrategy = locationDescPlacementStrategy.Default.(string)
 	// locationDescCreatedAt is the schema descriptor for created_at field.
-	locationDescCreatedAt := locationFields[23].Descriptor()
+	locationDescCreatedAt := locationFields[24].Descriptor()
 	// location.DefaultCreatedAt holds the default value on creation for the created_at field.
 	location.DefaultCreatedAt = locationDescCreatedAt.Default.(func() time.Time)
 	// locationDescUpdatedAt is the schema descriptor for updated_at field.
-	locationDescUpdatedAt := locationFields[24].Descriptor()
+	locationDescUpdatedAt := locationFields[25].Descriptor()
 	// location.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	location.DefaultUpdatedAt = locationDescUpdatedAt.Default.(func() time.Time)
 	// location.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
@@ -347,32 +351,36 @@ func init() {
 	nodeDescDiskStorageOverride := nodeFields[4].Descriptor()
 	// node.DefaultDiskStorageOverride holds the default value on creation for the disk_storage_override field.
 	node.DefaultDiskStorageOverride = nodeDescDiskStorageOverride.Default.(string)
+	// nodeDescMemoryLimitPercent is the schema descriptor for memory_limit_percent field.
+	nodeDescMemoryLimitPercent := nodeFields[5].Descriptor()
+	// node.DefaultMemoryLimitPercent holds the default value on creation for the memory_limit_percent field.
+	node.DefaultMemoryLimitPercent = nodeDescMemoryLimitPercent.Default.(int)
 	// nodeDescStatus is the schema descriptor for status field.
-	nodeDescStatus := nodeFields[5].Descriptor()
+	nodeDescStatus := nodeFields[6].Descriptor()
 	// node.DefaultStatus holds the default value on creation for the status field.
 	node.DefaultStatus = nodeDescStatus.Default.(string)
 	// nodeDescMaxcpu is the schema descriptor for maxcpu field.
-	nodeDescMaxcpu := nodeFields[6].Descriptor()
+	nodeDescMaxcpu := nodeFields[7].Descriptor()
 	// node.DefaultMaxcpu holds the default value on creation for the maxcpu field.
 	node.DefaultMaxcpu = nodeDescMaxcpu.Default.(int)
 	// nodeDescMaxmem is the schema descriptor for maxmem field.
-	nodeDescMaxmem := nodeFields[7].Descriptor()
+	nodeDescMaxmem := nodeFields[8].Descriptor()
 	// node.DefaultMaxmem holds the default value on creation for the maxmem field.
 	node.DefaultMaxmem = nodeDescMaxmem.Default.(int64)
 	// nodeDescCPU is the schema descriptor for cpu field.
-	nodeDescCPU := nodeFields[8].Descriptor()
+	nodeDescCPU := nodeFields[9].Descriptor()
 	// node.DefaultCPU holds the default value on creation for the cpu field.
 	node.DefaultCPU = nodeDescCPU.Default.(float64)
 	// nodeDescMem is the schema descriptor for mem field.
-	nodeDescMem := nodeFields[9].Descriptor()
+	nodeDescMem := nodeFields[10].Descriptor()
 	// node.DefaultMem holds the default value on creation for the mem field.
 	node.DefaultMem = nodeDescMem.Default.(int64)
 	// nodeDescCreatedAt is the schema descriptor for created_at field.
-	nodeDescCreatedAt := nodeFields[10].Descriptor()
+	nodeDescCreatedAt := nodeFields[11].Descriptor()
 	// node.DefaultCreatedAt holds the default value on creation for the created_at field.
 	node.DefaultCreatedAt = nodeDescCreatedAt.Default.(func() time.Time)
 	// nodeDescUpdatedAt is the schema descriptor for updated_at field.
-	nodeDescUpdatedAt := nodeFields[11].Descriptor()
+	nodeDescUpdatedAt := nodeFields[12].Descriptor()
 	// node.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	node.DefaultUpdatedAt = nodeDescUpdatedAt.Default.(func() time.Time)
 	// node.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.

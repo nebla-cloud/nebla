@@ -34,6 +34,8 @@ func (Node) Fields() []ent.Field {
 		field.Text("name").Immutable(),
 		field.Bool("enabled").Default(true),
 		field.Text("disk_storage_override").Default(""),
+		// memory_limit_percent caps the memory promised to servers here; 0 means no limit.
+		field.Int("memory_limit_percent").Default(0),
 		field.Text("status").Default(""),
 		field.Int("maxcpu").Default(0),
 		field.Int64("maxmem").Default(0),

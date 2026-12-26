@@ -57,6 +57,27 @@ func (_u *NodeUpdate) SetNillableDiskStorageOverride(v *string) *NodeUpdate {
 	return _u
 }
 
+// SetMemoryLimitPercent sets the "memory_limit_percent" field.
+func (_u *NodeUpdate) SetMemoryLimitPercent(v int) *NodeUpdate {
+	_u.mutation.ResetMemoryLimitPercent()
+	_u.mutation.SetMemoryLimitPercent(v)
+	return _u
+}
+
+// SetNillableMemoryLimitPercent sets the "memory_limit_percent" field if the given value is not nil.
+func (_u *NodeUpdate) SetNillableMemoryLimitPercent(v *int) *NodeUpdate {
+	if v != nil {
+		_u.SetMemoryLimitPercent(*v)
+	}
+	return _u
+}
+
+// AddMemoryLimitPercent adds value to the "memory_limit_percent" field.
+func (_u *NodeUpdate) AddMemoryLimitPercent(v int) *NodeUpdate {
+	_u.mutation.AddMemoryLimitPercent(v)
+	return _u
+}
+
 // SetStatus sets the "status" field.
 func (_u *NodeUpdate) SetStatus(v string) *NodeUpdate {
 	_u.mutation.SetStatus(v)
@@ -234,6 +255,12 @@ func (_u *NodeUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.DiskStorageOverride(); ok {
 		_spec.SetField(node.FieldDiskStorageOverride, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.MemoryLimitPercent(); ok {
+		_spec.SetField(node.FieldMemoryLimitPercent, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedMemoryLimitPercent(); ok {
+		_spec.AddField(node.FieldMemoryLimitPercent, field.TypeInt, value)
+	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(node.FieldStatus, field.TypeString, value)
 	}
@@ -311,6 +338,27 @@ func (_u *NodeUpdateOne) SetNillableDiskStorageOverride(v *string) *NodeUpdateOn
 	if v != nil {
 		_u.SetDiskStorageOverride(*v)
 	}
+	return _u
+}
+
+// SetMemoryLimitPercent sets the "memory_limit_percent" field.
+func (_u *NodeUpdateOne) SetMemoryLimitPercent(v int) *NodeUpdateOne {
+	_u.mutation.ResetMemoryLimitPercent()
+	_u.mutation.SetMemoryLimitPercent(v)
+	return _u
+}
+
+// SetNillableMemoryLimitPercent sets the "memory_limit_percent" field if the given value is not nil.
+func (_u *NodeUpdateOne) SetNillableMemoryLimitPercent(v *int) *NodeUpdateOne {
+	if v != nil {
+		_u.SetMemoryLimitPercent(*v)
+	}
+	return _u
+}
+
+// AddMemoryLimitPercent adds value to the "memory_limit_percent" field.
+func (_u *NodeUpdateOne) AddMemoryLimitPercent(v int) *NodeUpdateOne {
+	_u.mutation.AddMemoryLimitPercent(v)
 	return _u
 }
 
@@ -520,6 +568,12 @@ func (_u *NodeUpdateOne) sqlSave(ctx context.Context) (_node *Node, err error) {
 	}
 	if value, ok := _u.mutation.DiskStorageOverride(); ok {
 		_spec.SetField(node.FieldDiskStorageOverride, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.MemoryLimitPercent(); ok {
+		_spec.SetField(node.FieldMemoryLimitPercent, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedMemoryLimitPercent(); ok {
+		_spec.AddField(node.FieldMemoryLimitPercent, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(node.FieldStatus, field.TypeString, value)

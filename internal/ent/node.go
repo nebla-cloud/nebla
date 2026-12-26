@@ -26,6 +26,8 @@ type Node struct {
 	Enabled bool `json:"enabled,omitempty"`
 	// DiskStorageOverride holds the value of the "disk_storage_override" field.
 	DiskStorageOverride string `json:"disk_storage_override,omitempty"`
+	// MemoryLimitPercent holds the value of the "memory_limit_percent" field.
+	MemoryLimitPercent int `json:"memory_limit_percent,omitempty"`
 	// Status holds the value of the "status" field.
 	Status string `json:"status,omitempty"`
 	// Maxcpu holds the value of the "maxcpu" field.
@@ -75,7 +77,7 @@ func (*Node) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case node.FieldCPU:
 			values[i] = new(sql.NullFloat64)
-		case node.FieldID, node.FieldLocationID, node.FieldMaxcpu, node.FieldMaxmem, node.FieldMem:
+		case node.FieldID, node.FieldLocationID, node.FieldMemoryLimitPercent, node.FieldMaxcpu, node.FieldMaxmem, node.FieldMem:
 			values[i] = new(sql.NullInt64)
 		case node.FieldName, node.FieldDiskStorageOverride, node.FieldStatus:
 			values[i] = new(sql.NullString)
@@ -125,6 +127,12 @@ func (_m *Node) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field disk_storage_override", values[i])
 			} else if value.Valid {
 				_m.DiskStorageOverride = value.String
+			}
+		case node.FieldMemoryLimitPercent:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field memory_limit_percent", values[i])
+			} else if value.Valid {
+				_m.MemoryLimitPercent = int(value.Int64)
 			}
 		case node.FieldStatus:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -220,6 +228,9 @@ func (_m *Node) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("disk_storage_override=")
 	builder.WriteString(_m.DiskStorageOverride)
+	builder.WriteString(", ")
+	builder.WriteString("memory_limit_percent=")
+	builder.WriteString(fmt.Sprintf("%v", _m.MemoryLimitPercent))
 	builder.WriteString(", ")
 	builder.WriteString("status=")
 	builder.WriteString(_m.Status)

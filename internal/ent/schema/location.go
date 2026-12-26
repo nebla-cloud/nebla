@@ -60,6 +60,8 @@ func (Location) Fields() []ent.Field {
 		field.Bool("sdn_audit_ok").Default(false),
 		// snapshot_storage "" means each node's effective disk storage.
 		field.Text("snapshot_storage").Default(""),
+		// placement_strategy is "spread" or "fill".
+		field.Text("placement_strategy").Default("spread"),
 		createdAt(),
 		field.Time("updated_at").Default(time.Now).UpdateDefault(time.Now).
 			Annotations(entsql.DefaultExpr("now()")),

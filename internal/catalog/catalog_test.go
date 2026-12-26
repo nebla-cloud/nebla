@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/node"
@@ -925,4 +926,77 @@ func TestLocationRefreshSetsPasswordResetOK(t *testing.T) {
 	got, err := svc.GetLocation(ctx, loc.ID)
 	require.NoError(t, err)
 	require.True(t, got.PasswordResetOK)
+}
+
+// lastEntry is the newest audit entry for event.
+func lastEntry(t *testing.T, client *ent.Client, event string) *ent.AuditEntry {
+	t.Helper()
+	all, err := client.AuditEntry.Query().Order(ent.Desc("id")).All(context.Background())
+	require.NoError(t, err)
+	for _, e := range all {
+		if e.Event == event {
+			return e
+		}
+	}
+	t.Fatalf("no %s entry", event)
+	return nil
+}
+
+func TestSetPlacementStrategy(t *testing.T) {
+	ctx := context.Background()
+	svc, pv, client := setup(t)
+	loc, err := svc.CreateLocation(ctx, testutil.LocationInput(pv, "eu-1"))
+	require.NoError(t, err)
+	require.Equal(t, "spread", loc.PlacementStrategy)
+
+	got, err := svc.SetPlacementStrategy(ctx, loc.ID, "fill")
+	require.NoError(t, err)
+	require.Equal(t, "fill", got.PlacementStrategy)
+	require.Len(t, got.Nodes, len(loc.Nodes))
+	e := lastEntry(t, client, "location.update")
+	require.Equal(t, audit.Diff("placement_strategy", "spread", "fill"), e.Changes)
+
+	_, err = svc.UpdateLocation(ctx, loc.ID, testutil.LocationInput(pv, "eu-1"))
+	require.NoError(t, err)
+	got, err = svc.GetLocation(ctx, loc.ID)
+	require.NoError(t, err)
+	require.Equal(t, "fill", got.PlacementStrategy, "other edits keep it")
+
+	_, err = svc.SetPlacementStrategy(ctx, loc.ID, "other")
+	requireCode(t, err, 422, "invalid_input")
+	_, err = svc.SetPlacementStrategy(ctx, 999, "fill")
+	requireCode(t, err, 404, "not_found")
+}
+
+func TestUpdateNodeMemoryLimit(t *testing.T) {
+	ctx := context.Background()
+	svc, pv, client := setup(t)
+	loc, err := svc.CreateLocation(ctx, testutil.LocationInput(pv, "eu-1"))
+	require.NoError(t, err)
+	id := loc.Nodes[0].ID
+	require.Zero(t, loc.Nodes[0].MemoryLimitPercent)
+	set := func(v *int) (catalog.Node, error) {
+		return svc.UpdateNode(ctx, loc.ID, id, catalog.NodeUpdate{MemoryLimitPercent: v})
+	}
+
+	n, err := set(new(90))
+	require.NoError(t, err)
+	require.Equal(t, 90, n.MemoryLimitPercent)
+	require.Equal(t, audit.Diff("memory_limit_percent", 0.0, 90.0), lastEntry(t, client, "node.update").Changes)
+	for _, bad := range []int{-1, 9, 401} {
+		_, err = set(new(bad))
+		requireCode(t, err, 422, "invalid_input")
+		require.ErrorContains(t, err, "memory limit must be between 10 and 400 percent")
+	}
+	n, err = svc.UpdateNode(ctx, loc.ID, id, catalog.NodeUpdate{Enabled: new(false)})
+	require.NoError(t, err)
+	require.Equal(t, 90, n.MemoryLimitPercent, "a nil field leaves it alone")
+	loc, err = svc.SyncNodes(ctx, loc.ID)
+	require.NoError(t, err)
+	require.Equal(t, 90, loc.Nodes[0].MemoryLimitPercent, "sync keeps it")
+	for _, edge := range []int{10, 400, 0} {
+		n, err = set(new(edge))
+		require.NoError(t, err)
+		require.Equal(t, edge, n.MemoryLimitPercent)
+	}
 }

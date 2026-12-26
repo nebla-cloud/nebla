@@ -20580,6 +20580,7 @@ type LocationMutation struct {
 	vnet_prefix            *string
 	sdn_audit_ok           *bool
 	snapshot_storage       *string
+	placement_strategy     *string
 	created_at             *time.Time
 	updated_at             *time.Time
 	clearedFields          map[string]struct{}
@@ -21562,6 +21563,42 @@ func (m *LocationMutation) ResetSnapshotStorage() {
 	m.snapshot_storage = nil
 }
 
+// SetPlacementStrategy sets the "placement_strategy" field.
+func (m *LocationMutation) SetPlacementStrategy(s string) {
+	m.placement_strategy = &s
+}
+
+// PlacementStrategy returns the value of the "placement_strategy" field in the mutation.
+func (m *LocationMutation) PlacementStrategy() (r string, exists bool) {
+	v := m.placement_strategy
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPlacementStrategy returns the old "placement_strategy" field's value of the Location entity.
+// If the Location object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LocationMutation) OldPlacementStrategy(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPlacementStrategy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPlacementStrategy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPlacementStrategy: %w", err)
+	}
+	return oldValue.PlacementStrategy, nil
+}
+
+// ResetPlacementStrategy resets all changes to the "placement_strategy" field.
+func (m *LocationMutation) ResetPlacementStrategy() {
+	m.placement_strategy = nil
+}
+
 // SetCreatedAt sets the "created_at" field.
 func (m *LocationMutation) SetCreatedAt(t time.Time) {
 	m.created_at = &t
@@ -21884,7 +21921,7 @@ func (m *LocationMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *LocationMutation) Fields() []string {
-	fields := make([]string, 0, 24)
+	fields := make([]string, 0, 25)
 	if m.name != nil {
 		fields = append(fields, location.FieldName)
 	}
@@ -21951,6 +21988,9 @@ func (m *LocationMutation) Fields() []string {
 	if m.snapshot_storage != nil {
 		fields = append(fields, location.FieldSnapshotStorage)
 	}
+	if m.placement_strategy != nil {
+		fields = append(fields, location.FieldPlacementStrategy)
+	}
 	if m.created_at != nil {
 		fields = append(fields, location.FieldCreatedAt)
 	}
@@ -22009,6 +22049,8 @@ func (m *LocationMutation) Field(name string) (ent.Value, bool) {
 		return m.SdnAuditOk()
 	case location.FieldSnapshotStorage:
 		return m.SnapshotStorage()
+	case location.FieldPlacementStrategy:
+		return m.PlacementStrategy()
 	case location.FieldCreatedAt:
 		return m.CreatedAt()
 	case location.FieldUpdatedAt:
@@ -22066,6 +22108,8 @@ func (m *LocationMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldSdnAuditOk(ctx)
 	case location.FieldSnapshotStorage:
 		return m.OldSnapshotStorage(ctx)
+	case location.FieldPlacementStrategy:
+		return m.OldPlacementStrategy(ctx)
 	case location.FieldCreatedAt:
 		return m.OldCreatedAt(ctx)
 	case location.FieldUpdatedAt:
@@ -22232,6 +22276,13 @@ func (m *LocationMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetSnapshotStorage(v)
+		return nil
+	case location.FieldPlacementStrategy:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPlacementStrategy(v)
 		return nil
 	case location.FieldCreatedAt:
 		v, ok := value.(time.Time)
@@ -22403,6 +22454,9 @@ func (m *LocationMutation) ResetField(name string) error {
 		return nil
 	case location.FieldSnapshotStorage:
 		m.ResetSnapshotStorage()
+		return nil
+	case location.FieldPlacementStrategy:
+		m.ResetPlacementStrategy()
 		return nil
 	case location.FieldCreatedAt:
 		m.ResetCreatedAt()
@@ -24386,29 +24440,31 @@ func (m *NetworkMutation) ResetEdge(name string) error {
 // NodeMutation represents an operation that mutates the Node nodes in the graph.
 type NodeMutation struct {
 	config
-	op                    Op
-	typ                   string
-	id                    *int64
-	name                  *string
-	enabled               *bool
-	disk_storage_override *string
-	status                *string
-	maxcpu                *int
-	addmaxcpu             *int
-	maxmem                *int64
-	addmaxmem             *int64
-	cpu                   *float64
-	addcpu                *float64
-	mem                   *int64
-	addmem                *int64
-	created_at            *time.Time
-	updated_at            *time.Time
-	clearedFields         map[string]struct{}
-	location              *int64
-	clearedlocation       bool
-	done                  bool
-	oldValue              func(context.Context) (*Node, error)
-	predicates            []predicate.Node
+	op                      Op
+	typ                     string
+	id                      *int64
+	name                    *string
+	enabled                 *bool
+	disk_storage_override   *string
+	memory_limit_percent    *int
+	addmemory_limit_percent *int
+	status                  *string
+	maxcpu                  *int
+	addmaxcpu               *int
+	maxmem                  *int64
+	addmaxmem               *int64
+	cpu                     *float64
+	addcpu                  *float64
+	mem                     *int64
+	addmem                  *int64
+	created_at              *time.Time
+	updated_at              *time.Time
+	clearedFields           map[string]struct{}
+	location                *int64
+	clearedlocation         bool
+	done                    bool
+	oldValue                func(context.Context) (*Node, error)
+	predicates              []predicate.Node
 }
 
 var _ ent.Mutation = (*NodeMutation)(nil)
@@ -24657,6 +24713,62 @@ func (m *NodeMutation) OldDiskStorageOverride(ctx context.Context) (v string, er
 // ResetDiskStorageOverride resets all changes to the "disk_storage_override" field.
 func (m *NodeMutation) ResetDiskStorageOverride() {
 	m.disk_storage_override = nil
+}
+
+// SetMemoryLimitPercent sets the "memory_limit_percent" field.
+func (m *NodeMutation) SetMemoryLimitPercent(i int) {
+	m.memory_limit_percent = &i
+	m.addmemory_limit_percent = nil
+}
+
+// MemoryLimitPercent returns the value of the "memory_limit_percent" field in the mutation.
+func (m *NodeMutation) MemoryLimitPercent() (r int, exists bool) {
+	v := m.memory_limit_percent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMemoryLimitPercent returns the old "memory_limit_percent" field's value of the Node entity.
+// If the Node object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NodeMutation) OldMemoryLimitPercent(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMemoryLimitPercent is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMemoryLimitPercent requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMemoryLimitPercent: %w", err)
+	}
+	return oldValue.MemoryLimitPercent, nil
+}
+
+// AddMemoryLimitPercent adds i to the "memory_limit_percent" field.
+func (m *NodeMutation) AddMemoryLimitPercent(i int) {
+	if m.addmemory_limit_percent != nil {
+		*m.addmemory_limit_percent += i
+	} else {
+		m.addmemory_limit_percent = &i
+	}
+}
+
+// AddedMemoryLimitPercent returns the value that was added to the "memory_limit_percent" field in this mutation.
+func (m *NodeMutation) AddedMemoryLimitPercent() (r int, exists bool) {
+	v := m.addmemory_limit_percent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetMemoryLimitPercent resets all changes to the "memory_limit_percent" field.
+func (m *NodeMutation) ResetMemoryLimitPercent() {
+	m.memory_limit_percent = nil
+	m.addmemory_limit_percent = nil
 }
 
 // SetStatus sets the "status" field.
@@ -25052,7 +25164,7 @@ func (m *NodeMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *NodeMutation) Fields() []string {
-	fields := make([]string, 0, 11)
+	fields := make([]string, 0, 12)
 	if m.location != nil {
 		fields = append(fields, node.FieldLocationID)
 	}
@@ -25064,6 +25176,9 @@ func (m *NodeMutation) Fields() []string {
 	}
 	if m.disk_storage_override != nil {
 		fields = append(fields, node.FieldDiskStorageOverride)
+	}
+	if m.memory_limit_percent != nil {
+		fields = append(fields, node.FieldMemoryLimitPercent)
 	}
 	if m.status != nil {
 		fields = append(fields, node.FieldStatus)
@@ -25102,6 +25217,8 @@ func (m *NodeMutation) Field(name string) (ent.Value, bool) {
 		return m.Enabled()
 	case node.FieldDiskStorageOverride:
 		return m.DiskStorageOverride()
+	case node.FieldMemoryLimitPercent:
+		return m.MemoryLimitPercent()
 	case node.FieldStatus:
 		return m.Status()
 	case node.FieldMaxcpu:
@@ -25133,6 +25250,8 @@ func (m *NodeMutation) OldField(ctx context.Context, name string) (ent.Value, er
 		return m.OldEnabled(ctx)
 	case node.FieldDiskStorageOverride:
 		return m.OldDiskStorageOverride(ctx)
+	case node.FieldMemoryLimitPercent:
+		return m.OldMemoryLimitPercent(ctx)
 	case node.FieldStatus:
 		return m.OldStatus(ctx)
 	case node.FieldMaxcpu:
@@ -25183,6 +25302,13 @@ func (m *NodeMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetDiskStorageOverride(v)
+		return nil
+	case node.FieldMemoryLimitPercent:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMemoryLimitPercent(v)
 		return nil
 	case node.FieldStatus:
 		v, ok := value.(string)
@@ -25241,6 +25367,9 @@ func (m *NodeMutation) SetField(name string, value ent.Value) error {
 // this mutation.
 func (m *NodeMutation) AddedFields() []string {
 	var fields []string
+	if m.addmemory_limit_percent != nil {
+		fields = append(fields, node.FieldMemoryLimitPercent)
+	}
 	if m.addmaxcpu != nil {
 		fields = append(fields, node.FieldMaxcpu)
 	}
@@ -25261,6 +25390,8 @@ func (m *NodeMutation) AddedFields() []string {
 // was not set, or was not defined in the schema.
 func (m *NodeMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
+	case node.FieldMemoryLimitPercent:
+		return m.AddedMemoryLimitPercent()
 	case node.FieldMaxcpu:
 		return m.AddedMaxcpu()
 	case node.FieldMaxmem:
@@ -25278,6 +25409,13 @@ func (m *NodeMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *NodeMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case node.FieldMemoryLimitPercent:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddMemoryLimitPercent(v)
+		return nil
 	case node.FieldMaxcpu:
 		v, ok := value.(int)
 		if !ok {
@@ -25344,6 +25482,9 @@ func (m *NodeMutation) ResetField(name string) error {
 		return nil
 	case node.FieldDiskStorageOverride:
 		m.ResetDiskStorageOverride()
+		return nil
+	case node.FieldMemoryLimitPercent:
+		m.ResetMemoryLimitPercent()
 		return nil
 	case node.FieldStatus:
 		m.ResetStatus()

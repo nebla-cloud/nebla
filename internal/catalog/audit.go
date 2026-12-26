@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 
 	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/ent"
@@ -148,8 +149,9 @@ func (s *Service) updateNode(ctx context.Context, locationID, nodeID int64, set 
 		}
 		return audit.Record(ctx, tx, audit.Entry{Event: audit.NodeUpdate,
 			Resources: []audit.Resource{{Type: "node", ID: n.ID, Name: n.Name}, {Type: "location", ID: locationID}},
-			Changes: append(audit.Diff("enabled", old.Enabled, n.Enabled),
-				audit.Diff("disk_storage_override", old.DiskStorageOverride, n.DiskStorageOverride)...)})
+			Changes: slices.Concat(audit.Diff("enabled", old.Enabled, n.Enabled),
+				audit.Diff("disk_storage_override", old.DiskStorageOverride, n.DiskStorageOverride),
+				audit.Diff("memory_limit_percent", old.MemoryLimitPercent, n.MemoryLimitPercent))})
 	})
 	return old, n, err
 }

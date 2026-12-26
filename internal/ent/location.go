@@ -61,6 +61,8 @@ type Location struct {
 	SdnAuditOk bool `json:"sdn_audit_ok,omitempty"`
 	// SnapshotStorage holds the value of the "snapshot_storage" field.
 	SnapshotStorage string `json:"snapshot_storage,omitempty"`
+	// PlacementStrategy holds the value of the "placement_strategy" field.
+	PlacementStrategy string `json:"placement_strategy,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	// UpdatedAt holds the value of the "updated_at" field.
@@ -133,7 +135,7 @@ func (*Location) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case location.FieldID, location.FieldBackupWindowStart, location.FieldBackupWindowEnd:
 			values[i] = new(sql.NullInt64)
-		case location.FieldName, location.FieldDescription, location.FieldPveURL, location.FieldTokenID, location.FieldCaFingerprint, location.FieldDiskStorage, location.FieldIsoStorage, location.FieldImportStorage, location.FieldVolumeStorage, location.FieldBackupStorage, location.FieldSdnZone, location.FieldVnetPrefix, location.FieldSnapshotStorage:
+		case location.FieldName, location.FieldDescription, location.FieldPveURL, location.FieldTokenID, location.FieldCaFingerprint, location.FieldDiskStorage, location.FieldIsoStorage, location.FieldImportStorage, location.FieldVolumeStorage, location.FieldBackupStorage, location.FieldSdnZone, location.FieldVnetPrefix, location.FieldSnapshotStorage, location.FieldPlacementStrategy:
 			values[i] = new(sql.NullString)
 		case location.FieldCreatedAt, location.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -292,6 +294,12 @@ func (_m *Location) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.SnapshotStorage = value.String
 			}
+		case location.FieldPlacementStrategy:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field placement_strategy", values[i])
+			} else if value.Valid {
+				_m.PlacementStrategy = value.String
+			}
 		case location.FieldCreatedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field created_at", values[i])
@@ -428,6 +436,9 @@ func (_m *Location) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("snapshot_storage=")
 	builder.WriteString(_m.SnapshotStorage)
+	builder.WriteString(", ")
+	builder.WriteString("placement_strategy=")
+	builder.WriteString(_m.PlacementStrategy)
 	builder.WriteString(", ")
 	builder.WriteString("created_at=")
 	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))

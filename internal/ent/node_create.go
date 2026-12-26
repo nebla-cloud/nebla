@@ -63,6 +63,20 @@ func (_c *NodeCreate) SetNillableDiskStorageOverride(v *string) *NodeCreate {
 	return _c
 }
 
+// SetMemoryLimitPercent sets the "memory_limit_percent" field.
+func (_c *NodeCreate) SetMemoryLimitPercent(v int) *NodeCreate {
+	_c.mutation.SetMemoryLimitPercent(v)
+	return _c
+}
+
+// SetNillableMemoryLimitPercent sets the "memory_limit_percent" field if the given value is not nil.
+func (_c *NodeCreate) SetNillableMemoryLimitPercent(v *int) *NodeCreate {
+	if v != nil {
+		_c.SetMemoryLimitPercent(*v)
+	}
+	return _c
+}
+
 // SetStatus sets the "status" field.
 func (_c *NodeCreate) SetStatus(v string) *NodeCreate {
 	_c.mutation.SetStatus(v)
@@ -215,6 +229,10 @@ func (_c *NodeCreate) defaults() {
 		v := node.DefaultDiskStorageOverride
 		_c.mutation.SetDiskStorageOverride(v)
 	}
+	if _, ok := _c.mutation.MemoryLimitPercent(); !ok {
+		v := node.DefaultMemoryLimitPercent
+		_c.mutation.SetMemoryLimitPercent(v)
+	}
 	if _, ok := _c.mutation.Status(); !ok {
 		v := node.DefaultStatus
 		_c.mutation.SetStatus(v)
@@ -258,6 +276,9 @@ func (_c *NodeCreate) check() error {
 	}
 	if _, ok := _c.mutation.DiskStorageOverride(); !ok {
 		return &ValidationError{Name: "disk_storage_override", err: errors.New(`ent: missing required field "Node.disk_storage_override"`)}
+	}
+	if _, ok := _c.mutation.MemoryLimitPercent(); !ok {
+		return &ValidationError{Name: "memory_limit_percent", err: errors.New(`ent: missing required field "Node.memory_limit_percent"`)}
 	}
 	if _, ok := _c.mutation.Status(); !ok {
 		return &ValidationError{Name: "status", err: errors.New(`ent: missing required field "Node.status"`)}
@@ -321,6 +342,10 @@ func (_c *NodeCreate) createSpec() (*Node, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.DiskStorageOverride(); ok {
 		_spec.SetField(node.FieldDiskStorageOverride, field.TypeString, value)
 		_node.DiskStorageOverride = value
+	}
+	if value, ok := _c.mutation.MemoryLimitPercent(); ok {
+		_spec.SetField(node.FieldMemoryLimitPercent, field.TypeInt, value)
+		_node.MemoryLimitPercent = value
 	}
 	if value, ok := _c.mutation.Status(); ok {
 		_spec.SetField(node.FieldStatus, field.TypeString, value)
@@ -440,6 +465,24 @@ func (u *NodeUpsert) SetDiskStorageOverride(v string) *NodeUpsert {
 // UpdateDiskStorageOverride sets the "disk_storage_override" field to the value that was provided on create.
 func (u *NodeUpsert) UpdateDiskStorageOverride() *NodeUpsert {
 	u.SetExcluded(node.FieldDiskStorageOverride)
+	return u
+}
+
+// SetMemoryLimitPercent sets the "memory_limit_percent" field.
+func (u *NodeUpsert) SetMemoryLimitPercent(v int) *NodeUpsert {
+	u.Set(node.FieldMemoryLimitPercent, v)
+	return u
+}
+
+// UpdateMemoryLimitPercent sets the "memory_limit_percent" field to the value that was provided on create.
+func (u *NodeUpsert) UpdateMemoryLimitPercent() *NodeUpsert {
+	u.SetExcluded(node.FieldMemoryLimitPercent)
+	return u
+}
+
+// AddMemoryLimitPercent adds v to the "memory_limit_percent" field.
+func (u *NodeUpsert) AddMemoryLimitPercent(v int) *NodeUpsert {
+	u.Add(node.FieldMemoryLimitPercent, v)
 	return u
 }
 
@@ -621,6 +664,27 @@ func (u *NodeUpsertOne) SetDiskStorageOverride(v string) *NodeUpsertOne {
 func (u *NodeUpsertOne) UpdateDiskStorageOverride() *NodeUpsertOne {
 	return u.Update(func(s *NodeUpsert) {
 		s.UpdateDiskStorageOverride()
+	})
+}
+
+// SetMemoryLimitPercent sets the "memory_limit_percent" field.
+func (u *NodeUpsertOne) SetMemoryLimitPercent(v int) *NodeUpsertOne {
+	return u.Update(func(s *NodeUpsert) {
+		s.SetMemoryLimitPercent(v)
+	})
+}
+
+// AddMemoryLimitPercent adds v to the "memory_limit_percent" field.
+func (u *NodeUpsertOne) AddMemoryLimitPercent(v int) *NodeUpsertOne {
+	return u.Update(func(s *NodeUpsert) {
+		s.AddMemoryLimitPercent(v)
+	})
+}
+
+// UpdateMemoryLimitPercent sets the "memory_limit_percent" field to the value that was provided on create.
+func (u *NodeUpsertOne) UpdateMemoryLimitPercent() *NodeUpsertOne {
+	return u.Update(func(s *NodeUpsert) {
+		s.UpdateMemoryLimitPercent()
 	})
 }
 
@@ -984,6 +1048,27 @@ func (u *NodeUpsertBulk) SetDiskStorageOverride(v string) *NodeUpsertBulk {
 func (u *NodeUpsertBulk) UpdateDiskStorageOverride() *NodeUpsertBulk {
 	return u.Update(func(s *NodeUpsert) {
 		s.UpdateDiskStorageOverride()
+	})
+}
+
+// SetMemoryLimitPercent sets the "memory_limit_percent" field.
+func (u *NodeUpsertBulk) SetMemoryLimitPercent(v int) *NodeUpsertBulk {
+	return u.Update(func(s *NodeUpsert) {
+		s.SetMemoryLimitPercent(v)
+	})
+}
+
+// AddMemoryLimitPercent adds v to the "memory_limit_percent" field.
+func (u *NodeUpsertBulk) AddMemoryLimitPercent(v int) *NodeUpsertBulk {
+	return u.Update(func(s *NodeUpsert) {
+		s.AddMemoryLimitPercent(v)
+	})
+}
+
+// UpdateMemoryLimitPercent sets the "memory_limit_percent" field to the value that was provided on create.
+func (u *NodeUpsertBulk) UpdateMemoryLimitPercent() *NodeUpsertBulk {
+	return u.Update(func(s *NodeUpsert) {
+		s.UpdateMemoryLimitPercent()
 	})
 }
 
