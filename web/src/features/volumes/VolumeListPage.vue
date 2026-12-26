@@ -34,6 +34,7 @@ import StatusDot from '@/components/StatusDot.vue'
 import { useLocations } from '@/features/servers-create/queries'
 import { useServerNames } from '@/features/servers/queries'
 import { useCurrentProject } from '@/lib/project'
+import { chipClass } from '@/lib/ui'
 import { volumeStatus } from '@/lib/status'
 import { useActionPoll } from '@/lib/useActionPoll'
 import { anyVolumes } from './available'
@@ -123,7 +124,7 @@ function created(v: Volume, a: Action) {
           type="button"
           :aria-pressed="filter === option"
           @click="filter = option"
-          class="h-[30px] cursor-pointer rounded-full border border-default px-3 text-sm font-medium hover:bg-elevated aria-pressed:border-inverted aria-pressed:bg-inverted aria-pressed:text-inverted"
+          :class="chipClass"
         >
           {{ option }}
         </button>

@@ -107,12 +107,15 @@ const placeholder = computed(() =>
     v-model:open="open"
     title="Search"
     description="Go to a page, server or SSH key."
-    :ui="{ content: 'sm:max-w-xl' }"
+    :ui="{
+      content:
+        'sm:max-w-xl max-sm:top-2 max-sm:bottom-auto max-sm:left-2 max-sm:w-[calc(100vw-1rem)] max-sm:rounded-b-(--nb-radius-panel) max-sm:data-[state=open]:animate-[scale-in_200ms_var(--ease-out)] max-sm:data-[state=closed]:animate-[scale-out_200ms_var(--ease-out)]',
+    }"
   >
     <button
       type="button"
       aria-keyshortcuts="Meta+K Control+K"
-      class="grid size-10 shrink-0 place-items-center rounded-[8px] text-muted hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:outline-primary sm:flex sm:h-[34px] sm:w-56 sm:items-center sm:gap-2 sm:rounded-[9px] sm:border sm:border-default sm:bg-muted sm:px-2.5 sm:text-sm sm:hover:bg-muted lg:w-64"
+      class="grid size-10 shrink-0 place-items-center rounded-[8px] text-muted pointer-coarse:max-sm:size-11 hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:outline-primary sm:flex sm:h-[34px] sm:w-56 sm:items-center sm:gap-2 sm:rounded-[9px] sm:border sm:border-default sm:bg-muted sm:px-2.5 sm:text-sm sm:hover:bg-muted lg:w-64"
     >
       <UIcon name="i-lucide-search" class="size-4 shrink-0" aria-hidden="true" />
       <span class="sr-only sm:not-sr-only">Search</span>
@@ -123,7 +126,7 @@ const placeholder = computed(() =>
         :groups="groups"
         :placeholder="placeholder"
         preserve-group-order
-        class="h-80 max-h-[70dvh]"
+        class="h-80 max-h-[calc(80dvh-var(--nb-keyboard))]"
       />
     </template>
   </UModal>

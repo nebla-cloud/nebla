@@ -49,7 +49,7 @@ const nav = useNav('project')
           <RouterLink
             v-if="me?.is_admin"
             to="/admin"
-            class="flex items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-sm hover:bg-elevated/70 hover:text-highlighted focus-visible:outline-2 focus-visible:outline-primary"
+            class="flex items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-sm pointer-coarse:py-3 hover:bg-elevated/70 hover:text-highlighted focus-visible:outline-2 focus-visible:outline-primary"
           >
             <UIcon
               name="i-lucide-shield-check"

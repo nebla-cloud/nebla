@@ -147,7 +147,7 @@ function remove(r: FirewallResource) {
           </template>
         </ListRow>
         <ListRow v-for="r in selectors" :key="`l${r.label_selector!.selector}`">
-          <LabelChip :k="r.label_selector!.selector" v="" />
+          <LabelChip :k="r.label_selector!.selector" v="" class="max-sm:max-w-full" />
           <template #meta>{{ matches(r.applied_to_resources?.length ?? 0) }}</template>
           <template v-if="writable" #trailing>
             <UButton

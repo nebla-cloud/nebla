@@ -178,7 +178,7 @@ function remove() {
     <p v-else-if="!fip" class="text-muted">Loading floating IP…</p>
 
     <template v-else>
-      <PageHeader :title="fip.name" class="max-sm:flex-col max-sm:items-stretch">
+      <PageHeader :title="fip.name" stack>
         <template #meta>
           <span class="inline-flex items-center gap-1.5 font-medium">
             <StatusDot kind="floating-ip" :status="fip.status" />{{ status?.label }}

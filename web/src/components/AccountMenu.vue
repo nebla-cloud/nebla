@@ -70,7 +70,7 @@ async function logOut() {
         </div>
         <RouterLink
           to="/account"
-          class="rounded-[8px] px-2 py-1.5 text-sm text-toned hover:bg-elevated/70 focus-visible:outline-2 focus-visible:outline-primary"
+          class="rounded-[8px] px-2 py-1.5 text-sm text-toned pointer-coarse:py-3 hover:bg-elevated/70 focus-visible:outline-2 focus-visible:outline-primary"
         >
           Account settings
         </RouterLink>

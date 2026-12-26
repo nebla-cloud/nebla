@@ -110,7 +110,7 @@ async function finished(a: Action) {
     <p v-else-if="!snapshot" class="text-muted">Loading snapshot…</p>
 
     <template v-else>
-      <PageHeader :title="snapshot.name" class="max-sm:flex-col max-sm:items-stretch">
+      <PageHeader :title="snapshot.name" stack>
         <template #meta>
           <UBadge v-if="snapshot.source === 'import'" color="neutral" variant="subtle" size="sm"
             >Imported</UBadge

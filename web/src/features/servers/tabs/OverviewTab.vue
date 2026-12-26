@@ -408,15 +408,21 @@ async function confirmDelete() {
         <template v-if="attached.length" #extra>
           <fieldset class="flex flex-col gap-2 text-sm">
             <legend class="sr-only">IPs to keep</legend>
-            <label v-for="p in attached" :key="p.id" class="flex items-center gap-2">
+            <label
+              v-for="p in attached"
+              :key="p.id"
+              class="flex items-center gap-2 pointer-coarse:min-h-10"
+            >
               <input
                 v-model="keep[p.id]"
                 type="checkbox"
                 :name="`keep-${p.id}`"
                 :disabled="p.protection.delete"
               />
-              Keep <span class="nb-mono">{{ p.ip }}</span> in this project
-              <span v-if="p.protection.delete" class="text-muted">Protected, kept</span>
+              <span class="flex min-w-0 flex-wrap items-center gap-x-2">
+                Keep <span class="nb-mono">{{ p.ip }}</span> in this project
+                <span v-if="p.protection.delete" class="text-muted">Protected, kept</span>
+              </span>
             </label>
             <p class="text-muted">{{ KEPT_NOTE }}</p>
           </fieldset>

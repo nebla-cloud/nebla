@@ -128,17 +128,21 @@ async function detach() {
       <p v-else-if="!joined.length" class="text-sm text-muted">
         This server is not on a private network.
       </p>
-      <table v-else class="w-full text-left text-sm">
-        <thead class="text-muted">
+      <table v-else class="w-full text-left text-sm max-sm:block">
+        <thead class="text-muted max-sm:hidden">
           <tr>
             <th scope="col" class="pb-2 font-medium">Network</th>
             <th scope="col" class="pb-2 font-medium">Address</th>
             <th scope="col" class="pb-2"><span class="sr-only">Actions</span></th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-default">
-          <tr v-for="n in joined" :key="n.network">
-            <td class="py-2 pr-3">
+        <tbody class="divide-y divide-default max-sm:block">
+          <tr
+            v-for="n in joined"
+            :key="n.network"
+            class="max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:py-1.5"
+          >
+            <td class="py-2 pr-3 max-sm:min-w-0 max-sm:basis-full max-sm:pb-0 max-sm:wrap-anywhere">
               <RouterLink
                 :to="{ name: 'network', params: { projectId, networkId: n.network } }"
                 class="text-highlighted underline underline-offset-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
@@ -147,7 +151,7 @@ async function detach() {
               </RouterLink>
             </td>
             <td class="nb-mono py-2 pr-3">{{ n.ip }}</td>
-            <td class="flex justify-end gap-2 py-2">
+            <td class="flex justify-end gap-2 py-2 max-sm:ml-auto">
               <UButton
                 v-if="n.guest_config"
                 color="neutral"

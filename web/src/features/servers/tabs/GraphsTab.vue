@@ -135,7 +135,7 @@ const noDataYet = computed(() => {
       :actions="[{ label: 'Try again', onClick: () => query.refetch() }]"
     />
     <EmptyState v-else-if="!hasData" title="No data for this range" body="Try a longer range." />
-    <div v-else class="grid gap-4">
+    <div v-else class="grid grid-cols-1 gap-4">
       <MetricChart v-for="c in charts" :key="c.title" v-bind="c" />
     </div>
   </div>

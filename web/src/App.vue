@@ -20,16 +20,23 @@ import { computed } from 'vue'
 import { useTitle } from '@vueuse/core'
 import UApp from '@nuxt/ui/components/App.vue'
 import LoadErrorPage from '@/components/LoadErrorPage.vue'
+import { useKeyboardInset } from '@/lib/useKeyboardInset'
 import { useSession } from '@/lib/session'
 import { useLoadFailure } from '@/router/loadError'
 
+useKeyboardInset()
 const { manifest } = useSession()
 const failure = useLoadFailure()
 useTitle(computed(() => manifest.value?.branding.product_name || 'Nebla'))
 </script>
 
 <template>
-  <UApp :toaster="{ position: 'bottom-right' }">
+  <UApp
+    :toaster="{
+      position: 'bottom-right',
+      ui: { viewport: 'max-lg:bottom-[calc(1rem+max(var(--nb-bottom-bar),var(--nb-keyboard)))]' },
+    }"
+  >
     <LoadErrorPage v-if="failure" :message="failure.message" :retry="failure.retry" />
     <RouterView v-else />
   </UApp>

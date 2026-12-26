@@ -169,7 +169,7 @@ const gb = (bytes: number) => `${Math.round(bytes / 1024 ** 3)} GB`
     />
 
     <template v-else>
-      <PageHeader :title="location.name" :description="location.description || undefined">
+      <PageHeader stack :title="location.name" :description="location.description || undefined">
         <template #meta>
           <span class="nb-mono truncate text-sm font-normal text-muted">{{
             location.pve.url

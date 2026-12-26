@@ -176,7 +176,7 @@ function remove() {
     <p v-else-if="!volume" class="text-muted">Loading volume…</p>
 
     <template v-else>
-      <PageHeader :title="volume.name" class="max-sm:flex-col max-sm:items-stretch">
+      <PageHeader :title="volume.name" stack>
         <template #meta>
           <span class="inline-flex items-center gap-1.5 font-medium">
             <StatusDot kind="volume" :status="volume.status" />{{ status?.label }}

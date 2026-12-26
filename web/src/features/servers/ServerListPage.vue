@@ -33,6 +33,7 @@ import StatusArch from '@/components/StatusArch.vue'
 import TerminalBlock from '@/components/TerminalBlock.vue'
 import type { Location, ServerType } from '@/api/types'
 import { useCurrentProject } from '@/lib/project'
+import { chipClass } from '@/lib/ui'
 import { serverStatus } from '@/lib/status'
 import LabelChips from './LabelChips.vue'
 import OsBadge from './OsBadge.vue'
@@ -174,12 +175,7 @@ onBeforeUnmount(() => clearTimeout(timer))
           role="radio"
           :aria-checked="status === o.value"
           :tabindex="status === o.value ? 0 : -1"
-          class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--nb-focus)"
-          :class="
-            status === o.value
-              ? 'border-inverted bg-inverted text-inverted'
-              : 'border-default text-default hover:bg-elevated'
-          "
+          :class="chipClass"
           @click="setStatus(o.value)"
           @keydown="onChipKey($event, i)"
         >

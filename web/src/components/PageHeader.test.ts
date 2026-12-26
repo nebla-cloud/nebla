@@ -29,4 +29,12 @@ describe('PageHeader', () => {
     expect(w.text()).toContain('beta')
     expect(w.find('button').text()).toBe('New')
   })
+
+  it('gives stacked actions their own row on phones and lets the title wrap', () => {
+    const plain = mount(PageHeader, { props: { title: 'a' } })
+    expect(plain.get('header').classes()).not.toContain('max-sm:flex-col')
+    const stacked = mount(PageHeader, { props: { title: 'a', stack: true } })
+    expect(stacked.get('header').classes()).toContain('max-sm:flex-col')
+    expect(stacked.get('h1').classes()).toContain('max-sm:whitespace-normal')
+  })
 })

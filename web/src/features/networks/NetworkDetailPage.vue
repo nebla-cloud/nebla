@@ -118,7 +118,7 @@ async function remove() {
     <p v-else-if="!net" class="text-muted">Loading network…</p>
 
     <template v-else>
-      <PageHeader :title="net.name" class="max-sm:flex-col max-sm:items-stretch">
+      <PageHeader :title="net.name" stack>
         <template #actions>
           <span :title="attached.length ? 'Detach all servers first.' : undefined">
             <UButton
@@ -172,17 +172,23 @@ async function remove() {
           </UButton>
         </template>
         <p v-if="!attached.length" class="text-sm text-muted">No servers on this network yet.</p>
-        <table v-else class="w-full text-left text-sm">
-          <thead class="text-muted">
+        <table v-else class="w-full text-left text-sm max-sm:block">
+          <thead class="text-muted max-sm:hidden">
             <tr>
               <th scope="col" class="pb-2 font-medium">Server</th>
               <th scope="col" class="pb-2 font-medium">Address</th>
               <th scope="col" class="pb-2"><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-default">
-            <tr v-for="s in attached" :key="s.server">
-              <td class="py-2 pr-3">
+          <tbody class="divide-y divide-default max-sm:block">
+            <tr
+              v-for="s in attached"
+              :key="s.server"
+              class="max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:py-1.5"
+            >
+              <td
+                class="py-2 pr-3 max-sm:min-w-0 max-sm:basis-full max-sm:pb-0 max-sm:wrap-anywhere"
+              >
                 <RouterLink
                   :to="{ name: 'server', params: { projectId, serverId: s.server } }"
                   class="text-highlighted underline underline-offset-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
@@ -191,7 +197,7 @@ async function remove() {
                 </RouterLink>
               </td>
               <td class="nb-mono py-2 pr-3">{{ s.ip }}</td>
-              <td class="py-2 text-right">
+              <td class="py-2 text-right max-sm:ml-auto">
                 <UButton
                   color="neutral"
                   variant="outline"

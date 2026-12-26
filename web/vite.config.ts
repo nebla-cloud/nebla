@@ -52,16 +52,50 @@ export default defineConfig({
       ui: {
         colors: { primary: 'ink', neutral: 'ink' },
         button: {
-          slots: { base: 'font-semibold' },
-          compoundVariants: [{ color: 'primary', variant: 'solid', class: 'nb-gradient-underline' }],
+          slots: { base: 'font-semibold max-sm:justify-center pointer-coarse:min-h-11' },
+          variants: { square: { true: 'justify-center pointer-coarse:min-w-11' } },
+          compoundVariants: [
+            { color: 'primary', variant: 'solid', class: 'nb-gradient-underline' },
+            ...['xs', 'sm'].map((size) => ({ size, class: 'pointer-coarse:min-h-10' })),
+            ...['xs', 'sm'].map((size) => ({ size, square: true, class: 'pointer-coarse:min-w-10' })),
+          ],
         },
         input: {
-          slots: { base: 'h-9' },
+          slots: { base: 'h-9 pointer-coarse:h-11 pointer-coarse:text-base' },
           compoundVariants: [{ variant: 'outline', class: 'ring-(color:--ui-border)' }],
         },
-        textarea: { compoundVariants: [{ variant: 'outline', class: 'ring-(color:--ui-border)' }] },
-        modal: { slots: { content: 'rounded-(--nb-radius-panel) p-5' } },
-        dropdownMenu: { slots: { content: 'rounded-[12px] shadow-[0_8px_24px_-8px_rgb(21_24_29/0.18)]' } },
+        textarea: {
+          slots: { base: 'pointer-coarse:text-base' },
+          compoundVariants: [{ variant: 'outline', class: 'ring-(color:--ui-border)' }],
+        },
+        // On phones a dialog is a sheet that sits on the bottom edge, or on the open keyboard.
+        modal: {
+          slots: {
+            content: [
+              'rounded-(--nb-radius-panel) p-5',
+              'max-sm:top-auto max-sm:bottom-(--nb-keyboard) max-sm:left-0 max-sm:w-full max-sm:max-w-none max-sm:translate-none',
+              'max-sm:max-h-[calc(92dvh-var(--nb-keyboard))] max-sm:rounded-b-none',
+              'max-sm:data-[state=open]:animate-[slide-in-from-bottom_200ms_var(--ease-out)] max-sm:data-[state=closed]:animate-[slide-out-to-bottom_200ms_var(--ease-out)]',
+            ],
+            wrapper: 'min-w-0',
+            title: 'wrap-anywhere max-sm:pr-8',
+          },
+        },
+        checkbox: { slots: { root: 'pointer-coarse:py-1.5' } },
+        // The 20px track takes taps from 12px around it.
+        switch: {
+          slots: {
+            root: 'pointer-coarse:py-1.5',
+            base: 'relative pointer-coarse:after:absolute pointer-coarse:after:-inset-3',
+          },
+        },
+        commandPalette: { slots: { item: 'pointer-coarse:min-h-11 pointer-coarse:items-center' } },
+        dropdownMenu: {
+          slots: {
+            content: 'rounded-[12px] shadow-[0_8px_24px_-8px_rgb(21_24_29/0.18)]',
+            item: 'pointer-coarse:min-h-11 pointer-coarse:items-center',
+          },
+        },
         popover: { slots: { content: 'rounded-[12px] shadow-[0_8px_24px_-8px_rgb(21_24_29/0.18)]' } },
         badge: {
           compoundVariants: ['xs', 'sm', 'md', 'lg', 'xl'].map((size) => ({ size, class: 'rounded-full' })),

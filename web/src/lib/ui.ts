@@ -26,9 +26,13 @@ export const td = 'sm:table-cell sm:px-4 sm:py-4'
 
 // The one native-select style; matches UInput's 36px height and --ui-border.
 export const selectFullClass =
-  'h-9 w-full rounded-[9px] border border-default bg-default px-2.5 text-sm text-highlighted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+  'h-9 w-full rounded-[9px] border border-default bg-default px-2.5 text-sm text-highlighted pointer-coarse:h-11 pointer-coarse:text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 export const selectClass = `${selectFullClass} sm:w-auto`
 
 // The one style for checkboxes that stay native.
 export const checkboxClass =
-  'size-4 shrink-0 accent-(--ui-text-highlighted) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--nb-focus)'
+  'size-4 shrink-0 pointer-coarse:size-5 accent-(--ui-text-highlighted) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--nb-focus)'
+
+// The one filter chip: a radio (aria-checked) or toggle (aria-pressed) button.
+export const chipClass =
+  'inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-full border border-default px-3 text-sm font-medium text-default hover:bg-elevated aria-checked:border-inverted aria-checked:bg-inverted aria-checked:text-inverted aria-pressed:border-inverted aria-pressed:bg-inverted aria-pressed:text-inverted pointer-coarse:h-10 pointer-coarse:px-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--nb-focus)'

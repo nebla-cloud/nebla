@@ -31,6 +31,10 @@ describe('ui classes', () => {
 
   it('has one select style on the input border', () => {
     expect(tokens(selectClass)).toEqual(expect.arrayContaining(['border-default', 'h-9']))
+    // 16px stops iOS zooming in on focus.
+    expect(tokens(selectClass)).toEqual(
+      expect.arrayContaining(['pointer-coarse:h-11', 'pointer-coarse:text-base']),
+    )
   })
 
   it('never glues two utilities together', () => {

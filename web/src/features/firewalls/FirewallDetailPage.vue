@@ -98,7 +98,7 @@ async function confirmDelete() {
     <p v-else-if="!firewall" class="text-muted">Loading firewall…</p>
 
     <template v-else>
-      <PageHeader :title="firewall.name" class="max-sm:flex-col max-sm:items-stretch">
+      <PageHeader :title="firewall.name" stack>
         <template v-if="Object.keys(firewall.labels).length" #meta>
           <span class="flex flex-wrap gap-1">
             <LabelChip v-for="(v, k) in firewall.labels" :key="k" :k="String(k)" :v="v" />

@@ -41,6 +41,11 @@ watch(
   },
 )
 
+// Tapping the page you're already on doesn't change the route.
+function closeOnLink(e: MouseEvent) {
+  if ((e.target as Element).closest('a')) open.value = false
+}
+
 const title = computed(() => props.nav?.find((i) => isActive(router, route, i))?.label)
 
 const sidebar = computed(() =>
@@ -71,7 +76,7 @@ const sidebar = computed(() =>
           >
             <button
               type="button"
-              class="grid size-10 shrink-0 place-items-center rounded-[8px] text-highlighted hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary lg:hidden"
+              class="grid size-10 shrink-0 place-items-center rounded-[8px] text-highlighted pointer-coarse:size-11 hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary lg:hidden"
               aria-label="Open menu"
             >
               <svg viewBox="0 0 20 20" class="size-5" aria-hidden="true">
@@ -84,7 +89,9 @@ const sidebar = computed(() =>
               </svg>
             </button>
             <template #content>
-              <slot name="sidebar" />
+              <div class="contents" @click="closeOnLink">
+                <slot name="sidebar" />
+              </div>
             </template>
           </USlideover>
           <div

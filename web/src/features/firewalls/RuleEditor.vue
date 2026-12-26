@@ -89,6 +89,8 @@ async function save() {
     saveError.value = errorMessage(e)
   }
 }
+
+const phoneLabel = 'mb-1 block text-xs text-muted sm:hidden'
 </script>
 
 <template>
@@ -122,9 +124,14 @@ async function save() {
               </tr>
             </thead>
             <tbody :class="ui.tbody">
-              <tr v-for="(r, i) in rows[s.dir]" :key="i" :class="ui.tr">
+              <tr
+                v-for="(r, i) in rows[s.dir]"
+                :key="i"
+                :class="[ui.tr, writable && 'max-sm:gap-x-2 max-sm:gap-y-3']"
+              >
                 <template v-if="writable">
-                  <td :class="ui.td">
+                  <td :class="[ui.td, 'max-sm:w-22']">
+                    <span :class="phoneLabel" aria-hidden="true">Protocol</span>
                     <select
                       v-model="r.protocol"
                       :name="`${s.dir}-${i}-protocol`"
@@ -134,7 +141,8 @@ async function save() {
                       <option v-for="p in PROTOCOLS" :key="p" :value="p">{{ p }}</option>
                     </select>
                   </td>
-                  <td :class="ui.td">
+                  <td :class="[ui.td, 'max-sm:min-w-0 max-sm:flex-1']">
+                    <span :class="phoneLabel" aria-hidden="true">Port</span>
                     <UInput
                       v-if="hasPort(r.protocol)"
                       v-model="r.port"
@@ -143,14 +151,19 @@ async function save() {
                       :color="err(s.dir, i).port ? 'error' : undefined"
                       :highlight="!!err(s.dir, i).port"
                       placeholder="22"
-                      class="w-28 font-mono"
+                      class="w-28 font-mono max-sm:w-full"
                     />
-                    <span v-else class="text-muted">Any</span>
+                    <span
+                      v-else
+                      class="text-muted max-sm:flex max-sm:h-9 max-sm:items-center max-sm:pointer-coarse:h-11"
+                      >Any</span
+                    >
                     <p v-if="err(s.dir, i).port" class="mt-1 text-xs text-error">
                       {{ err(s.dir, i).port }}
                     </p>
                   </td>
-                  <td :class="ui.td">
+                  <td :class="[ui.td, 'max-sm:order-1 max-sm:basis-full']">
+                    <span :class="phoneLabel" aria-hidden="true">{{ s.ips }}</span>
                     <UInput
                       v-model="r.ips"
                       :name="`${s.dir}-${i}-ips`"
@@ -163,7 +176,8 @@ async function save() {
                       {{ err(s.dir, i).ips }}
                     </p>
                   </td>
-                  <td :class="ui.td">
+                  <td :class="[ui.td, 'max-sm:order-1 max-sm:basis-full']">
+                    <span :class="phoneLabel" aria-hidden="true">Description</span>
                     <UInput
                       v-model="r.description"
                       :name="`${s.dir}-${i}-description`"
@@ -174,7 +188,7 @@ async function save() {
                       {{ err(s.dir, i).description }}
                     </p>
                   </td>
-                  <td :class="ui.td">
+                  <td :class="[ui.td, 'max-sm:self-end']">
                     <UButton
                       color="neutral"
                       variant="ghost"

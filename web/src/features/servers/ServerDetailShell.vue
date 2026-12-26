@@ -175,6 +175,9 @@ const subtitle = computed(() => {
   return `${serverOsLabel(s)} on ${s.server_type.name} in ${s.location.name}, created ${formatDate(s.created)}`
 })
 
+// On phones the other tabs skip the summary, so their content isn't a screen further down.
+const offOverview = computed(() => (route.name === 'server' ? '' : 'max-sm:hidden'))
+
 const notFound = computed(
   () => !server.value && loadError.value instanceof ApiError && loadError.value.status === 404,
 )
@@ -198,11 +201,7 @@ const notFound = computed(
 
     <template v-else>
       <div class="flex flex-col gap-3">
-        <PageHeader
-          :title="server.name"
-          :description="subtitle"
-          class="max-sm:flex-col max-sm:items-stretch sm:items-center"
-        >
+        <PageHeader :title="server.name" :description="subtitle" stack class="sm:items-center">
           <template #meta>
             <StatusBadge :status="server.status" :restoring="restoring" class="shrink-0" />
           </template>
@@ -228,13 +227,23 @@ const notFound = computed(
               :busy="running"
               @started="started"
             />
-            <PowerActions :server="server" :busy="running" @started="started" />
+            <PowerActions
+              :server="server"
+              :busy="running"
+              class="max-sm:order-first"
+              @started="started"
+            />
           </template>
         </PageHeader>
-        <LabelChips v-if="Object.keys(server.labels).length" :labels="server.labels" :max="8" />
+        <LabelChips
+          v-if="Object.keys(server.labels).length"
+          :labels="server.labels"
+          :max="8"
+          :class="offOverview"
+        />
       </div>
 
-      <ServerAlertNotice :server-id="server.id" />
+      <ServerAlertNotice :server-id="server.id" :class="offOverview" />
       <UAlert
         v-if="server.rescue.state !== 'inactive'"
         color="warning"

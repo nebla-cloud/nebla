@@ -13,13 +13,14 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountApp } from '@/test/mount'
 import SectionTabs from './SectionTabs.vue'
 
 let wrapper: VueWrapper | undefined
 afterEach(() => {
+  vi.restoreAllMocks()
   wrapper?.unmount()
   wrapper = undefined
   document.body.innerHTML = ''
@@ -45,5 +46,20 @@ describe('SectionTabs', () => {
     expect(links.map((a) => a.text())).toEqual(['Alpha', 'Beta'])
     expect(links.map((a) => a.attributes('href'))).toEqual(['/a', '/b'])
     expect(links.map((a) => a.attributes('aria-current'))).toEqual([undefined, 'page'])
+  })
+
+  it('scrolls the current tab to the middle', async () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return this.tagName === 'NAV' ? new DOMRect(0, 0, 300, 40) : new DOMRect(400, 0, 100, 40)
+    })
+    const m = mountApp(SectionTabs, {
+      props: { label: 'Things', tabs: [{ key: 'b', label: 'Beta', to: '/b' }] },
+    })
+    wrapper = m.wrapper
+    await m.router.push('/b')
+    await flushPromises()
+    expect(wrapper.get('nav').element.scrollLeft).toBe(300)
   })
 })

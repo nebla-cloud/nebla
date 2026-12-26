@@ -184,7 +184,7 @@ async function setAutoDelete(v: boolean) {
     <p v-else-if="!pip" class="text-muted">Loading primary IP…</p>
 
     <template v-else>
-      <PageHeader :title="pip.name" class="max-sm:flex-col max-sm:items-stretch">
+      <PageHeader :title="pip.name" stack>
         <template #meta>
           <span class="inline-flex items-center gap-1.5 font-medium">
             <StatusDot kind="primary-ip" :status="pip.status" />{{ status?.label }}

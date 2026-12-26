@@ -97,7 +97,6 @@ function started(s: Snapshot, a: Action) {
     <PageHeader
       title="Snapshots"
       description="Save a server's boot disk or import an image to build new servers."
-      class="max-sm:flex-col"
     >
       <template #actions>
         <UButton icon="i-lucide-plus" :disabled="!locations.data.value" @click="openImport"
