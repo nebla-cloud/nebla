@@ -3392,6 +3392,11 @@ export interface components {
         Alerts: {
             alerts: components["schemas"]["Alert"][];
         };
+        AdminAlerts: {
+            alerts: components["schemas"]["Alert"][];
+            /** @description Names of locations that can't be reached now. Their nodes and storage aren't being checked and may be missing from covered. */
+            unreachable: string[];
+        };
         AlertTarget: {
             /** @description What to put in targets, such as node:1/pve1 */
             target: string;
@@ -8776,7 +8781,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Alerts"];
+                    "application/json": components["schemas"]["AdminAlerts"];
                 };
             };
             401: components["responses"]["Error"];

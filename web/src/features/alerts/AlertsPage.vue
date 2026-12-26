@@ -35,10 +35,12 @@ import { ALERT_LIMIT, useAlerts, useDeleteAlert, useUpdateAlert, type Alert } fr
 const props = defineProps<{ writable: boolean; panel?: boolean }>()
 
 const toast = useToast()
-const { data: alerts, isPending, error } = useAlerts(props.panel)
+const { data, isPending, error } = useAlerts(props.panel)
 const update = useUpdateAlert(props.panel)
 const remove = useDeleteAlert(props.panel)
 
+const alerts = computed(() => data.value?.alerts)
+const unreachable = computed(() => data.value?.unreachable ?? [])
 const full = computed(() => (alerts.value?.length ?? 0) >= ALERT_LIMIT)
 const formOpen = ref(false)
 const deleting = ref(false)
@@ -46,6 +48,7 @@ const target = ref<Alert>()
 
 function covers(a: Alert): string {
   const kind = kindOf(a.metric)
+  if (!a.covered && unreachable.value.length) return "Can't check now"
   if (!a.covered) return kind === 'server' ? 'No servers match' : `No ${plural(kind)} found`
   if (a.scope === 'all') return `All ${plural(kind)} (${a.covered})`
   if (a.scope === 'label') return `${a.selector} (${count(a.covered, 'server')})`
@@ -59,13 +62,15 @@ const tells = (a: Alert) =>
 
 function status(a: Alert): { label: string; dot: string; text: string } {
   if (!a.enabled) return { label: 'Paused', dot: 'bg-(--nb-off)', text: 'text-default' }
-  if (!a.covered) return { label: 'Not watching', dot: 'bg-(--nb-off)', text: 'text-default' }
   if (a.active_count)
     return {
       label: `Active on ${count(a.active_count, kindOf(a.metric), plural(kindOf(a.metric)))}`,
       dot: 'bg-(--nb-err)',
       text: 'text-error',
     }
+  if (!a.covered && unreachable.value.length)
+    return { label: 'Unknown', dot: 'bg-(--nb-off)', text: 'text-default' }
+  if (!a.covered) return { label: 'Not watching', dot: 'bg-(--nb-off)', text: 'text-default' }
   return { label: 'OK', dot: 'bg-(--nb-run)', text: 'text-default' }
 }
 
@@ -150,6 +155,13 @@ function menu(a: Alert) {
         >
       </template>
     </PageHeader>
+
+    <UAlert
+      v-if="alerts?.length && unreachable.length"
+      color="warning"
+      variant="subtle"
+      :description="`Can't reach ${unreachable.join(', ')}, so ${unreachable.length === 1 ? 'its' : 'their'} nodes and storage aren't being checked.`"
+    />
 
     <ActiveAlerts :panel="panel" />
 

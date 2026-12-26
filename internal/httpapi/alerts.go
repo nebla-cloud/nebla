@@ -56,13 +56,12 @@ func apiIncident(i alerts.Incident) apigen.AlertIncident {
 	return out
 }
 
-func (s *server) alertList(ctx context.Context, projectID int64, emails bool) (apigen.Alerts, error) {
-	as, err := s.alerts.List(ctx, projectID)
-	out := apigen.Alerts{Alerts: make([]apigen.Alert, len(as))}
+func apiAlerts(as []alerts.Alert, emails bool) []apigen.Alert {
+	out := make([]apigen.Alert, len(as))
 	for i, a := range as {
-		out.Alerts[i] = apiAlert(a, emails)
+		out[i] = apiAlert(a, emails)
 	}
-	return out, err
+	return out
 }
 
 func (s *server) incidentList(ctx context.Context, projectID int64, p apigen.GetAlertIncidentsParams) (apigen.AlertIncidents, error) {
@@ -93,11 +92,11 @@ func (s *server) GetAlerts(ctx context.Context, _ apigen.GetAlertsRequestObject)
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.alertList(ctx, sc.ProjectID, sc.CanWrite)
+	as, _, err := s.alerts.List(ctx, sc.ProjectID)
 	if err != nil {
 		return nil, err
 	}
-	return apigen.GetAlerts200JSONResponse(out), nil
+	return apigen.GetAlerts200JSONResponse{Alerts: apiAlerts(as, sc.CanWrite)}, nil
 }
 
 func (s *server) PostAlerts(ctx context.Context, req apigen.PostAlertsRequestObject) (apigen.PostAlertsResponseObject, error) {
@@ -160,11 +159,11 @@ func (s *server) GetAlertIncidents(ctx context.Context, req apigen.GetAlertIncid
 }
 
 func (s *server) GetAdminAlerts(ctx context.Context, _ apigen.GetAdminAlertsRequestObject) (apigen.GetAdminAlertsResponseObject, error) {
-	out, err := s.alertList(ctx, 0, true)
+	as, unreachable, err := s.alerts.List(ctx, 0)
 	if err != nil {
 		return nil, err
 	}
-	return apigen.GetAdminAlerts200JSONResponse(out), nil
+	return apigen.GetAdminAlerts200JSONResponse{Alerts: apiAlerts(as, true), Unreachable: append([]string{}, unreachable...)}, nil
 }
 
 func (s *server) PostAdminAlerts(ctx context.Context, req apigen.PostAdminAlertsRequestObject) (apigen.PostAdminAlertsResponseObject, error) {

@@ -2744,7 +2744,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Alerts" }
+              schema: { $ref: "#/components/schemas/AdminAlerts" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
@@ -5286,6 +5286,12 @@ components:
       required: [alerts]
       properties:
         alerts: { type: array, items: { $ref: "#/components/schemas/Alert" } }
+    AdminAlerts:
+      type: object
+      required: [alerts, unreachable]
+      properties:
+        alerts: { type: array, items: { $ref: "#/components/schemas/Alert" } }
+        unreachable: { type: array, items: { type: string }, description: Names of locations that can't be reached now. Their nodes and storage aren't being checked and may be missing from covered. }
     AlertTarget:
       type: object
       required: [target, kind, name, location]

@@ -105,7 +105,7 @@ beforeEach(() => {
       }),
     ),
     http.all(/\/v1\/admin\/alerts(\/\d+)?$/, async ({ request }) => {
-      if (request.method === 'GET') return json(200, { alerts })
+      if (request.method === 'GET') return json(200, { alerts, unreachable })
       const body = (await request.json()) as Record<string, unknown>
       const path = new URL(request.url).pathname.replace(/^.*\/v1/, '')
       sent.push({ method: request.method, path, body })
@@ -187,6 +187,24 @@ describe('admin alerts', () => {
     await submit()
     await shows('Saved Busy')
     expect(sent[0]).toMatchObject({ path: '/admin/alerts/1', body: { targets: ['node:3/pve9'] } })
+  })
+
+  it('says a location cannot be checked, instead of that an alert watches nothing', async () => {
+    unreachable = ['eu-1']
+    alerts = [
+      makeAlert({ id: 1, name: 'a', metric: 'node_memory', covered: 0, active_count: 1 }),
+      makeAlert({ id: 2, name: 'b', metric: 'node_memory', covered: 0 }),
+      makeAlert({ id: 3, name: 'c', metric: 'node_memory', covered: 0, enabled: false }),
+    ]
+    await open()
+    await shows("Can't reach eu-1, so its nodes and storage aren't being checked")
+    const rows = [...document.body.querySelectorAll('section[aria-label="Alerts"] li')]
+    const [a, b, c] = rows.map((l) => l.textContent!)
+    expect(a).toContain('Active on 1 node')
+    expect(b).toContain("Can't check now")
+    expect(c).toContain('Paused')
+    expect(text()).not.toContain('No nodes found')
+    expect(text()).not.toContain('Not watching')
   })
 
   it('only offers admins to email', async () => {

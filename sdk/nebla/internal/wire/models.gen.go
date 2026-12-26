@@ -1634,6 +1634,14 @@ type AdminAction struct {
 // AdminActionStatus defines model for AdminAction.Status.
 type AdminActionStatus string
 
+// AdminAlerts defines model for AdminAlerts.
+type AdminAlerts struct {
+	Alerts []Alert `json:"alerts"`
+
+	// Unreachable Names of locations that can't be reached now. Their nodes and storage aren't being checked and may be missing from covered.
+	Unreachable []string `json:"unreachable"`
+}
+
 // AdminImage defines model for AdminImage.
 type AdminImage struct {
 	// CatalogKey Set for images owned by the OS catalog; those are read-only

@@ -43,13 +43,15 @@ function useOwner(panel: boolean) {
   }
 }
 
+// unreachable names the locations whose nodes and storage can't be checked now.
 export function useAlerts(panel = false) {
   const { owner, known } = useOwner(panel)
   return useQuery({
     queryKey: computed(() => ['alerts', owner.value]),
-    queryFn: async ({ signal }): Promise<Alert[]> =>
-      unwrap(await (panel ? api.GET('/admin/alerts', { signal }) : api.GET('/alerts', { signal })))
-        .alerts,
+    queryFn: async ({ signal }): Promise<S['AdminAlerts']> =>
+      panel
+        ? unwrap(await api.GET('/admin/alerts', { signal }))
+        : { ...unwrap(await api.GET('/alerts', { signal })), unreachable: [] },
     enabled: known,
     refetchInterval: REFRESH_MS,
   })

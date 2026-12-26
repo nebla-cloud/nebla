@@ -150,8 +150,12 @@ func TestAlertTargetsUnreachable(t *testing.T) {
 		SetTargets([]string{node}).Exec(t.Context()))
 	e.App.PVE.SetDown(true)
 	require.Equal(t, []string{"eu-1"}, decodeJSON[apiTargets](t, e.App, e.Admin.Get("/v1/admin/alert_targets"), 200).Unreachable)
-	list := decodeJSON[struct{ Alerts []apiAlert }](t, e.App, e.Admin.Get("/v1/admin/alerts"), 200)
+	list := decodeJSON[struct {
+		Alerts      []apiAlert
+		Unreachable []string
+	}](t, e.App, e.Admin.Get("/v1/admin/alerts"), 200)
 	require.Equal(t, 1, list.Alerts[0].Covered)
+	require.Equal(t, []string{"eu-1"}, list.Unreachable)
 }
 
 func TestAdminAlertRoutesAreAudited(t *testing.T) {

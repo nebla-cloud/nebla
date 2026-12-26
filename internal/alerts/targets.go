@@ -180,17 +180,17 @@ func (t *Targets) List(ctx context.Context) (all []Target, unreachable []string,
 // options is what a project's, or the panel's, alerts can cover now.
 type options struct {
 	targets []target
-	// unreachable holds the locations that can't be read, whose chosen targets are taken to still exist.
-	unreachable map[int64]bool
+	// unreachable names the locations that can't be read, whose chosen targets are taken to still exist.
+	unreachable map[int64]string
 }
 
 func (t *Targets) options(ctx context.Context) (options, error) {
 	places, err := t.read(ctx)
-	out := options{unreachable: map[int64]bool{}}
+	out := options{unreachable: map[int64]string{}}
 	for _, p := range places {
 		out.targets = append(out.targets, panelTargets(p.id, p.name, p.usage)...)
 		if !p.reached {
-			out.unreachable[p.id] = true
+			out.unreachable[p.id] = p.name
 		}
 	}
 	return out, err
@@ -210,7 +210,7 @@ func (o options) covered(a *ent.Alert) int {
 		}
 	}
 	for _, key := range a.Targets {
-		if !seen[key] && o.unreachable[locationOf(key)] {
+		if !seen[key] && o.unreachable[locationOf(key)] != "" {
 			n++
 		}
 	}

@@ -17,6 +17,7 @@ package alerts
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -287,12 +288,18 @@ func view(ctx context.Context, tx *ent.Client, projectID int64, can options, row
 	return out, nil
 }
 
-func (s *Service) List(ctx context.Context, projectID int64) ([]Alert, error) {
+// List returns the alerts, and for the panel's the names of the locations that can't be checked now.
+func (s *Service) List(ctx context.Context, projectID int64) (all []Alert, unreachable []string, err error) {
 	rows, err := s.db.Alert.Query().Where(in(projectID)).Order(alert.ByID()).All(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return s.viewNow(ctx, projectID, rows...)
+	can, err := s.options(ctx, projectID)
+	if err != nil {
+		return nil, nil, err
+	}
+	all, err = view(ctx, s.db, projectID, can, rows...)
+	return all, slices.Sorted(maps.Values(can.unreachable)), err
 }
 
 func (s *Service) Get(ctx context.Context, projectID, id int64) (Alert, error) {
@@ -303,22 +310,11 @@ func (s *Service) Get(ctx context.Context, projectID, id int64) (Alert, error) {
 	if err != nil {
 		return Alert{}, err
 	}
-	out, err := s.viewNow(ctx, projectID, a)
+	can, err := s.options(ctx, projectID)
 	if err != nil {
 		return Alert{}, err
 	}
-	return out[0], nil
-}
-
-func (s *Service) viewNow(ctx context.Context, projectID int64, rows ...*ent.Alert) ([]Alert, error) {
-	if len(rows) == 0 {
-		return nil, nil
-	}
-	can, err := s.options(ctx, projectID)
-	if err != nil {
-		return nil, err
-	}
-	return view(ctx, s.db, projectID, can, rows...)
+	return viewOne(ctx, s.db, projectID, can, a)
 }
 
 func viewOne(ctx context.Context, tx *ent.Client, projectID int64, can options, a *ent.Alert) (Alert, error) {
