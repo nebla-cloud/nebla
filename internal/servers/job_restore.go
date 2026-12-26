@@ -143,7 +143,7 @@ func (b *builder) restore(ctx context.Context) error {
 				return transient("vm %d is locked (%s); retrying", vmid, cfg["lock"])
 			}
 			// Our request was sent before its task was saved; only a restore of this server's backup carries its tag.
-			if b.st.Nonce != nil && v.Node == b.row.Node && ownedBy(v, b.row.ID) {
+			if b.st.Nonce != nil && v.Node == b.row.Node && OwnedBy(v, b.row.ID) {
 				return b.sanitize(ctx)
 			}
 			if err := b.newVMID(ctx); err != nil {

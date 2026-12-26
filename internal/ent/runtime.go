@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/ent/action"
+	"github.com/nebla-cloud/nebla/internal/ent/alert"
+	"github.com/nebla-cloud/nebla/internal/ent/alertincident"
 	"github.com/nebla-cloud/nebla/internal/ent/apitoken"
 	"github.com/nebla-cloud/nebla/internal/ent/auditentry"
 	"github.com/nebla-cloud/nebla/internal/ent/backup"
@@ -80,6 +82,30 @@ func init() {
 	actionDescStarted := actionFields[8].Descriptor()
 	// action.DefaultStarted holds the default value on creation for the started field.
 	action.DefaultStarted = actionDescStarted.Default.(func() time.Time)
+	alertFields := schema.Alert{}.Fields()
+	_ = alertFields
+	// alertDescCreatedAt is the schema descriptor for created_at field.
+	alertDescCreatedAt := alertFields[1].Descriptor()
+	// alert.DefaultCreatedAt holds the default value on creation for the created_at field.
+	alert.DefaultCreatedAt = alertDescCreatedAt.Default.(func() time.Time)
+	// alertDescSelector is the schema descriptor for selector field.
+	alertDescSelector := alertFields[8].Descriptor()
+	// alert.DefaultSelector holds the default value on creation for the selector field.
+	alert.DefaultSelector = alertDescSelector.Default.(string)
+	// alertDescEnabled is the schema descriptor for enabled field.
+	alertDescEnabled := alertFields[11].Descriptor()
+	// alert.DefaultEnabled holds the default value on creation for the enabled field.
+	alert.DefaultEnabled = alertDescEnabled.Default.(bool)
+	alertincidentFields := schema.AlertIncident{}.Fields()
+	_ = alertincidentFields
+	// alertincidentDescDetail is the schema descriptor for detail field.
+	alertincidentDescDetail := alertincidentFields[9].Descriptor()
+	// alertincident.DefaultDetail holds the default value on creation for the detail field.
+	alertincident.DefaultDetail = alertincidentDescDetail.Default.(string)
+	// alertincidentDescLastNotifiedAt is the schema descriptor for last_notified_at field.
+	alertincidentDescLastNotifiedAt := alertincidentFields[15].Descriptor()
+	// alertincident.DefaultLastNotifiedAt holds the default value on creation for the last_notified_at field.
+	alertincident.DefaultLastNotifiedAt = alertincidentDescLastNotifiedAt.Default.(func() time.Time)
 	auditentryFields := schema.AuditEntry{}.Fields()
 	_ = auditentryFields
 	// auditentryDescCreatedAt is the schema descriptor for created_at field.

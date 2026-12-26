@@ -233,7 +233,7 @@ func (b *builder) clone(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if found && ownedBy(v, b.row.ID) {
+		if found && OwnedBy(v, b.row.ID) {
 			return b.tag(ctx)
 		}
 		if found {

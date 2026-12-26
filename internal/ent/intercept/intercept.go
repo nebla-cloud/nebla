@@ -9,6 +9,10 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
+	"github.com/nebla-cloud/nebla/internal/ent/alert"
+	"github.com/nebla-cloud/nebla/internal/ent/alertincident"
+	"github.com/nebla-cloud/nebla/internal/ent/alertrecipient"
+	"github.com/nebla-cloud/nebla/internal/ent/alertstate"
 	"github.com/nebla-cloud/nebla/internal/ent/apitoken"
 	"github.com/nebla-cloud/nebla/internal/ent/auditentry"
 	"github.com/nebla-cloud/nebla/internal/ent/backup"
@@ -158,6 +162,114 @@ func (f TraverseAction) Traverse(ctx context.Context, q ent.Query) error {
 		return f(ctx, q)
 	}
 	return fmt.Errorf("unexpected query type %T. expect *ent.ActionQuery", q)
+}
+
+// The AlertFunc type is an adapter to allow the use of ordinary function as a Querier.
+type AlertFunc func(context.Context, *ent.AlertQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f AlertFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.AlertQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.AlertQuery", q)
+}
+
+// The TraverseAlert type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseAlert func(context.Context, *ent.AlertQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseAlert) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseAlert) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.AlertQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.AlertQuery", q)
+}
+
+// The AlertIncidentFunc type is an adapter to allow the use of ordinary function as a Querier.
+type AlertIncidentFunc func(context.Context, *ent.AlertIncidentQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f AlertIncidentFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.AlertIncidentQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.AlertIncidentQuery", q)
+}
+
+// The TraverseAlertIncident type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseAlertIncident func(context.Context, *ent.AlertIncidentQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseAlertIncident) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseAlertIncident) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.AlertIncidentQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.AlertIncidentQuery", q)
+}
+
+// The AlertRecipientFunc type is an adapter to allow the use of ordinary function as a Querier.
+type AlertRecipientFunc func(context.Context, *ent.AlertRecipientQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f AlertRecipientFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.AlertRecipientQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.AlertRecipientQuery", q)
+}
+
+// The TraverseAlertRecipient type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseAlertRecipient func(context.Context, *ent.AlertRecipientQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseAlertRecipient) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseAlertRecipient) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.AlertRecipientQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.AlertRecipientQuery", q)
+}
+
+// The AlertStateFunc type is an adapter to allow the use of ordinary function as a Querier.
+type AlertStateFunc func(context.Context, *ent.AlertStateQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f AlertStateFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.AlertStateQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.AlertStateQuery", q)
+}
+
+// The TraverseAlertState type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseAlertState func(context.Context, *ent.AlertStateQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseAlertState) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseAlertState) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.AlertStateQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.AlertStateQuery", q)
 }
 
 // The AuditEntryFunc type is an adapter to allow the use of ordinary function as a Querier.
@@ -1166,6 +1278,14 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.APITokenQuery, predicate.APIToken, apitoken.OrderOption]{typ: ent.TypeAPIToken, tq: q}, nil
 	case *ent.ActionQuery:
 		return &query[*ent.ActionQuery, predicate.Action, action.OrderOption]{typ: ent.TypeAction, tq: q}, nil
+	case *ent.AlertQuery:
+		return &query[*ent.AlertQuery, predicate.Alert, alert.OrderOption]{typ: ent.TypeAlert, tq: q}, nil
+	case *ent.AlertIncidentQuery:
+		return &query[*ent.AlertIncidentQuery, predicate.AlertIncident, alertincident.OrderOption]{typ: ent.TypeAlertIncident, tq: q}, nil
+	case *ent.AlertRecipientQuery:
+		return &query[*ent.AlertRecipientQuery, predicate.AlertRecipient, alertrecipient.OrderOption]{typ: ent.TypeAlertRecipient, tq: q}, nil
+	case *ent.AlertStateQuery:
+		return &query[*ent.AlertStateQuery, predicate.AlertState, alertstate.OrderOption]{typ: ent.TypeAlertState, tq: q}, nil
 	case *ent.AuditEntryQuery:
 		return &query[*ent.AuditEntryQuery, predicate.AuditEntry, auditentry.OrderOption]{typ: ent.TypeAuditEntry, tq: q}, nil
 	case *ent.BackupQuery:

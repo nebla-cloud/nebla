@@ -18,6 +18,14 @@ type Tx struct {
 	APIToken *APITokenClient
 	// Action is the client for interacting with the Action builders.
 	Action *ActionClient
+	// Alert is the client for interacting with the Alert builders.
+	Alert *AlertClient
+	// AlertIncident is the client for interacting with the AlertIncident builders.
+	AlertIncident *AlertIncidentClient
+	// AlertRecipient is the client for interacting with the AlertRecipient builders.
+	AlertRecipient *AlertRecipientClient
+	// AlertState is the client for interacting with the AlertState builders.
+	AlertState *AlertStateClient
 	// AuditEntry is the client for interacting with the AuditEntry builders.
 	AuditEntry *AuditEntryClient
 	// Backup is the client for interacting with the Backup builders.
@@ -225,6 +233,10 @@ func (tx *Tx) Client() *Client {
 func (tx *Tx) init() {
 	tx.APIToken = NewAPITokenClient(tx.config)
 	tx.Action = NewActionClient(tx.config)
+	tx.Alert = NewAlertClient(tx.config)
+	tx.AlertIncident = NewAlertIncidentClient(tx.config)
+	tx.AlertRecipient = NewAlertRecipientClient(tx.config)
+	tx.AlertState = NewAlertStateClient(tx.config)
 	tx.AuditEntry = NewAuditEntryClient(tx.config)
 	tx.Backup = NewBackupClient(tx.config)
 	tx.BackupTombstone = NewBackupTombstoneClient(tx.config)

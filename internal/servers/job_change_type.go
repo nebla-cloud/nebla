@@ -177,7 +177,7 @@ func (w *ChangeTypeWorker) Work(ctx context.Context, job *river.Job[ChangeTypeAr
 		var actualGB *int
 		if pc != nil && row.Vmid != nil {
 			// Best effort: put cores and memory back; a grown disk cannot shrink and was the last step.
-			if v, found, err := findVM(ctx, pc, *row.Vmid); err == nil && found && ownedBy(v, row.ID) {
+			if v, found, err := findVM(ctx, pc, *row.Vmid); err == nil && found && OwnedBy(v, row.ID) {
 				kv := map[string]string{"cores": strconv.Itoa(a.From.Cores), "memory": strconv.Itoa(a.From.MemoryMB)}
 				if err := pc.SetConfig(ctx, v.Node, v.VMID, kv); err != nil {
 					w.o.Logger.Error("change type: restore config", "server_id", row.ID, "err", err)
@@ -202,7 +202,7 @@ func (w *ChangeTypeWorker) run(ctx context.Context, pc pve.Client, row *ent.Serv
 	switch {
 	case err != nil:
 		return &stepError{"find vm", err}
-	case !found || !ownedBy(v, row.ID):
+	case !found || !OwnedBy(v, row.ID):
 		return missing("vm %d is missing", *row.Vmid)
 	case v.Status != "stopped":
 		return permanent("vm %d must be stopped", v.VMID)

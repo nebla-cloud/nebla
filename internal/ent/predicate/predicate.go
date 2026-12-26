@@ -12,6 +12,18 @@ type APIToken func(*sql.Selector)
 // Action is the predicate function for action builders.
 type Action func(*sql.Selector)
 
+// Alert is the predicate function for alert builders.
+type Alert func(*sql.Selector)
+
+// AlertIncident is the predicate function for alertincident builders.
+type AlertIncident func(*sql.Selector)
+
+// AlertRecipient is the predicate function for alertrecipient builders.
+type AlertRecipient func(*sql.Selector)
+
+// AlertState is the predicate function for alertstate builders.
+type AlertState func(*sql.Selector)
+
 // AuditEntry is the predicate function for auditentry builders.
 type AuditEntry func(*sql.Selector)
 

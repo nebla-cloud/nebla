@@ -217,8 +217,8 @@ func bridgeOf(net string) string {
 	return ""
 }
 
-// ownedBy reports whether v carries both the nebla tag and serverID's tag.
-func ownedBy(v pve.VM, serverID int64) bool {
+// OwnedBy reports whether v carries both the nebla tag and serverID's tag.
+func OwnedBy(v pve.VM, serverID int64) bool {
 	return !v.Template && hasTag(v.Tags, TagNebla) && hasTag(v.Tags, ServerTag(serverID))
 }
 
@@ -228,7 +228,7 @@ func OwnedVM(ctx context.Context, pc pve.Client, serverID int64, vmid int) (pve.
 	if err != nil {
 		return pve.VM{}, err
 	}
-	if !found || !ownedBy(v, serverID) {
+	if !found || !OwnedBy(v, serverID) {
 		return pve.VM{}, ErrMissing
 	}
 	return v, nil
@@ -245,7 +245,7 @@ func destroyVM(ctx context.Context, pc pve.Client, serverID int64, vmid int, pro
 	if err != nil || !ok {
 		return err
 	}
-	if !ownedBy(v, serverID) {
+	if !OwnedBy(v, serverID) {
 		ours, err := provenOurs(ctx, pc, serverID, v, proof)
 		if err != nil {
 			return err

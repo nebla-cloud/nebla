@@ -160,7 +160,7 @@ func realStatus(ctx context.Context, pc pve.Client, serverID int64, vmid *int, f
 	switch {
 	case err != nil:
 		return fallback
-	case !found || !ownedBy(v, serverID):
+	case !found || !OwnedBy(v, serverID):
 		return StatusMissing
 	case v.Status == "running":
 		return StatusRunning

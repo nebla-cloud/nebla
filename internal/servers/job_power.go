@@ -146,7 +146,7 @@ func (w *PowerServerWorker) run(ctx context.Context, pc pve.Client, row *ent.Ser
 	if err != nil {
 		return &stepError{"find vm", err}
 	}
-	if !found || !ownedBy(v, row.ID) {
+	if !found || !OwnedBy(v, row.ID) {
 		return missing("vm %d is missing", vmid)
 	}
 	want, mid := "running", StatusStarting

@@ -16,6 +16,10 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
+	"github.com/nebla-cloud/nebla/internal/ent/alert"
+	"github.com/nebla-cloud/nebla/internal/ent/alertincident"
+	"github.com/nebla-cloud/nebla/internal/ent/alertrecipient"
+	"github.com/nebla-cloud/nebla/internal/ent/alertstate"
 	"github.com/nebla-cloud/nebla/internal/ent/apitoken"
 	"github.com/nebla-cloud/nebla/internal/ent/auditentry"
 	"github.com/nebla-cloud/nebla/internal/ent/backup"
@@ -67,6 +71,14 @@ type Client struct {
 	APIToken *APITokenClient
 	// Action is the client for interacting with the Action builders.
 	Action *ActionClient
+	// Alert is the client for interacting with the Alert builders.
+	Alert *AlertClient
+	// AlertIncident is the client for interacting with the AlertIncident builders.
+	AlertIncident *AlertIncidentClient
+	// AlertRecipient is the client for interacting with the AlertRecipient builders.
+	AlertRecipient *AlertRecipientClient
+	// AlertState is the client for interacting with the AlertState builders.
+	AlertState *AlertStateClient
 	// AuditEntry is the client for interacting with the AuditEntry builders.
 	AuditEntry *AuditEntryClient
 	// Backup is the client for interacting with the Backup builders.
@@ -154,6 +166,10 @@ func (c *Client) init() {
 	c.Schema = migrate.NewSchema(c.driver)
 	c.APIToken = NewAPITokenClient(c.config)
 	c.Action = NewActionClient(c.config)
+	c.Alert = NewAlertClient(c.config)
+	c.AlertIncident = NewAlertIncidentClient(c.config)
+	c.AlertRecipient = NewAlertRecipientClient(c.config)
+	c.AlertState = NewAlertStateClient(c.config)
 	c.AuditEntry = NewAuditEntryClient(c.config)
 	c.Backup = NewBackupClient(c.config)
 	c.BackupTombstone = NewBackupTombstoneClient(c.config)
@@ -285,6 +301,10 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		config:             cfg,
 		APIToken:           NewAPITokenClient(cfg),
 		Action:             NewActionClient(cfg),
+		Alert:              NewAlertClient(cfg),
+		AlertIncident:      NewAlertIncidentClient(cfg),
+		AlertRecipient:     NewAlertRecipientClient(cfg),
+		AlertState:         NewAlertStateClient(cfg),
 		AuditEntry:         NewAuditEntryClient(cfg),
 		Backup:             NewBackupClient(cfg),
 		BackupTombstone:    NewBackupTombstoneClient(cfg),
@@ -343,6 +363,10 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		config:             cfg,
 		APIToken:           NewAPITokenClient(cfg),
 		Action:             NewActionClient(cfg),
+		Alert:              NewAlertClient(cfg),
+		AlertIncident:      NewAlertIncidentClient(cfg),
+		AlertRecipient:     NewAlertRecipientClient(cfg),
+		AlertState:         NewAlertStateClient(cfg),
 		AuditEntry:         NewAuditEntryClient(cfg),
 		Backup:             NewBackupClient(cfg),
 		BackupTombstone:    NewBackupTombstoneClient(cfg),
@@ -409,14 +433,14 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
-		c.APIToken, c.Action, c.AuditEntry, c.Backup, c.BackupTombstone, c.CatalogBuild,
-		c.ConsoleToken, c.EmailVerification, c.Firewall, c.FirewallResource,
-		c.FirewallRule, c.IPAddress, c.IPAllocation, c.IPPool, c.Image,
-		c.ImageTemplate, c.Invite, c.Location, c.LocationEnrollment, c.Network, c.Node,
-		c.PasswordReset, c.Project, c.ProjectMember, c.RescueMedia, c.SSHKey, c.Server,
-		c.ServerNetwork, c.ServerType, c.Session, c.Setting, c.Snapshot, c.User,
-		c.VNetSlot, c.Volume, c.WebauthnChallenge, c.WebauthnCredential, c.Webhook,
-		c.WebhookDelivery,
+		c.APIToken, c.Action, c.Alert, c.AlertIncident, c.AlertRecipient, c.AlertState,
+		c.AuditEntry, c.Backup, c.BackupTombstone, c.CatalogBuild, c.ConsoleToken,
+		c.EmailVerification, c.Firewall, c.FirewallResource, c.FirewallRule,
+		c.IPAddress, c.IPAllocation, c.IPPool, c.Image, c.ImageTemplate, c.Invite,
+		c.Location, c.LocationEnrollment, c.Network, c.Node, c.PasswordReset,
+		c.Project, c.ProjectMember, c.RescueMedia, c.SSHKey, c.Server, c.ServerNetwork,
+		c.ServerType, c.Session, c.Setting, c.Snapshot, c.User, c.VNetSlot, c.Volume,
+		c.WebauthnChallenge, c.WebauthnCredential, c.Webhook, c.WebhookDelivery,
 	} {
 		n.Use(hooks...)
 	}
@@ -426,14 +450,14 @@ func (c *Client) Use(hooks ...Hook) {
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
-		c.APIToken, c.Action, c.AuditEntry, c.Backup, c.BackupTombstone, c.CatalogBuild,
-		c.ConsoleToken, c.EmailVerification, c.Firewall, c.FirewallResource,
-		c.FirewallRule, c.IPAddress, c.IPAllocation, c.IPPool, c.Image,
-		c.ImageTemplate, c.Invite, c.Location, c.LocationEnrollment, c.Network, c.Node,
-		c.PasswordReset, c.Project, c.ProjectMember, c.RescueMedia, c.SSHKey, c.Server,
-		c.ServerNetwork, c.ServerType, c.Session, c.Setting, c.Snapshot, c.User,
-		c.VNetSlot, c.Volume, c.WebauthnChallenge, c.WebauthnCredential, c.Webhook,
-		c.WebhookDelivery,
+		c.APIToken, c.Action, c.Alert, c.AlertIncident, c.AlertRecipient, c.AlertState,
+		c.AuditEntry, c.Backup, c.BackupTombstone, c.CatalogBuild, c.ConsoleToken,
+		c.EmailVerification, c.Firewall, c.FirewallResource, c.FirewallRule,
+		c.IPAddress, c.IPAllocation, c.IPPool, c.Image, c.ImageTemplate, c.Invite,
+		c.Location, c.LocationEnrollment, c.Network, c.Node, c.PasswordReset,
+		c.Project, c.ProjectMember, c.RescueMedia, c.SSHKey, c.Server, c.ServerNetwork,
+		c.ServerType, c.Session, c.Setting, c.Snapshot, c.User, c.VNetSlot, c.Volume,
+		c.WebauthnChallenge, c.WebauthnCredential, c.Webhook, c.WebhookDelivery,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -446,6 +470,14 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.APIToken.mutate(ctx, m)
 	case *ActionMutation:
 		return c.Action.mutate(ctx, m)
+	case *AlertMutation:
+		return c.Alert.mutate(ctx, m)
+	case *AlertIncidentMutation:
+		return c.AlertIncident.mutate(ctx, m)
+	case *AlertRecipientMutation:
+		return c.AlertRecipient.mutate(ctx, m)
+	case *AlertStateMutation:
+		return c.AlertState.mutate(ctx, m)
 	case *AuditEntryMutation:
 		return c.AuditEntry.mutate(ctx, m)
 	case *BackupMutation:
@@ -836,6 +868,666 @@ func (c *ActionClient) mutate(ctx context.Context, m *ActionMutation) (Value, er
 		return (&ActionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Action mutation op: %q", m.Op())
+	}
+}
+
+// AlertClient is a client for the Alert schema.
+type AlertClient struct {
+	config
+}
+
+// NewAlertClient returns a client for the Alert from the given config.
+func NewAlertClient(c config) *AlertClient {
+	return &AlertClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `alert.Hooks(f(g(h())))`.
+func (c *AlertClient) Use(hooks ...Hook) {
+	c.hooks.Alert = append(c.hooks.Alert, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `alert.Intercept(f(g(h())))`.
+func (c *AlertClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Alert = append(c.inters.Alert, interceptors...)
+}
+
+// Create returns a builder for creating a Alert entity.
+func (c *AlertClient) Create() *AlertCreate {
+	mutation := newAlertMutation(c.config, OpCreate)
+	return &AlertCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Alert entities.
+func (c *AlertClient) CreateBulk(builders ...*AlertCreate) *AlertCreateBulk {
+	return &AlertCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *AlertClient) MapCreateBulk(slice any, setFunc func(*AlertCreate, int)) *AlertCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &AlertCreateBulk{err: fmt.Errorf("calling to AlertClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*AlertCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &AlertCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Alert.
+func (c *AlertClient) Update() *AlertUpdate {
+	mutation := newAlertMutation(c.config, OpUpdate)
+	return &AlertUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *AlertClient) UpdateOne(_m *Alert) *AlertUpdateOne {
+	mutation := newAlertMutation(c.config, OpUpdateOne, withAlert(_m))
+	return &AlertUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *AlertClient) UpdateOneID(id int64) *AlertUpdateOne {
+	mutation := newAlertMutation(c.config, OpUpdateOne, withAlertID(id))
+	return &AlertUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Alert.
+func (c *AlertClient) Delete() *AlertDelete {
+	mutation := newAlertMutation(c.config, OpDelete)
+	return &AlertDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *AlertClient) DeleteOne(_m *Alert) *AlertDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *AlertClient) DeleteOneID(id int64) *AlertDeleteOne {
+	builder := c.Delete().Where(alert.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &AlertDeleteOne{builder}
+}
+
+// Query returns a query builder for Alert.
+func (c *AlertClient) Query() *AlertQuery {
+	return &AlertQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeAlert},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Alert entity by its id.
+func (c *AlertClient) Get(ctx context.Context, id int64) (*Alert, error) {
+	return c.Query().Where(alert.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *AlertClient) GetX(ctx context.Context, id int64) *Alert {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryProject queries the project edge of a Alert.
+func (c *AlertClient) QueryProject(_m *Alert) *ProjectQuery {
+	query := (&ProjectClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alert.Table, alert.FieldID, id),
+			sqlgraph.To(project.Table, project.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alert.ProjectTable, alert.ProjectColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryRecipients queries the recipients edge of a Alert.
+func (c *AlertClient) QueryRecipients(_m *Alert) *AlertRecipientQuery {
+	query := (&AlertRecipientClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alert.Table, alert.FieldID, id),
+			sqlgraph.To(alertrecipient.Table, alertrecipient.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, alert.RecipientsTable, alert.RecipientsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryStates queries the states edge of a Alert.
+func (c *AlertClient) QueryStates(_m *Alert) *AlertStateQuery {
+	query := (&AlertStateClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alert.Table, alert.FieldID, id),
+			sqlgraph.To(alertstate.Table, alertstate.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, alert.StatesTable, alert.StatesColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *AlertClient) Hooks() []Hook {
+	return c.hooks.Alert
+}
+
+// Interceptors returns the client interceptors.
+func (c *AlertClient) Interceptors() []Interceptor {
+	return c.inters.Alert
+}
+
+func (c *AlertClient) mutate(ctx context.Context, m *AlertMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&AlertCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&AlertUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&AlertUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&AlertDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Alert mutation op: %q", m.Op())
+	}
+}
+
+// AlertIncidentClient is a client for the AlertIncident schema.
+type AlertIncidentClient struct {
+	config
+}
+
+// NewAlertIncidentClient returns a client for the AlertIncident from the given config.
+func NewAlertIncidentClient(c config) *AlertIncidentClient {
+	return &AlertIncidentClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `alertincident.Hooks(f(g(h())))`.
+func (c *AlertIncidentClient) Use(hooks ...Hook) {
+	c.hooks.AlertIncident = append(c.hooks.AlertIncident, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `alertincident.Intercept(f(g(h())))`.
+func (c *AlertIncidentClient) Intercept(interceptors ...Interceptor) {
+	c.inters.AlertIncident = append(c.inters.AlertIncident, interceptors...)
+}
+
+// Create returns a builder for creating a AlertIncident entity.
+func (c *AlertIncidentClient) Create() *AlertIncidentCreate {
+	mutation := newAlertIncidentMutation(c.config, OpCreate)
+	return &AlertIncidentCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of AlertIncident entities.
+func (c *AlertIncidentClient) CreateBulk(builders ...*AlertIncidentCreate) *AlertIncidentCreateBulk {
+	return &AlertIncidentCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *AlertIncidentClient) MapCreateBulk(slice any, setFunc func(*AlertIncidentCreate, int)) *AlertIncidentCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &AlertIncidentCreateBulk{err: fmt.Errorf("calling to AlertIncidentClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*AlertIncidentCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &AlertIncidentCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for AlertIncident.
+func (c *AlertIncidentClient) Update() *AlertIncidentUpdate {
+	mutation := newAlertIncidentMutation(c.config, OpUpdate)
+	return &AlertIncidentUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *AlertIncidentClient) UpdateOne(_m *AlertIncident) *AlertIncidentUpdateOne {
+	mutation := newAlertIncidentMutation(c.config, OpUpdateOne, withAlertIncident(_m))
+	return &AlertIncidentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *AlertIncidentClient) UpdateOneID(id int64) *AlertIncidentUpdateOne {
+	mutation := newAlertIncidentMutation(c.config, OpUpdateOne, withAlertIncidentID(id))
+	return &AlertIncidentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for AlertIncident.
+func (c *AlertIncidentClient) Delete() *AlertIncidentDelete {
+	mutation := newAlertIncidentMutation(c.config, OpDelete)
+	return &AlertIncidentDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *AlertIncidentClient) DeleteOne(_m *AlertIncident) *AlertIncidentDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *AlertIncidentClient) DeleteOneID(id int64) *AlertIncidentDeleteOne {
+	builder := c.Delete().Where(alertincident.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &AlertIncidentDeleteOne{builder}
+}
+
+// Query returns a query builder for AlertIncident.
+func (c *AlertIncidentClient) Query() *AlertIncidentQuery {
+	return &AlertIncidentQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeAlertIncident},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a AlertIncident entity by its id.
+func (c *AlertIncidentClient) Get(ctx context.Context, id int64) (*AlertIncident, error) {
+	return c.Query().Where(alertincident.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *AlertIncidentClient) GetX(ctx context.Context, id int64) *AlertIncident {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryProject queries the project edge of a AlertIncident.
+func (c *AlertIncidentClient) QueryProject(_m *AlertIncident) *ProjectQuery {
+	query := (&ProjectClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alertincident.Table, alertincident.FieldID, id),
+			sqlgraph.To(project.Table, project.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alertincident.ProjectTable, alertincident.ProjectColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *AlertIncidentClient) Hooks() []Hook {
+	return c.hooks.AlertIncident
+}
+
+// Interceptors returns the client interceptors.
+func (c *AlertIncidentClient) Interceptors() []Interceptor {
+	return c.inters.AlertIncident
+}
+
+func (c *AlertIncidentClient) mutate(ctx context.Context, m *AlertIncidentMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&AlertIncidentCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&AlertIncidentUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&AlertIncidentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&AlertIncidentDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown AlertIncident mutation op: %q", m.Op())
+	}
+}
+
+// AlertRecipientClient is a client for the AlertRecipient schema.
+type AlertRecipientClient struct {
+	config
+}
+
+// NewAlertRecipientClient returns a client for the AlertRecipient from the given config.
+func NewAlertRecipientClient(c config) *AlertRecipientClient {
+	return &AlertRecipientClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `alertrecipient.Hooks(f(g(h())))`.
+func (c *AlertRecipientClient) Use(hooks ...Hook) {
+	c.hooks.AlertRecipient = append(c.hooks.AlertRecipient, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `alertrecipient.Intercept(f(g(h())))`.
+func (c *AlertRecipientClient) Intercept(interceptors ...Interceptor) {
+	c.inters.AlertRecipient = append(c.inters.AlertRecipient, interceptors...)
+}
+
+// Create returns a builder for creating a AlertRecipient entity.
+func (c *AlertRecipientClient) Create() *AlertRecipientCreate {
+	mutation := newAlertRecipientMutation(c.config, OpCreate)
+	return &AlertRecipientCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of AlertRecipient entities.
+func (c *AlertRecipientClient) CreateBulk(builders ...*AlertRecipientCreate) *AlertRecipientCreateBulk {
+	return &AlertRecipientCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *AlertRecipientClient) MapCreateBulk(slice any, setFunc func(*AlertRecipientCreate, int)) *AlertRecipientCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &AlertRecipientCreateBulk{err: fmt.Errorf("calling to AlertRecipientClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*AlertRecipientCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &AlertRecipientCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for AlertRecipient.
+func (c *AlertRecipientClient) Update() *AlertRecipientUpdate {
+	mutation := newAlertRecipientMutation(c.config, OpUpdate)
+	return &AlertRecipientUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *AlertRecipientClient) UpdateOne(_m *AlertRecipient) *AlertRecipientUpdateOne {
+	mutation := newAlertRecipientMutation(c.config, OpUpdateOne, withAlertRecipient(_m))
+	return &AlertRecipientUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *AlertRecipientClient) UpdateOneID(id int64) *AlertRecipientUpdateOne {
+	mutation := newAlertRecipientMutation(c.config, OpUpdateOne, withAlertRecipientID(id))
+	return &AlertRecipientUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for AlertRecipient.
+func (c *AlertRecipientClient) Delete() *AlertRecipientDelete {
+	mutation := newAlertRecipientMutation(c.config, OpDelete)
+	return &AlertRecipientDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *AlertRecipientClient) DeleteOne(_m *AlertRecipient) *AlertRecipientDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *AlertRecipientClient) DeleteOneID(id int64) *AlertRecipientDeleteOne {
+	builder := c.Delete().Where(alertrecipient.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &AlertRecipientDeleteOne{builder}
+}
+
+// Query returns a query builder for AlertRecipient.
+func (c *AlertRecipientClient) Query() *AlertRecipientQuery {
+	return &AlertRecipientQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeAlertRecipient},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a AlertRecipient entity by its id.
+func (c *AlertRecipientClient) Get(ctx context.Context, id int64) (*AlertRecipient, error) {
+	return c.Query().Where(alertrecipient.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *AlertRecipientClient) GetX(ctx context.Context, id int64) *AlertRecipient {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryAlert queries the alert edge of a AlertRecipient.
+func (c *AlertRecipientClient) QueryAlert(_m *AlertRecipient) *AlertQuery {
+	query := (&AlertClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alertrecipient.Table, alertrecipient.FieldID, id),
+			sqlgraph.To(alert.Table, alert.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alertrecipient.AlertTable, alertrecipient.AlertColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryUser queries the user edge of a AlertRecipient.
+func (c *AlertRecipientClient) QueryUser(_m *AlertRecipient) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alertrecipient.Table, alertrecipient.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alertrecipient.UserTable, alertrecipient.UserColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *AlertRecipientClient) Hooks() []Hook {
+	return c.hooks.AlertRecipient
+}
+
+// Interceptors returns the client interceptors.
+func (c *AlertRecipientClient) Interceptors() []Interceptor {
+	return c.inters.AlertRecipient
+}
+
+func (c *AlertRecipientClient) mutate(ctx context.Context, m *AlertRecipientMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&AlertRecipientCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&AlertRecipientUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&AlertRecipientUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&AlertRecipientDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown AlertRecipient mutation op: %q", m.Op())
+	}
+}
+
+// AlertStateClient is a client for the AlertState schema.
+type AlertStateClient struct {
+	config
+}
+
+// NewAlertStateClient returns a client for the AlertState from the given config.
+func NewAlertStateClient(c config) *AlertStateClient {
+	return &AlertStateClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `alertstate.Hooks(f(g(h())))`.
+func (c *AlertStateClient) Use(hooks ...Hook) {
+	c.hooks.AlertState = append(c.hooks.AlertState, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `alertstate.Intercept(f(g(h())))`.
+func (c *AlertStateClient) Intercept(interceptors ...Interceptor) {
+	c.inters.AlertState = append(c.inters.AlertState, interceptors...)
+}
+
+// Create returns a builder for creating a AlertState entity.
+func (c *AlertStateClient) Create() *AlertStateCreate {
+	mutation := newAlertStateMutation(c.config, OpCreate)
+	return &AlertStateCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of AlertState entities.
+func (c *AlertStateClient) CreateBulk(builders ...*AlertStateCreate) *AlertStateCreateBulk {
+	return &AlertStateCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *AlertStateClient) MapCreateBulk(slice any, setFunc func(*AlertStateCreate, int)) *AlertStateCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &AlertStateCreateBulk{err: fmt.Errorf("calling to AlertStateClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*AlertStateCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &AlertStateCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for AlertState.
+func (c *AlertStateClient) Update() *AlertStateUpdate {
+	mutation := newAlertStateMutation(c.config, OpUpdate)
+	return &AlertStateUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *AlertStateClient) UpdateOne(_m *AlertState) *AlertStateUpdateOne {
+	mutation := newAlertStateMutation(c.config, OpUpdateOne, withAlertState(_m))
+	return &AlertStateUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *AlertStateClient) UpdateOneID(id int64) *AlertStateUpdateOne {
+	mutation := newAlertStateMutation(c.config, OpUpdateOne, withAlertStateID(id))
+	return &AlertStateUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for AlertState.
+func (c *AlertStateClient) Delete() *AlertStateDelete {
+	mutation := newAlertStateMutation(c.config, OpDelete)
+	return &AlertStateDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *AlertStateClient) DeleteOne(_m *AlertState) *AlertStateDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *AlertStateClient) DeleteOneID(id int64) *AlertStateDeleteOne {
+	builder := c.Delete().Where(alertstate.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &AlertStateDeleteOne{builder}
+}
+
+// Query returns a query builder for AlertState.
+func (c *AlertStateClient) Query() *AlertStateQuery {
+	return &AlertStateQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeAlertState},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a AlertState entity by its id.
+func (c *AlertStateClient) Get(ctx context.Context, id int64) (*AlertState, error) {
+	return c.Query().Where(alertstate.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *AlertStateClient) GetX(ctx context.Context, id int64) *AlertState {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryAlert queries the alert edge of a AlertState.
+func (c *AlertStateClient) QueryAlert(_m *AlertState) *AlertQuery {
+	query := (&AlertClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alertstate.Table, alertstate.FieldID, id),
+			sqlgraph.To(alert.Table, alert.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alertstate.AlertTable, alertstate.AlertColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryLocation queries the location edge of a AlertState.
+func (c *AlertStateClient) QueryLocation(_m *AlertState) *LocationQuery {
+	query := (&LocationClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alertstate.Table, alertstate.FieldID, id),
+			sqlgraph.To(location.Table, location.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alertstate.LocationTable, alertstate.LocationColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *AlertStateClient) Hooks() []Hook {
+	return c.hooks.AlertState
+}
+
+// Interceptors returns the client interceptors.
+func (c *AlertStateClient) Interceptors() []Interceptor {
+	return c.inters.AlertState
+}
+
+func (c *AlertStateClient) mutate(ctx context.Context, m *AlertStateMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&AlertStateCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&AlertStateUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&AlertStateUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&AlertStateDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown AlertState mutation op: %q", m.Op())
 	}
 }
 
@@ -6787,22 +7479,23 @@ func (c *WebhookDeliveryClient) mutate(ctx context.Context, m *WebhookDeliveryMu
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		APIToken, Action, AuditEntry, Backup, BackupTombstone, CatalogBuild,
-		ConsoleToken, EmailVerification, Firewall, FirewallResource, FirewallRule,
-		IPAddress, IPAllocation, IPPool, Image, ImageTemplate, Invite, Location,
-		LocationEnrollment, Network, Node, PasswordReset, Project, ProjectMember,
-		RescueMedia, SSHKey, Server, ServerNetwork, ServerType, Session, Setting,
-		Snapshot, User, VNetSlot, Volume, WebauthnChallenge, WebauthnCredential,
-		Webhook, WebhookDelivery []ent.Hook
+		APIToken, Action, Alert, AlertIncident, AlertRecipient, AlertState, AuditEntry,
+		Backup, BackupTombstone, CatalogBuild, ConsoleToken, EmailVerification,
+		Firewall, FirewallResource, FirewallRule, IPAddress, IPAllocation, IPPool,
+		Image, ImageTemplate, Invite, Location, LocationEnrollment, Network, Node,
+		PasswordReset, Project, ProjectMember, RescueMedia, SSHKey, Server,
+		ServerNetwork, ServerType, Session, Setting, Snapshot, User, VNetSlot, Volume,
+		WebauthnChallenge, WebauthnCredential, Webhook, WebhookDelivery []ent.Hook
 	}
 	inters struct {
-		APIToken, Action, AuditEntry, Backup, BackupTombstone, CatalogBuild,
-		ConsoleToken, EmailVerification, Firewall, FirewallResource, FirewallRule,
-		IPAddress, IPAllocation, IPPool, Image, ImageTemplate, Invite, Location,
-		LocationEnrollment, Network, Node, PasswordReset, Project, ProjectMember,
-		RescueMedia, SSHKey, Server, ServerNetwork, ServerType, Session, Setting,
-		Snapshot, User, VNetSlot, Volume, WebauthnChallenge, WebauthnCredential,
-		Webhook, WebhookDelivery []ent.Interceptor
+		APIToken, Action, Alert, AlertIncident, AlertRecipient, AlertState, AuditEntry,
+		Backup, BackupTombstone, CatalogBuild, ConsoleToken, EmailVerification,
+		Firewall, FirewallResource, FirewallRule, IPAddress, IPAllocation, IPPool,
+		Image, ImageTemplate, Invite, Location, LocationEnrollment, Network, Node,
+		PasswordReset, Project, ProjectMember, RescueMedia, SSHKey, Server,
+		ServerNetwork, ServerType, Session, Setting, Snapshot, User, VNetSlot, Volume,
+		WebauthnChallenge, WebauthnCredential, Webhook,
+		WebhookDelivery []ent.Interceptor
 	}
 )
 

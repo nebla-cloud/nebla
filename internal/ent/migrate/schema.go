@@ -105,6 +105,180 @@ var (
 			},
 		},
 	}
+	// AlertsColumns holds the columns for the "alerts" table.
+	AlertsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "created_at", Type: field.TypeTime, Default: schema.Expr("now()")},
+		{Name: "name", Type: field.TypeString, Size: 2147483647},
+		{Name: "metric", Type: field.TypeString, Size: 2147483647},
+		{Name: "limit_value", Type: field.TypeInt},
+		{Name: "for_minutes", Type: field.TypeInt},
+		{Name: "scope", Type: field.TypeEnum, Enums: []string{"all", "label", "chosen"}},
+		{Name: "selector", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "targets", Type: field.TypeJSON},
+		{Name: "remind", Type: field.TypeEnum, Enums: []string{"never", "hourly", "daily"}, Default: "never"},
+		{Name: "enabled", Type: field.TypeBool, Default: true},
+		{Name: "project_id", Type: field.TypeInt64, Nullable: true},
+	}
+	// AlertsTable holds the schema information for the "alerts" table.
+	AlertsTable = &schema.Table{
+		Name:       "alerts",
+		Columns:    AlertsColumns,
+		PrimaryKey: []*schema.Column{AlertsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "alerts_projects_project",
+				Columns:    []*schema.Column{AlertsColumns[11]},
+				RefColumns: []*schema.Column{ProjectsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "alerts_project_id_idx",
+				Unique:  false,
+				Columns: []*schema.Column{AlertsColumns[11]},
+			},
+		},
+	}
+	// AlertIncidentsColumns holds the columns for the "alert_incidents" table.
+	AlertIncidentsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "alert_id", Type: field.TypeInt64},
+		{Name: "alert_name", Type: field.TypeString, Size: 2147483647},
+		{Name: "metric", Type: field.TypeString, Size: 2147483647},
+		{Name: "limit_value", Type: field.TypeInt},
+		{Name: "for_minutes", Type: field.TypeInt},
+		{Name: "target", Type: field.TypeString, Size: 2147483647},
+		{Name: "target_name", Type: field.TypeString, Size: 2147483647},
+		{Name: "detail", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "value", Type: field.TypeFloat64},
+		{Name: "peak", Type: field.TypeFloat64},
+		{Name: "started_at", Type: field.TypeTime},
+		{Name: "ended_at", Type: field.TypeTime, Nullable: true},
+		{Name: "end_reason", Type: field.TypeEnum, Nullable: true, Enums: []string{"recovered", "stopped", "deleted", "no_longer_matches", "alert_changed", "alert_paused", "alert_deleted"}},
+		{Name: "last_notified_at", Type: field.TypeTime},
+		{Name: "project_id", Type: field.TypeInt64, Nullable: true},
+	}
+	// AlertIncidentsTable holds the schema information for the "alert_incidents" table.
+	AlertIncidentsTable = &schema.Table{
+		Name:       "alert_incidents",
+		Columns:    AlertIncidentsColumns,
+		PrimaryKey: []*schema.Column{AlertIncidentsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "alert_incidents_projects_project",
+				Columns:    []*schema.Column{AlertIncidentsColumns[15]},
+				RefColumns: []*schema.Column{ProjectsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "alert_incidents_project_id_idx",
+				Unique:  false,
+				Columns: []*schema.Column{AlertIncidentsColumns[15], AlertIncidentsColumns[0]},
+			},
+			{
+				Name:    "alert_incidents_alert_id_idx",
+				Unique:  false,
+				Columns: []*schema.Column{AlertIncidentsColumns[1]},
+			},
+			{
+				Name:    "alert_incidents_ended_at_idx",
+				Unique:  false,
+				Columns: []*schema.Column{AlertIncidentsColumns[12]},
+			},
+		},
+	}
+	// AlertRecipientsColumns holds the columns for the "alert_recipients" table.
+	AlertRecipientsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "alert_id", Type: field.TypeInt64},
+		{Name: "user_id", Type: field.TypeInt64},
+	}
+	// AlertRecipientsTable holds the schema information for the "alert_recipients" table.
+	AlertRecipientsTable = &schema.Table{
+		Name:       "alert_recipients",
+		Columns:    AlertRecipientsColumns,
+		PrimaryKey: []*schema.Column{AlertRecipientsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "alert_recipients_alerts_alert",
+				Columns:    []*schema.Column{AlertRecipientsColumns[1]},
+				RefColumns: []*schema.Column{AlertsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "alert_recipients_users_user",
+				Columns:    []*schema.Column{AlertRecipientsColumns[2]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "alert_recipients_alert_user_key",
+				Unique:  true,
+				Columns: []*schema.Column{AlertRecipientsColumns[1], AlertRecipientsColumns[2]},
+			},
+			{
+				Name:    "alert_recipients_user_id_idx",
+				Unique:  false,
+				Columns: []*schema.Column{AlertRecipientsColumns[2]},
+			},
+		},
+	}
+	// AlertStatesColumns holds the columns for the "alert_states" table.
+	AlertStatesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "target", Type: field.TypeString, Size: 2147483647},
+		{Name: "phase", Type: field.TypeEnum, Enums: []string{"pending", "active"}},
+		{Name: "since", Type: field.TypeTime},
+		{Name: "last_seen", Type: field.TypeTime},
+		{Name: "under_since", Type: field.TypeTime, Nullable: true},
+		{Name: "value", Type: field.TypeFloat64},
+		{Name: "incident_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "alert_id", Type: field.TypeInt64},
+		{Name: "location_id", Type: field.TypeInt64},
+	}
+	// AlertStatesTable holds the schema information for the "alert_states" table.
+	AlertStatesTable = &schema.Table{
+		Name:       "alert_states",
+		Columns:    AlertStatesColumns,
+		PrimaryKey: []*schema.Column{AlertStatesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "alert_states_alerts_alert",
+				Columns:    []*schema.Column{AlertStatesColumns[8]},
+				RefColumns: []*schema.Column{AlertsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "alert_states_locations_location",
+				Columns:    []*schema.Column{AlertStatesColumns[9]},
+				RefColumns: []*schema.Column{LocationsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "alert_states_alert_target_key",
+				Unique:  true,
+				Columns: []*schema.Column{AlertStatesColumns[8], AlertStatesColumns[1]},
+			},
+			{
+				Name:    "alert_states_location_id_idx",
+				Unique:  false,
+				Columns: []*schema.Column{AlertStatesColumns[9]},
+			},
+			{
+				Name:    "alert_states_incident_id_idx",
+				Unique:  false,
+				Columns: []*schema.Column{AlertStatesColumns[7]},
+			},
+		},
+	}
 	// AuditEntriesColumns holds the columns for the "audit_entries" table.
 	AuditEntriesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true},
@@ -1742,6 +1916,10 @@ var (
 	Tables = []*schema.Table{
 		APITokensTable,
 		ActionsTable,
+		AlertsTable,
+		AlertIncidentsTable,
+		AlertRecipientsTable,
+		AlertStatesTable,
 		AuditEntriesTable,
 		BackupsTable,
 		BackupTombstonesTable,
@@ -1790,6 +1968,12 @@ func init() {
 		Table: "api_tokens",
 	}
 	ActionsTable.ForeignKeys[0].RefTable = ProjectsTable
+	AlertsTable.ForeignKeys[0].RefTable = ProjectsTable
+	AlertIncidentsTable.ForeignKeys[0].RefTable = ProjectsTable
+	AlertRecipientsTable.ForeignKeys[0].RefTable = AlertsTable
+	AlertRecipientsTable.ForeignKeys[1].RefTable = UsersTable
+	AlertStatesTable.ForeignKeys[0].RefTable = AlertsTable
+	AlertStatesTable.ForeignKeys[1].RefTable = LocationsTable
 	BackupsTable.ForeignKeys[0].RefTable = ProjectsTable
 	BackupsTable.ForeignKeys[1].RefTable = ServersTable
 	BackupsTable.ForeignKeys[2].RefTable = LocationsTable
