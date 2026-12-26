@@ -99,6 +99,12 @@ const (
 	InviteRevoke Event = "invite.revoke"
 	InviteAccept Event = "invite.accept"
 
+	WebhookCreate       Event = "webhook.create"
+	WebhookUpdate       Event = "webhook.update" // also pausing and resuming
+	WebhookDelete       Event = "webhook.delete"
+	WebhookRotateSecret Event = "webhook.rotate_secret"
+	WebhookTest         Event = "webhook.test"
+
 	SessionLogin  Event = "session.login"
 	SessionLogout Event = "session.logout"
 
@@ -168,6 +174,7 @@ var events = []Event{
 	ProjectCreate, ProjectUpdate, ProjectDelete, ProjectQuotaUpdate,
 	MemberAdd, MemberUpdate, MemberRemove,
 	InviteCreate, InviteRevoke, InviteAccept,
+	WebhookCreate, WebhookUpdate, WebhookDelete, WebhookRotateSecret, WebhookTest,
 	SessionLogin, SessionLogout,
 	UserCreate, UserUpdate, UserDelete, UserPasswordChange, UserPasswordReset, UserTOTPEnable, UserTOTPDisable, UserEmailVerify, UserSSOConnect, UserSSODisconnect,
 	PasskeyCreate, PasskeyUpdate, PasskeyDelete,

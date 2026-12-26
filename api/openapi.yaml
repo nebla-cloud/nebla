@@ -4537,6 +4537,11 @@ components:
         - invite.create
         - invite.revoke
         - invite.accept
+        - webhook.create
+        - webhook.update
+        - webhook.delete
+        - webhook.rotate_secret
+        - webhook.test
         - session.login
         - session.logout
         - user.create

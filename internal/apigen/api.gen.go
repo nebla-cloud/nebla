@@ -276,6 +276,11 @@ const (
 	AuditEventVolumeDetach                  AuditEvent = "volume.detach"
 	AuditEventVolumeResize                  AuditEvent = "volume.resize"
 	AuditEventVolumeUpdate                  AuditEvent = "volume.update"
+	AuditEventWebhookCreate                 AuditEvent = "webhook.create"
+	AuditEventWebhookDelete                 AuditEvent = "webhook.delete"
+	AuditEventWebhookRotateSecret           AuditEvent = "webhook.rotate_secret"
+	AuditEventWebhookTest                   AuditEvent = "webhook.test"
+	AuditEventWebhookUpdate                 AuditEvent = "webhook.update"
 )
 
 // Valid indicates whether the value is a known member of the AuditEvent enum.
@@ -496,6 +501,16 @@ func (e AuditEvent) Valid() bool {
 	case AuditEventVolumeResize:
 		return true
 	case AuditEventVolumeUpdate:
+		return true
+	case AuditEventWebhookCreate:
+		return true
+	case AuditEventWebhookDelete:
+		return true
+	case AuditEventWebhookRotateSecret:
+		return true
+	case AuditEventWebhookTest:
+		return true
+	case AuditEventWebhookUpdate:
 		return true
 	default:
 		return false

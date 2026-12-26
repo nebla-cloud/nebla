@@ -135,7 +135,10 @@ func RecordChange(ctx context.Context, tx *ent.Client, ev Event, projectID int64
 var ErrNoTx = errors.New("audit: Record needs a transaction")
 
 // Record saves an entry through tx, the transaction that makes the change.
-func Record(ctx context.Context, tx *ent.Client, e Entry) error {
+func Record(ctx context.Context, tx *ent.Client, e Entry) error { return RecordFor(ctx, tx, e, 0) }
+
+// RecordFor is Record that also sends the entry to one webhook of e's project, whatever topics it follows.
+func RecordFor(ctx context.Context, tx *ent.Client, e Entry, webhookID int64) error {
 	if own, err := tx.Tx(ctx); err == nil {
 		_ = own.Rollback()
 		return ErrNoTx
@@ -191,5 +194,8 @@ func Record(ctx context.Context, tx *ent.Client, e Entry) error {
 	if err := queueDeliveries(ctx, tx, saved); err != nil {
 		return fmt.Errorf("audit: webhooks for %s: %w", e.Event, err)
 	}
-	return nil
+	if webhookID == 0 {
+		return nil
+	}
+	return queueDelivery(ctx, tx, saved, webhookID, e.ProjectID)
 }

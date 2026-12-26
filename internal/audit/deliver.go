@@ -110,15 +110,15 @@ func queueDeliveries(ctx context.Context, tx *ent.Client, e *ent.AuditEntry) err
 		return err
 	}
 	for _, t := range to {
-		if err := QueueDelivery(ctx, tx, e, t.id, t.projectID); err != nil {
+		if err := queueDelivery(ctx, tx, e, t.id, t.projectID); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// QueueDelivery saves e for one webhook of projectID, or of the panel when that is 0, unless it is already saved.
-func QueueDelivery(ctx context.Context, tx *ent.Client, e *ent.AuditEntry, webhookID, projectID int64) error {
+// queueDelivery saves e for one webhook of projectID, or of the panel when that is 0, unless it is already saved.
+func queueDelivery(ctx context.Context, tx *ent.Client, e *ent.AuditEntry, webhookID, projectID int64) error {
 	body, err := Payload(RowFor(e, projectID))
 	if err != nil {
 		return fmt.Errorf("audit: webhook body: %w", err)
