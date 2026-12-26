@@ -62,6 +62,7 @@ type node struct {
 	cpu      float64
 	memUsed  int64
 	offline  bool
+	usage    *pve.NodeUsage // replaces cpu and memory in /cluster/resources
 	storages map[string]*storage
 }
 
@@ -70,6 +71,7 @@ type storage struct {
 	content []string
 	shared  bool
 	availMB int64
+	usage   *[2]int64          // used and total bytes in /cluster/resources
 	vols    map[string]*volume // allocated disk images by volid
 }
 
@@ -101,6 +103,7 @@ type vm struct {
 	snaps     map[string]map[string]string // snapshot configs by name
 	unplug    map[string]int               // delete=<key> writes that stay pending
 	passwords map[string]string            // agent-set guest passwords by user
+	usage     pve.VMUsage                  // figures for /cluster/resources
 }
 
 // lxcGuest is a container the fake serves config and snapshots for.
@@ -513,6 +516,45 @@ func (s *Server) SetNodeLoad(name string, cpu float64, memUsedMB int64) {
 	if n, ok := s.nodes[name]; ok {
 		n.cpu, n.memUsed = cpu, memUsedMB
 	}
+}
+
+// SetVMUsage sets the figures /cluster/resources reports for a VM; nil ones are left out.
+func (s *Server) SetVMUsage(vmid int, u pve.VMUsage) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if v, ok := s.vms[vmid]; ok {
+		v.usage = u
+	}
+}
+
+// SetNodeUsage sets the figures /cluster/resources reports for a node; nil ones are left out.
+func (s *Server) SetNodeUsage(name string, u pve.NodeUsage) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if n, ok := s.nodes[name]; ok {
+		n.usage = &u
+	}
+}
+
+// SetStorageUsage sets the used and total bytes of a storage on every node that has it.
+func (s *Server) SetStorageUsage(id string, used, total int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, n := range s.nodes {
+		if st, ok := n.storages[id]; ok {
+			st.usage = &[2]int64{used, total}
+		}
+	}
+}
+
+// setFigures adds the reported figures to a resource row.
+func setFigures(row map[string]any, figs map[string]*float64) map[string]any {
+	for k, v := range figs {
+		if v != nil {
+			row[k] = *v
+		}
+	}
+	return row
 }
 
 // SetNodeOffline reports the node offline and hides its VMs from /cluster/resources.
@@ -1341,7 +1383,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 		sort.Slice(out, func(i, j int) bool { return out[i]["storage"].(string) < out[j]["storage"].(string) })
 		return out, nil
 	})
-	s.handle(mux, "GET /cluster/resources", false, func(*http.Request, bool) (any, *apiErr) {
+	s.handle(mux, "GET /cluster/resources", false, func(r *http.Request, _ bool) (any, *apiErr) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		out := []map[string]any{}
@@ -1353,14 +1395,46 @@ func (s *Server) routes(mux *http.ServeMux) {
 			if v.config["template"] == "1" && !time.Now().Before(v.listAt) {
 				tmpl = 1
 			}
-			out = append(out, map[string]any{"id": fmt.Sprintf("qemu/%d", id), "type": "qemu", "vmid": id, "node": v.node,
-				"name": v.config["name"], "status": v.status, "tags": v.config["tags"], "template": tmpl})
+			u := v.usage
+			out = append(out, setFigures(map[string]any{"id": fmt.Sprintf("qemu/%d", id), "type": "qemu", "vmid": id, "node": v.node,
+				"name": v.config["name"], "status": v.status, "tags": v.config["tags"], "template": tmpl, "uptime": u.Uptime},
+				map[string]*float64{"cpu": u.CPU, "mem": u.Mem, "maxmem": u.MaxMem, "netin": u.NetIn, "netout": u.NetOut,
+					"diskread": u.DiskRead, "diskwrite": u.DiskWrite}))
 		}
 		for id, n := range s.cts {
 			out = append(out, map[string]any{"id": fmt.Sprintf("lxc/%d", id), "type": "lxc", "vmid": id, "node": n,
 				"name": fmt.Sprintf("ct%d", id), "status": "running", "template": 0})
 		}
 		sort.Slice(out, func(i, j int) bool { return out[i]["vmid"].(int) < out[j]["vmid"].(int) })
+		if r.URL.Query().Get("type") == "vm" {
+			return out, nil
+		}
+		for _, name := range slices.Sorted(maps.Keys(s.nodes)) {
+			n := s.nodes[name]
+			status, stStatus := "online", "available"
+			if n.offline {
+				status, stStatus = "offline", "unknown"
+			}
+			u := n.usage
+			if u == nil {
+				u = &pve.NodeUsage{CPU: new(n.cpu), Mem: new(float64(n.memUsed << 20)), MaxMem: new(float64(n.memMB << 20))}
+			}
+			out = append(out, setFigures(map[string]any{"id": "node/" + name, "type": "node", "node": name, "status": status},
+				map[string]*float64{"cpu": u.CPU, "mem": u.Mem, "maxmem": u.MaxMem}))
+			for _, id := range slices.Sorted(maps.Keys(n.storages)) {
+				st := n.storages[id]
+				shared := 0
+				if st.shared {
+					shared = 1
+				}
+				row := map[string]any{"id": "storage/" + name + "/" + id, "type": "storage", "storage": id, "node": name,
+					"status": stStatus, "shared": shared}
+				if st.usage != nil {
+					row["disk"], row["maxdisk"] = st.usage[0], st.usage[1]
+				}
+				out = append(out, row)
+			}
+		}
 		return out, nil
 	})
 	s.handle(mux, "GET /cluster/sdn/zones", false, func(*http.Request, bool) (any, *apiErr) {

@@ -285,6 +285,69 @@ func (c *httpClient) VMs(ctx context.Context) ([]VM, error) {
 	return out, nil
 }
 
+func (c *httpClient) Usage(ctx context.Context) (Usage, error) {
+	var raw []struct {
+		Type      string `json:"type"`
+		VMID      num    `json:"vmid"`
+		Node      string `json:"node"`
+		Name      string `json:"name"`
+		Status    string `json:"status"`
+		Tags      string `json:"tags"`
+		Template  num    `json:"template"`
+		Storage   string `json:"storage"`
+		Shared    num    `json:"shared"`
+		Uptime    num    `json:"uptime"`
+		CPU       optNum `json:"cpu"`
+		Mem       optNum `json:"mem"`
+		MaxMem    optNum `json:"maxmem"`
+		NetIn     optNum `json:"netin"`
+		NetOut    optNum `json:"netout"`
+		DiskRead  optNum `json:"diskread"`
+		DiskWrite optNum `json:"diskwrite"`
+		Disk      optNum `json:"disk"`
+		MaxDisk   optNum `json:"maxdisk"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/cluster/resources", nil, &raw); err != nil {
+		return Usage{}, err
+	}
+	var out Usage
+	shared := map[string]int{} // storage id to its place in out.Storages
+	for _, r := range raw {
+		switch r.Type {
+		case "qemu":
+			if r.Template != 0 {
+				continue
+			}
+			out.VMs = append(out.VMs, VMUsage{VM: VM{VMID: int(r.VMID), Node: r.Node, Name: r.Name, Status: r.Status, Tags: r.Tags},
+				Uptime: int64(r.Uptime), CPU: r.CPU.v, Mem: r.Mem.v, MaxMem: r.MaxMem.v,
+				NetIn: r.NetIn.v, NetOut: r.NetOut.v, DiskRead: r.DiskRead.v, DiskWrite: r.DiskWrite.v})
+		case "node":
+			n := NodeUsage{Name: r.Node, Status: r.Status}
+			if r.Status == "online" { // an offline node reports zeros
+				n.CPU, n.Mem, n.MaxMem = r.CPU.v, r.Mem.v, r.MaxMem.v
+			}
+			out.Nodes = append(out.Nodes, n)
+		case "storage":
+			st := StorageUsage{ID: r.Storage, Node: r.Node, Shared: r.Shared != 0}
+			if r.Status == "available" { // as does a storage its node can't reach
+				st.Used, st.Total = r.Disk.v, r.MaxDisk.v
+			}
+			if st.Shared {
+				st.Node = ""
+				if i, seen := shared[st.ID]; seen {
+					if out.Storages[i].Used == nil {
+						out.Storages[i] = st
+					}
+					continue
+				}
+				shared[st.ID] = len(out.Storages)
+			}
+			out.Storages = append(out.Storages, st)
+		}
+	}
+	return out, nil
+}
+
 func (c *httpClient) GuestExists(ctx context.Context, vmid int) (bool, error) {
 	var raw []struct {
 		VMID num `json:"vmid"`

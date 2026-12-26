@@ -1286,3 +1286,83 @@ func TestUploadImportSurvivesPauses(t *testing.T) {
 		}
 	})
 }
+
+// usageRows are trimmed from a real Proxmox 9.3 answer, with rows added for the cases one node can't show.
+const usageRows = `{"data":[
+{"type":"qemu","id":"qemu/104","vmid":104,"name":"web-1","node":"pve1","status":"running","tags":"nb-srv-1;nebla","template":0,"uptime":93302,"cpu":0.011002429330302,"maxcpu":1,"mem":903110656,"maxmem":2147483648,"netin":8323924,"netout":327123,"diskread":726537438,"diskwrite":621564416,"disk":0,"maxdisk":16106127360},
+{"type":"qemu","id":"qemu/105","vmid":105,"name":"gaps","node":"pve2","status":"unknown","template":0,"cpu":"NaN","maxmem":1024},
+{"type":"qemu","id":"qemu/9000","vmid":9000,"node":"pve1","status":"stopped","template":1,"cpu":0},
+{"type":"lxc","id":"lxc/200","vmid":200,"node":"pve1","status":"running","template":0,"cpu":0.5},
+{"type":"node","id":"node/pve1","node":"pve1","status":"online","cpu":0.0238988988988989,"maxcpu":16,"mem":3271000064,"maxmem":25194487808},
+{"type":"node","id":"node/pve2","node":"pve2","status":"offline","cpu":0,"mem":0,"maxmem":25194487808},
+{"type":"storage","id":"storage/pve2/nebla-pbs","storage":"nebla-pbs","node":"pve2","shared":1,"status":"unknown","disk":0,"maxdisk":0},
+{"type":"storage","id":"storage/pve1/nebla-pbs","storage":"nebla-pbs","node":"pve1","shared":1,"status":"available","disk":1847427072,"maxdisk":67317030912},
+{"type":"storage","id":"storage/pve1/local-lvm","storage":"local-lvm","node":"pve1","shared":0,"status":"available","disk":22389468220,"maxdisk":200982659072},
+{"type":"storage","id":"storage/pve2/local-lvm","storage":"local-lvm","node":"pve2","shared":0,"status":"unknown","disk":0,"maxdisk":0},
+{"type":"network","id":"network/pve1/zone/localnetwork","node":"pve1","status":"ok"}
+]}`
+
+func TestUsage(t *testing.T) {
+	var query string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.Path + "?" + r.URL.RawQuery
+		_, _ = io.WriteString(w, usageRows)
+	}))
+	defer srv.Close()
+	got, err := pve.New(pve.Conn{BaseURL: srv.URL}).Usage(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if query != "/api2/json/cluster/resources?" {
+		t.Errorf("asked %s", query)
+	}
+	want := pve.Usage{
+		VMs: []pve.VMUsage{
+			{VM: pve.VM{VMID: 104, Node: "pve1", Name: "web-1", Status: "running", Tags: "nb-srv-1;nebla"}, Uptime: 93302,
+				CPU: new(0.011002429330302), Mem: new(903110656.0), MaxMem: new(2147483648.0), NetIn: new(8323924.0), NetOut: new(327123.0),
+				DiskRead: new(726537438.0), DiskWrite: new(621564416.0)},
+			{VM: pve.VM{VMID: 105, Node: "pve2", Name: "gaps", Status: "unknown"}, MaxMem: new(1024.0)},
+		},
+		Nodes: []pve.NodeUsage{
+			{Name: "pve1", Status: "online", CPU: new(0.0238988988988989), Mem: new(3271000064.0), MaxMem: new(25194487808.0)},
+			{Name: "pve2", Status: "offline"},
+		},
+		Storages: []pve.StorageUsage{
+			{ID: "nebla-pbs", Shared: true, Used: new(1847427072.0), Total: new(67317030912.0)},
+			{ID: "local-lvm", Node: "pve1", Used: new(22389468220.0), Total: new(200982659072.0)},
+			{ID: "local-lvm", Node: "pve2"},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestFakeUsage(t *testing.T) {
+	f, c := setup(t)
+	f.AddNode("pve2", 4, 8192)
+	f.AddVM("pve1", 101, "a")
+	f.SetVMStatus(101, "running")
+	f.AddStorage("pve1", "nfs", nil, true)
+	f.AddStorage("pve2", "nfs", nil, true)
+	f.SetVMUsage(101, pve.VMUsage{Uptime: 60, CPU: new(0.97)})
+	f.SetNodeUsage("pve2", pve.NodeUsage{CPU: new(0.5), Mem: new(1.0), MaxMem: new(2.0)})
+	f.SetStorageUsage("nfs", 85, 100)
+	u, err := c.Usage(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(u.VMs) != 1 || u.VMs[0].VMID != 101 || u.VMs[0].Uptime != 60 || u.VMs[0].CPU == nil || *u.VMs[0].CPU != 0.97 || u.VMs[0].Mem != nil {
+		t.Errorf("vms = %+v", u.VMs)
+	}
+	if len(u.Nodes) != 2 || u.Nodes[1].CPU == nil || *u.Nodes[1].CPU != 0.5 || *u.Nodes[1].MaxMem != 2 {
+		t.Errorf("nodes = %+v", u.Nodes)
+	}
+	i := slices.IndexFunc(u.Storages, func(s pve.StorageUsage) bool { return s.ID == "nfs" })
+	if i < 0 || !u.Storages[i].Shared || *u.Storages[i].Used != 85 || *u.Storages[i].Total != 100 {
+		t.Errorf("storages = %+v", u.Storages)
+	}
+	if vms, err := c.VMs(ctx(t)); err != nil || len(vms) != 2 {
+		t.Errorf("vms = %+v err=%v", vms, err)
+	}
+}

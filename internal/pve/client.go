@@ -83,6 +83,32 @@ type VM struct {
 	Template           bool
 }
 
+// Usage is what the whole cluster is using right now; a nil figure wasn't reported.
+type Usage struct {
+	VMs      []VMUsage
+	Nodes    []NodeUsage
+	Storages []StorageUsage
+}
+
+// VMUsage is one VM's usage. CPU is 0 to 1; the network and disk figures are bytes since the VM started.
+type VMUsage struct {
+	VM
+	Uptime                                               int64
+	CPU, Mem, MaxMem, NetIn, NetOut, DiskRead, DiskWrite *float64
+}
+
+type NodeUsage struct {
+	Name, Status     string
+	CPU, Mem, MaxMem *float64
+}
+
+// StorageUsage is one storage's usage in bytes; Node is "" when the storage is shared.
+type StorageUsage struct {
+	ID, Node    string
+	Shared      bool
+	Used, Total *float64
+}
+
 type CloneParams struct {
 	NewID       int
 	Name        string
@@ -159,6 +185,8 @@ type Client interface {
 	Nodes(ctx context.Context) ([]Node, error)
 	Storages(ctx context.Context, node string) ([]Storage, error)
 	VMs(ctx context.Context) ([]VM, error)
+	// Usage reads every VM, node and storage in one request; templates and containers are left out.
+	Usage(ctx context.Context) (Usage, error)
 	PowerAndHA(ctx context.Context, node string, vmid int) (string, bool, error)
 	VMIDFree(ctx context.Context, vmid int) (bool, error)
 	// GuestExists reports whether any guest, QEMU or LXC, holds vmid in the cluster.
