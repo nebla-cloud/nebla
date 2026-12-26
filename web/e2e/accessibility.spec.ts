@@ -50,7 +50,7 @@ test('sign-in and password reset pages are accessible on desktop and mobile', as
         for (const { path, heading } of pages) {
           await page.goto(path)
           await expect(page.getByRole('heading', { name: heading })).toBeVisible()
-          for (const width of [1440, 390]) {
+          for (const width of [1440, 360]) {
             await page.setViewportSize({ width, height: 844 })
             await checkAccessibility(page)
           }
@@ -128,7 +128,7 @@ test('core pages have no serious or critical accessibility violations', async ({
       const page = await context.newPage()
       for (const viewport of [
         { width: 1440, height: 1000 },
-        { width: 390, height: 844 },
+        { width: 360, height: 844 },
       ]) {
         await page.setViewportSize(viewport)
         for (const { path, heading, ready } of pages) {
@@ -166,7 +166,7 @@ test('alert form is accessible on desktop and mobile', async ({ browser }) => {
       await form.getByLabel('With a label').check()
       await form.getByRole('button', { name: 'Add alert' }).click()
       await expect(form.getByText('Enter a name.')).toBeVisible()
-      for (const width of [1440, 390]) {
+      for (const width of [1440, 360]) {
         await page.setViewportSize({ width, height: 844 })
         await checkAccessibility(page)
       }
@@ -189,7 +189,7 @@ test('admin alert form is accessible on desktop and mobile', async ({ browser })
       await expect(form.getByLabel('pve1 (home)')).toBeVisible()
       await form.getByRole('button', { name: 'Add alert' }).click()
       await expect(form.getByText('Choose at least one node.')).toBeVisible()
-      for (const width of [1440, 390]) {
+      for (const width of [1440, 360]) {
         await page.setViewportSize({ width, height: 844 })
         await checkAccessibility(page)
       }
@@ -266,7 +266,7 @@ test('single sign-on pages are accessible on desktop and mobile', async ({ brows
         ]) {
           await page.goto(path)
           await expect(page.getByRole('heading', { name: heading })).toBeVisible()
-          for (const width of [1440, 390]) {
+          for (const width of [1440, 360]) {
             await page.setViewportSize({ width, height: 844 })
             await checkAccessibility(page)
           }

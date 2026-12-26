@@ -76,8 +76,10 @@ export default defineConfig({
     { name: 'enroll', testMatch: /enroll\.spec\.ts/, dependencies: ['alerts'] },
     { name: 'passkeys', testMatch: /passkeys\.spec\.ts/, dependencies: ['enroll'] },
     { name: 'admin', testMatch: /admin\.spec\.ts/, dependencies: ['passkeys'] },
+    // Walks the panel at phone size and removes the server and firewall it creates.
+    { name: 'mobile', testMatch: /mobile\.spec\.ts/, dependencies: ['admin'] },
     // Sets up a fake identity provider and removes it again.
-    { name: 'sso', testMatch: /sso\.spec\.ts/, dependencies: ['admin'] },
+    { name: 'sso', testMatch: /sso\.spec\.ts/, dependencies: ['mobile'] },
     // Saves email settings, which turn on verification, so it runs last and removes them again.
     { name: 'email', testMatch: /email\.spec\.ts/, dependencies: ['sso'] },
   ],
