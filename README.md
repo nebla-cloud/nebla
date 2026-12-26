@@ -38,7 +38,7 @@ panel ships in the binary, and the `nebla` CLI works from a terminal (see [Statu
    curl -fs localhost:8080/v1/healthz
    ```
 
-   This runs the published image `ghcr.io/nebla-cloud/nebla:0.5`. To upgrade to a later minor release, change the
+   This runs the published image `ghcr.io/nebla-cloud/nebla:0.6`. To upgrade to a later minor release, change the
    tag in `deploy/compose.yaml` (or set `NEBLA_IMAGE` in `deploy/.env`), then run
    `docker compose -f deploy/compose.yaml pull` and `up -d` again. To build from your checkout instead, run
    `NEBLA_IMAGE=nebla:dev docker compose -f deploy/compose.yaml up -d --build`.
@@ -193,8 +193,11 @@ The API, jobs, reconciler, console proxy and metrics are done, and the web panel
 - volumes: extra disks that attach to servers and keep their data when detached ([guide](https://nebla.dev/docs/volumes))
 - backups: daily copies of a server's boot disk that you can restore in place ([guide](https://nebla.dev/docs/backups))
 - an audit log of who changed what, for project owners and panel admins, with CSV and JSON Lines export
+  ([guide](https://nebla.dev/docs/audit-log))
 - webhooks: signed messages to your own tools when something changes, for a project or the whole panel
+  ([guide](https://nebla.dev/docs/webhooks))
 - alerts: emails, webhooks and a notice in the panel when a server's CPU, memory, network or disk speed stays over a limit you set, when its disk is almost full, and for panel admins when a node or storage runs short
+  ([guide](https://nebla.dev/docs/alerts))
 - [Rescue mode](https://nebla.dev/docs/rescue) boots a temporary Linux system for disk repairs. See [operator setup](https://nebla.dev/docs/rescue-operations).
 - snapshots: saved copies of a server's boot disk, to build servers from or restore ([guide](https://nebla.dev/docs/snapshots))
 - firewalls: inbound and outbound rules, applied to servers directly or by label
