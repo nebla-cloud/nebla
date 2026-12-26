@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -31,6 +32,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/alert"
 	"github.com/nebla-cloud/nebla/internal/ent/alertincident"
 	"github.com/nebla-cloud/nebla/internal/ent/alertstate"
+	"github.com/nebla-cloud/nebla/internal/ent/location"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/labels"
 	"github.com/nebla-cloud/nebla/internal/pve"
@@ -68,7 +70,7 @@ func NewChecker(o CheckerOptions) *Checker {
 // target is one thing an alert can cover.
 type target struct {
 	key, name string
-	project   int64
+	project   int64 // 0 for the nodes and storages of the panel's own alerts
 	labels    map[string]string
 	stopped   bool // its incidents close, and it isn't measured
 	figures   map[Metric]*float64
@@ -82,10 +84,10 @@ func (c *Checker) Run(ctx context.Context, locationID int64) error {
 	if err != nil || !watched {
 		return err
 	}
-	usage, readErr := c.read(ctx, locationID)
+	now, readErr := c.read(ctx, locationID)
 	at := c.o.Now()
 	err = db.WithTx(ctx, c.o.SQL, func(tx *sql.Tx, etx *ent.Client) error {
-		return c.save(ctx, tx, etx, locationID, usage, at)
+		return c.save(ctx, tx, etx, locationID, now, at)
 	})
 	return errors.Join(readErr, err)
 }
@@ -94,6 +96,7 @@ func (c *Checker) Run(ctx context.Context, locationID int64) error {
 func (c *Checker) watched(ctx context.Context, locationID int64) (bool, error) {
 	var yes bool
 	err := c.o.SQL.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM alert_states WHERE location_id = $1)
+		OR EXISTS (SELECT 1 FROM alerts WHERE enabled AND project_id IS NULL)
 		OR EXISTS (SELECT 1 FROM alerts a JOIN servers s ON s.project_id = a.project_id WHERE a.enabled AND s.location_id = $1)`,
 		locationID).Scan(&yes)
 	return yes, err
@@ -105,8 +108,14 @@ type vmReading struct {
 	figures map[Metric]*float64
 }
 
-// read returns the location's running VMs by VMID.
-func (c *Checker) read(ctx context.Context, locationID int64) (map[int]vmReading, error) {
+// look is what one read of a location gave.
+type look struct {
+	vms   map[int]vmReading // the running ones, by VMID
+	usage pve.Usage
+}
+
+// read looks at the location; it returns nil when that fails.
+func (c *Checker) read(ctx context.Context, locationID int64) (*look, error) {
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 	pc, err := c.o.Proxmox(ctx, locationID)
@@ -133,7 +142,7 @@ func (c *Checker) read(ctx context.Context, locationID int64) (map[int]vmReading
 		out[v.VMID] = vmReading{VM: v.VM, figures: serverFigures(p, v)}
 	}
 	c.last[locationID] = cur
-	return out, nil
+	return &look{vms: out, usage: usage}, nil
 }
 
 // serverFigures turns a reading, and the one before it, into the alerts' units.
@@ -198,13 +207,25 @@ func (c *Checker) serverTargets(ctx context.Context, etx *ent.Client, locationID
 }
 
 // save applies the readings to every alert that covers the location. The alerts are read and locked here, after the
-// Proxmox call, so one changed in the meantime is checked with its new rule.
-func (c *Checker) save(ctx context.Context, tx *sql.Tx, etx *ent.Client, locationID int64, vms map[int]vmReading, at time.Time) error {
+// Proxmox call, so one changed in the meantime is checked with its new rule. now is nil when Proxmox couldn't be read.
+func (c *Checker) save(ctx context.Context, tx *sql.Tx, etx *ent.Client, locationID int64, now *look, at time.Time) error {
+	loc, err := etx.Location.Query().Where(location.ID(locationID)).Select(location.FieldName).Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil // deleted since; CloseLost ends its incidents
+	}
+	if err != nil {
+		return err
+	}
+	var vms map[int]vmReading
+	byProject := map[int64][]target{}
+	if now != nil { // without a reading nobody knows which nodes there are, so the panel's alerts wait
+		vms = now.vms
+		byProject[0] = panelTargets(locationID, loc.Name, now.usage)
+	}
 	targets, err := c.serverTargets(ctx, etx, locationID, vms)
 	if err != nil {
 		return err
 	}
-	byProject := map[int64][]target{}
 	for _, t := range targets {
 		byProject[t.project] = append(byProject[t.project], t)
 	}
@@ -212,9 +233,13 @@ func (c *Checker) save(ctx context.Context, tx *sql.Tx, etx *ent.Client, locatio
 	for id := range byProject {
 		projects = append(projects, id)
 	}
-	rows, err := etx.Alert.Query().
-		Where(alert.Enabled(true), alert.ProjectIDNotNil(),
-			alert.Or(alert.ProjectIDIn(projects...), alert.HasStatesWith(alertstate.LocationID(locationID)))).
+	q := etx.Alert.Query()
+	if now == nil {
+		q.Where(alert.ProjectIDNotNil())
+	}
+	rows, err := q.
+		Where(alert.Enabled(true),
+			alert.Or(alert.ProjectIDIsNil(), alert.ProjectIDIn(projects...), alert.HasStatesWith(alertstate.LocationID(locationID)))).
 		Order(alert.ByID()).ForShare().All(ctx)
 	if err != nil {
 		return err
@@ -236,8 +261,8 @@ func (c *Checker) save(ctx context.Context, tx *sql.Tx, etx *ent.Client, locatio
 			c.o.Logger.Error("alert can't be checked", "alert_id", a.ID, "err", err)
 			continue
 		}
-		n, err := checkAlert(ctx, etx, a, covers, byProject[*a.ProjectID], states[a.ID], locationID, at)
-		if err == nil && vms != nil { // nobody is reminded of what can't be confirmed
+		n, err := checkAlert(ctx, etx, a, covers, byProject[deref(a.ProjectID)], states[a.ID], locationID, at)
+		if err == nil && now != nil { // nobody is reminded of what can't be confirmed
 			err = c.notify(ctx, tx, etx, a, n, at)
 		}
 		if err != nil {
@@ -247,8 +272,16 @@ func (c *Checker) save(ctx context.Context, tx *sql.Tx, etx *ent.Client, locatio
 	return nil
 }
 
+func deref(id *int64) int64 {
+	if id == nil {
+		return 0
+	}
+	return *id
+}
+
 // scopeOf returns which targets of its own project the alert covers.
 func scopeOf(a *ent.Alert) (func(target) bool, error) {
+	kind := Metric(a.Metric).prefix()
 	switch a.Scope {
 	case alert.ScopeLabel:
 		sel, err := labels.Parse(a.Selector)
@@ -256,7 +289,7 @@ func scopeOf(a *ent.Alert) (func(target) bool, error) {
 	case alert.ScopeChosen:
 		return func(t target) bool { return slices.Contains(a.Targets, t.key) }, nil
 	}
-	return func(target) bool { return true }, nil
+	return func(t target) bool { return strings.HasPrefix(t.key, kind) }, nil
 }
 
 func ruleOf(a *ent.Alert) Rule {

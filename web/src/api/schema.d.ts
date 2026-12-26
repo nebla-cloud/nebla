@@ -1869,6 +1869,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the panel's alerts about nodes and storage
+         * @description Needs an admin session.
+         */
+        get: operations["getAdminAlerts"];
+        put?: never;
+        /** Add an alert */
+        post: operations["postAdminAlerts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/alerts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        /** Get an alert */
+        get: operations["getAdminAlert"];
+        /** Change an alert; a new metric, limit, time or choice of targets starts it over */
+        put: operations["putAdminAlert"];
+        post?: never;
+        /** Delete an alert; its history stays for 30 days */
+        delete: operations["deleteAdminAlert"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/alert_incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List when alerts were triggered, newest first */
+        get: operations["getAdminAlertIncidents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/alert_targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the nodes and storages alerts can watch
+         * @description Read from Proxmox, at most once a minute.
+         */
+        get: operations["getAdminAlertTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/webhooks": {
         parameters: {
             query?: never;
@@ -3275,10 +3354,10 @@ export interface components {
             scope: components["schemas"]["AlertScope"];
             /** @description With scope label: comma-separated terms such as env=prod */
             selector?: string;
-            /** @description With scope chosen: what to watch, such as server:12 */
+            /** @description With scope chosen: what to watch, such as server:12. For the panel's, a target of GET /admin/alert_targets */
             targets?: string[];
             remind: components["schemas"]["AlertRemind"];
-            /** @description User IDs of project members to email */
+            /** @description User IDs to email: members of the project, or admins for the panel's */
             recipients: number[];
             /** @description False pauses it */
             enabled: boolean;
@@ -3305,13 +3384,27 @@ export interface components {
             remind: components["schemas"]["AlertRemind"];
             recipients: components["schemas"]["AlertRecipient"][];
             enabled: boolean;
-            /** @description How many servers it covers now */
+            /** @description How many servers, nodes or storages it covers now */
             covered: number;
             /** @description How many of them are over the limit now */
             active_count: number;
         };
         Alerts: {
             alerts: components["schemas"]["Alert"][];
+        };
+        AlertTarget: {
+            /** @description What to put in targets, such as node:1/pve1 */
+            target: string;
+            /** @enum {string} */
+            kind: "node" | "storage";
+            /** @description A storage that isn't shared has its node's name in front, such as pve1/local */
+            name: string;
+            location: string;
+        };
+        AlertTargets: {
+            targets: components["schemas"]["AlertTarget"][];
+            /** @description Names of locations that can't be reached now; what they had before is still listed */
+            unreachable: string[];
         };
         AlertIncident: {
             /** Format: int64 */
@@ -3325,7 +3418,7 @@ export interface components {
             metric: components["schemas"]["AlertMetric"];
             limit: number;
             for_minutes: number;
-            /** @description What went over the limit */
+            /** @description What went over the limit, such as server:12, node:1/pve1 or storage:1/pve1/local */
             target: string;
             /** @description Its name at the time */
             target_name: string;
@@ -8665,6 +8758,192 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alerts"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    postAdminAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putAdminAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteAdminAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminAlertIncidents: {
+        parameters: {
+            query?: {
+                /** @description true for what is over its limit now, false for what has ended */
+                active?: components["parameters"]["IncidentActive"];
+                /** @description The next_before of the last page */
+                before?: components["parameters"]["IncidentBefore"];
+                /** @description 1 to 100, 50 when left out */
+                limit?: components["parameters"]["IncidentLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertIncidents"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminAlertTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertTargets"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

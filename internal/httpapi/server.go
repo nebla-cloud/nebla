@@ -246,7 +246,7 @@ func New(deps Deps) http.Handler {
 		primaryIPs:  newPrimaryIPs(deps, proj, log),
 		enroll:      deps.Enroll,
 		webhooks:    webhooks.New(webhooks.Options{Ent: deps.Ent, Box: box}),
-		alerts:      alerts.New(deps.Ent),
+		alerts:      alerts.New(deps.Ent, alerts.NewTargets(deps.Ent, deps.Catalog.ProxmoxFor)),
 		mailIPLimit: ratelimit.New(rate.Every(10*time.Second), 10),
 		mailLimit:   ratelimit.New(rate.Every(time.Minute), 2),
 		resetLimit:  newResetLimiter(),

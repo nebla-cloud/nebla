@@ -24,7 +24,8 @@ import IncidentTarget from './IncidentTarget.vue'
 import { reading } from './metrics'
 import { useActiveIncidents } from './queries'
 
-const { data: incidents, isPending, error } = useActiveIncidents()
+const props = defineProps<{ panel?: boolean }>()
+const { data: incidents, isPending, error } = useActiveIncidents(props.panel)
 </script>
 
 <template>

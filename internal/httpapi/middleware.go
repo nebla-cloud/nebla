@@ -151,6 +151,14 @@ var adminOps = map[string]bool{
 	"TestAdminWebhook":           true,
 	"GetAdminWebhookDeliveries":  true,
 	"ResendAdminWebhookDelivery": true,
+
+	"GetAdminAlerts":         true,
+	"PostAdminAlerts":        true,
+	"GetAdminAlert":          true,
+	"PutAdminAlert":          true,
+	"DeleteAdminAlert":       true,
+	"GetAdminAlertIncidents": true,
+	"GetAdminAlertTargets":   true,
 }
 
 // UserFrom returns the authenticated user set by RequireUser or a session scope.

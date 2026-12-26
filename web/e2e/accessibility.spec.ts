@@ -115,6 +115,7 @@ test('core pages have no serious or critical accessibility violations', async ({
     { path: '/admin/audit-log', heading: 'Audit log', ready: 'Today' },
     { path: servers.replace(/servers$/, 'webhooks'), heading: 'Webhooks', ready: 'No webhooks yet' },
     { path: servers.replace(/servers$/, 'alerts'), heading: 'Alerts', ready: 'Active now' },
+    { path: '/admin/alerts', heading: 'Alerts', ready: 'Active now' },
     { path: '/admin/webhooks', heading: 'Webhooks', ready: 'Local tool' },
     { path: '/admin/settings/general', heading: 'Settings', ready: 'Keep entries for' },
     { path: '/admin/settings/email', heading: 'Settings', ready: 'Host' },
@@ -165,6 +166,29 @@ test('alert form is accessible on desktop and mobile', async ({ browser }) => {
       await form.getByLabel('With a label').check()
       await form.getByRole('button', { name: 'Add alert' }).click()
       await expect(form.getByText('Enter a name.')).toBeVisible()
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 844 })
+        await checkAccessibility(page)
+      }
+    } finally {
+      await context.close()
+    }
+  }
+})
+
+test('admin alert form is accessible on desktop and mobile', async ({ browser }) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    const context = await browser.newContext({ colorScheme, storageState: adminState() })
+    try {
+      const page = await context.newPage()
+      await page.goto('/admin/alerts')
+      await page.getByRole('button', { name: 'Add alert' }).click()
+      const form = page.getByRole('dialog')
+      await expect(form.getByText('admin@example.test')).toBeVisible()
+      await form.getByLabel('Choose').check()
+      await expect(form.getByLabel('pve1 (home)')).toBeVisible()
+      await form.getByRole('button', { name: 'Add alert' }).click()
+      await expect(form.getByText('Choose at least one node.')).toBeVisible()
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 844 })
         await checkAccessibility(page)

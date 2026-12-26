@@ -26,36 +26,53 @@ import UModal from '@nuxt/ui/components/Modal.vue'
 import { useToast } from '@nuxt/ui/composables/useToast'
 import { errorMessage } from '@/api/errors'
 import ChoiceCard from '@/components/ChoiceCard.vue'
-import { useMembers } from '@/features/members/queries'
-import { useCurrentProject } from '@/lib/project'
 import { useSession } from '@/lib/session'
 import { checkboxClass, selectFullClass } from '@/lib/ui'
-import { count, durations, maxLimit, metric, presets, reminders, serverMetrics } from './metrics'
 import {
-  useAllServers,
+  count,
+  durations,
+  kindOf,
+  maxLimit,
+  metric,
+  panelMetrics,
+  panelPresets,
+  presets as serverPresets,
+  reminders,
+  serverMetrics,
+} from './metrics'
+import {
+  useChoices,
   useCreateAlert,
   useMatchCount,
+  usePeople,
   useUpdateAlert,
   type Alert,
   type AlertInput,
 } from './queries'
 
-const props = defineProps<{ alert?: Alert }>()
+const props = defineProps<{ alert?: Alert; panel?: boolean }>()
 const open = defineModel<boolean>('open', { default: false })
 
 const CUSTOM = 'custom'
 
 const toast = useToast()
-const { projectId } = useCurrentProject()
 const { me, manifest } = useSession()
-const members = useMembers(projectId)
-const create = useCreateAlert()
-const update = useUpdateAlert()
+const members = usePeople(props.panel)
+const create = useCreateAlert(props.panel)
+const update = useUpdateAlert(props.panel)
 const pending = computed(() => create.isPending.value || update.isPending.value)
+
+const presets = props.panel ? panelPresets : serverPresets
+const metrics = props.panel ? panelMetrics : serverMetrics
+const scopes = [
+  { value: 'all', label: 'All, and any added later' },
+  ...(props.panel ? [] : [{ value: 'label', label: 'With a label' }]),
+  { value: 'chosen', label: 'Choose' },
+]
 
 const preset = ref(CUSTOM)
 const name = ref('')
-const kind = ref<AlertInput['metric']>('server_cpu')
+const kind = ref<AlertInput['metric']>(metrics[0]!)
 const limit = ref('')
 const minutes = ref(10)
 const scope = ref<AlertInput['scope']>('all')
@@ -63,7 +80,7 @@ const selector = ref('')
 const targets = ref<string[]>([])
 const remind = ref<AlertInput['remind']>('never')
 const recipients = ref<number[]>([])
-const errors = ref<{ name?: string; limit?: string; servers?: string }>({})
+const errors = ref<{ name?: string; limit?: string; targets?: string }>({})
 const formError = ref<string | null>(null)
 
 watch(
@@ -92,23 +109,22 @@ watch(
 function applyPreset() {
   const p = presets.find((x) => x.name === preset.value)
   name.value = p?.name ?? ''
-  kind.value = p?.metric ?? 'server_cpu'
+  kind.value = p?.metric ?? metrics[0]!
   limit.value = p ? String(p.limit) : ''
   minutes.value = p?.for_minutes ?? 10
   errors.value = {}
 }
 
-// Only members can be emailed: a panel admin can open a project without being one. Whoever an alert already emails is
-// known from the alert, so they stay on it even when the members can't be read.
+// Whoever an alert already emails is
+// known from the alert, so they stay on it even when the others can't be read.
 const people = computed(() => {
   const known = new Map((props.alert?.recipients ?? []).map((r) => [r.id, r]))
-  for (const { user_id: id, name, email } of members.data.value ?? [])
-    known.set(id, { id, name, email })
+  for (const p of members.people.value ?? []) known.set(p.id, p)
   return recipients.value.flatMap((id) => known.get(id) ?? [])
 })
-const ready = computed(() => !!props.alert || !!members.data.value)
+const ready = computed(() => !!props.alert || !!members.people.value)
 const others = computed(() =>
-  (members.data.value ?? []).filter((m) => !recipients.value.includes(m.user_id)),
+  (members.people.value ?? []).filter((p) => !recipients.value.includes(p.id)),
 )
 
 function addPerson(e: Event) {
@@ -118,12 +134,27 @@ function addPerson(e: Event) {
   if (id) recipients.value = [...recipients.value, id]
 }
 
-const servers = useAllServers(computed(() => open.value && scope.value === 'chosen'))
+const target = computed(() => kindOf(kind.value))
+const watched = computed(
+  () => ({ server: 'Servers', node: 'Nodes', storage: 'Storage' })[target.value],
+)
+const offered = useChoices(
+  props.panel,
+  computed(() => open.value && scope.value === 'chosen'),
+)
+// The metric may have changed from nodes to storage, or back, after some were chosen.
+const fits = (key: string) => key.startsWith(`${target.value}:`)
+const chosen = computed(() => targets.value.filter(fits))
 const choices = computed(() => {
-  const known = (servers.data.value ?? []).map((s) => ({ key: `server:${s.id}`, name: s.name }))
-  const gone = targets.value
-    .filter((t) => !known.some((k) => k.key === t))
-    .map((t) => ({ key: t, name: `Server ${t.replace(/^server:/, '')} (deleted)` }))
+  const known = (offered.choices.value?.targets ?? []).filter((c) => fits(c.key))
+  const gone = chosen.value
+    .filter((key) => !known.some((c) => c.key === key))
+    .map((key) => ({
+      key,
+      name: props.panel
+        ? `${key.slice(key.indexOf('/') + 1)} (not found)`
+        : `Server ${key.replace(/^server:/, '')} (deleted)`,
+    }))
   return [...known, ...gone]
 })
 
@@ -145,8 +176,9 @@ function check(): boolean {
   else if (name.value.trim().length > 100) e.name = 'Use 100 characters or fewer.'
   if (!Number.isInteger(n) || n < 1 || n > most) e.limit = `Enter a whole number from 1 to ${most}.`
   if (scope.value === 'label' && !selector.value.trim())
-    e.servers = 'Enter a label, such as env=prod.'
-  if (scope.value === 'chosen' && !targets.value.length) e.servers = 'Choose at least one server.'
+    e.targets = 'Enter a label, such as env=prod.'
+  if (scope.value === 'chosen' && !chosen.value.length)
+    e.targets = `Choose at least one ${target.value}.`
   errors.value = e
   return !Object.keys(e).length
 }
@@ -165,7 +197,7 @@ async function submit() {
     recipients: people.value.map((p) => p.id),
     enabled: props.alert?.enabled ?? true,
     ...(scope.value === 'label' ? { selector: selector.value.trim() } : {}),
-    ...(scope.value === 'chosen' ? { targets: targets.value } : {}),
+    ...(scope.value === 'chosen' ? { targets: chosen.value } : {}),
   }
   try {
     if (props.alert) await update.mutateAsync({ id: props.alert.id, body })
@@ -219,7 +251,7 @@ async function submit() {
         </UFormField>
         <UFormField label="Watch" name="metric" :help="metric(kind).note">
           <select v-model="kind" name="metric" aria-label="Watch" :class="selectFullClass">
-            <option v-for="m in serverMetrics" :key="m" :value="m">{{ metric(m).label }}</option>
+            <option v-for="m in metrics" :key="m" :value="m">{{ metric(m).label }}</option>
           </select>
         </UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
@@ -248,15 +280,11 @@ async function submit() {
 
         <fieldset
           class="flex flex-col gap-2"
-          :aria-describedby="errors.servers ? 'alert-servers-error' : undefined"
+          :aria-describedby="errors.targets ? 'alert-targets-error' : undefined"
         >
-          <legend class="mb-2 text-sm font-medium text-default">Servers</legend>
+          <legend class="mb-2 text-sm font-medium text-default">{{ watched }}</legend>
           <label
-            v-for="s in [
-              { value: 'all', label: 'All, and any added later' },
-              { value: 'label', label: 'With a label' },
-              { value: 'chosen', label: 'Choose' },
-            ]"
+            v-for="s in scopes"
             :key="s.value"
             class="flex items-center gap-2 text-sm text-default"
           >
@@ -288,13 +316,17 @@ async function submit() {
             </p>
           </div>
           <div v-if="scope === 'chosen'" class="flex max-h-48 flex-col gap-2 overflow-y-auto pl-6">
-            <p v-if="servers.isPending.value" class="text-sm text-muted">Loading servers</p>
-            <p v-else-if="servers.error.value" class="text-sm text-error">
-              {{ errorMessage(servers.error.value) }}
+            <p v-if="offered.isPending.value" class="text-sm text-muted">Loading</p>
+            <p v-else-if="offered.error.value" class="text-sm text-error">
+              {{ errorMessage(offered.error.value) }}
             </p>
             <template v-else>
+              <p v-if="offered.choices.value?.unreachable.length" class="text-sm text-warning">
+                Can't reach {{ offered.choices.value.unreachable.join(', ') }} now, so some may be
+                missing.
+              </p>
               <p v-if="!choices.length" class="text-sm text-muted">
-                This project has no servers yet.
+                {{ panel ? 'Nothing found.' : 'This project has no servers yet.' }}
               </p>
               <label
                 v-for="c in choices"
@@ -312,8 +344,8 @@ async function submit() {
               </label>
             </template>
           </div>
-          <p v-if="errors.servers" id="alert-servers-error" role="alert" class="text-sm text-error">
-            {{ errors.servers }}
+          <p v-if="errors.targets" id="alert-targets-error" role="alert" class="text-sm text-error">
+            {{ errors.targets }}
           </p>
         </fieldset>
 
@@ -321,7 +353,7 @@ async function submit() {
           <h3 id="alert-people" class="text-sm font-medium text-default">Email</h3>
           <p v-if="members.isPending.value" class="text-sm text-muted">Loading people</p>
           <p
-            v-else-if="members.error.value && !members.data.value"
+            v-else-if="members.error.value && !members.people.value"
             role="alert"
             class="text-sm text-error"
           >
@@ -359,7 +391,7 @@ async function submit() {
               @change="addPerson"
             >
               <option value="">Add a person</option>
-              <option v-for="p in others" :key="p.user_id" :value="p.user_id">
+              <option v-for="p in others" :key="p.id" :value="p.id">
                 {{ p.name ? `${p.name} (${p.email})` : p.email }}
               </option>
             </select>
@@ -367,8 +399,8 @@ async function submit() {
               v-if="people.length && !manifest?.password_reset_enabled"
               class="text-sm text-warning"
             >
-              Email isn't set up on this panel yet, so alerts only show here until an admin sets it
-              up.
+              Email isn't set up on this panel yet, so alerts only show here until
+              {{ panel ? 'you set it up in Settings' : 'an admin sets it up' }}.
             </p>
           </template>
         </div>

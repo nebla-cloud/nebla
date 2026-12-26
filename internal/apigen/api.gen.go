@@ -262,6 +262,24 @@ func (e AlertScope) Valid() bool {
 	}
 }
 
+// Defines values for AlertTargetKind.
+const (
+	AlertTargetKindNode    AlertTargetKind = "node"
+	AlertTargetKindStorage AlertTargetKind = "storage"
+)
+
+// Valid indicates whether the value is a known member of the AlertTargetKind enum.
+func (e AlertTargetKind) Valid() bool {
+	switch e {
+	case AlertTargetKindNode:
+		return true
+	case AlertTargetKindStorage:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuditActorKind.
 const (
 	AuditActorKindSystem AuditActorKind = "system"
@@ -1767,7 +1785,7 @@ type Alert struct {
 	// ActiveCount How many of them are over the limit now
 	ActiveCount int `json:"active_count"`
 
-	// Covered How many servers it covers now
+	// Covered How many servers, nodes or storages it covers now
 	Covered    int       `json:"covered"`
 	CreatedAt  time.Time `json:"created_at"`
 	Enabled    bool      `json:"enabled"`
@@ -1812,7 +1830,7 @@ type AlertIncident struct {
 	// StartedAt When it first went over the limit
 	StartedAt time.Time `json:"started_at"`
 
-	// Target What went over the limit
+	// Target What went over the limit, such as server:12, node:1/pve1 or storage:1/pve1/local
 	Target string `json:"target"`
 
 	// TargetName Its name at the time
@@ -1848,7 +1866,7 @@ type AlertInput struct {
 	Metric AlertMetric `json:"metric"`
 	Name   string      `json:"name"`
 
-	// Recipients User IDs of project members to email
+	// Recipients User IDs to email: members of the project, or admins for the panel's
 	Recipients []int64 `json:"recipients"`
 
 	// Remind How often to email again while it is over the limit
@@ -1860,7 +1878,7 @@ type AlertInput struct {
 	// Selector With scope label: comma-separated terms such as env=prod
 	Selector *string `json:"selector,omitempty"`
 
-	// Targets With scope chosen: what to watch, such as server:12
+	// Targets With scope chosen: what to watch, such as server:12. For the panel's, a target of GET /admin/alert_targets
 	Targets *[]string `json:"targets,omitempty"`
 }
 
@@ -1880,6 +1898,29 @@ type AlertRemind string
 
 // AlertScope Everything
 type AlertScope string
+
+// AlertTarget defines model for AlertTarget.
+type AlertTarget struct {
+	Kind     AlertTargetKind `json:"kind"`
+	Location string          `json:"location"`
+
+	// Name A storage that isn't shared has its node's name in front, such as pve1/local
+	Name string `json:"name"`
+
+	// Target What to put in targets, such as node:1/pve1
+	Target string `json:"target"`
+}
+
+// AlertTargetKind defines model for AlertTarget.Kind.
+type AlertTargetKind string
+
+// AlertTargets defines model for AlertTargets.
+type AlertTargets struct {
+	Targets []AlertTarget `json:"targets"`
+
+	// Unreachable Names of locations that can't be reached now; what they had before is still listed
+	Unreachable []string `json:"unreachable"`
+}
 
 // Alerts defines model for Alerts.
 type Alerts struct {
@@ -3723,6 +3764,18 @@ type GetAdminActionsParams struct {
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
 }
 
+// GetAdminAlertIncidentsParams defines parameters for GetAdminAlertIncidents.
+type GetAdminAlertIncidentsParams struct {
+	// Active true for what is over its limit now, false for what has ended
+	Active *IncidentActive `form:"active,omitempty" json:"active,omitempty"`
+
+	// Before The next_before of the last page
+	Before *IncidentBefore `form:"before,omitempty" json:"before,omitempty"`
+
+	// Limit 1 to 100, 50 when left out
+	Limit *IncidentLimit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetAdminAuditLogParams defines parameters for GetAdminAuditLog.
 type GetAdminAuditLogParams struct {
 	// Event Only these events, such as server.create; repeat the parameter for more
@@ -4255,6 +4308,12 @@ type GetVolumeActionsParams struct {
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
 }
 
+// PostAdminAlertsJSONRequestBody defines body for PostAdminAlerts for application/json ContentType.
+type PostAdminAlertsJSONRequestBody = AlertInput
+
+// PutAdminAlertJSONRequestBody defines body for PutAdminAlert for application/json ContentType.
+type PutAdminAlertJSONRequestBody = AlertInput
+
 // PostAdminImagesJSONRequestBody defines body for PostAdminImages for application/json ContentType.
 type PostAdminImagesJSONRequestBody = ImageInput
 
@@ -4633,6 +4692,27 @@ type ServerInterface interface {
 	// GetAdminAction Get any action, with technical error detail
 	// (GET /admin/actions/{id})
 	GetAdminAction(w http.ResponseWriter, r *http.Request, id ID)
+	// GetAdminAlertIncidents List when alerts were triggered, newest first
+	// (GET /admin/alert_incidents)
+	GetAdminAlertIncidents(w http.ResponseWriter, r *http.Request, params GetAdminAlertIncidentsParams)
+	// GetAdminAlertTargets List the nodes and storages alerts can watch
+	// (GET /admin/alert_targets)
+	GetAdminAlertTargets(w http.ResponseWriter, r *http.Request)
+	// GetAdminAlerts List the panel's alerts about nodes and storage
+	// (GET /admin/alerts)
+	GetAdminAlerts(w http.ResponseWriter, r *http.Request)
+	// PostAdminAlerts Add an alert
+	// (POST /admin/alerts)
+	PostAdminAlerts(w http.ResponseWriter, r *http.Request)
+	// DeleteAdminAlert Delete an alert; its history stays for 30 days
+	// (DELETE /admin/alerts/{id})
+	DeleteAdminAlert(w http.ResponseWriter, r *http.Request, id ID)
+	// GetAdminAlert Get an alert
+	// (GET /admin/alerts/{id})
+	GetAdminAlert(w http.ResponseWriter, r *http.Request, id ID)
+	// PutAdminAlert Change an alert; a new metric, limit, time or choice of targets starts it over
+	// (PUT /admin/alerts/{id})
+	PutAdminAlert(w http.ResponseWriter, r *http.Request, id ID)
 	// GetAdminAuditLog List the audit log of the whole panel
 	// (GET /admin/audit_log)
 	GetAdminAuditLog(w http.ResponseWriter, r *http.Request, params GetAdminAuditLogParams)
@@ -5302,6 +5382,48 @@ func (_ Unimplemented) GetAdminActions(w http.ResponseWriter, r *http.Request, p
 // GetAdminAction Get any action, with technical error detail
 // (GET /admin/actions/{id})
 func (_ Unimplemented) GetAdminAction(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAdminAlertIncidents List when alerts were triggered, newest first
+// (GET /admin/alert_incidents)
+func (_ Unimplemented) GetAdminAlertIncidents(w http.ResponseWriter, r *http.Request, params GetAdminAlertIncidentsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAdminAlertTargets List the nodes and storages alerts can watch
+// (GET /admin/alert_targets)
+func (_ Unimplemented) GetAdminAlertTargets(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAdminAlerts List the panel's alerts about nodes and storage
+// (GET /admin/alerts)
+func (_ Unimplemented) GetAdminAlerts(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostAdminAlerts Add an alert
+// (POST /admin/alerts)
+func (_ Unimplemented) PostAdminAlerts(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteAdminAlert Delete an alert; its history stays for 30 days
+// (DELETE /admin/alerts/{id})
+func (_ Unimplemented) DeleteAdminAlert(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAdminAlert Get an alert
+// (GET /admin/alerts/{id})
+func (_ Unimplemented) GetAdminAlert(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutAdminAlert Change an alert; a new metric, limit, time or choice of targets starts it over
+// (PUT /admin/alerts/{id})
+func (_ Unimplemented) PutAdminAlert(w http.ResponseWriter, r *http.Request, id ID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6798,6 +6920,185 @@ func (siw *ServerInterfaceWrapper) GetAdminAction(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAdminAction(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminAlertIncidents operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminAlertIncidents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAdminAlertIncidentsParams
+
+	// ------------- Optional query parameter "active" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "active", r.URL.Query(), &params.Active, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "active"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "active", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminAlertIncidents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminAlertTargets operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminAlertTargets(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminAlertTargets(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminAlerts operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminAlerts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminAlerts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminAlerts operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminAlerts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminAlerts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminAlert operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminAlert(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminAlert(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminAlert operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminAlert(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminAlert(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAdminAlert operation middleware
+func (siw *ServerInterfaceWrapper) PutAdminAlert(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAdminAlert(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14118,6 +14419,27 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/admin/audit_log/export", wrapper.GetAdminAuditLogExport)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/alerts", wrapper.GetAdminAlerts)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/alerts", wrapper.PostAdminAlerts)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/admin/alerts/{id}", wrapper.DeleteAdminAlert)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/alerts/{id}", wrapper.GetAdminAlert)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/admin/alerts/{id}", wrapper.PutAdminAlert)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/alert_incidents", wrapper.GetAdminAlertIncidents)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/alert_targets", wrapper.GetAdminAlertTargets)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/admin/webhooks", wrapper.GetAdminWebhooks)
 	})
 	r.Group(func(r chi.Router) {
@@ -14681,6 +15003,552 @@ type GetAdminActiondefaultJSONResponse struct {
 }
 
 func (response GetAdminActiondefaultJSONResponse) VisitGetAdminActionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlertIncidentsRequestObject struct {
+	Params GetAdminAlertIncidentsParams
+}
+
+type GetAdminAlertIncidentsResponseObject interface {
+	VisitGetAdminAlertIncidentsResponse(w http.ResponseWriter) error
+}
+
+type GetAdminAlertIncidents200JSONResponse AlertIncidents
+
+func (response GetAdminAlertIncidents200JSONResponse) VisitGetAdminAlertIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlertIncidents401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdminAlertIncidents401JSONResponse) VisitGetAdminAlertIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlertIncidents403JSONResponse Error
+
+func (response GetAdminAlertIncidents403JSONResponse) VisitGetAdminAlertIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlertIncidents422JSONResponse Error
+
+func (response GetAdminAlertIncidents422JSONResponse) VisitGetAdminAlertIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlertIncidentsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAdminAlertIncidentsdefaultJSONResponse) VisitGetAdminAlertIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlertTargetsRequestObject struct {
+}
+
+type GetAdminAlertTargetsResponseObject interface {
+	VisitGetAdminAlertTargetsResponse(w http.ResponseWriter) error
+}
+
+type GetAdminAlertTargets200JSONResponse AlertTargets
+
+func (response GetAdminAlertTargets200JSONResponse) VisitGetAdminAlertTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlertTargets401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdminAlertTargets401JSONResponse) VisitGetAdminAlertTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlertTargets403JSONResponse Error
+
+func (response GetAdminAlertTargets403JSONResponse) VisitGetAdminAlertTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlertTargetsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAdminAlertTargetsdefaultJSONResponse) VisitGetAdminAlertTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlertsRequestObject struct {
+}
+
+type GetAdminAlertsResponseObject interface {
+	VisitGetAdminAlertsResponse(w http.ResponseWriter) error
+}
+
+type GetAdminAlerts200JSONResponse Alerts
+
+func (response GetAdminAlerts200JSONResponse) VisitGetAdminAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlerts401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdminAlerts401JSONResponse) VisitGetAdminAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlerts403JSONResponse Error
+
+func (response GetAdminAlerts403JSONResponse) VisitGetAdminAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlertsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAdminAlertsdefaultJSONResponse) VisitGetAdminAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminAlertsRequestObject struct {
+	Body *PostAdminAlertsJSONRequestBody
+}
+
+type PostAdminAlertsResponseObject interface {
+	VisitPostAdminAlertsResponse(w http.ResponseWriter) error
+}
+
+type PostAdminAlerts201JSONResponse Alert
+
+func (response PostAdminAlerts201JSONResponse) VisitPostAdminAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminAlerts401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PostAdminAlerts401JSONResponse) VisitPostAdminAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminAlerts403JSONResponse Error
+
+func (response PostAdminAlerts403JSONResponse) VisitPostAdminAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminAlerts422JSONResponse Error
+
+func (response PostAdminAlerts422JSONResponse) VisitPostAdminAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminAlertsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PostAdminAlertsdefaultJSONResponse) VisitPostAdminAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminAlertRequestObject struct {
+	Id ID `json:"id"`
+}
+
+type DeleteAdminAlertResponseObject interface {
+	VisitDeleteAdminAlertResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminAlert204Response struct {
+}
+
+func (response DeleteAdminAlert204Response) VisitDeleteAdminAlertResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminAlert401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteAdminAlert401JSONResponse) VisitDeleteAdminAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminAlert403JSONResponse Error
+
+func (response DeleteAdminAlert403JSONResponse) VisitDeleteAdminAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminAlert404JSONResponse Error
+
+func (response DeleteAdminAlert404JSONResponse) VisitDeleteAdminAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminAlertdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteAdminAlertdefaultJSONResponse) VisitDeleteAdminAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlertRequestObject struct {
+	Id ID `json:"id"`
+}
+
+type GetAdminAlertResponseObject interface {
+	VisitGetAdminAlertResponse(w http.ResponseWriter) error
+}
+
+type GetAdminAlert200JSONResponse Alert
+
+func (response GetAdminAlert200JSONResponse) VisitGetAdminAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlert401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdminAlert401JSONResponse) VisitGetAdminAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlert403JSONResponse Error
+
+func (response GetAdminAlert403JSONResponse) VisitGetAdminAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlert404JSONResponse Error
+
+func (response GetAdminAlert404JSONResponse) VisitGetAdminAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminAlertdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAdminAlertdefaultJSONResponse) VisitGetAdminAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminAlertRequestObject struct {
+	Id   ID `json:"id"`
+	Body *PutAdminAlertJSONRequestBody
+}
+
+type PutAdminAlertResponseObject interface {
+	VisitPutAdminAlertResponse(w http.ResponseWriter) error
+}
+
+type PutAdminAlert200JSONResponse Alert
+
+func (response PutAdminAlert200JSONResponse) VisitPutAdminAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminAlert401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PutAdminAlert401JSONResponse) VisitPutAdminAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminAlert403JSONResponse Error
+
+func (response PutAdminAlert403JSONResponse) VisitPutAdminAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminAlert404JSONResponse Error
+
+func (response PutAdminAlert404JSONResponse) VisitPutAdminAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminAlert422JSONResponse Error
+
+func (response PutAdminAlert422JSONResponse) VisitPutAdminAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminAlertdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PutAdminAlertdefaultJSONResponse) VisitPutAdminAlertResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -34054,6 +34922,27 @@ type StrictServerInterface interface {
 	// GetAdminAction Get any action, with technical error detail
 	// (GET /admin/actions/{id})
 	GetAdminAction(ctx context.Context, request GetAdminActionRequestObject) (GetAdminActionResponseObject, error)
+	// GetAdminAlertIncidents List when alerts were triggered, newest first
+	// (GET /admin/alert_incidents)
+	GetAdminAlertIncidents(ctx context.Context, request GetAdminAlertIncidentsRequestObject) (GetAdminAlertIncidentsResponseObject, error)
+	// GetAdminAlertTargets List the nodes and storages alerts can watch
+	// (GET /admin/alert_targets)
+	GetAdminAlertTargets(ctx context.Context, request GetAdminAlertTargetsRequestObject) (GetAdminAlertTargetsResponseObject, error)
+	// GetAdminAlerts List the panel's alerts about nodes and storage
+	// (GET /admin/alerts)
+	GetAdminAlerts(ctx context.Context, request GetAdminAlertsRequestObject) (GetAdminAlertsResponseObject, error)
+	// PostAdminAlerts Add an alert
+	// (POST /admin/alerts)
+	PostAdminAlerts(ctx context.Context, request PostAdminAlertsRequestObject) (PostAdminAlertsResponseObject, error)
+	// DeleteAdminAlert Delete an alert; its history stays for 30 days
+	// (DELETE /admin/alerts/{id})
+	DeleteAdminAlert(ctx context.Context, request DeleteAdminAlertRequestObject) (DeleteAdminAlertResponseObject, error)
+	// GetAdminAlert Get an alert
+	// (GET /admin/alerts/{id})
+	GetAdminAlert(ctx context.Context, request GetAdminAlertRequestObject) (GetAdminAlertResponseObject, error)
+	// PutAdminAlert Change an alert; a new metric, limit, time or choice of targets starts it over
+	// (PUT /admin/alerts/{id})
+	PutAdminAlert(ctx context.Context, request PutAdminAlertRequestObject) (PutAdminAlertResponseObject, error)
 	// GetAdminAuditLog List the audit log of the whole panel
 	// (GET /admin/audit_log)
 	GetAdminAuditLog(ctx context.Context, request GetAdminAuditLogRequestObject) (GetAdminAuditLogResponseObject, error)
@@ -34834,6 +35723,196 @@ func (sh *strictHandler) GetAdminAction(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAdminActionResponseObject); ok {
 		if err := validResponse.VisitGetAdminActionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminAlertIncidents operation middleware
+func (sh *strictHandler) GetAdminAlertIncidents(w http.ResponseWriter, r *http.Request, params GetAdminAlertIncidentsParams) {
+	var request GetAdminAlertIncidentsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminAlertIncidents(ctx, request.(GetAdminAlertIncidentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminAlertIncidents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminAlertIncidentsResponseObject); ok {
+		if err := validResponse.VisitGetAdminAlertIncidentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminAlertTargets operation middleware
+func (sh *strictHandler) GetAdminAlertTargets(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminAlertTargetsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminAlertTargets(ctx, request.(GetAdminAlertTargetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminAlertTargets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminAlertTargetsResponseObject); ok {
+		if err := validResponse.VisitGetAdminAlertTargetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminAlerts operation middleware
+func (sh *strictHandler) GetAdminAlerts(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminAlertsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminAlerts(ctx, request.(GetAdminAlertsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminAlerts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminAlertsResponseObject); ok {
+		if err := validResponse.VisitGetAdminAlertsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminAlerts operation middleware
+func (sh *strictHandler) PostAdminAlerts(w http.ResponseWriter, r *http.Request) {
+	var request PostAdminAlertsRequestObject
+
+	var body PostAdminAlertsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminAlerts(ctx, request.(PostAdminAlertsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminAlerts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminAlertsResponseObject); ok {
+		if err := validResponse.VisitPostAdminAlertsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminAlert operation middleware
+func (sh *strictHandler) DeleteAdminAlert(w http.ResponseWriter, r *http.Request, id ID) {
+	var request DeleteAdminAlertRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminAlert(ctx, request.(DeleteAdminAlertRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminAlert")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminAlertResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminAlertResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminAlert operation middleware
+func (sh *strictHandler) GetAdminAlert(w http.ResponseWriter, r *http.Request, id ID) {
+	var request GetAdminAlertRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminAlert(ctx, request.(GetAdminAlertRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminAlert")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminAlertResponseObject); ok {
+		if err := validResponse.VisitGetAdminAlertResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAdminAlert operation middleware
+func (sh *strictHandler) PutAdminAlert(w http.ResponseWriter, r *http.Request, id ID) {
+	var request PutAdminAlertRequestObject
+
+	request.Id = id
+
+	var body PutAdminAlertJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAdminAlert(ctx, request.(PutAdminAlertRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAdminAlert")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAdminAlertResponseObject); ok {
+		if err := validResponse.VisitPutAdminAlertResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

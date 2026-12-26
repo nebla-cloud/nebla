@@ -26,7 +26,8 @@ import IncidentTarget from './IncidentTarget.vue'
 import { condition, ending, formatValue, howLong } from './metrics'
 import { usePastIncidents } from './queries'
 
-const q = usePastIncidents()
+const props = defineProps<{ panel?: boolean }>()
+const q = usePastIncidents(props.panel)
 const incidents = computed(() => q.data.value?.pages.flatMap((p) => p.incidents) ?? [])
 </script>
 

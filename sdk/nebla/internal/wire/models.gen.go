@@ -255,6 +255,24 @@ func (e AlertScope) Valid() bool {
 	}
 }
 
+// Defines values for AlertTargetKind.
+const (
+	AlertTargetKindNode    AlertTargetKind = "node"
+	AlertTargetKindStorage AlertTargetKind = "storage"
+)
+
+// Valid indicates whether the value is a known member of the AlertTargetKind enum.
+func (e AlertTargetKind) Valid() bool {
+	switch e {
+	case AlertTargetKindNode:
+		return true
+	case AlertTargetKindStorage:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuditActorKind.
 const (
 	AuditActorKindSystem AuditActorKind = "system"
@@ -1760,7 +1778,7 @@ type Alert struct {
 	// ActiveCount How many of them are over the limit now
 	ActiveCount int `json:"active_count"`
 
-	// Covered How many servers it covers now
+	// Covered How many servers, nodes or storages it covers now
 	Covered    int       `json:"covered"`
 	CreatedAt  time.Time `json:"created_at"`
 	Enabled    bool      `json:"enabled"`
@@ -1805,7 +1823,7 @@ type AlertIncident struct {
 	// StartedAt When it first went over the limit
 	StartedAt time.Time `json:"started_at"`
 
-	// Target What went over the limit
+	// Target What went over the limit, such as server:12, node:1/pve1 or storage:1/pve1/local
 	Target string `json:"target"`
 
 	// TargetName Its name at the time
@@ -1841,7 +1859,7 @@ type AlertInput struct {
 	Metric AlertMetric `json:"metric"`
 	Name   string      `json:"name"`
 
-	// Recipients User IDs of project members to email
+	// Recipients User IDs to email: members of the project, or admins for the panel's
 	Recipients []int64 `json:"recipients"`
 
 	// Remind How often to email again while it is over the limit
@@ -1853,7 +1871,7 @@ type AlertInput struct {
 	// Selector With scope label: comma-separated terms such as env=prod
 	Selector *string `json:"selector,omitempty"`
 
-	// Targets With scope chosen: what to watch, such as server:12
+	// Targets With scope chosen: what to watch, such as server:12. For the panel's, a target of GET /admin/alert_targets
 	Targets *[]string `json:"targets,omitempty"`
 }
 
@@ -1873,6 +1891,29 @@ type AlertRemind string
 
 // AlertScope Everything
 type AlertScope string
+
+// AlertTarget defines model for AlertTarget.
+type AlertTarget struct {
+	Kind     AlertTargetKind `json:"kind"`
+	Location string          `json:"location"`
+
+	// Name A storage that isn't shared has its node's name in front, such as pve1/local
+	Name string `json:"name"`
+
+	// Target What to put in targets, such as node:1/pve1
+	Target string `json:"target"`
+}
+
+// AlertTargetKind defines model for AlertTarget.Kind.
+type AlertTargetKind string
+
+// AlertTargets defines model for AlertTargets.
+type AlertTargets struct {
+	Targets []AlertTarget `json:"targets"`
+
+	// Unreachable Names of locations that can't be reached now; what they had before is still listed
+	Unreachable []string `json:"unreachable"`
+}
 
 // Alerts defines model for Alerts.
 type Alerts struct {
@@ -3716,6 +3757,18 @@ type GetAdminActionsParams struct {
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
 }
 
+// GetAdminAlertIncidentsParams defines parameters for GetAdminAlertIncidents.
+type GetAdminAlertIncidentsParams struct {
+	// Active true for what is over its limit now, false for what has ended
+	Active *IncidentActive `form:"active,omitempty" json:"active,omitempty"`
+
+	// Before The next_before of the last page
+	Before *IncidentBefore `form:"before,omitempty" json:"before,omitempty"`
+
+	// Limit 1 to 100, 50 when left out
+	Limit *IncidentLimit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetAdminAuditLogParams defines parameters for GetAdminAuditLog.
 type GetAdminAuditLogParams struct {
 	// Event Only these events, such as server.create; repeat the parameter for more
@@ -4247,6 +4300,12 @@ type GetVolumeActionsParams struct {
 	// Sort id, id:asc or id:desc (default)
 	Sort *string `form:"sort,omitempty" json:"sort,omitempty"`
 }
+
+// PostAdminAlertsJSONRequestBody defines body for PostAdminAlerts for application/json ContentType.
+type PostAdminAlertsJSONRequestBody = AlertInput
+
+// PutAdminAlertJSONRequestBody defines body for PutAdminAlert for application/json ContentType.
+type PutAdminAlertJSONRequestBody = AlertInput
 
 // PostAdminImagesJSONRequestBody defines body for PostAdminImages for application/json ContentType.
 type PostAdminImagesJSONRequestBody = ImageInput

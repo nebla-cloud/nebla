@@ -158,3 +158,62 @@ func (s *server) GetAlertIncidents(ctx context.Context, req apigen.GetAlertIncid
 	}
 	return apigen.GetAlertIncidents200JSONResponse(out), nil
 }
+
+func (s *server) GetAdminAlerts(ctx context.Context, _ apigen.GetAdminAlertsRequestObject) (apigen.GetAdminAlertsResponseObject, error) {
+	out, err := s.alertList(ctx, 0, true)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetAdminAlerts200JSONResponse(out), nil
+}
+
+func (s *server) PostAdminAlerts(ctx context.Context, req apigen.PostAdminAlertsRequestObject) (apigen.PostAdminAlertsResponseObject, error) {
+	out, err := s.alerts.Create(ctx, 0, alertInput(*req.Body))
+	if err != nil {
+		return nil, err
+	}
+	return apigen.PostAdminAlerts201JSONResponse(apiAlert(out, true)), nil
+}
+
+func (s *server) GetAdminAlert(ctx context.Context, req apigen.GetAdminAlertRequestObject) (apigen.GetAdminAlertResponseObject, error) {
+	out, err := s.alerts.Get(ctx, 0, req.Id)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetAdminAlert200JSONResponse(apiAlert(out, true)), nil
+}
+
+func (s *server) PutAdminAlert(ctx context.Context, req apigen.PutAdminAlertRequestObject) (apigen.PutAdminAlertResponseObject, error) {
+	out, err := s.alerts.Update(ctx, 0, req.Id, alertInput(*req.Body))
+	if err != nil {
+		return nil, err
+	}
+	return apigen.PutAdminAlert200JSONResponse(apiAlert(out, true)), nil
+}
+
+func (s *server) GetAdminAlertIncidents(ctx context.Context, req apigen.GetAdminAlertIncidentsRequestObject) (apigen.GetAdminAlertIncidentsResponseObject, error) {
+	out, err := s.incidentList(ctx, 0, apigen.GetAlertIncidentsParams{Active: req.Params.Active, Before: req.Params.Before, Limit: req.Params.Limit})
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetAdminAlertIncidents200JSONResponse(out), nil
+}
+
+func (s *server) DeleteAdminAlert(ctx context.Context, req apigen.DeleteAdminAlertRequestObject) (apigen.DeleteAdminAlertResponseObject, error) {
+	if err := s.alerts.Delete(ctx, 0, req.Id); err != nil {
+		return nil, err
+	}
+	return apigen.DeleteAdminAlert204Response{}, nil
+}
+
+func (s *server) GetAdminAlertTargets(ctx context.Context, _ apigen.GetAdminAlertTargetsRequestObject) (apigen.GetAdminAlertTargetsResponseObject, error) {
+	all, unreachable, err := s.alerts.Targets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := apigen.AlertTargets{Targets: make([]apigen.AlertTarget, len(all)), Unreachable: append([]string{}, unreachable...)}
+	for i, t := range all {
+		out.Targets[i] = apigen.AlertTarget{Target: t.Key, Kind: apigen.AlertTargetKind(t.Kind), Name: t.Name, Location: t.Location}
+	}
+	return apigen.GetAdminAlertTargets200JSONResponse(out), nil
+}

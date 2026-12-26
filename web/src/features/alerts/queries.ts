@@ -19,6 +19,8 @@ import { api } from '@/api/client'
 import { unwrap } from '@/api/errors'
 import type { components } from '@/api/schema'
 import type { Server } from '@/api/types'
+import { useAllUsers } from '@/features/admin/users/queries'
+import { useMembers } from '@/features/members/queries'
 import { useCurrentProject } from '@/lib/project'
 
 type S = components['schemas']
@@ -32,24 +34,37 @@ export const ALERT_LIMIT = 20
 
 const REFRESH_MS = 30_000
 
-export function useAlerts() {
+// Whose alerts: the panel's own, or those of the project that is open.
+function useOwner(panel: boolean) {
   const { projectId } = useCurrentProject()
+  return {
+    owner: computed(() => (panel ? 'admin' : projectId.value)),
+    known: computed(() => panel || projectId.value > 0),
+  }
+}
+
+export function useAlerts(panel = false) {
+  const { owner, known } = useOwner(panel)
   return useQuery({
-    queryKey: computed(() => ['alerts', projectId.value]),
+    queryKey: computed(() => ['alerts', owner.value]),
     queryFn: async ({ signal }): Promise<Alert[]> =>
-      unwrap(await api.GET('/alerts', { signal })).alerts,
-    enabled: computed(() => projectId.value > 0),
+      unwrap(await (panel ? api.GET('/admin/alerts', { signal }) : api.GET('/alerts', { signal })))
+        .alerts,
+    enabled: known,
     refetchInterval: REFRESH_MS,
   })
 }
 
 // What is over its limit now, for the whole project or one server.
-export function useActiveIncidents(serverId?: Ref<number>) {
-  const { projectId } = useCurrentProject()
+export function useActiveIncidents(panel = false, serverId?: Ref<number>) {
+  const { owner, known } = useOwner(panel)
   return useQuery({
-    queryKey: computed(() => ['alert-incidents', projectId.value, 'active', serverId?.value ?? 0]),
+    queryKey: computed(() => ['alert-incidents', owner.value, 'active', serverId?.value ?? 0]),
     queryFn: async ({ signal }): Promise<AlertIncident[]> => {
       const query = { active: true, limit: 100 }
+      if (panel)
+        return unwrap(await api.GET('/admin/alert_incidents', { signal, params: { query } }))
+          .incidents
       return unwrap(
         await api.GET('/alert_incidents', {
           signal,
@@ -57,32 +72,31 @@ export function useActiveIncidents(serverId?: Ref<number>) {
         }),
       ).incidents
     },
-    enabled: computed(() => projectId.value > 0 && (serverId?.value ?? 1) > 0),
+    enabled: computed(() => known.value && (serverId?.value ?? 1) > 0),
     refetchInterval: REFRESH_MS,
   })
 }
 
-export function usePastIncidents() {
-  const { projectId } = useCurrentProject()
+export function usePastIncidents(panel = false) {
+  const { owner, known } = useOwner(panel)
   return useInfiniteQuery({
-    queryKey: computed(() => ['alert-incidents', projectId.value, 'past']),
+    queryKey: computed(() => ['alert-incidents', owner.value, 'past']),
     initialPageParam: null as number | null,
-    queryFn: async ({ pageParam, signal }): Promise<S['AlertIncidents']> =>
-      unwrap(
-        await api.GET('/alert_incidents', {
-          signal,
-          params: {
-            query: { active: false, limit: 20, ...(pageParam ? { before: pageParam } : {}) },
-          },
-        }),
-      ),
+    queryFn: async ({ pageParam, signal }): Promise<S['AlertIncidents']> => {
+      const query = { active: false, limit: 20, ...(pageParam ? { before: pageParam } : {}) }
+      return unwrap(
+        await (panel
+          ? api.GET('/admin/alert_incidents', { signal, params: { query } })
+          : api.GET('/alert_incidents', { signal, params: { query } })),
+      )
+    },
     getNextPageParam: (last) => last.next_before ?? undefined,
-    enabled: computed(() => projectId.value > 0),
+    enabled: known,
   })
 }
 
 // Every server of the project, to choose from.
-export function useAllServers(enabled: Ref<boolean>) {
+function useAllServers(enabled: Ref<boolean>) {
   const { projectId } = useCurrentProject()
   return useQuery({
     queryKey: computed(() => ['servers', projectId.value, 'all-pages']),
@@ -118,32 +132,94 @@ export function useMatchCount(selector: Ref<string>) {
   })
 }
 
-function useChange<V, R>(mutationFn: (v: V) => Promise<R>) {
-  const qc = useQueryClient()
+export type Person = { id: number; name: string; email: string }
+
+// Who an alert can email. A panel admin can open a project without being a member of it.
+export function usePeople(panel: boolean) {
   const { projectId } = useCurrentProject()
+  if (panel) {
+    const { data, isPending, error } = useAllUsers()
+    const people = computed(() => data.value?.filter((u) => u.is_admin) as Person[] | undefined)
+    return { people, isPending, error }
+  }
+  const { data, isPending, error } = useMembers(projectId)
+  const people = computed((): Person[] | undefined =>
+    data.value?.map(({ user_id: id, name, email }) => ({ id, name, email })),
+  )
+  return { people, isPending, error }
+}
+
+export type Choices = { targets: { key: string; name: string }[]; unreachable: string[] }
+
+// What an alert can be set to watch.
+export function useChoices(panel: boolean, enabled: Ref<boolean>) {
+  if (!panel) {
+    const { data, isPending, error } = useAllServers(enabled)
+    const choices = computed(
+      (): Choices | undefined =>
+        data.value && {
+          targets: data.value.map((s) => ({ key: `server:${s.id}`, name: s.name })),
+          unreachable: [],
+        },
+    )
+    return { choices, isPending, error }
+  }
+  const { data, isPending, error } = useQuery({
+    queryKey: ['alert-targets'],
+    queryFn: async ({ signal }) => unwrap(await api.GET('/admin/alert_targets', { signal })),
+    enabled,
+  })
+  const choices = computed(
+    (): Choices | undefined =>
+      data.value && {
+        targets: data.value.targets.map((t) => ({
+          key: t.target,
+          name: `${t.name} (${t.location})`,
+        })),
+        unreachable: data.value.unreachable,
+      },
+  )
+  return { choices, isPending, error }
+}
+
+function useChange<V, R>(panel: boolean, mutationFn: (v: V) => Promise<R>) {
+  const qc = useQueryClient()
+  const { owner } = useOwner(panel)
   return useMutation({
     mutationFn,
     // Also after a failure: the alert may have been changed or deleted by someone else.
     onSettled: () =>
       Promise.all([
-        qc.invalidateQueries({ queryKey: ['alerts', projectId.value] }),
-        qc.invalidateQueries({ queryKey: ['alert-incidents', projectId.value] }),
+        qc.invalidateQueries({ queryKey: ['alerts', owner.value] }),
+        qc.invalidateQueries({ queryKey: ['alert-incidents', owner.value] }),
       ]),
   })
 }
 
-export function useCreateAlert() {
-  return useChange(async (body: AlertInput) => unwrap(await api.POST('/alerts', { body })))
-}
-
-export function useUpdateAlert() {
-  return useChange(async ({ id, body }: { id: number; body: AlertInput }) =>
-    unwrap(await api.PUT('/alerts/{id}', { params: { path: { id } }, body })),
+export function useCreateAlert(panel = false) {
+  return useChange(panel, async (body: AlertInput) =>
+    unwrap(await (panel ? api.POST('/admin/alerts', { body }) : api.POST('/alerts', { body }))),
   )
 }
 
-export function useDeleteAlert() {
-  return useChange(async (id: number): Promise<void> => {
-    unwrap(await api.DELETE('/alerts/{id}', { params: { path: { id } } }))
+export function useUpdateAlert(panel = false) {
+  return useChange(panel, async ({ id, body }: { id: number; body: AlertInput }) => {
+    const params = { path: { id } }
+    return unwrap(
+      await (panel
+        ? api.PUT('/admin/alerts/{id}', { params, body })
+        : api.PUT('/alerts/{id}', { params, body })),
+    )
+  })
+}
+
+export function useDeleteAlert(panel = false) {
+  return useChange(panel, async (id: number): Promise<void> => {
+    const params = { path: { id } }
+    unwrap(
+      await (panel
+        ? api.DELETE('/admin/alerts/{id}', { params })
+        : api.DELETE('/alerts/{id}', { params })),
+    )
   })
 }

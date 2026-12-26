@@ -49,19 +49,49 @@ const (
 )
 
 var (
-	errNotFound  = apierr.New(http.StatusNotFound, "alert_not_found", "alert not found")
-	errLimit     = apierr.New(http.StatusUnprocessableEntity, "alert_limit", "there can be at most "+strconv.Itoa(Limit)+" alerts")
-	errRecipient = apierr.New(http.StatusUnprocessableEntity, "alert_recipient_invalid", "recipients must be members of the project")
+	errNotFound = apierr.New(http.StatusNotFound, "alert_not_found", "alert not found")
+	errLimit    = apierr.New(http.StatusUnprocessableEntity, "alert_limit", "there can be at most "+strconv.Itoa(Limit)+" alerts")
 )
+
+func errRecipient(projectID int64) error {
+	msg := "recipients must be members of the project"
+	if projectID == 0 {
+		msg = "recipients must be admins"
+	}
+	return apierr.New(http.StatusUnprocessableEntity, "alert_recipient_invalid", msg)
+}
 
 func invalid(msg string) error {
 	return apierr.New(http.StatusUnprocessableEntity, "invalid_input", msg)
 }
 
 // Service manages alerts. In every method projectID is 0 for the panel's own.
-type Service struct{ db *ent.Client }
+type Service struct {
+	db      *ent.Client
+	targets *Targets
+}
 
-func New(client *ent.Client) *Service { return &Service{db: client} }
+func New(client *ent.Client, targets *Targets) *Service {
+	return &Service{db: client, targets: targets}
+}
+
+// Targets lists what the panel's alerts can cover, and the names of the locations that can't be reached now.
+func (s *Service) Targets(ctx context.Context) (all []Target, unreachable []string, err error) {
+	return s.targets.List(ctx)
+}
+
+// options returns what the alerts can cover. The panel's come from Proxmox, so never call it inside a transaction.
+func (s *Service) options(ctx context.Context, projectID int64) (options, error) {
+	if projectID == 0 {
+		return s.targets.options(ctx)
+	}
+	rows, err := s.db.Server.Query().Where(server.ProjectID(projectID)).Select(server.FieldID, server.FieldLabels).All(ctx)
+	out := options{targets: make([]target, len(rows))}
+	for i, r := range rows {
+		out.targets[i] = target{key: serverKey(r.ID), labels: r.Labels}
+	}
+	return out, err
+}
 
 type Input struct {
 	Name              string
@@ -110,7 +140,7 @@ func (m Metric) known() bool {
 }
 
 // check returns input as it is saved, or why it can't be. old is nil for a new alert.
-func check(ctx context.Context, tx *ent.Client, projectID int64, input Input, old *ent.Alert) (Input, error) {
+func check(ctx context.Context, tx *ent.Client, projectID int64, can options, input Input, old *ent.Alert) (Input, error) {
 	input.Name = strings.Join(strings.Fields(input.Name), " ")
 	if input.Name == "" || len(input.Name) > 100 {
 		return input, invalid("name must be 1-100 characters")
@@ -141,6 +171,9 @@ func check(ctx context.Context, tx *ent.Client, projectID int64, input Input, ol
 	switch alert.Scope(input.Scope) {
 	case alert.ScopeAll:
 	case alert.ScopeLabel:
+		if projectID == 0 {
+			return input, invalid("scope must be all or chosen")
+		}
 		sel, err := labels.Parse(selector)
 		if err != nil {
 			return input, invalid("selector must be terms such as env=prod, separated by commas")
@@ -152,7 +185,7 @@ func check(ctx context.Context, tx *ent.Client, projectID int64, input Input, ol
 				input.Targets = append(input.Targets, t)
 			}
 		}
-		if err := checkTargets(ctx, tx, projectID, input.Targets, old); err != nil {
+		if err := checkTargets(input.Metric, input.Targets, can, old); err != nil {
 			return input, err
 		}
 	default:
@@ -163,21 +196,17 @@ func check(ctx context.Context, tx *ent.Client, projectID int64, input Input, ol
 	return input, checkRecipients(ctx, tx, projectID, input.Recipients)
 }
 
-// checkTargets accepts the project's servers, and what the alert already had: a server deleted since must not block an edit.
-func checkTargets(ctx context.Context, tx *ent.Client, projectID int64, targets []string, old *ent.Alert) error {
+// checkTargets accepts what there is now, and what the alert already had: a server deleted since must not block an edit.
+func checkTargets(m Metric, targets []string, can options, old *ent.Alert) error {
 	if len(targets) == 0 {
-		return invalid("choose at least one server")
-	}
-	ids, err := tx.Server.Query().Where(server.ProjectID(projectID)).IDs(ctx)
-	if err != nil {
-		return err
+		return invalid("choose at least one " + m.noun())
 	}
 	ok := map[string]bool{}
-	for _, id := range ids {
-		ok[serverKey(id)] = true
+	for _, t := range can.targets {
+		ok[t.key] = true
 	}
 	for _, t := range targets {
-		if !ok[t] && (old == nil || !slices.Contains(old.Targets, t)) {
+		if !strings.HasPrefix(t, m.prefix()) || !ok[t] && (old == nil || !slices.Contains(old.Targets, t)) {
 			return invalid("unknown target " + strconv.Quote(t))
 		}
 	}
@@ -188,22 +217,36 @@ func checkRecipients(ctx context.Context, tx *ent.Client, projectID int64, ids [
 	if len(ids) == 0 {
 		return nil
 	}
-	n, err := tx.ProjectMember.Query().Where(projectmember.ProjectID(projectID), projectmember.UserIDIn(ids...)).Count(ctx)
+	allowed, err := audience(ctx, tx, projectID)
 	if err != nil {
 		return err
 	}
-	if n != len(ids) {
-		return errRecipient
+	for _, id := range ids {
+		if !allowed[id] {
+			return errRecipient(projectID)
+		}
 	}
 	return nil
 }
 
-// recipients lists who an alert emails now: those on it who are still in the project.
-func recipients(ctx context.Context, tx *ent.Client, projectID, alertID int64) ([]Person, error) {
-	members, err := tx.ProjectMember.Query().Where(projectmember.ProjectID(projectID)).Select(projectmember.FieldUserID).All(ctx)
-	if err != nil {
-		return nil, err
+// audience holds the users an alert may email: the project's members, or the admins for the panel's.
+func audience(ctx context.Context, tx *ent.Client, projectID int64) (map[int64]bool, error) {
+	var ids []int64
+	var err error
+	if projectID == 0 {
+		ids, err = tx.User.Query().Where(user.IsAdmin(true)).IDs(ctx)
+	} else {
+		err = tx.ProjectMember.Query().Where(projectmember.ProjectID(projectID)).Select(projectmember.FieldUserID).Scan(ctx, &ids)
 	}
+	out := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, err
+}
+
+// recipients lists who an alert emails now: those on it who may still see it.
+func recipients(ctx context.Context, tx *ent.Client, allowed map[int64]bool, alertID int64) ([]Person, error) {
 	rows, err := tx.AlertRecipient.Query().Where(alertrecipient.AlertID(alertID)).Order(alertrecipient.ByUserID()).
 		WithUser(func(q *ent.UserQuery) { q.Select(user.FieldName, user.FieldEmail) }).All(ctx)
 	if err != nil {
@@ -211,7 +254,7 @@ func recipients(ctx context.Context, tx *ent.Client, projectID, alertID int64) (
 	}
 	out := []Person{}
 	for _, r := range rows {
-		if slices.ContainsFunc(members, func(m *ent.ProjectMember) bool { return m.UserID == r.UserID }) {
+		if allowed[r.UserID] {
 			out = append(out, Person{ID: r.UserID, Name: r.Edges.User.Name, Email: r.Edges.User.Email})
 		}
 	}
@@ -219,17 +262,14 @@ func recipients(ctx context.Context, tx *ent.Client, projectID, alertID int64) (
 }
 
 // view fills in what isn't on the row.
-func view(ctx context.Context, tx *ent.Client, projectID int64, rows ...*ent.Alert) ([]Alert, error) {
+func view(ctx context.Context, tx *ent.Client, projectID int64, can options, rows ...*ent.Alert) ([]Alert, error) {
 	out := make([]Alert, len(rows))
-	if len(rows) == 0 {
-		return out, nil
-	}
-	srv, err := tx.Server.Query().Where(server.ProjectID(projectID)).Select(server.FieldID, server.FieldLabels).All(ctx)
+	allowed, err := audience(ctx, tx, projectID)
 	if err != nil {
 		return nil, err
 	}
 	for i, a := range rows {
-		people, err := recipients(ctx, tx, projectID, a.ID)
+		people, err := recipients(ctx, tx, allowed, a.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -237,20 +277,11 @@ func view(ctx context.Context, tx *ent.Client, projectID int64, rows ...*ent.Ale
 		if err != nil {
 			return nil, err
 		}
-		out[i] = Alert{ID: a.ID, CreatedAt: a.CreatedAt, People: people, ActiveCount: active, Input: Input{Name: a.Name, Metric: Metric(a.Metric),
+		out[i] = Alert{ID: a.ID, CreatedAt: a.CreatedAt, People: people, ActiveCount: active, Covered: can.covered(a), Input: Input{Name: a.Name, Metric: Metric(a.Metric),
 			Limit: a.LimitValue, ForMinutes: a.ForMinutes, Scope: string(a.Scope), Selector: a.Selector, Targets: a.Targets,
 			Remind: string(a.Remind), Enabled: a.Enabled}}
 		for _, p := range people {
 			out[i].Recipients = append(out[i].Recipients, p.ID)
-		}
-		covers, err := scopeOf(a)
-		if err != nil {
-			continue // it covers nothing
-		}
-		for _, s := range srv {
-			if covers(target{key: serverKey(s.ID), labels: s.Labels}) {
-				out[i].Covered++
-			}
 		}
 	}
 	return out, nil
@@ -261,7 +292,7 @@ func (s *Service) List(ctx context.Context, projectID int64) ([]Alert, error) {
 	if err != nil {
 		return nil, err
 	}
-	return view(ctx, s.db, projectID, rows...)
+	return s.viewNow(ctx, projectID, rows...)
 }
 
 func (s *Service) Get(ctx context.Context, projectID, id int64) (Alert, error) {
@@ -272,11 +303,26 @@ func (s *Service) Get(ctx context.Context, projectID, id int64) (Alert, error) {
 	if err != nil {
 		return Alert{}, err
 	}
-	return viewOne(ctx, s.db, projectID, a)
+	out, err := s.viewNow(ctx, projectID, a)
+	if err != nil {
+		return Alert{}, err
+	}
+	return out[0], nil
 }
 
-func viewOne(ctx context.Context, tx *ent.Client, projectID int64, a *ent.Alert) (Alert, error) {
-	out, err := view(ctx, tx, projectID, a)
+func (s *Service) viewNow(ctx context.Context, projectID int64, rows ...*ent.Alert) ([]Alert, error) {
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	can, err := s.options(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return view(ctx, s.db, projectID, can, rows...)
+}
+
+func viewOne(ctx context.Context, tx *ent.Client, projectID int64, can options, a *ent.Alert) (Alert, error) {
+	out, err := view(ctx, tx, projectID, can, a)
 	if err != nil {
 		return Alert{}, err
 	}
@@ -285,8 +331,12 @@ func viewOne(ctx context.Context, tx *ent.Client, projectID int64, a *ent.Alert)
 
 func (s *Service) Create(ctx context.Context, projectID int64, input Input) (Alert, error) {
 	var out Alert
-	err := db.InTx(ctx, s.db, func(tx *ent.Client) error {
-		input, err := check(ctx, tx, projectID, input, nil)
+	can, err := s.options(ctx, projectID)
+	if err != nil {
+		return out, err
+	}
+	err = db.InTx(ctx, s.db, func(tx *ent.Client) error {
+		input, err := check(ctx, tx, projectID, can, input, nil)
 		if err != nil {
 			return err
 		}
@@ -313,7 +363,7 @@ func (s *Service) Create(ctx context.Context, projectID int64, input Input) (Ale
 		if err := setRecipients(ctx, tx, a.ID, input.Recipients); err != nil {
 			return err
 		}
-		if out, err = viewOne(ctx, tx, projectID, a); err != nil {
+		if out, err = viewOne(ctx, tx, projectID, can, a); err != nil {
 			return err
 		}
 		return audit.RecordChange(ctx, tx, audit.AlertCreate, projectID, resource(a), audit.Created(diff(Alert{}, out)))
@@ -368,12 +418,16 @@ func (s *Service) change(ctx context.Context, projectID, id int64, fn func(tx *e
 // Update replaces the alert's settings. What is over the limit now is kept only while the rule and its targets stay the same.
 func (s *Service) Update(ctx context.Context, projectID, id int64, input Input) (Alert, error) {
 	var out Alert
-	err := s.change(ctx, projectID, id, func(tx *ent.Client, a *ent.Alert) error {
-		input, err := check(ctx, tx, projectID, input, a)
+	can, err := s.options(ctx, projectID)
+	if err != nil {
+		return out, err
+	}
+	err = s.change(ctx, projectID, id, func(tx *ent.Client, a *ent.Alert) error {
+		input, err := check(ctx, tx, projectID, can, input, a)
 		if err != nil {
 			return err
 		}
-		old, err := viewOne(ctx, tx, projectID, a)
+		old, err := viewOne(ctx, tx, projectID, can, a)
 		if err != nil {
 			return err
 		}
@@ -396,7 +450,7 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, input Input) 
 		if err != nil {
 			return err
 		}
-		if out, err = viewOne(ctx, tx, projectID, n); err != nil {
+		if out, err = viewOne(ctx, tx, projectID, can, n); err != nil {
 			return err
 		}
 		changes := diff(old, out)

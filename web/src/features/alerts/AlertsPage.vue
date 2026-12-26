@@ -29,15 +29,15 @@ import PageHeader from '@/components/PageHeader.vue'
 import ActiveAlerts from './ActiveAlerts.vue'
 import AlertForm from './AlertForm.vue'
 import AlertHistory from './AlertHistory.vue'
-import { condition, count } from './metrics'
+import { condition, count, kindOf, plural } from './metrics'
 import { ALERT_LIMIT, useAlerts, useDeleteAlert, useUpdateAlert, type Alert } from './queries'
 
-const props = defineProps<{ writable: boolean }>()
+const props = defineProps<{ writable: boolean; panel?: boolean }>()
 
 const toast = useToast()
-const { data: alerts, isPending, error } = useAlerts()
-const update = useUpdateAlert()
-const remove = useDeleteAlert()
+const { data: alerts, isPending, error } = useAlerts(props.panel)
+const update = useUpdateAlert(props.panel)
+const remove = useDeleteAlert(props.panel)
 
 const full = computed(() => (alerts.value?.length ?? 0) >= ALERT_LIMIT)
 const formOpen = ref(false)
@@ -45,10 +45,11 @@ const deleting = ref(false)
 const target = ref<Alert>()
 
 function covers(a: Alert): string {
-  if (!a.covered) return 'No servers match'
-  if (a.scope === 'all') return `All servers (${a.covered})`
+  const kind = kindOf(a.metric)
+  if (!a.covered) return kind === 'server' ? 'No servers match' : `No ${plural(kind)} found`
+  if (a.scope === 'all') return `All ${plural(kind)} (${a.covered})`
   if (a.scope === 'label') return `${a.selector} (${count(a.covered, 'server')})`
-  return count(a.covered, 'chosen server')
+  return count(a.covered, `chosen ${kind}`, `chosen ${plural(kind)}`)
 }
 
 const tells = (a: Alert) =>
@@ -61,7 +62,7 @@ function status(a: Alert): { label: string; dot: string; text: string } {
   if (!a.covered) return { label: 'Not watching', dot: 'bg-(--nb-off)', text: 'text-default' }
   if (a.active_count)
     return {
-      label: `Active on ${count(a.active_count, 'server')}`,
+      label: `Active on ${count(a.active_count, kindOf(a.metric), plural(kindOf(a.metric)))}`,
       dot: 'bg-(--nb-err)',
       text: 'text-error',
     }
@@ -132,7 +133,10 @@ function menu(a: Alert) {
 
 <template>
   <div class="flex flex-col gap-6">
-    <PageHeader title="Alerts" description="Hear about it when a server goes over a limit you set.">
+    <PageHeader
+      title="Alerts"
+      :description="`Hear about it when a ${panel ? 'node or storage' : 'server'} goes over a limit you set.`"
+    >
       <template v-if="props.writable && alerts?.length" #actions>
         <p v-if="full" id="alerts-full" class="text-sm text-muted">
           There can be at most {{ ALERT_LIMIT }} alerts.
@@ -147,7 +151,7 @@ function menu(a: Alert) {
       </template>
     </PageHeader>
 
-    <ActiveAlerts />
+    <ActiveAlerts :panel="panel" />
 
     <section aria-label="Alerts" class="flex flex-col gap-2">
       <p v-if="isPending" class="text-muted">Loading alerts</p>
@@ -161,7 +165,7 @@ function menu(a: Alert) {
       <EmptyState
         v-else-if="!alerts?.length"
         title="No alerts yet"
-        body="An alert watches your servers and emails you when one stays over a limit, and again when it recovers."
+        :body="`An alert watches your ${panel ? 'nodes or storage' : 'servers'} and emails you when one goes over a limit, and again when it recovers.`"
       >
         <UButton v-if="props.writable" icon="i-lucide-plus" @click="openForm()">Add alert</UButton>
       </EmptyState>
@@ -205,9 +209,9 @@ function menu(a: Alert) {
       </template>
     </section>
 
-    <AlertHistory />
+    <AlertHistory :panel="panel" />
 
-    <AlertForm v-model:open="formOpen" :alert="target" />
+    <AlertForm v-model:open="formOpen" :alert="target" :panel="panel" />
     <ConfirmDialog
       v-model:open="deleting"
       :title="`Delete ${target?.name ?? 'alert'}?`"

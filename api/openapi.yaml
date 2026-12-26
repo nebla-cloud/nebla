@@ -2734,6 +2734,114 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /admin/alerts:
+    get:
+      operationId: getAdminAlerts
+      summary: List the panel's alerts about nodes and storage
+      description: Needs an admin session.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Alerts" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: postAdminAlerts
+      summary: Add an alert
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlertInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Alert" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/alerts/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      operationId: getAdminAlert
+      summary: Get an alert
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Alert" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: putAdminAlert
+      summary: Change an alert; a new metric, limit, time or choice of targets starts it over
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlertInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Alert" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteAdminAlert
+      summary: Delete an alert; its history stays for 30 days
+      responses:
+        "204": { description: No content }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/alert_incidents:
+    get:
+      operationId: getAdminAlertIncidents
+      summary: List when alerts were triggered, newest first
+      parameters:
+        - $ref: "#/components/parameters/IncidentActive"
+        - $ref: "#/components/parameters/IncidentBefore"
+        - $ref: "#/components/parameters/IncidentLimit"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertIncidents" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/alert_targets:
+    get:
+      operationId: getAdminAlertTargets
+      summary: List the nodes and storages alerts can watch
+      description: Read from Proxmox, at most once a minute.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertTargets" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /admin/webhooks:
     get:
       operationId: getAdminWebhooks
@@ -5144,9 +5252,9 @@ components:
         for_minutes: { type: integer, description: "How long it has to stay above the limit: 5, 10, 30 or 60. 0 for disk and storage full, which trigger at once." }
         scope: { $ref: "#/components/schemas/AlertScope" }
         selector: { type: string, description: "With scope label: comma-separated terms such as env=prod" }
-        targets: { type: array, items: { type: string }, description: "With scope chosen: what to watch, such as server:12" }
+        targets: { type: array, items: { type: string }, description: "With scope chosen: what to watch, such as server:12. For the panel's, a target of GET /admin/alert_targets" }
         remind: { $ref: "#/components/schemas/AlertRemind" }
-        recipients: { type: array, items: { type: integer, format: int64 }, description: User IDs of project members to email }
+        recipients: { type: array, items: { type: integer, format: int64 }, description: "User IDs to email: members of the project, or admins for the panel's" }
         enabled: { type: boolean, description: False pauses it }
     AlertRecipient:
       type: object
@@ -5171,13 +5279,27 @@ components:
         remind: { $ref: "#/components/schemas/AlertRemind" }
         recipients: { type: array, items: { $ref: "#/components/schemas/AlertRecipient" } }
         enabled: { type: boolean }
-        covered: { type: integer, description: How many servers it covers now }
+        covered: { type: integer, description: "How many servers, nodes or storages it covers now" }
         active_count: { type: integer, description: How many of them are over the limit now }
     Alerts:
       type: object
       required: [alerts]
       properties:
         alerts: { type: array, items: { $ref: "#/components/schemas/Alert" } }
+    AlertTarget:
+      type: object
+      required: [target, kind, name, location]
+      properties:
+        target: { type: string, description: "What to put in targets, such as node:1/pve1" }
+        kind: { type: string, enum: [node, storage] }
+        name: { type: string, description: "A storage that isn't shared has its node's name in front, such as pve1/local" }
+        location: { type: string }
+    AlertTargets:
+      type: object
+      required: [targets, unreachable]
+      properties:
+        targets: { type: array, items: { $ref: "#/components/schemas/AlertTarget" } }
+        unreachable: { type: array, items: { type: string }, description: Names of locations that can't be reached now; what they had before is still listed }
     AlertIncident:
       type: object
       required: [id, alert_id, alert_name, metric, limit, for_minutes, target, target_name, detail, value, peak, started_at, ended_at, end_reason]
@@ -5188,7 +5310,7 @@ components:
         metric: { $ref: "#/components/schemas/AlertMetric" }
         limit: { type: integer }
         for_minutes: { type: integer }
-        target: { type: string, description: What went over the limit, such as server:12 }
+        target: { type: string, description: "What went over the limit, such as server:12, node:1/pve1 or storage:1/pve1/local" }
         target_name: { type: string, description: Its name at the time }
         detail: { type: string, description: The mount point for a full disk, else empty }
         value: { type: number, format: double, description: The last reading }

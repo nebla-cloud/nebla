@@ -26,7 +26,10 @@ import { useActiveIncidents } from './queries'
 
 const props = defineProps<{ serverId: number }>()
 const { projectId } = useCurrentProject()
-const { data: incidents } = useActiveIncidents(computed(() => props.serverId))
+const { data: incidents } = useActiveIncidents(
+  false,
+  computed(() => props.serverId),
+)
 </script>
 
 <template>

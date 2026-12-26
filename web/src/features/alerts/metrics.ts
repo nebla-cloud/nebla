@@ -32,8 +32,8 @@ const metrics: Record<AlertMetric, Metric> = {
   server_disk_read: { label: 'Disk read', unit: 'MB/s', lasts: true },
   server_disk_write: { label: 'Disk write', unit: 'MB/s', lasts: true },
   server_disk_full: { label: 'Disk usage', unit: PERCENT, lasts: false },
-  node_cpu: { label: 'CPU', unit: PERCENT, lasts: true },
-  node_memory: { label: 'Memory', unit: PERCENT, lasts: true },
+  node_cpu: { label: 'Node CPU', unit: PERCENT, lasts: true },
+  node_memory: { label: 'Node memory', unit: PERCENT, lasts: true },
   storage_full: { label: 'Storage usage', unit: PERCENT, lasts: false },
 }
 
@@ -46,6 +46,19 @@ export const serverMetrics: AlertMetric[] = [
   'server_disk_write',
 ]
 
+// What the panel's own alerts can watch.
+export const panelMetrics: AlertMetric[] = ['node_cpu', 'node_memory', 'storage_full']
+
+export type Kind = 'server' | 'node' | 'storage'
+
+// What a metric measures.
+export function kindOf(m: AlertMetric): Kind {
+  if (m === 'storage_full') return 'storage'
+  return m.startsWith('node_') ? 'node' : 'server'
+}
+
+export const plural = (k: Kind): string => (k === 'storage' ? k : `${k}s`)
+
 export const metric = (m: AlertMetric): Metric => metrics[m]
 
 export const maxLimit = (m: AlertMetric): number => (metrics[m].unit === PERCENT ? 100 : 1_000_000)
@@ -54,6 +67,11 @@ export type Preset = Pick<AlertInput, 'name' | 'metric' | 'limit' | 'for_minutes
 
 export const presets: Preset[] = [
   { name: 'High CPU', metric: 'server_cpu', limit: 90, for_minutes: 10 },
+]
+
+export const panelPresets: Preset[] = [
+  { name: 'Node memory', metric: 'node_memory', limit: 90, for_minutes: 10 },
+  { name: 'Storage almost full', metric: 'storage_full', limit: 85, for_minutes: 0 },
 ]
 
 export const durations = [
@@ -115,5 +133,9 @@ const endings: Record<NonNullable<AlertIncident['end_reason']>, string> = {
 
 // Why it ended, when that isn't simply that it recovered.
 export function ending(i: AlertIncident): string {
-  return i.end_reason ? endings[i.end_reason] : ''
+  if (!i.end_reason) return ''
+  const kind = kindOf(i.metric)
+  if (i.end_reason === 'deleted' && kind !== 'server')
+    return kind === 'node' ? 'Node removed' : 'Storage removed'
+  return endings[i.end_reason]
 }

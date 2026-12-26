@@ -33,6 +33,7 @@ import (
 
 type apiAlert struct {
 	ID          int64          `json:"id"`
+	CreatedAt   time.Time      `json:"created_at"`
 	Name        string         `json:"name"`
 	Metric      string         `json:"metric"`
 	Limit       int            `json:"limit"`

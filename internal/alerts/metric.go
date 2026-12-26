@@ -96,3 +96,6 @@ func (m Metric) noun() string {
 	}
 	return "server"
 }
+
+// prefix starts the key of every target the metric can watch.
+func (m Metric) prefix() string { return m.noun() + ":" }
