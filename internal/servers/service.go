@@ -46,6 +46,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/ipaddress"
 	"github.com/nebla-cloud/nebla/internal/ent/location"
 	"github.com/nebla-cloud/nebla/internal/ent/node"
+	"github.com/nebla-cloud/nebla/internal/ent/placementgroup"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
@@ -153,13 +154,15 @@ type Server struct {
 	// Image is nil when the server was built from a snapshot whose image is gone.
 	Image *catalog.Image
 	// Snapshot is the snapshot the server was built from, if it still exists.
-	Snapshot   *SnapshotRef
-	OSFlavor   string
-	OSVersion  string
-	Node       string
-	Labels     map[string]string
-	DiskGB     int
-	IPv4, IPv6 netip.Addr
+	Snapshot *SnapshotRef
+	// PlacementGroup is nil when the server is in none.
+	PlacementGroup *PlacementGroupRef
+	OSFlavor       string
+	OSVersion      string
+	Node           string
+	Labels         map[string]string
+	DiskGB         int
+	IPv4, IPv6     netip.Addr
 	// IPv4ID and IPv6ID are the primary IP ids, zero when unassigned.
 	IPv4ID, IPv6ID int64
 	CreatedAt      time.Time
@@ -191,6 +194,12 @@ const (
 	// backupSlotPrime spreads servers over the day: slot = id * prime mod 1440.
 	backupSlotPrime = 887
 )
+
+// PlacementGroupRef names a placement group.
+type PlacementGroupRef struct {
+	ID   int64
+	Name string
+}
 
 // SnapshotRef names a snapshot.
 type SnapshotRef struct {
@@ -227,6 +236,8 @@ type UpdateInput struct {
 	Name    *string
 	Labels  *map[string]string
 	Backups *BackupSettings
+	// PlacementGroup is a group id or name; "" leaves the group.
+	PlacementGroup *string
 	// DeleteProtected and RebuildProtected change only when non-nil, and may change while an action runs.
 	DeleteProtected, RebuildProtected *bool
 }
@@ -748,6 +759,53 @@ func takenNodes(ctx context.Context, tx *ent.Client, groupID, locationID int64) 
 	return out, nil
 }
 
+// lockGroupNodes locks what joining the group ref needs, in the order creating a server does: the group, then the nodes. The
+// server's own lock comes after.
+func lockGroupNodes(ctx context.Context, tx *ent.Client, projectID, serverID int64, ref string) (*ent.PlacementGroup, error) {
+	srv, err := tx.Server.Query().Where(server.ID(serverID), server.ProjectID(projectID)).Only(ctx)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	g, err := placementgroups.Lock(ctx, tx, projectID, ref)
+	if err != nil {
+		return nil, err
+	}
+	_, err = tx.Node.Query().Where(node.LocationID(srv.LocationID)).Order(node.ByName()).ForUpdate().IDs(ctx)
+	return g, err
+}
+
+// setGroup puts row in group, or in none when nil, unless one of the group's servers is on its node. Being in it already is fine.
+func setGroup(ctx context.Context, tx *ent.Client, row *ent.Server, group *ent.PlacementGroup, u *ent.ServerUpdateOne) ([]audit.Change, error) {
+	var from, to any
+	if row.PlacementGroupID != nil {
+		if group != nil && group.ID == *row.PlacementGroupID {
+			return nil, nil
+		}
+		old, err := tx.PlacementGroup.Get(ctx, *row.PlacementGroupID)
+		if err != nil && !ent.IsNotFound(err) {
+			return nil, err
+		}
+		if err == nil {
+			from = old.Name
+		}
+	}
+	if group == nil {
+		u.ClearPlacementGroupID()
+		return audit.Diff("placement_group", from, to), nil
+	}
+	other, err := tx.Server.Query().Where(server.PlacementGroupID(group.ID), server.LocationID(row.LocationID), server.Node(row.Node),
+		server.IDNEQ(row.ID), placementgroups.HoldsNode()).Order(server.ByID()).First(ctx)
+	if err == nil {
+		return nil, apierr.New(http.StatusConflict, "placement_group_conflict",
+			fmt.Sprintf("This server shares a host with %s from this placement group.", other.Name))
+	}
+	if !ent.IsNotFound(err) {
+		return nil, err
+	}
+	u.SetPlacementGroupID(group.ID)
+	return audit.Diff("placement_group", from, group.Name), nil
+}
+
 // newMAC returns a free BC:24:11 address; a concurrent duplicate surfaces as errMACTaken on insert.
 func newMAC(ctx context.Context, tx *ent.Client) (string, error) {
 	for range 16 {
@@ -867,6 +925,22 @@ func (s *Service) hydrate(ctx context.Context, rows []*ent.Server) ([]Server, er
 			snapIDs = append(snapIDs, *r.SnapshotID)
 		}
 	}
+	groupIDs := []int64{}
+	for _, r := range rows {
+		if r.PlacementGroupID != nil {
+			groupIDs = append(groupIDs, *r.PlacementGroupID)
+		}
+	}
+	groups := map[int64]string{}
+	if len(groupIDs) > 0 {
+		gs, err := s.o.Ent.PlacementGroup.Query().Where(placementgroup.IDIn(groupIDs...)).All(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, g := range gs {
+			groups[g.ID] = g.Name
+		}
+	}
 	snaps := map[int64]string{}
 	if len(snapIDs) > 0 {
 		ss, err := s.o.Ent.Snapshot.Query().Where(snapshot.IDIn(snapIDs...)).Select(snapshot.FieldID, snapshot.FieldName).All(ctx)
@@ -917,6 +991,11 @@ func (s *Service) hydrate(ctx context.Context, rows []*ent.Server) ([]Server, er
 		if r.SnapshotID != nil {
 			if name, ok := snaps[*r.SnapshotID]; ok {
 				out[i].Snapshot = &SnapshotRef{ID: *r.SnapshotID, Name: name}
+			}
+		}
+		if r.PlacementGroupID != nil {
+			if name, ok := groups[*r.PlacementGroupID]; ok {
+				out[i].PlacementGroup = &PlacementGroupRef{ID: *r.PlacementGroupID, Name: name}
 			}
 		}
 		if e := byServer[r.ID]; e != nil {
@@ -977,6 +1056,13 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 				return err
 			}
 		}
+		var group *ent.PlacementGroup
+		if in.PlacementGroup != nil && *in.PlacementGroup != "" {
+			var err error
+			if group, err = lockGroupNodes(ctx, etx, projectID, id, *in.PlacementGroup); err != nil {
+				return err
+			}
+		}
 		row, err := lockForUpdate(ctx, etx, projectID, id, in)
 		if err != nil {
 			return err
@@ -989,6 +1075,12 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 		u := etx.Server.UpdateOneID(id)
 		if in.Backups != nil {
 			if err := s.applyBackups(ctx, etx, row, *in.Backups, u); err != nil {
+				return err
+			}
+		}
+		var groupDiff []audit.Change
+		if in.PlacementGroup != nil {
+			if groupDiff, err = setGroup(ctx, etx, row, group, u); err != nil {
 				return err
 			}
 		}
@@ -1014,7 +1106,8 @@ func (s *Service) Update(ctx context.Context, projectID, id int64, in UpdateInpu
 			audit.Diff("delete_protected", row.DeleteProtected, n.DeleteProtected),
 			audit.Diff("rebuild_protected", row.RebuildProtected, n.RebuildProtected),
 			audit.Diff("backups_enabled", row.BackupsEnabled, n.BackupsEnabled),
-			audit.Diff("backup_keep", row.BackupKeep, n.BackupKeep))
+			audit.Diff("backup_keep", row.BackupKeep, n.BackupKeep),
+			groupDiff)
 	})
 	if err != nil {
 		return Server{}, err
