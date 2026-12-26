@@ -27,6 +27,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/alerts"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/alert"
+	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/pve"
 )
 
@@ -147,10 +148,12 @@ func TestDiskTriggersOnce(t *testing.T) {
 	e.run(1)
 	require.Nil(t, e.incidents()[0].EndedAt)
 	require.Equal(t, "/", e.incidents()[0].Detail)
+	require.Equal(t, "/var", e.incidents()[0].PeakDetail, "the disk that was at 92%")
 	e.agent(s, "/", 80)
 	e.readDisks()
 	e.run(5)
 	require.Equal(t, "recovered", reason(e.incidents()[0]))
+	require.Equal(t, "/var", e.incidents()[0].PeakDetail)
 	require.Equal(t, []string{"triggered", "recovered"}, e.kinds())
 }
 
@@ -183,6 +186,12 @@ func TestDiskReasons(t *testing.T) {
 		{"option 0", "agent_off", func() { pv.SetVMConfig(*s.Vmid, "agent", "0") }, func() { pv.SetVMConfig(*s.Vmid, "agent", "1") }},
 		{"not running", "agent_not_answering", func() { pv.AgentDown = map[int]bool{*s.Vmid: true} }, func() { pv.AgentDown = nil }},
 		{"403", "not_allowed", func() { pv.DenyAgentRead = true }, func() { pv.DenyAgentRead = false }},
+		{"on, but not since the last power cycle", "agent_off", func() {
+			pv.SetVMConfig(*s.Vmid, "agent", "0")
+			pc, err := e.App.Catalog.ProxmoxFor(bg, e.Location)
+			require.NoError(t, err)
+			require.NoError(t, pc.SetConfig(bg, "pve1", *s.Vmid, map[string]string{"agent": "1"}))
+		}, func() { pv.SetVMConfig(*s.Vmid, "agent", "1") }},
 		{"nothing listed", "agent_not_answering", func() { pv.SetFilesystems(*s.Vmid) }, func() { e.agent(s, "/", 95) }},
 	} {
 		tc.set()
@@ -203,12 +212,41 @@ func TestDiskReasons(t *testing.T) {
 // When Proxmox itself is down it isn't the agent's fault, so what is known stays.
 func TestDiskProxmoxDown(t *testing.T) {
 	e := newEnv(t)
-	e.agent(e.server(e.Project, "a", nil), "/", 50)
+	s := e.server(e.Project, "a", nil)
+	e.agent(s, "/", 50)
 	e.diskAlert(nil)
 	e.readDisks()
+	kept := func() {
+		t.Helper()
+		require.Error(t, e.c.ReadDisks(bg, e.Location))
+		row := e.App.Ent.ServerDiskReading.Query().OnlyX(bg)
+		require.Nil(t, row.Reason)
+		require.NotNil(t, row.Percent)
+	}
+	e.App.PVE.FailNext("GET /nodes/pve1/qemu/"+itoa(int64(*s.Vmid))+"/agent/get-fsinfo", 502) // it goes down in the middle
+	kept()
 	e.App.PVE.SetDown(true)
-	require.Error(t, e.c.ReadDisks(bg, e.Location))
-	require.Nil(t, e.App.Ent.ServerDiskReading.Query().OnlyX(bg).Reason)
+	kept()
+}
+
+// What was read before a server was stopped says nothing about it once it runs again.
+func TestDiskReadingEndsWithTheServerStopping(t *testing.T) {
+	e := newEnv(t)
+	s := e.server(e.Project, "a", nil)
+	e.agent(s, "/", 92)
+	e.person(e.diskAlert(nil), "jo@example.test", "member")
+	e.readDisks()
+	e.run(1)
+	for _, st := range []server.Status{server.StatusOff, server.StatusRunning} {
+		require.NoError(t, e.App.Ent.Server.UpdateOneID(s.ID).SetStatus(st).Exec(bg))
+		e.run(2)
+	}
+	require.Equal(t, []string{"triggered"}, e.kinds())
+	require.Empty(t, e.open())
+	e.agent(s, "/", 40)
+	e.readDisks()
+	e.run(1)
+	require.Equal(t, []string{"triggered"}, e.kinds())
 }
 
 // Four are asked at once and each gets one timeout, so 20 that never answer take five timeouts, and others aren't held up.
@@ -223,7 +261,8 @@ func TestHungAgents(t *testing.T) {
 	ctx, cancel := context.WithTimeout(bg, 30*time.Second)
 	defer cancel()
 	start, done := time.Now(), make(chan error, 1)
-	c := e.checker()
+	at := e.now // the other checker's clock moves meanwhile
+	c := e.checkerAt(func() time.Time { return at })
 	go func() { done <- c.ReadDisks(ctx, e.Location) }()
 	require.Eventually(t, func() bool { return len(e.asked()) > 0 }, 5*time.Second, 10*time.Millisecond)
 	e.run(1)

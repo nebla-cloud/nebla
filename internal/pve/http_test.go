@@ -1378,7 +1378,7 @@ func TestGuestFilesystems(t *testing.T) {
 			[]pve.Filesystem{{Mount: "/boot/efi", Type: "vfat", Used: 9322496, Total: 129718272}, {Mount: "/", Type: "ext4", Used: 889061376, Total: 9884434432}}},
 		"alma": {`{"data":{"result":[{"disk":[{"bus-type":"scsi","dev":"/dev/sda4"}],"mountpoint":"/","name":"sda4","total-bytes":9383706624,"total-bytes-privileged":9383706624,"type":"xfs","used-bytes":937512960}]}}`,
 			[]pve.Filesystem{{Mount: "/", Type: "xfs", Used: 937512960, Total: 9383706624}}},
-		"no size": {`{"data":{"result":[{"mountpoint":"/mnt","name":"sr0","type":"iso9660","disk":[]}]}}`, []pve.Filesystem{{Mount: "/mnt", Type: "iso9660"}}},
+		"no size":              {`{"data":{"result":[{"mountpoint":"/mnt","name":"sr0","type":"iso9660","disk":[]}]}}`, []pve.Filesystem{{Mount: "/mnt", Type: "iso9660"}}},
 		"refused by the agent": {`{"data":{"result":{"error":{"class":"CommandNotFound","desc":"Command guest-get-fsinfo has been disabled"}}}}`, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1389,7 +1389,7 @@ func TestGuestFilesystems(t *testing.T) {
 			}))
 			defer srv.Close()
 			got, err := pve.New(pve.Conn{BaseURL: srv.URL}).GuestFilesystems(ctx(t), "pve1", 104)
-			if (err != nil) != (tc.want == nil) {
+			if (tc.want == nil) != errors.Is(err, pve.ErrAgentFailed) || (err != nil) != (tc.want == nil) {
 				t.Fatalf("err = %v", err)
 			}
 			if !reflect.DeepEqual(got, tc.want) {
@@ -1399,5 +1399,20 @@ func TestGuestFilesystems(t *testing.T) {
 				t.Errorf("asked %s", asked)
 			}
 		})
+	}
+}
+
+func TestAgentFailed(t *testing.T) {
+	for msg, want := range map[string]bool{
+		"VM 104 qga command 'guest-get-fsinfo' failed - got timeout\n":        true,
+		"unable to connect to VM 104 qga socket - timeout after 31 retries\n": true,
+		"Agent error: Command guest-get-fsinfo has been disabled\n":           true,
+		"connection refused":                false,
+		"unable to parse worker upid":       false,
+		"QEMU guest agent is not running\n": false, // ErrAgentNotRunning
+	} {
+		if got := errors.Is(&pve.Error{Status: 500, Message: msg}, pve.ErrAgentFailed); got != want {
+			t.Errorf("%q: %v", msg, got)
+		}
 	}
 }

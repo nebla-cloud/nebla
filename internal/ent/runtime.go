@@ -103,8 +103,12 @@ func init() {
 	alertincidentDescDetail := alertincidentFields[9].Descriptor()
 	// alertincident.DefaultDetail holds the default value on creation for the detail field.
 	alertincident.DefaultDetail = alertincidentDescDetail.Default.(string)
+	// alertincidentDescPeakDetail is the schema descriptor for peak_detail field.
+	alertincidentDescPeakDetail := alertincidentFields[12].Descriptor()
+	// alertincident.DefaultPeakDetail holds the default value on creation for the peak_detail field.
+	alertincident.DefaultPeakDetail = alertincidentDescPeakDetail.Default.(string)
 	// alertincidentDescLastNotifiedAt is the schema descriptor for last_notified_at field.
-	alertincidentDescLastNotifiedAt := alertincidentFields[15].Descriptor()
+	alertincidentDescLastNotifiedAt := alertincidentFields[16].Descriptor()
 	// alertincident.DefaultLastNotifiedAt holds the default value on creation for the last_notified_at field.
 	alertincident.DefaultLastNotifiedAt = alertincidentDescLastNotifiedAt.Default.(func() time.Time)
 	auditentryFields := schema.AuditEntry{}.Fields()

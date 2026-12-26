@@ -184,23 +184,22 @@ func (c *Checker) readDisk(ctx context.Context, pc pve.Client, serverID int64, v
 // whyUnread explains a failed read. It returns the error itself when that says nothing about the agent.
 func (c *Checker) whyUnread(ctx context.Context, pc pve.Client, v pve.VMUsage, err error) (serverdiskreading.Reason, error) {
 	var answer *pve.Error
-	isAnswer := errors.As(err, &answer)
 	switch {
 	case errors.Is(err, pve.ErrAgentNotConfigured):
 		return serverdiskreading.ReasonAgentOff, nil
-	case isAnswer && answer.Status == http.StatusForbidden:
+	case errors.As(err, &answer) && answer.Status == http.StatusForbidden:
 		return serverdiskreading.ReasonNotAllowed, nil
 	case errors.Is(err, pve.ErrAgentNotRunning):
-		// Proxmox says the same when the option is off.
-		cfg, err := pc.Config(ctx, v.Node, v.VMID)
+		// Proxmox says the same when the option is off, or was turned on without a power cycle since.
+		cfg, err := pc.CurrentConfig(ctx, v.Node, v.VMID)
 		if err != nil {
 			return "", err
 		}
 		if !servers.AgentEnabled(cfg["agent"]) {
 			return serverdiskreading.ReasonAgentOff, nil
 		}
-	case err != nil:
-		c.o.Logger.Info("a guest agent didn't list its filesystems", "vmid", v.VMID, "err", err)
+	case err != nil && !errors.Is(err, pve.ErrAgentFailed) && !errors.Is(err, context.DeadlineExceeded):
+		return "", err
 	}
 	return serverdiskreading.ReasonAgentNotAnswering, nil
 }

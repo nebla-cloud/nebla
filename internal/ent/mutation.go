@@ -3188,6 +3188,7 @@ type AlertIncidentMutation struct {
 	addvalue         *float64
 	peak             *float64
 	addpeak          *float64
+	peak_detail      *string
 	started_at       *time.Time
 	ended_at         *time.Time
 	end_reason       *alertincident.EndReason
@@ -3813,6 +3814,42 @@ func (m *AlertIncidentMutation) ResetPeak() {
 	m.addpeak = nil
 }
 
+// SetPeakDetail sets the "peak_detail" field.
+func (m *AlertIncidentMutation) SetPeakDetail(s string) {
+	m.peak_detail = &s
+}
+
+// PeakDetail returns the value of the "peak_detail" field in the mutation.
+func (m *AlertIncidentMutation) PeakDetail() (r string, exists bool) {
+	v := m.peak_detail
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPeakDetail returns the old "peak_detail" field's value of the AlertIncident entity.
+// If the AlertIncident object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertIncidentMutation) OldPeakDetail(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPeakDetail is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPeakDetail requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPeakDetail: %w", err)
+	}
+	return oldValue.PeakDetail, nil
+}
+
+// ResetPeakDetail resets all changes to the "peak_detail" field.
+func (m *AlertIncidentMutation) ResetPeakDetail() {
+	m.peak_detail = nil
+}
+
 // SetStartedAt sets the "started_at" field.
 func (m *AlertIncidentMutation) SetStartedAt(t time.Time) {
 	m.started_at = &t
@@ -4044,7 +4081,7 @@ func (m *AlertIncidentMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AlertIncidentMutation) Fields() []string {
-	fields := make([]string, 0, 15)
+	fields := make([]string, 0, 16)
 	if m.alert_id != nil {
 		fields = append(fields, alertincident.FieldAlertID)
 	}
@@ -4077,6 +4114,9 @@ func (m *AlertIncidentMutation) Fields() []string {
 	}
 	if m.peak != nil {
 		fields = append(fields, alertincident.FieldPeak)
+	}
+	if m.peak_detail != nil {
+		fields = append(fields, alertincident.FieldPeakDetail)
 	}
 	if m.started_at != nil {
 		fields = append(fields, alertincident.FieldStartedAt)
@@ -4120,6 +4160,8 @@ func (m *AlertIncidentMutation) Field(name string) (ent.Value, bool) {
 		return m.Value()
 	case alertincident.FieldPeak:
 		return m.Peak()
+	case alertincident.FieldPeakDetail:
+		return m.PeakDetail()
 	case alertincident.FieldStartedAt:
 		return m.StartedAt()
 	case alertincident.FieldEndedAt:
@@ -4159,6 +4201,8 @@ func (m *AlertIncidentMutation) OldField(ctx context.Context, name string) (ent.
 		return m.OldValue(ctx)
 	case alertincident.FieldPeak:
 		return m.OldPeak(ctx)
+	case alertincident.FieldPeakDetail:
+		return m.OldPeakDetail(ctx)
 	case alertincident.FieldStartedAt:
 		return m.OldStartedAt(ctx)
 	case alertincident.FieldEndedAt:
@@ -4252,6 +4296,13 @@ func (m *AlertIncidentMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetPeak(v)
+		return nil
+	case alertincident.FieldPeakDetail:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPeakDetail(v)
 		return nil
 	case alertincident.FieldStartedAt:
 		v, ok := value.(time.Time)
@@ -4446,6 +4497,9 @@ func (m *AlertIncidentMutation) ResetField(name string) error {
 		return nil
 	case alertincident.FieldPeak:
 		m.ResetPeak()
+		return nil
+	case alertincident.FieldPeakDetail:
+		m.ResetPeakDetail()
 		return nil
 	case alertincident.FieldStartedAt:
 		m.ResetStartedAt()

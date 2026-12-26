@@ -85,6 +85,20 @@ func (_u *AlertIncidentUpdate) AddPeak(v float64) *AlertIncidentUpdate {
 	return _u
 }
 
+// SetPeakDetail sets the "peak_detail" field.
+func (_u *AlertIncidentUpdate) SetPeakDetail(v string) *AlertIncidentUpdate {
+	_u.mutation.SetPeakDetail(v)
+	return _u
+}
+
+// SetNillablePeakDetail sets the "peak_detail" field if the given value is not nil.
+func (_u *AlertIncidentUpdate) SetNillablePeakDetail(v *string) *AlertIncidentUpdate {
+	if v != nil {
+		_u.SetPeakDetail(*v)
+	}
+	return _u
+}
+
 // SetEndedAt sets the "ended_at" field.
 func (_u *AlertIncidentUpdate) SetEndedAt(v time.Time) *AlertIncidentUpdate {
 	_u.mutation.SetEndedAt(v)
@@ -214,6 +228,9 @@ func (_u *AlertIncidentUpdate) sqlSave(ctx context.Context) (_node int, err erro
 	if value, ok := _u.mutation.AddedPeak(); ok {
 		_spec.AddField(alertincident.FieldPeak, field.TypeFloat64, value)
 	}
+	if value, ok := _u.mutation.PeakDetail(); ok {
+		_spec.SetField(alertincident.FieldPeakDetail, field.TypeString, value)
+	}
 	if value, ok := _u.mutation.EndedAt(); ok {
 		_spec.SetField(alertincident.FieldEndedAt, field.TypeTime, value)
 	}
@@ -304,6 +321,20 @@ func (_u *AlertIncidentUpdateOne) SetNillablePeak(v *float64) *AlertIncidentUpda
 // AddPeak adds value to the "peak" field.
 func (_u *AlertIncidentUpdateOne) AddPeak(v float64) *AlertIncidentUpdateOne {
 	_u.mutation.AddPeak(v)
+	return _u
+}
+
+// SetPeakDetail sets the "peak_detail" field.
+func (_u *AlertIncidentUpdateOne) SetPeakDetail(v string) *AlertIncidentUpdateOne {
+	_u.mutation.SetPeakDetail(v)
+	return _u
+}
+
+// SetNillablePeakDetail sets the "peak_detail" field if the given value is not nil.
+func (_u *AlertIncidentUpdateOne) SetNillablePeakDetail(v *string) *AlertIncidentUpdateOne {
+	if v != nil {
+		_u.SetPeakDetail(*v)
+	}
 	return _u
 }
 
@@ -465,6 +496,9 @@ func (_u *AlertIncidentUpdateOne) sqlSave(ctx context.Context) (_node *AlertInci
 	}
 	if value, ok := _u.mutation.AddedPeak(); ok {
 		_spec.AddField(alertincident.FieldPeak, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.PeakDetail(); ok {
+		_spec.SetField(alertincident.FieldPeakDetail, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.EndedAt(); ok {
 		_spec.SetField(alertincident.FieldEndedAt, field.TypeTime, value)

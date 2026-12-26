@@ -34,6 +34,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/alertstate"
 	"github.com/nebla-cloud/nebla/internal/ent/location"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
+	"github.com/nebla-cloud/nebla/internal/ent/serverdiskreading"
 	"github.com/nebla-cloud/nebla/internal/labels"
 	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/nebla-cloud/nebla/internal/servers"
@@ -193,12 +194,16 @@ func (c *Checker) serverTargets(ctx context.Context, etx *ent.Client, locationID
 	if err != nil {
 		return nil, err
 	}
+	var ended []int64
 	out := make([]target, len(rows))
 	for i, s := range rows {
 		t := target{key: serverKey(s.ID), name: s.Name, project: s.ProjectID, labels: s.Labels}
 		switch s.Status {
 		case server.StatusOff, server.StatusMissing, server.StatusError:
 			t.stopped = true
+			if _, ok := disks[s.ID]; ok {
+				ended = append(ended, s.ID)
+			}
 		case server.StatusRunning:
 			if s.Vmid == nil {
 				break
@@ -209,7 +214,10 @@ func (c *Checker) serverTargets(ctx context.Context, etx *ent.Client, locationID
 		}
 		out[i] = t
 	}
-	return out, nil
+	if len(ended) > 0 { // what was read before a stop says nothing about the server once it runs again
+		_, err = etx.ServerDiskReading.Delete().Where(serverdiskreading.ServerIDIn(ended...)).Exec(ctx)
+	}
+	return out, err
 }
 
 // save applies the readings to every alert that covers the location. The alerts are read and locked here, after the
@@ -388,14 +396,15 @@ func saveStep(ctx context.Context, etx *ent.Client, a *ent.Alert, t target, deta
 	case change == Triggered:
 		var err error
 		if changed, err = etx.AlertIncident.Create().SetAlertID(a.ID).SetNillableProjectID(a.ProjectID).SetAlertName(a.Name).SetMetric(a.Metric).
-			SetLimitValue(a.LimitValue).SetForMinutes(a.ForMinutes).SetTarget(t.key).SetTargetName(t.name).SetDetail(detail).
+			SetLimitValue(a.LimitValue).SetForMinutes(a.ForMinutes).SetTarget(t.key).SetTargetName(t.name).SetDetail(detail).SetPeakDetail(detail).
 			SetValue(next.Value).SetPeak(next.Value).SetStartedAt(next.Since).SetLastNotifiedAt(next.LastSeen).Save(ctx); err != nil {
 			return nil, err
 		}
 		incident = &changed.ID
 	case row != nil && row.IncidentID != nil:
 		incident = row.IncidentID
-		if _, err := etx.ExecContext(ctx, `UPDATE alert_incidents SET value = $1, peak = GREATEST(peak, $1), detail = $3 WHERE id = $2`, next.Value, *incident, detail); err != nil {
+		if _, err := etx.ExecContext(ctx, `UPDATE alert_incidents SET value = $1, detail = $3, peak = GREATEST(peak, $1),
+			peak_detail = CASE WHEN $1 > peak THEN $3 ELSE peak_detail END WHERE id = $2`, next.Value, *incident, detail); err != nil {
 			return nil, err
 		}
 	}

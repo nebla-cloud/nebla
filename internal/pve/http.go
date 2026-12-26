@@ -512,7 +512,7 @@ func (c *httpClient) GuestFilesystems(ctx context.Context, node string, vmid int
 	}
 	// An agent that refuses the question answers with an object in place of the list.
 	if err := json.Unmarshal(out.Result, &rows); err != nil {
-		return nil, fmt.Errorf("pve: guest agent answered %.200s", out.Result)
+		return nil, fmt.Errorf("%w: it answered %.200s", ErrAgentFailed, out.Result)
 	}
 	fs := make([]Filesystem, len(rows))
 	for i, r := range rows {

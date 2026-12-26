@@ -1852,6 +1852,9 @@ type AlertIncident struct {
 	// Peak The highest reading since it triggered
 	Peak float64 `json:"peak"`
 
+	// PeakDetail The detail of the highest reading, since another disk may have become the fullest
+	PeakDetail string `json:"peak_detail"`
+
 	// StartedAt When it first went over the limit
 	StartedAt time.Time `json:"started_at"`
 

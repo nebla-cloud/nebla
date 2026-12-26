@@ -113,7 +113,7 @@ export function reading(i: AlertIncident): string {
 
 // The highest reading, and which disk it was.
 export const peak = (i: AlertIncident): string =>
-  `highest ${formatValue(i.metric, i.peak)}${i.detail ? ` (${i.detail})` : ''}`
+  `highest ${formatValue(i.metric, i.peak)}${i.peak_detail ? ` (${i.peak_detail})` : ''}`
 
 const fixes: Record<Alert['unreadable'][number]['reason'], string> = {
   agent_off:

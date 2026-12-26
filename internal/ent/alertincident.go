@@ -40,6 +40,8 @@ type AlertIncident struct {
 	Value float64 `json:"value,omitempty"`
 	// Peak holds the value of the "peak" field.
 	Peak float64 `json:"peak,omitempty"`
+	// PeakDetail holds the value of the "peak_detail" field.
+	PeakDetail string `json:"peak_detail,omitempty"`
 	// StartedAt holds the value of the "started_at" field.
 	StartedAt time.Time `json:"started_at,omitempty"`
 	// EndedAt holds the value of the "ended_at" field.
@@ -83,7 +85,7 @@ func (*AlertIncident) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullFloat64)
 		case alertincident.FieldID, alertincident.FieldAlertID, alertincident.FieldProjectID, alertincident.FieldLimitValue, alertincident.FieldForMinutes:
 			values[i] = new(sql.NullInt64)
-		case alertincident.FieldAlertName, alertincident.FieldMetric, alertincident.FieldTarget, alertincident.FieldTargetName, alertincident.FieldDetail, alertincident.FieldEndReason:
+		case alertincident.FieldAlertName, alertincident.FieldMetric, alertincident.FieldTarget, alertincident.FieldTargetName, alertincident.FieldDetail, alertincident.FieldPeakDetail, alertincident.FieldEndReason:
 			values[i] = new(sql.NullString)
 		case alertincident.FieldStartedAt, alertincident.FieldEndedAt, alertincident.FieldLastNotifiedAt:
 			values[i] = new(sql.NullTime)
@@ -174,6 +176,12 @@ func (_m *AlertIncident) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field peak", values[i])
 			} else if value.Valid {
 				_m.Peak = value.Float64
+			}
+		case alertincident.FieldPeakDetail:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field peak_detail", values[i])
+			} else if value.Valid {
+				_m.PeakDetail = value.String
 			}
 		case alertincident.FieldStartedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -276,6 +284,9 @@ func (_m *AlertIncident) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("peak=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Peak))
+	builder.WriteString(", ")
+	builder.WriteString("peak_detail=")
+	builder.WriteString(_m.PeakDetail)
 	builder.WriteString(", ")
 	builder.WriteString("started_at=")
 	builder.WriteString(_m.StartedAt.Format(time.ANSIC))

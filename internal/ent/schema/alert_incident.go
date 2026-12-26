@@ -45,6 +45,8 @@ func (AlertIncident) Fields() []ent.Field {
 		field.Text("detail").Default(""),
 		field.Float("value"),
 		field.Float("peak"),
+		// peak_detail is the detail that goes with peak: another disk may have become the fullest since.
+		field.Text("peak_detail").Default(""),
 		// started_at is when the limit was crossed, before the alert's lasting time.
 		field.Time("started_at").Immutable(),
 		field.Time("ended_at").Optional().Nillable(),

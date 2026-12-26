@@ -5322,7 +5322,7 @@ components:
         unreachable: { type: array, items: { type: string }, description: Names of locations that can't be reached now; what they had before is still listed }
     AlertIncident:
       type: object
-      required: [id, alert_id, alert_name, metric, limit, for_minutes, target, target_name, detail, value, peak, started_at, ended_at, end_reason]
+      required: [id, alert_id, alert_name, metric, limit, for_minutes, target, target_name, detail, value, peak, peak_detail, started_at, ended_at, end_reason]
       properties:
         id: { type: integer, format: int64 }
         alert_id: { type: integer, format: int64, description: The alert may have been deleted since }
@@ -5335,6 +5335,7 @@ components:
         detail: { type: string, description: The mount point for a full disk, else empty }
         value: { type: number, format: double, description: The last reading }
         peak: { type: number, format: double, description: The highest reading since it triggered }
+        peak_detail: { type: string, description: "The detail of the highest reading, since another disk may have become the fullest" }
         started_at: { type: string, format: date-time, description: When it first went over the limit }
         ended_at: { type: string, format: date-time, nullable: true }
         end_reason: { type: string, enum: [recovered, stopped, deleted, no_longer_matches, alert_changed, alert_paused, alert_deleted], nullable: true }

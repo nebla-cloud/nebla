@@ -3451,6 +3451,8 @@ export interface components {
              * @description The highest reading since it triggered
              */
             peak: number;
+            /** @description The detail of the highest reading, since another disk may have become the fullest */
+            peak_detail: string;
             /**
              * Format: date-time
              * @description When it first went over the limit

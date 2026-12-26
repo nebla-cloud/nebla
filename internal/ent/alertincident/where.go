@@ -110,6 +110,11 @@ func Peak(v float64) predicate.AlertIncident {
 	return predicate.AlertIncident(sql.FieldEQ(FieldPeak, v))
 }
 
+// PeakDetail applies equality check predicate on the "peak_detail" field. It's identical to PeakDetailEQ.
+func PeakDetail(v string) predicate.AlertIncident {
+	return predicate.AlertIncident(sql.FieldEQ(FieldPeakDetail, v))
+}
+
 // StartedAt applies equality check predicate on the "started_at" field. It's identical to StartedAtEQ.
 func StartedAt(v time.Time) predicate.AlertIncident {
 	return predicate.AlertIncident(sql.FieldEQ(FieldStartedAt, v))
@@ -678,6 +683,71 @@ func PeakLT(v float64) predicate.AlertIncident {
 // PeakLTE applies the LTE predicate on the "peak" field.
 func PeakLTE(v float64) predicate.AlertIncident {
 	return predicate.AlertIncident(sql.FieldLTE(FieldPeak, v))
+}
+
+// PeakDetailEQ applies the EQ predicate on the "peak_detail" field.
+func PeakDetailEQ(v string) predicate.AlertIncident {
+	return predicate.AlertIncident(sql.FieldEQ(FieldPeakDetail, v))
+}
+
+// PeakDetailNEQ applies the NEQ predicate on the "peak_detail" field.
+func PeakDetailNEQ(v string) predicate.AlertIncident {
+	return predicate.AlertIncident(sql.FieldNEQ(FieldPeakDetail, v))
+}
+
+// PeakDetailIn applies the In predicate on the "peak_detail" field.
+func PeakDetailIn(vs ...string) predicate.AlertIncident {
+	return predicate.AlertIncident(sql.FieldIn(FieldPeakDetail, vs...))
+}
+
+// PeakDetailNotIn applies the NotIn predicate on the "peak_detail" field.
+func PeakDetailNotIn(vs ...string) predicate.AlertIncident {
+	return predicate.AlertIncident(sql.FieldNotIn(FieldPeakDetail, vs...))
+}
+
+// PeakDetailGT applies the GT predicate on the "peak_detail" field.
+func PeakDetailGT(v string) predicate.AlertIncident {
+	return predicate.AlertIncident(sql.FieldGT(FieldPeakDetail, v))
+}
+
+// PeakDetailGTE applies the GTE predicate on the "peak_detail" field.
+func PeakDetailGTE(v string) predicate.AlertIncident {
+	return predicate.AlertIncident(sql.FieldGTE(FieldPeakDetail, v))
+}
+
+// PeakDetailLT applies the LT predicate on the "peak_detail" field.
+func PeakDetailLT(v string) predicate.AlertIncident {
+	return predicate.AlertIncident(sql.FieldLT(FieldPeakDetail, v))
+}
+
+// PeakDetailLTE applies the LTE predicate on the "peak_detail" field.
+func PeakDetailLTE(v string) predicate.AlertIncident {
+	return predicate.AlertIncident(sql.FieldLTE(FieldPeakDetail, v))
+}
+
+// PeakDetailContains applies the Contains predicate on the "peak_detail" field.
+func PeakDetailContains(v string) predicate.AlertIncident {
+	return predicate.AlertIncident(sql.FieldContains(FieldPeakDetail, v))
+}
+
+// PeakDetailHasPrefix applies the HasPrefix predicate on the "peak_detail" field.
+func PeakDetailHasPrefix(v string) predicate.AlertIncident {
+	return predicate.AlertIncident(sql.FieldHasPrefix(FieldPeakDetail, v))
+}
+
+// PeakDetailHasSuffix applies the HasSuffix predicate on the "peak_detail" field.
+func PeakDetailHasSuffix(v string) predicate.AlertIncident {
+	return predicate.AlertIncident(sql.FieldHasSuffix(FieldPeakDetail, v))
+}
+
+// PeakDetailEqualFold applies the EqualFold predicate on the "peak_detail" field.
+func PeakDetailEqualFold(v string) predicate.AlertIncident {
+	return predicate.AlertIncident(sql.FieldEqualFold(FieldPeakDetail, v))
+}
+
+// PeakDetailContainsFold applies the ContainsFold predicate on the "peak_detail" field.
+func PeakDetailContainsFold(v string) predicate.AlertIncident {
+	return predicate.AlertIncident(sql.FieldContainsFold(FieldPeakDetail, v))
 }
 
 // StartedAtEQ applies the EQ predicate on the "started_at" field.

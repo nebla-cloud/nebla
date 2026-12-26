@@ -283,7 +283,8 @@ describe('alerts page', () => {
               makeIncident({
                 id: 5,
                 target_name: 'web-3',
-                detail: '/var',
+                detail: '/',
+                peak_detail: '/var',
                 ended_at: '2026-12-25T11:26:00Z',
                 end_reason: 'recovered',
               }),

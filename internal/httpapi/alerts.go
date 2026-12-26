@@ -52,7 +52,7 @@ func alertInput(in apigen.AlertInput) alerts.Input {
 
 func apiIncident(i alerts.Incident) apigen.AlertIncident {
 	out := apigen.AlertIncident{Id: i.ID, AlertId: i.AlertID, AlertName: i.AlertName, Metric: apigen.AlertMetric(i.Metric), Limit: i.LimitValue,
-		ForMinutes: i.ForMinutes, Target: i.Target, TargetName: i.TargetName, Detail: i.Detail, Value: i.Value, Peak: i.Peak,
+		ForMinutes: i.ForMinutes, Target: i.Target, TargetName: i.TargetName, Detail: i.Detail, Value: i.Value, Peak: i.Peak, PeakDetail: i.PeakDetail,
 		StartedAt: i.StartedAt, EndedAt: i.EndedAt}
 	if i.EndReason != nil {
 		out.EndReason = new(apigen.AlertIncidentEndReason(*i.EndReason))

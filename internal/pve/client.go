@@ -318,8 +318,13 @@ var ErrVMNotRunning = errors.New("pve: vm not running")
 // ErrAgentNotConfigured means the VM has no agent option at all.
 var ErrAgentNotConfigured = errors.New("pve: guest agent not configured")
 
+// ErrAgentFailed means the guest agent was asked but gave no usable answer: it took too long, or refused.
+var ErrAgentFailed = errors.New("pve: guest agent failed")
+
 func (e *Error) Is(target error) bool {
 	switch target {
+	case ErrAgentFailed:
+		return strings.Contains(e.Message, " qga ") || strings.HasPrefix(e.Message, "Agent error: ")
 	case ErrNotFound:
 		return e.notFound()
 	case ErrDigestMismatch:

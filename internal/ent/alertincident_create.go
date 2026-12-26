@@ -105,6 +105,20 @@ func (_c *AlertIncidentCreate) SetPeak(v float64) *AlertIncidentCreate {
 	return _c
 }
 
+// SetPeakDetail sets the "peak_detail" field.
+func (_c *AlertIncidentCreate) SetPeakDetail(v string) *AlertIncidentCreate {
+	_c.mutation.SetPeakDetail(v)
+	return _c
+}
+
+// SetNillablePeakDetail sets the "peak_detail" field if the given value is not nil.
+func (_c *AlertIncidentCreate) SetNillablePeakDetail(v *string) *AlertIncidentCreate {
+	if v != nil {
+		_c.SetPeakDetail(*v)
+	}
+	return _c
+}
+
 // SetStartedAt sets the "started_at" field.
 func (_c *AlertIncidentCreate) SetStartedAt(v time.Time) *AlertIncidentCreate {
 	_c.mutation.SetStartedAt(v)
@@ -203,6 +217,10 @@ func (_c *AlertIncidentCreate) defaults() {
 		v := alertincident.DefaultDetail
 		_c.mutation.SetDetail(v)
 	}
+	if _, ok := _c.mutation.PeakDetail(); !ok {
+		v := alertincident.DefaultPeakDetail
+		_c.mutation.SetPeakDetail(v)
+	}
 	if _, ok := _c.mutation.LastNotifiedAt(); !ok {
 		v := alertincident.DefaultLastNotifiedAt()
 		_c.mutation.SetLastNotifiedAt(v)
@@ -240,6 +258,9 @@ func (_c *AlertIncidentCreate) check() error {
 	}
 	if _, ok := _c.mutation.Peak(); !ok {
 		return &ValidationError{Name: "peak", err: errors.New(`ent: missing required field "AlertIncident.peak"`)}
+	}
+	if _, ok := _c.mutation.PeakDetail(); !ok {
+		return &ValidationError{Name: "peak_detail", err: errors.New(`ent: missing required field "AlertIncident.peak_detail"`)}
 	}
 	if _, ok := _c.mutation.StartedAt(); !ok {
 		return &ValidationError{Name: "started_at", err: errors.New(`ent: missing required field "AlertIncident.started_at"`)}
@@ -324,6 +345,10 @@ func (_c *AlertIncidentCreate) createSpec() (*AlertIncident, *sqlgraph.CreateSpe
 	if value, ok := _c.mutation.Peak(); ok {
 		_spec.SetField(alertincident.FieldPeak, field.TypeFloat64, value)
 		_node.Peak = value
+	}
+	if value, ok := _c.mutation.PeakDetail(); ok {
+		_spec.SetField(alertincident.FieldPeakDetail, field.TypeString, value)
+		_node.PeakDetail = value
 	}
 	if value, ok := _c.mutation.StartedAt(); ok {
 		_spec.SetField(alertincident.FieldStartedAt, field.TypeTime, value)
@@ -455,6 +480,18 @@ func (u *AlertIncidentUpsert) UpdatePeak() *AlertIncidentUpsert {
 // AddPeak adds v to the "peak" field.
 func (u *AlertIncidentUpsert) AddPeak(v float64) *AlertIncidentUpsert {
 	u.Add(alertincident.FieldPeak, v)
+	return u
+}
+
+// SetPeakDetail sets the "peak_detail" field.
+func (u *AlertIncidentUpsert) SetPeakDetail(v string) *AlertIncidentUpsert {
+	u.Set(alertincident.FieldPeakDetail, v)
+	return u
+}
+
+// UpdatePeakDetail sets the "peak_detail" field to the value that was provided on create.
+func (u *AlertIncidentUpsert) UpdatePeakDetail() *AlertIncidentUpsert {
+	u.SetExcluded(alertincident.FieldPeakDetail)
 	return u
 }
 
@@ -634,6 +671,20 @@ func (u *AlertIncidentUpsertOne) AddPeak(v float64) *AlertIncidentUpsertOne {
 func (u *AlertIncidentUpsertOne) UpdatePeak() *AlertIncidentUpsertOne {
 	return u.Update(func(s *AlertIncidentUpsert) {
 		s.UpdatePeak()
+	})
+}
+
+// SetPeakDetail sets the "peak_detail" field.
+func (u *AlertIncidentUpsertOne) SetPeakDetail(v string) *AlertIncidentUpsertOne {
+	return u.Update(func(s *AlertIncidentUpsert) {
+		s.SetPeakDetail(v)
+	})
+}
+
+// UpdatePeakDetail sets the "peak_detail" field to the value that was provided on create.
+func (u *AlertIncidentUpsertOne) UpdatePeakDetail() *AlertIncidentUpsertOne {
+	return u.Update(func(s *AlertIncidentUpsert) {
+		s.UpdatePeakDetail()
 	})
 }
 
@@ -987,6 +1038,20 @@ func (u *AlertIncidentUpsertBulk) AddPeak(v float64) *AlertIncidentUpsertBulk {
 func (u *AlertIncidentUpsertBulk) UpdatePeak() *AlertIncidentUpsertBulk {
 	return u.Update(func(s *AlertIncidentUpsert) {
 		s.UpdatePeak()
+	})
+}
+
+// SetPeakDetail sets the "peak_detail" field.
+func (u *AlertIncidentUpsertBulk) SetPeakDetail(v string) *AlertIncidentUpsertBulk {
+	return u.Update(func(s *AlertIncidentUpsert) {
+		s.SetPeakDetail(v)
+	})
+}
+
+// UpdatePeakDetail sets the "peak_detail" field to the value that was provided on create.
+func (u *AlertIncidentUpsertBulk) UpdatePeakDetail() *AlertIncidentUpsertBulk {
+	return u.Update(func(s *AlertIncidentUpsert) {
+		s.UpdatePeakDetail()
 	})
 }
 

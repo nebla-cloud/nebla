@@ -37,6 +37,8 @@ const (
 	FieldValue = "value"
 	// FieldPeak holds the string denoting the peak field in the database.
 	FieldPeak = "peak"
+	// FieldPeakDetail holds the string denoting the peak_detail field in the database.
+	FieldPeakDetail = "peak_detail"
 	// FieldStartedAt holds the string denoting the started_at field in the database.
 	FieldStartedAt = "started_at"
 	// FieldEndedAt holds the string denoting the ended_at field in the database.
@@ -72,6 +74,7 @@ var Columns = []string{
 	FieldDetail,
 	FieldValue,
 	FieldPeak,
+	FieldPeakDetail,
 	FieldStartedAt,
 	FieldEndedAt,
 	FieldEndReason,
@@ -91,6 +94,8 @@ func ValidColumn(column string) bool {
 var (
 	// DefaultDetail holds the default value on creation for the "detail" field.
 	DefaultDetail string
+	// DefaultPeakDetail holds the default value on creation for the "peak_detail" field.
+	DefaultPeakDetail string
 	// DefaultLastNotifiedAt holds the default value on creation for the "last_notified_at" field.
 	DefaultLastNotifiedAt func() time.Time
 )
@@ -184,6 +189,11 @@ func ByValue(opts ...sql.OrderTermOption) OrderOption {
 // ByPeak orders the results by the peak field.
 func ByPeak(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldPeak, opts...).ToFunc()
+}
+
+// ByPeakDetail orders the results by the peak_detail field.
+func ByPeakDetail(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPeakDetail, opts...).ToFunc()
 }
 
 // ByStartedAt orders the results by the started_at field.

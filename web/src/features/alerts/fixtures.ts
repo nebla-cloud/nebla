@@ -49,6 +49,7 @@ export function makeIncident(over: Partial<AlertIncident> = {}): AlertIncident {
     detail: '',
     value: 97.4,
     peak: 99,
+    peak_detail: '',
     started_at: '2026-12-25T11:04:00Z',
     ended_at: null,
     end_reason: null,

@@ -154,6 +154,7 @@ var (
 		{Name: "detail", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "value", Type: field.TypeFloat64},
 		{Name: "peak", Type: field.TypeFloat64},
+		{Name: "peak_detail", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "started_at", Type: field.TypeTime},
 		{Name: "ended_at", Type: field.TypeTime, Nullable: true},
 		{Name: "end_reason", Type: field.TypeEnum, Nullable: true, Enums: []string{"recovered", "stopped", "deleted", "no_longer_matches", "alert_changed", "alert_paused", "alert_deleted"}},
@@ -168,7 +169,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "alert_incidents_projects_project",
-				Columns:    []*schema.Column{AlertIncidentsColumns[15]},
+				Columns:    []*schema.Column{AlertIncidentsColumns[16]},
 				RefColumns: []*schema.Column{ProjectsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -177,7 +178,7 @@ var (
 			{
 				Name:    "alert_incidents_project_id_idx",
 				Unique:  false,
-				Columns: []*schema.Column{AlertIncidentsColumns[15], AlertIncidentsColumns[0]},
+				Columns: []*schema.Column{AlertIncidentsColumns[16], AlertIncidentsColumns[0]},
 			},
 			{
 				Name:    "alert_incidents_alert_id_idx",
@@ -187,7 +188,7 @@ var (
 			{
 				Name:    "alert_incidents_ended_at_idx",
 				Unique:  false,
-				Columns: []*schema.Column{AlertIncidentsColumns[12]},
+				Columns: []*schema.Column{AlertIncidentsColumns[13]},
 			},
 		},
 	}

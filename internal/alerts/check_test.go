@@ -68,9 +68,11 @@ func newEnv(t *testing.T) *env {
 	return e
 }
 
-func (e *env) checker() *alerts.Checker {
+func (e *env) checker() *alerts.Checker { return e.checkerAt(func() time.Time { return e.now }) }
+
+func (e *env) checkerAt(now func() time.Time) *alerts.Checker {
 	return alerts.NewChecker(alerts.CheckerOptions{SQL: e.App.SQL, Ent: e.App.Ent, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Proxmox: e.App.Catalog.ProxmoxFor, Jobs: func() alerts.Inserter { return e }, Now: func() time.Time { return e.now }})
+		Proxmox: e.App.Catalog.ProxmoxFor, Jobs: func() alerts.Inserter { return e }, Now: now})
 }
 
 // server adds a running server of a project, with its VM in the fake.
