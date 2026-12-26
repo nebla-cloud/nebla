@@ -24,6 +24,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/ipam"
 	"github.com/nebla-cloud/nebla/internal/networks"
+	"github.com/nebla-cloud/nebla/internal/servers"
 )
 
 // pageParams applies the spec defaults (page 1, per_page 25, max 50).
@@ -52,21 +53,21 @@ func deref[T any](p *T) T {
 	return *p
 }
 
-func apiNode(n catalog.Node) apigen.Node {
+func apiNode(n catalog.Node, promised int64) apigen.Node {
 	return apigen.Node{Id: n.ID, Name: n.Name, Status: n.Status, Enabled: n.Enabled, DiskStorageOverride: n.DiskStorageOverride,
-		MaxCpu: n.MaxCPU, MaxMem: n.MaxMem, Cpu: n.CPU, Mem: n.Mem, Updated: n.UpdatedAt}
+		MemoryLimitPercent: n.MemoryLimitPercent, MemoryPromised: promised, MaxCpu: n.MaxCPU, MaxMem: n.MaxMem, Cpu: n.CPU, Mem: n.Mem, Updated: n.UpdatedAt}
 }
 
-func apiAdminLocation(l catalog.Location, onOtherStorage int, pool networks.PoolStatus) apigen.AdminLocation {
+func apiAdminLocation(l catalog.Location, onOtherStorage int, pool networks.PoolStatus, promised map[string]int64) apigen.AdminLocation {
 	out := apigen.AdminLocation{Id: l.ID, Name: l.Name, Description: l.Description, DiskStorage: l.DiskStorage, IsoStorage: l.ISOStorage, ImportStorage: l.ImportStorage,
 		FirewallEnabled: l.FirewallEnabled, SdnZone: pool.Zone, VnetPrefix: pool.Prefix, PrivateNetworks: apiPool(pool),
-		VolumeStorage: l.VolumeStorage, VolumeStorageOk: l.VolumeStorageOK, SnapshotStorage: l.SnapshotStorage,
+		VolumeStorage: l.VolumeStorage, VolumeStorageOk: l.VolumeStorageOK, SnapshotStorage: l.SnapshotStorage, PlacementStrategy: apigen.PlacementStrategy(l.PlacementStrategy),
 		BackupStorage: l.BackupStorage, BackupStorageOk: l.BackupStorageOK, PasswordResetOk: l.PasswordResetOK, BackupsOnOtherStorage: onOtherStorage,
 		BackupWindow: apigen.BackupWindow{Start: hhmm(l.BackupWindowStart), End: hhmm(l.BackupWindowEnd)},
 		Pve:          apigen.PveConnection{Url: l.PVEURL, TokenId: l.TokenID, HasSecret: l.HasSecret, CaFingerprint: l.CAFingerprint, InsecureTls: l.InsecureTLS},
 		Nodes:        make([]apigen.Node, len(l.Nodes)), Created: l.CreatedAt, Updated: l.UpdatedAt}
 	for i, n := range l.Nodes {
-		out.Nodes[i] = apiNode(n)
+		out.Nodes[i] = apiNode(n, promised[n.Name])
 	}
 	return out
 }
@@ -81,7 +82,11 @@ func (s *server) adminLocation(ctx context.Context, l catalog.Location) (apigen.
 	if err != nil {
 		return apigen.AdminLocation{}, err
 	}
-	return apiAdminLocation(l, n, pool), nil
+	promised, err := servers.PromisedMemory(ctx, s.deps.Ent, l.ID)
+	if err != nil {
+		return apigen.AdminLocation{}, err
+	}
+	return apiAdminLocation(l, n, pool, promised), nil
 }
 
 // msgImportCheckFailed is the import reason when the location can't be checked.
@@ -298,11 +303,28 @@ func (s *server) PostAdminLocationSyncNodes(ctx context.Context, req apigen.Post
 }
 
 func (s *server) PutAdminLocationNode(ctx context.Context, req apigen.PutAdminLocationNodeRequestObject) (apigen.PutAdminLocationNodeResponseObject, error) {
-	n, err := s.catalog.UpdateNode(ctx, req.Id, req.NodeId, catalog.NodeUpdate{Enabled: req.Body.Enabled, DiskStorageOverride: req.Body.DiskStorageOverride})
+	n, err := s.catalog.UpdateNode(ctx, req.Id, req.NodeId, catalog.NodeUpdate{Enabled: req.Body.Enabled, DiskStorageOverride: req.Body.DiskStorageOverride,
+		MemoryLimitPercent: req.Body.MemoryLimitPercent})
 	if err != nil {
 		return nil, err
 	}
-	return apigen.PutAdminLocationNode200JSONResponse(apiNode(n)), nil
+	promised, err := servers.PromisedMemory(ctx, s.deps.Ent, req.Id)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.PutAdminLocationNode200JSONResponse(apiNode(n, promised[n.Name])), nil
+}
+
+func (s *server) PutAdminLocationPlacement(ctx context.Context, req apigen.PutAdminLocationPlacementRequestObject) (apigen.PutAdminLocationPlacementResponseObject, error) {
+	l, err := s.catalog.SetPlacementStrategy(ctx, req.Id, string(req.Body.Strategy))
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.adminLocation(ctx, l)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.PutAdminLocationPlacement200JSONResponse(out), nil
 }
 
 func (s *server) serverTypeList(ctx context.Context, page, perPage *int) (apigen.ServerTypeList, error) {

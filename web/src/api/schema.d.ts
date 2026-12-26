@@ -1166,6 +1166,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/locations/{id}/placement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Choose how the location picks a node for new servers */
+        put: operations["putAdminLocationPlacement"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/locations/{id}/nodes/{node_id}": {
         parameters: {
             query?: never;
@@ -3800,6 +3819,13 @@ export interface components {
             enabled: boolean;
             /** @description Empty uses the location's disk_storage */
             disk_storage_override: string;
+            /** @description New servers stop when the promised memory reaches this share of max_mem; 0 means no limit */
+            memory_limit_percent: number;
+            /**
+             * Format: int64
+             * @description Bytes: the full memory of every server placed here, running or not
+             */
+            memory_promised: number;
             max_cpu: number;
             /**
              * Format: int64
@@ -3819,10 +3845,17 @@ export interface components {
             /** Format: date-time */
             updated: string;
         };
+        /**
+         * @description spread picks the node with the most free memory; fill picks the fullest node that still has room
+         * @enum {string}
+         */
+        PlacementStrategy: "spread" | "fill";
         NodeInput: {
             enabled?: boolean;
             /** @description Empty clears the override */
             disk_storage_override?: string;
+            /** @description 10 to 400; 0 removes the limit */
+            memory_limit_percent?: number;
         };
         AdminLocation: {
             /** Format: int64 */
@@ -3854,6 +3887,7 @@ export interface components {
             private_networks: components["schemas"]["PrivateNetworkPool"];
             /** @description Empty uses each node's disk storage */
             snapshot_storage: string;
+            placement_strategy: components["schemas"]["PlacementStrategy"];
             nodes: components["schemas"]["Node"][];
             /** Format: date-time */
             created: string;
@@ -7130,6 +7164,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminLocation"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putAdminLocationPlacement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    strategy: components["schemas"]["PlacementStrategy"];
+                };
+            };
+        };
         responses: {
             /** @description OK */
             200: {

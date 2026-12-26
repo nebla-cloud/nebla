@@ -1119,6 +1119,24 @@ func (e LocationEnrollmentState) Valid() bool {
 	}
 }
 
+// Defines values for PlacementStrategy.
+const (
+	Fill   PlacementStrategy = "fill"
+	Spread PlacementStrategy = "spread"
+)
+
+// Valid indicates whether the value is a known member of the PlacementStrategy enum.
+func (e PlacementStrategy) Valid() bool {
+	switch e {
+	case Fill:
+		return true
+	case Spread:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PrimaryIPStatus.
 const (
 	PrimaryIPStatusActive    PrimaryIPStatus = "active"
@@ -1703,6 +1721,9 @@ type AdminLocation struct {
 
 	// PasswordResetOk Read-only: whether the token may set guest passwords through the agent
 	PasswordResetOk bool `json:"password_reset_ok"`
+
+	// PlacementStrategy spread picks the node with the most free memory; fill picks the fullest node that still has room
+	PlacementStrategy PlacementStrategy `json:"placement_strategy"`
 
 	// PrivateNetworks Read-only: the location's private network pool
 	PrivateNetworks PrivateNetworkPool `json:"private_networks"`
@@ -2760,10 +2781,16 @@ type Node struct {
 	MaxMem int64 `json:"max_mem"`
 
 	// Mem Bytes
-	Mem     int64     `json:"mem"`
-	Name    string    `json:"name"`
-	Status  string    `json:"status"`
-	Updated time.Time `json:"updated"`
+	Mem int64 `json:"mem"`
+
+	// MemoryLimitPercent New servers stop when the promised memory reaches this share of max_mem; 0 means no limit
+	MemoryLimitPercent int `json:"memory_limit_percent"`
+
+	// MemoryPromised Bytes: the full memory of every server placed here, running or not
+	MemoryPromised int64     `json:"memory_promised"`
+	Name           string    `json:"name"`
+	Status         string    `json:"status"`
+	Updated        time.Time `json:"updated"`
 }
 
 // NodeInput defines model for NodeInput.
@@ -2771,6 +2798,9 @@ type NodeInput struct {
 	// DiskStorageOverride Empty clears the override
 	DiskStorageOverride *string `json:"disk_storage_override,omitempty"`
 	Enabled             *bool   `json:"enabled,omitempty"`
+
+	// MemoryLimitPercent 10 to 400; 0 removes the limit
+	MemoryLimitPercent *int `json:"memory_limit_percent,omitempty"`
 }
 
 // Passkey defines model for Passkey.
@@ -2814,6 +2844,9 @@ type PasswordChange struct {
 	CurrentPassword string `json:"current_password"`
 	NewPassword     string `json:"new_password"`
 }
+
+// PlacementStrategy spread picks the node with the most free memory; fill picks the fullest node that still has room
+type PlacementStrategy string
 
 // PrimaryIP defines model for PrimaryIp.
 type PrimaryIP struct {
@@ -3880,6 +3913,12 @@ type GetAdminLocationsParams struct {
 	PerPage *PerPage `form:"per_page,omitempty" json:"per_page,omitempty"`
 }
 
+// PutAdminLocationPlacementJSONBody defines parameters for PutAdminLocationPlacement.
+type PutAdminLocationPlacementJSONBody struct {
+	// Strategy spread picks the node with the most free memory; fill picks the fullest node that still has room
+	Strategy PlacementStrategy `json:"strategy"`
+}
+
 // GetAdminProjectsParams defines parameters for GetAdminProjects.
 type GetAdminProjectsParams struct {
 	Page    *Page    `form:"page,omitempty" json:"page,omitempty"`
@@ -4383,6 +4422,9 @@ type PutAdminLocationJSONRequestBody = LocationInput
 
 // PutAdminLocationNodeJSONRequestBody defines body for PutAdminLocationNode for application/json ContentType.
 type PutAdminLocationNodeJSONRequestBody = NodeInput
+
+// PutAdminLocationPlacementJSONRequestBody defines body for PutAdminLocationPlacement for application/json ContentType.
+type PutAdminLocationPlacementJSONRequestBody PutAdminLocationPlacementJSONBody
 
 // PutAdminProjectQuotaJSONRequestBody defines body for PutAdminProjectQuota for application/json ContentType.
 type PutAdminProjectQuotaJSONRequestBody = QuotaInput

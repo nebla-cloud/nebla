@@ -82,6 +82,8 @@ func TestAdminRoutesRecord(t *testing.T) {
 	require.True(t, change(en, "token_secret").Secret)
 	_, en = p.do(admin, "location.sync_nodes", "POST", path+"/sync_nodes", nil)
 	panelWide(t, en, res("location", lid, "eu-2"))
+	_, en = p.do(admin, "location.update", "PUT", path+"/placement", map[string]any{"strategy": "fill"})
+	panelWide(t, en, res("location", lid, "eu-2"), "placement_strategy")
 	node := app.Ent.Node.Query().FirstX(t.Context())
 	_, en = p.do(admin, "node.update", "PUT", path+"/nodes/"+itoa(node.ID), map[string]any{"enabled": false})
 	panelWide(t, en, res("node", node.ID, node.Name), "enabled")

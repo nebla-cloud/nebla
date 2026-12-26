@@ -1126,6 +1126,24 @@ func (e LocationEnrollmentState) Valid() bool {
 	}
 }
 
+// Defines values for PlacementStrategy.
+const (
+	Fill   PlacementStrategy = "fill"
+	Spread PlacementStrategy = "spread"
+)
+
+// Valid indicates whether the value is a known member of the PlacementStrategy enum.
+func (e PlacementStrategy) Valid() bool {
+	switch e {
+	case Fill:
+		return true
+	case Spread:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PrimaryIpStatus.
 const (
 	PrimaryIpStatusActive    PrimaryIpStatus = "active"
@@ -1710,6 +1728,9 @@ type AdminLocation struct {
 
 	// PasswordResetOk Read-only: whether the token may set guest passwords through the agent
 	PasswordResetOk bool `json:"password_reset_ok"`
+
+	// PlacementStrategy spread picks the node with the most free memory; fill picks the fullest node that still has room
+	PlacementStrategy PlacementStrategy `json:"placement_strategy"`
 
 	// PrivateNetworks Read-only: the location's private network pool
 	PrivateNetworks PrivateNetworkPool `json:"private_networks"`
@@ -2767,10 +2788,16 @@ type Node struct {
 	MaxMem int64 `json:"max_mem"`
 
 	// Mem Bytes
-	Mem     int64     `json:"mem"`
-	Name    string    `json:"name"`
-	Status  string    `json:"status"`
-	Updated time.Time `json:"updated"`
+	Mem int64 `json:"mem"`
+
+	// MemoryLimitPercent New servers stop when the promised memory reaches this share of max_mem; 0 means no limit
+	MemoryLimitPercent int `json:"memory_limit_percent"`
+
+	// MemoryPromised Bytes: the full memory of every server placed here, running or not
+	MemoryPromised int64     `json:"memory_promised"`
+	Name           string    `json:"name"`
+	Status         string    `json:"status"`
+	Updated        time.Time `json:"updated"`
 }
 
 // NodeInput defines model for NodeInput.
@@ -2778,6 +2805,9 @@ type NodeInput struct {
 	// DiskStorageOverride Empty clears the override
 	DiskStorageOverride *string `json:"disk_storage_override,omitempty"`
 	Enabled             *bool   `json:"enabled,omitempty"`
+
+	// MemoryLimitPercent 10 to 400; 0 removes the limit
+	MemoryLimitPercent *int `json:"memory_limit_percent,omitempty"`
 }
 
 // Passkey defines model for Passkey.
@@ -2821,6 +2851,9 @@ type PasswordChange struct {
 	CurrentPassword string `json:"current_password"`
 	NewPassword     string `json:"new_password"`
 }
+
+// PlacementStrategy spread picks the node with the most free memory; fill picks the fullest node that still has room
+type PlacementStrategy string
 
 // PrimaryIp defines model for PrimaryIp.
 type PrimaryIp struct {
@@ -3887,6 +3920,12 @@ type GetAdminLocationsParams struct {
 	PerPage *PerPage `form:"per_page,omitempty" json:"per_page,omitempty"`
 }
 
+// PutAdminLocationPlacementJSONBody defines parameters for PutAdminLocationPlacement.
+type PutAdminLocationPlacementJSONBody struct {
+	// Strategy spread picks the node with the most free memory; fill picks the fullest node that still has room
+	Strategy PlacementStrategy `json:"strategy"`
+}
+
 // GetAdminProjectsParams defines parameters for GetAdminProjects.
 type GetAdminProjectsParams struct {
 	Page    *Page    `form:"page,omitempty" json:"page,omitempty"`
@@ -4391,6 +4430,9 @@ type PutAdminLocationJSONRequestBody = LocationInput
 // PutAdminLocationNodeJSONRequestBody defines body for PutAdminLocationNode for application/json ContentType.
 type PutAdminLocationNodeJSONRequestBody = NodeInput
 
+// PutAdminLocationPlacementJSONRequestBody defines body for PutAdminLocationPlacement for application/json ContentType.
+type PutAdminLocationPlacementJSONRequestBody PutAdminLocationPlacementJSONBody
+
 // PutAdminProjectQuotaJSONRequestBody defines body for PutAdminProjectQuota for application/json ContentType.
 type PutAdminProjectQuotaJSONRequestBody = QuotaInput
 
@@ -4847,6 +4889,9 @@ type ServerInterface interface {
 	// PutAdminLocationNode Enable or disable a node or override its disk storage
 	// (PUT /admin/locations/{id}/nodes/{node_id})
 	PutAdminLocationNode(w http.ResponseWriter, r *http.Request, id ID, nodeId int64)
+	// PutAdminLocationPlacement Choose how the location picks a node for new servers
+	// (PUT /admin/locations/{id}/placement)
+	PutAdminLocationPlacement(w http.ResponseWriter, r *http.Request, id ID)
 	// PostAdminLocationSyncNodes Rediscover nodes; vanished nodes are disabled, never deleted
 	// (POST /admin/locations/{id}/sync_nodes)
 	PostAdminLocationSyncNodes(w http.ResponseWriter, r *http.Request, id ID)
@@ -5645,6 +5690,12 @@ func (_ Unimplemented) PutAdminLocation(w http.ResponseWriter, r *http.Request, 
 // PutAdminLocationNode Enable or disable a node or override its disk storage
 // (PUT /admin/locations/{id}/nodes/{node_id})
 func (_ Unimplemented) PutAdminLocationNode(w http.ResponseWriter, r *http.Request, id ID, nodeId int64) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutAdminLocationPlacement Choose how the location picks a node for new servers
+// (PUT /admin/locations/{id}/placement)
+func (_ Unimplemented) PutAdminLocationPlacement(w http.ResponseWriter, r *http.Request, id ID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8120,6 +8171,32 @@ func (siw *ServerInterfaceWrapper) PutAdminLocationNode(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutAdminLocationNode(w, r, id, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAdminLocationPlacement operation middleware
+func (siw *ServerInterfaceWrapper) PutAdminLocationPlacement(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAdminLocationPlacement(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14295,6 +14372,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/admin/locations/{id}/sync_nodes", wrapper.PostAdminLocationSyncNodes)
 	})
 	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/admin/locations/{id}/placement", wrapper.PutAdminLocationPlacement)
+	})
+	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/admin/locations/{id}/nodes/{node_id}", wrapper.PutAdminLocationNode)
 	})
 	r.Group(func(r chi.Router) {
@@ -18367,6 +18447,102 @@ type PutAdminLocationNodedefaultJSONResponse struct {
 }
 
 func (response PutAdminLocationNodedefaultJSONResponse) VisitPutAdminLocationNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminLocationPlacementRequestObject struct {
+	Id   ID `json:"id"`
+	Body *PutAdminLocationPlacementJSONRequestBody
+}
+
+type PutAdminLocationPlacementResponseObject interface {
+	VisitPutAdminLocationPlacementResponse(w http.ResponseWriter) error
+}
+
+type PutAdminLocationPlacement200JSONResponse AdminLocation
+
+func (response PutAdminLocationPlacement200JSONResponse) VisitPutAdminLocationPlacementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminLocationPlacement401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PutAdminLocationPlacement401JSONResponse) VisitPutAdminLocationPlacementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminLocationPlacement403JSONResponse Error
+
+func (response PutAdminLocationPlacement403JSONResponse) VisitPutAdminLocationPlacementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminLocationPlacement404JSONResponse Error
+
+func (response PutAdminLocationPlacement404JSONResponse) VisitPutAdminLocationPlacementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminLocationPlacement422JSONResponse Error
+
+func (response PutAdminLocationPlacement422JSONResponse) VisitPutAdminLocationPlacementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminLocationPlacementdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PutAdminLocationPlacementdefaultJSONResponse) VisitPutAdminLocationPlacementResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -35077,6 +35253,9 @@ type StrictServerInterface interface {
 	// PutAdminLocationNode Enable or disable a node or override its disk storage
 	// (PUT /admin/locations/{id}/nodes/{node_id})
 	PutAdminLocationNode(ctx context.Context, request PutAdminLocationNodeRequestObject) (PutAdminLocationNodeResponseObject, error)
+	// PutAdminLocationPlacement Choose how the location picks a node for new servers
+	// (PUT /admin/locations/{id}/placement)
+	PutAdminLocationPlacement(ctx context.Context, request PutAdminLocationPlacementRequestObject) (PutAdminLocationPlacementResponseObject, error)
 	// PostAdminLocationSyncNodes Rediscover nodes; vanished nodes are disabled, never deleted
 	// (POST /admin/locations/{id}/sync_nodes)
 	PostAdminLocationSyncNodes(ctx context.Context, request PostAdminLocationSyncNodesRequestObject) (PostAdminLocationSyncNodesResponseObject, error)
@@ -36776,6 +36955,39 @@ func (sh *strictHandler) PutAdminLocationNode(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutAdminLocationNodeResponseObject); ok {
 		if err := validResponse.VisitPutAdminLocationNodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAdminLocationPlacement operation middleware
+func (sh *strictHandler) PutAdminLocationPlacement(w http.ResponseWriter, r *http.Request, id ID) {
+	var request PutAdminLocationPlacementRequestObject
+
+	request.Id = id
+
+	var body PutAdminLocationPlacementJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAdminLocationPlacement(ctx, request.(PutAdminLocationPlacementRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAdminLocationPlacement")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAdminLocationPlacementResponseObject); ok {
+		if err := validResponse.VisitPutAdminLocationPlacementResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

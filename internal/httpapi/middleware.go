@@ -113,6 +113,7 @@ var adminOps = map[string]bool{
 	"DeleteAdminLocation":        true,
 	"PostAdminLocationSyncNodes": true,
 	"PutAdminLocationNode":       true,
+	"PutAdminLocationPlacement":  true,
 	"GetAdminServerTypes":        true,
 	"PostAdminServerTypes":       true,
 	"GetAdminServerType":         true,
