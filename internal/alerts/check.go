@@ -304,7 +304,8 @@ func checkAlert(ctx context.Context, etx *ent.Client, a *ent.Alert, covers func(
 				out.recovered = append(out.recovered, incident)
 			}
 		}
-		if change == None && row != nil && row.IncidentID != nil {
+		// Only what this check saw above the limit: a reminder says it still is.
+		if change == None && row != nil && row.IncidentID != nil && value != nil && *value > float64(rule.Limit) {
 			out.active = append(out.active, *row.IncidentID)
 		}
 	}

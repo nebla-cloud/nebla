@@ -453,6 +453,39 @@ describe('alert form', () => {
     })
   })
 
+  it('keeps everyone an alert emails when the people of the project cannot be read', async () => {
+    server.use(
+      http.get('*/v1/projects/1/members', () =>
+        json(500, { error: { code: 'internal', message: 'the panel broke' } }),
+      ),
+    )
+    await open()
+    await menu()
+    await press('Edit')
+    await shows('the panel broke')
+    expect(text()).toContain('jo@example.com')
+    await type('limit', '70')
+    await submit()
+    await shows('Saved High CPU')
+    expect(sent('PUT')[0]!.body).toMatchObject({ limit: 70, recipients: [7] })
+  })
+
+  it('does not add an alert before it knows who can be emailed', async () => {
+    server.use(
+      http.get('*/v1/projects/1/members', () =>
+        json(500, { error: { code: 'internal', message: 'the panel broke' } }),
+      ),
+    )
+    await open()
+    await press('Add alert')
+    await shows('the panel broke')
+    expect(text()).not.toContain("won't be emailed to anyone")
+    expect(named('Add alert').at(-1)!.disabled).toBe(true)
+    await submit()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(sent('POST')).toHaveLength(0)
+  })
+
   it('shows why the panel refused it and stays open', async () => {
     refuse = { code: 'alert_limit', message: 'there can be at most 20 alerts' }
     await add()

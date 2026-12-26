@@ -98,10 +98,15 @@ function applyPreset() {
   errors.value = {}
 }
 
-// Only members can be emailed: a panel admin can open a project without being one.
-const people = computed(() =>
-  (members.data.value ?? []).filter((m) => recipients.value.includes(m.user_id)),
-)
+// Only members can be emailed: a panel admin can open a project without being one. Whoever an alert already emails is
+// known from the alert, so they stay on it even when the members can't be read.
+const people = computed(() => {
+  const known = new Map((props.alert?.recipients ?? []).map((r) => [r.id, r]))
+  for (const { user_id: id, name, email } of members.data.value ?? [])
+    known.set(id, { id, name, email })
+  return recipients.value.flatMap((id) => known.get(id) ?? [])
+})
+const ready = computed(() => !!props.alert || !!members.data.value)
 const others = computed(() =>
   (members.data.value ?? []).filter((m) => !recipients.value.includes(m.user_id)),
 )
@@ -147,7 +152,7 @@ function check(): boolean {
 }
 
 async function submit() {
-  if (pending.value || members.isPending.value) return
+  if (pending.value || !ready.value) return
   formError.value = null
   if (!check()) return
   const body: AlertInput = {
@@ -157,7 +162,7 @@ async function submit() {
     for_minutes: metric(kind.value).lasts ? minutes.value : 0,
     scope: scope.value,
     remind: remind.value,
-    recipients: people.value.map((p) => p.user_id),
+    recipients: people.value.map((p) => p.id),
     enabled: props.alert?.enabled ?? true,
     ...(scope.value === 'label' ? { selector: selector.value.trim() } : {}),
     ...(scope.value === 'chosen' ? { targets: targets.value } : {}),
@@ -315,14 +320,18 @@ async function submit() {
         <div class="flex flex-col gap-2">
           <h3 id="alert-people" class="text-sm font-medium text-default">Email</h3>
           <p v-if="members.isPending.value" class="text-sm text-muted">Loading people</p>
-          <p v-else-if="members.error.value" role="alert" class="text-sm text-error">
+          <p
+            v-else-if="members.error.value && !members.data.value"
+            role="alert"
+            class="text-sm text-error"
+          >
             {{ errorMessage(members.error.value) }}
           </p>
-          <template v-else>
+          <template v-if="ready">
             <ul v-if="people.length" aria-labelledby="alert-people" class="flex flex-col gap-1.5">
               <li
                 v-for="p in people"
-                :key="p.user_id"
+                :key="p.id"
                 class="flex items-center justify-between gap-2 text-sm"
               >
                 <span class="flex min-w-0 flex-col">
@@ -335,7 +344,7 @@ async function submit() {
                   size="sm"
                   icon="i-lucide-x"
                   :aria-label="`Remove ${p.name || p.email}`"
-                  @click="recipients = recipients.filter((id) => id !== p.user_id)"
+                  @click="recipients = recipients.filter((id) => id !== p.id)"
                 />
               </li>
             </ul>
@@ -385,7 +394,7 @@ async function submit() {
         <UButton color="neutral" variant="ghost" :disabled="pending" @click="setOpen(false)">
           Cancel
         </UButton>
-        <UButton type="submit" form="alert-form" :loading="pending">
+        <UButton type="submit" form="alert-form" :loading="pending" :disabled="!ready">
           {{ alert ? 'Save changes' : 'Add alert' }}
         </UButton>
       </div>

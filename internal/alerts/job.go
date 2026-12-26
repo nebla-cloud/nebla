@@ -48,7 +48,7 @@ type AllArgs struct{}
 func (AllArgs) Kind() string { return KindAll }
 
 func (AllArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: jobs.QueueMaintenance, MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByState: jobs.LiveStates}}
+	return river.InsertOpts{Queue: jobs.QueueAlerts, MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByState: jobs.LiveStates}}
 }
 
 // LocationArgs checks one location; it is unique per location while queued or running.
@@ -59,7 +59,7 @@ type LocationArgs struct {
 func (LocationArgs) Kind() string { return KindLocation }
 
 func (LocationArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: jobs.QueueMaintenance, MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: jobs.LiveStates}}
+	return river.InsertOpts{Queue: jobs.QueueAlerts, MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: jobs.LiveStates}}
 }
 
 // CleanupArgs is the daily job that deletes old incidents.

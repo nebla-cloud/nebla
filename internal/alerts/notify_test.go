@@ -33,6 +33,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/projectmember"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/mail"
+	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/nebla-cloud/nebla/internal/mail/mailtest"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
@@ -157,6 +158,34 @@ func TestDailyReminder(t *testing.T) {
 	require.Equal(t, []string{"triggered"}, e.kinds())
 	e.run(1)
 	require.Equal(t, []string{"triggered", "reminder"}, e.kinds())
+}
+
+// A reminder says "still above", so it only lists servers this check saw above the limit.
+func TestReminderOnlyListsWhatIsStillOver(t *testing.T) {
+	setup := func(t *testing.T) (e *env, one, two *ent.Server) {
+		e = newEnv(t)
+		e.person(e.alert(func(c *ent.AlertCreate) { c.SetRemind(alert.RemindHourly) }), "jo@example.test", "member")
+		one, two = e.server(e.Project, "one", nil), e.server(e.Project, "two", nil)
+		e.cpu(one, 0.95)
+		e.cpu(two, 0.96)
+		e.run(6 + 57)
+		require.Equal(t, []string{"triggered"}, e.kinds())
+		return e, one, two
+	}
+	t.Run("recovering", func(t *testing.T) {
+		e, one, _ := setup(t)
+		e.cpu(one, 0.03)
+		e.run(4)
+		require.Equal(t, []string{"triggered", "reminder"}, e.kinds())
+		require.Equal(t, []string{"two"}, lineNames(e.mails()[1]))
+	})
+	t.Run("no reading", func(t *testing.T) {
+		e, one, two := setup(t)
+		e.App.PVE.SetVMUsage(*one.Vmid, pve.VMUsage{})
+		e.App.PVE.SetVMUsage(*two.Vmid, pve.VMUsage{})
+		e.run(4)
+		require.Equal(t, []string{"triggered"}, e.kinds())
+	})
 }
 
 func TestQuietEndings(t *testing.T) {

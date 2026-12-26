@@ -96,6 +96,12 @@ func (in *inbox) all() []string {
 	return slices.Clone(in.got)
 }
 
+// busyUserData keeps the CPU busy for 8 minutes from early in the boot: runcmd would wait for the guest agent's package install.
+const busyUserData = `#cloud-config
+bootcmd:
+  - [systemd-run, --no-block, --unit=busy, timeout, "480", sh, -c, "while :; do :; done"]
+`
+
 // TestAlerts loads a real server's CPU and waits for both emails. It runs in real time and takes about 15 minutes.
 func TestAlerts(t *testing.T) {
 	var checker *alerts.Checker
@@ -120,7 +126,7 @@ func TestAlerts(t *testing.T) {
 	}
 	call(t, e.app, e.c, http.MethodPost, "/v1/servers", map[string]any{"name": fmt.Sprintf("nebla-e2e-%d", time.Now().Unix()),
 		"server_type": "e2e-small", "image": "e2e-debian", "location": "e2e", "ssh_keys": []string{"e2e"}, "public_net": e.pubNet,
-		"user_data": "#cloud-config\nruncmd:\n  - [timeout, '480', sh, -c, 'while :; do :; done']\n"}, http.StatusCreated, &created)
+		"user_data": busyUserData}, http.StatusCreated, &created)
 	t.Cleanup(func() { cleanupServer(t, e.app, e.c, created.Server.ID) })
 	waitAction(t, e.app, e.c, created.Action.ID)
 	call(t, e.app, e.c, http.MethodPost, "/v1/alerts", map[string]any{"name": "Busy", "metric": "server_cpu", "limit": 80,

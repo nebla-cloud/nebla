@@ -41,6 +41,9 @@ const (
 	// QueueMaintenance runs periodic upkeep apart from user actions.
 	QueueMaintenance      = "maintenance"
 	MaxMaintenanceWorkers = 4
+	// QueueAlerts checks alerts every minute, apart from the upkeep that also waits on Proxmox.
+	QueueAlerts     = "alerts"
+	MaxAlertWorkers = 4
 	// QueueMail sends bulk email, so that a slow mail server can't hold up user actions.
 	QueueMail      = "mail"
 	MaxMailWorkers = 3
@@ -108,7 +111,7 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, workers *river.Workers, opts ...Opti
 	}
 	cfg := &river.Config{
 		Queues: map[string]river.QueueConfig{QueueDefault: {MaxWorkers: MaxWorkers}, QueueMaintenance: {MaxWorkers: MaxMaintenanceWorkers},
-			QueueMail: {MaxWorkers: MaxMailWorkers}},
+			QueueAlerts: {MaxWorkers: MaxAlertWorkers}, QueueMail: {MaxWorkers: MaxMailWorkers}},
 		Workers:              workers,
 		PeriodicJobs:         o.periodic,
 		Logger:               o.logger,

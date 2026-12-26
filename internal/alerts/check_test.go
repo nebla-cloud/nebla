@@ -31,7 +31,10 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/alert"
 	"github.com/nebla-cloud/nebla/internal/ent/alertincident"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
+	"github.com/nebla-cloud/nebla/internal/httpapi"
+	"github.com/nebla-cloud/nebla/internal/jobs"
 	"github.com/nebla-cloud/nebla/internal/pve"
+	"github.com/nebla-cloud/nebla/internal/pve/fake"
 	"github.com/nebla-cloud/nebla/internal/servers"
 	"github.com/nebla-cloud/nebla/internal/testutil"
 	"github.com/riverqueue/river"
@@ -449,3 +452,43 @@ func TestJob(t *testing.T) {
 	require.NoError(t, err, "a failed check is logged; the next minute is the retry")
 	require.True(t, strings.HasPrefix(alerts.KindAll, "alerts_"))
 }
+
+// Checks run while the maintenance queue is full, so a hung location can't hold them up through the status sync.
+func TestChecksHaveTheirOwnQueue(t *testing.T) {
+	release := make(chan struct{})
+	started := make(chan struct{}, jobs.MaxMaintenanceWorkers)
+	var c *alerts.Checker
+	app := testutil.NewAppWithWorkers(t, func(w *river.Workers, d *httpapi.Deps, _ *fake.Server) {
+		c = alerts.NewChecker(alerts.CheckerOptions{SQL: d.SQL, Ent: d.Ent, Logger: slog.New(slog.DiscardHandler),
+			Proxmox: d.Catalog.ProxmoxFor, Jobs: func() alerts.Inserter { return d.Jobs }})
+		alerts.Register(w, c)
+		river.AddWorker(w, river.WorkFunc(func(ctx context.Context, _ *river.Job[hungArgs]) error {
+			started <- struct{}{}
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+			return nil
+		}))
+	})
+	defer close(release)
+	e := &env{ServerEnv: testutil.NewServerEnv(app), t: t}
+	e.alert(nil)
+	e.server(e.Project, "web-1", nil)
+	for range jobs.MaxMaintenanceWorkers {
+		_, err := app.Jobs.Client.Insert(bg, hungArgs{}, nil)
+		require.NoError(t, err)
+	}
+	for range jobs.MaxMaintenanceWorkers {
+		<-started
+	}
+	before := e.reads()
+	_, err := app.Jobs.Client.Insert(bg, alerts.AllArgs{}, nil)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return e.reads() > before }, 5*time.Second, 20*time.Millisecond)
+}
+
+type hungArgs struct{}
+
+func (hungArgs) Kind() string                 { return "hung" }
+func (hungArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{Queue: jobs.QueueMaintenance} }
