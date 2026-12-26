@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	entsql "entgo.io/ent/dialect/sql"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
@@ -44,20 +45,42 @@ func PromisedMemory(ctx context.Context, c *ent.Client, locationID int64) (map[s
 // diskReadTimeout bounds the storage reads of one create; past it, disk space isn't checked.
 const diskReadTimeout = 5 * time.Second
 
-// nodeDisk is the storage a node's new disks go to, as Proxmox reports it now.
+// nodeDisk is what a storage reports on one node.
 type nodeDisk struct {
-	Storage string
-	Shared  bool
-	Avail   int64
+	Shared bool
+	Avail  int64
 }
 
-// readDisks asks every enabled, online node of loc about its disk storage; a node that can't answer is left out.
-func (s *Service) readDisks(ctx context.Context, loc catalog.Location) map[string]nodeDisk {
-	out := map[string]nodeDisk{}
+// diskRoom is the location's disk space as read before the create transaction.
+type diskRoom struct {
+	// storage is where each node's new disks go, by node, for every node of the location.
+	storage map[string]string
+	// read has only the nodes that answered.
+	read map[string]nodeDisk
+	// building are the servers being created before the read, and lastID the newest server then. One that finishes
+	// during the read may be missing from the space it reported.
+	building []int64
+	lastID   int64
+}
+
+// readDisks asks every enabled, online node of loc about its disk storage.
+func (s *Service) readDisks(ctx context.Context, loc catalog.Location) (diskRoom, error) {
+	out := diskRoom{storage: map[string]string{}, read: map[string]nodeDisk{}}
+	for _, n := range loc.Nodes {
+		out.storage[n.Name] = n.DiskStorage(loc)
+	}
+	var err error
+	if out.building, err = s.o.Ent.Server.Query().Where(server.LocationID(loc.ID), server.StatusIn(StatusInitializing, StatusRebuilding)).
+		IDs(ctx); err != nil {
+		return out, err
+	}
+	if out.lastID, err = s.o.Ent.Server.Query().Order(server.ByID(entsql.OrderDesc())).FirstID(ctx); err != nil && !ent.IsNotFound(err) {
+		return out, err
+	}
 	pc, err := s.o.Catalog.ProxmoxFor(ctx, loc.ID)
 	if err != nil {
 		s.o.Logger.WarnContext(ctx, "placement: disk space not checked", "location_id", loc.ID, "err", err)
-		return out
+		return out, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, diskReadTimeout)
 	defer cancel()
@@ -68,34 +91,35 @@ func (s *Service) readDisks(ctx context.Context, loc catalog.Location) map[strin
 			continue
 		}
 		wg.Go(func() {
-			want := n.DiskStorage(loc)
+			want := out.storage[n.Name]
 			list, err := pc.Storages(ctx, n.Name)
-			i := slices.IndexFunc(list, func(st pve.Storage) bool { return st.ID == want })
+			i := slices.IndexFunc(list, func(st pve.Storage) bool { return st.ID == want && st.Active && st.Total > 0 })
 			if err != nil || i < 0 {
 				s.o.Logger.WarnContext(ctx, "placement: disk space not checked", "location_id", loc.ID, "node", n.Name, "storage", want, "err", err)
 				return
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			out[n.Name] = nodeDisk{Storage: want, Shared: list[i].Shared, Avail: list[i].Avail}
+			out.read[n.Name] = nodeDisk{Shared: list[i].Shared, Avail: list[i].Avail}
 		})
 	}
 	wg.Wait()
-	return out
+	return out, nil
 }
 
-// diskFree is each known node's room for a new disk: what its storage reports minus the disks still being created there.
-func diskFree(ctx context.Context, c *ent.Client, locationID int64, disks map[string]nodeDisk) (map[string]int64, error) {
-	rows, err := c.Server.Query().Where(server.LocationID(locationID), server.StatusIn(StatusInitializing, StatusRebuilding)).
+// diskFree is each answering node's room for a new disk: what its storage reported minus the disks it may not show yet.
+func diskFree(ctx context.Context, c *ent.Client, locationID int64, room diskRoom) (map[string]int64, error) {
+	rows, err := c.Server.Query().Where(server.LocationID(locationID),
+		server.Or(server.StatusIn(StatusInitializing, StatusRebuilding), server.IDIn(room.building...), server.IDGT(room.lastID))).
 		Select(server.FieldNode, server.FieldDiskGB).All(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]int64{}
-	for name, d := range disks {
+	for name, d := range room.read {
 		free := d.Avail
 		for _, r := range rows {
-			if r.Node == name || d.Shared && disks[r.Node].Storage == d.Storage {
+			if r.Node == name || d.Shared && room.storage[r.Node] == room.storage[name] {
 				free -= int64(r.DiskGB) << 30
 			}
 		}

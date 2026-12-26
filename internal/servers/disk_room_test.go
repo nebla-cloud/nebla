@@ -25,6 +25,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/nebla-cloud/nebla/internal/ent/node"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
@@ -123,6 +124,69 @@ func TestCreateWhenStorageUnreadable(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "pve1", nodeOf(t, e, s.ID))
 	require.Contains(t, logs.String(), "placement: disk space not checked")
+}
+
+// Taking a node out of service must not free up the shared room its new server is about to use.
+func TestCreateCountsSharedStorageOfOtherNodes(t *testing.T) {
+	for name, takeOut := range map[string]func(e *testutil.ServerEnv){
+		"disabled": func(e *testutil.ServerEnv) {
+			e.App.Ent.Node.Update().Where(node.Name("pve1")).SetEnabled(false).ExecX(context.Background())
+		},
+		"unreadable": func(e *testutil.ServerEnv) {
+			e.App.Ent.Node.Update().Where(node.Name("pve1")).SetMem(64 << 30).ExecX(context.Background())
+			e.App.PVE.FailNext("GET /nodes/pve1/storage", http.StatusInternalServerError)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			for _, n := range []string{"pve1", "pve2"} {
+				e.App.PVE.SetStorageAvail(n, "ceph", 30<<10)
+			}
+			a := e.CreateServer("a", map[string]any{"public_net": noIP})
+			require.Equal(t, "pve1", nodeOf(t, e, a.ServerID))
+			takeOut(e)
+			refusedForRoom(t, post(e, map[string]any{"name": "b", "public_net": noIP}))
+		})
+	}
+}
+
+func TestCreateWhenStorageInactive(t *testing.T) {
+	var logs bytes.Buffer
+	e := testutil.NewServerEnv(testutil.NewApp(t, testutil.QueueOnlyJobs(t)))
+	svc := serverServiceLog(e, slog.New(slog.NewTextHandler(&logs, nil)))
+	for _, n := range []string{"pve1", "pve2"} {
+		e.App.PVE.SetStorageInactive(n, "ceph")
+	}
+	_, _, err := svc.Create(context.Background(), e.Project, servers.CreateInput{Name: "a", ServerType: "small", Image: "ubuntu", Location: "eu-1"})
+	require.NoError(t, err)
+	require.Contains(t, logs.String(), "placement: disk space not checked")
+}
+
+func TestCreateWhenNodeHangs(t *testing.T) {
+	e := newEnv(t)
+	localDisks(t, e, 5, 100)
+	_, release := e.App.PVE.HangStorages("pve2")
+	defer release()
+	start := time.Now()
+	s := e.CreateServer("a", map[string]any{"public_net": noIP})
+	require.Less(t, time.Since(start), 15*time.Second)
+	require.Equal(t, "pve2", nodeOf(t, e, s.ServerID), "pve1 answered and is full; pve2 is unknown, which never blocks")
+}
+
+// A server that finishes while a slow node is still being asked is in neither the old free space nor the servers being created.
+func TestCreateCountsDisksFinishedDuringRead(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	localDisks(t, e, 30, 5)
+	a := e.CreateServer("a", map[string]any{"public_net": noIP})
+	asked, release := e.App.PVE.HangStorages("pve2")
+	defer release()
+	done := make(chan *http.Response, 1)
+	go func() { done <- post(e, map[string]any{"name": "b", "public_net": noIP}) }()
+	<-asked
+	e.App.Ent.Server.UpdateOneID(a.ServerID).SetStatus(server.StatusOff).ExecX(ctx)
+	release()
+	refusedForRoom(t, <-done)
 }
 
 func TestCreateFill(t *testing.T) {

@@ -62,6 +62,7 @@ type node struct {
 	cpu      float64
 	memUsed  int64
 	offline  bool
+	hang     *storageHang
 	usage    *pve.NodeUsage // replaces cpu and memory in /cluster/resources
 	storages map[string]*storage
 }
@@ -71,8 +72,10 @@ type storage struct {
 	content []string
 	shared  bool
 	availMB int64
-	usage   *[2]int64          // used and total bytes in /cluster/resources
-	vols    map[string]*volume // allocated disk images by volid
+	// inactive lists the storage as Proxmox does when it can't reach it: no sizes.
+	inactive bool
+	usage    *[2]int64          // used and total bytes in /cluster/resources
+	vols     map[string]*volume // allocated disk images by volid
 }
 
 type volume struct {
@@ -308,6 +311,28 @@ func (s *Server) SetStorageAvail(nodeName, id string, availMB int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.nodes[nodeName].storages[id].availMB = availMB
+}
+
+// SetStorageInactive makes a node list a storage as inactive, with no sizes.
+func (s *Server) SetStorageInactive(nodeName, id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nodes[nodeName].storages[id].inactive = true
+}
+
+type storageHang struct {
+	once     sync.Once
+	asked    chan struct{}
+	released chan struct{}
+}
+
+// HangStorages makes a node's storage list wait for release; asked closes at the first request.
+func (s *Server) HangStorages(nodeName string) (asked <-chan struct{}, release func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h := &storageHang{asked: make(chan struct{}), released: make(chan struct{})}
+	s.nodes[nodeName].hang = h
+	return h.asked, sync.OnceFunc(func() { close(h.released) })
 }
 
 // AddTemplate adds a template VM with a scsi0 boot disk on storageID (created if missing).
@@ -1389,6 +1414,19 @@ func (s *Server) routes(mux *http.ServeMux) {
 	})
 	s.handle(mux, "GET /nodes/{node}/storage", false, func(r *http.Request, _ bool) (any, *apiErr) {
 		s.mu.Lock()
+		var hang *storageHang
+		if n, ok := s.nodes[r.PathValue("node")]; ok {
+			hang = n.hang
+		}
+		s.mu.Unlock()
+		if hang != nil {
+			hang.once.Do(func() { close(hang.asked) })
+			select {
+			case <-hang.released:
+			case <-r.Context().Done():
+			}
+		}
+		s.mu.Lock()
 		defer s.mu.Unlock()
 		n, e := nodeFor(r)
 		if e != nil {
@@ -1404,8 +1442,12 @@ func (s *Server) routes(mux *http.ServeMux) {
 			if typ == "" {
 				typ = "lvmthin"
 			}
+			active, avail, total := 1, st.availMB<<20, (st.availMB+1024)<<20
+			if st.inactive {
+				active, avail, total = 0, 0, 0
+			}
 			out = append(out, map[string]any{"storage": id, "type": typ, "content": strings.Join(st.content, ","), "shared": shared,
-				"avail": st.availMB << 20, "active": 1, "enabled": 1})
+				"avail": avail, "total": total, "active": active, "enabled": 1})
 		}
 		sort.Slice(out, func(i, j int) bool { return out[i]["storage"].(string) < out[j]["storage"].(string) })
 		return out, nil

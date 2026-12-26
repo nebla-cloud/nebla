@@ -232,6 +232,8 @@ func (c *httpClient) Storages(ctx context.Context, node string) ([]Storage, erro
 		Content string `json:"content"`
 		Shared  num    `json:"shared"`
 		Avail   num    `json:"avail"`
+		Total   num    `json:"total"`
+		Active  num    `json:"active"`
 	}
 	if err := c.do(ctx, http.MethodGet, "/nodes/"+url.PathEscape(node)+"/storage", nil, &raw); err != nil {
 		return nil, err
@@ -242,7 +244,8 @@ func (c *httpClient) Storages(ctx context.Context, node string) ([]Storage, erro
 		if r.Content != "" {
 			content = strings.Split(r.Content, ",")
 		}
-		out[i] = Storage{ID: r.Storage, Type: r.Type, Content: content, Shared: r.Shared != 0, Avail: int64(r.Avail)}
+		out[i] = Storage{ID: r.Storage, Type: r.Type, Content: content, Shared: r.Shared != 0, Avail: int64(r.Avail),
+			Total: int64(r.Total), Active: r.Active != 0}
 	}
 	return out, nil
 }

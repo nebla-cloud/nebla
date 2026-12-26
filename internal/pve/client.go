@@ -73,7 +73,9 @@ type Storage struct {
 	Type    string
 	Content []string
 	Shared  bool
-	Avail   int64
+	// Avail and Total are 0 when the node can't reach the storage; Active is false then.
+	Avail, Total int64
+	Active       bool
 }
 
 type VM struct {

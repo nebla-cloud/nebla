@@ -410,7 +410,10 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 		}
 	}
 
-	disks := s.readDisks(ctx, loc)
+	disks, err := s.readDisks(ctx, loc)
+	if err != nil {
+		return Server{}, actions.Action{}, err
+	}
 	var id int64
 	var act actions.Action
 	var created []*ent.IPAddress
@@ -677,7 +680,7 @@ func (s *Service) resolveKeys(ctx context.Context, projectID int64, refs []strin
 }
 
 // lockNodes locks the location's nodes in name order, as syncNodes does, and returns their loads; disks is from readDisks.
-func lockNodes(ctx context.Context, tx *ent.Client, locationID int64, disks map[string]nodeDisk) ([]NodeLoad, error) {
+func lockNodes(ctx context.Context, tx *ent.Client, locationID int64, disks diskRoom) ([]NodeLoad, error) {
 	if _, err := tx.Location.Query().Where(location.ID(locationID)).ForShare().Only(ctx); err != nil {
 		return nil, notFound(err)
 	}
