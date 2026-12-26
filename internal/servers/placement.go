@@ -18,6 +18,7 @@ package servers
 import (
 	"cmp"
 	"net/http"
+	"slices"
 
 	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/catalog"
@@ -54,6 +55,8 @@ type PlaceRequest struct {
 	MemoryMB  int
 	DiskGB    int
 	Templates []catalog.Template
+	// Taken are the nodes that already hold a server of the new server's placement group.
+	Taken map[string]bool
 }
 
 type Placement struct {
@@ -65,6 +68,10 @@ type Placement struct {
 type Reject struct{ Node, Reason string }
 
 var errNoCapacity = apierr.New(http.StatusUnprocessableEntity, "resource_unavailable", "no host in this location has room for this server")
+
+var errGroupFull = apierr.New(http.StatusUnprocessableEntity, "placement_group_full", "Every host with room already has a server from this placement group.")
+
+const rejectGroup = "placement group"
 
 // template is the VMID to clone on node, or 0; a node's own template beats a shared one.
 func (r PlaceRequest) template(node string) int {
@@ -96,6 +103,8 @@ func (r PlaceRequest) reject(n NodeLoad) string {
 		return "memory limit"
 	case n.DiskFree != nil && *n.DiskFree < int64(r.DiskGB)<<30:
 		return "not enough disk"
+	case r.Taken[n.Name]:
+		return rejectGroup
 	}
 	return ""
 }
@@ -124,6 +133,10 @@ func Place(nodes []NodeLoad, req PlaceRequest) (Placement, []Reject, error) {
 		best = n
 	}
 	if best == nil {
+		// The group check comes last, so such a node had room.
+		if slices.ContainsFunc(rejects, func(r Reject) bool { return r.Reason == rejectGroup }) {
+			return Placement{}, rejects, errGroupFull
+		}
 		return Placement{}, rejects, errNoCapacity
 	}
 	return Placement{Node: best.Name, TemplateVMID: req.template(best.Name)}, rejects, nil

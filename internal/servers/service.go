@@ -58,6 +58,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/jobs"
 	"github.com/nebla-cloud/nebla/internal/labels"
 	"github.com/nebla-cloud/nebla/internal/networks"
+	"github.com/nebla-cloud/nebla/internal/placementgroups"
 	"github.com/nebla-cloud/nebla/internal/primaryips"
 	"github.com/nebla-cloud/nebla/internal/projects"
 	"github.com/nebla-cloud/nebla/internal/protection"
@@ -199,6 +200,8 @@ type SnapshotRef struct {
 
 type CreateInput struct {
 	Name, ServerType, Image, Snapshot, Location string
+	// PlacementGroup is a group id or name, or "" for none.
+	PlacementGroup string
 	// SSHKeys are the project's key ids or names.
 	SSHKeys    []string
 	UserData   string
@@ -429,6 +432,14 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 			if err := lockFirewalls(ctx, etx, projectID, fwIDs); err != nil {
 				return err
 			}
+			var groupID *int64
+			if in.PlacementGroup != "" {
+				g, err := placementgroups.Lock(ctx, etx, projectID, in.PlacementGroup)
+				if err != nil {
+					return err
+				}
+				groupID = &g.ID
+			}
 			loads, err := lockNodes(ctx, etx, loc.ID, disks)
 			if err != nil {
 				return err
@@ -443,8 +454,13 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 				src = sourceFacts{imageID: snap.ImageID, flavor: snap.OsFlavor, version: snap.OsVersion, snapshotID: &snap.ID}
 			}
 			req := PlaceRequest{Strategy: loc.PlacementStrategy, MemoryMB: typ.MemoryMB, DiskGB: typ.DiskGB, Templates: tmpls}
+			if groupID != nil {
+				if req.Taken, err = takenNodes(ctx, etx, *groupID, loc.ID); err != nil {
+					return err
+				}
+			}
 			place, rejects, err := Place(loads, req)
-			if errors.Is(err, errNoCapacity) {
+			if errors.Is(err, errNoCapacity) || errors.Is(err, errGroupFull) {
 				s.o.Logger.WarnContext(ctx, "placement: no node fits", "location_id", loc.ID, "memory_mb", req.MemoryMB, "disk_gb", req.DiskGB, "nodes", rejects)
 			}
 			if errors.Is(err, errNoCapacity) && pre != nil && tmpls[0].Node != "" {
@@ -457,7 +473,7 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 			if err != nil {
 				return err
 			}
-			create := etx.Server.Create().SetProjectID(projectID).SetName(in.Name).SetLocationID(loc.ID).SetNode(place.Node).
+			create := etx.Server.Create().SetProjectID(projectID).SetName(in.Name).SetLocationID(loc.ID).SetNode(place.Node).SetNillablePlacementGroupID(groupID).
 				SetTemplateVmid(place.TemplateVMID).SetServerTypeID(typ.ID).SetNillableImageID(src.imageID).SetNillableSnapshotID(src.snapshotID).
 				SetOsFlavor(src.flavor).SetOsVersion(src.version).SetMAC(mac).SetIsoKey(newISOKey()).SetLabels(labels).
 				SetCores(typ.Cores).SetMemoryMB(typ.MemoryMB).SetDiskGB(typ.DiskGB).SetUserData(in.UserData).SetSSHKeys(keys).
@@ -714,6 +730,20 @@ func lockNodes(ctx context.Context, tx *ent.Client, locationID int64, disks disk
 		if b, ok := free[n.Name]; ok {
 			out[i].DiskFree = &b
 		}
+	}
+	return out, nil
+}
+
+// takenNodes are the location's nodes that already hold a server of the group; the caller holds the node locks.
+func takenNodes(ctx context.Context, tx *ent.Client, groupID, locationID int64) (map[string]bool, error) {
+	rows, err := tx.Server.Query().Where(server.PlacementGroupID(groupID), server.LocationID(locationID), placementgroups.HoldsNode()).
+		Select(server.FieldNode).Strings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(rows))
+	for _, n := range rows {
+		out[n] = true
 	}
 	return out, nil
 }
