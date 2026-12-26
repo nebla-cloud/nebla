@@ -1207,6 +1207,194 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/webhooks:
+    parameters:
+      - $ref: "#/components/parameters/ProjectID"
+    get:
+      operationId: getProjectWebhooks
+      summary: List a project's webhooks
+      description: Needs a project owner's session.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Webhooks" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: postProjectWebhooks
+      summary: Add a webhook; the signing secret is returned once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookCreated" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/webhooks/{webhook_id}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectID"
+      - $ref: "#/components/parameters/WebhookID"
+    put:
+      operationId: putProjectWebhook
+      summary: Change a webhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Webhook" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteProjectWebhook
+      summary: Delete a webhook and its deliveries
+      responses:
+        "204": { description: No content }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/webhooks/{webhook_id}/pause:
+    parameters:
+      - $ref: "#/components/parameters/ProjectID"
+      - $ref: "#/components/parameters/WebhookID"
+    post:
+      operationId: pauseProjectWebhook
+      summary: Pause a webhook
+      description: Cancels waiting deliveries. Events that happen while it is paused aren't sent later.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Webhook" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/webhooks/{webhook_id}/resume:
+    parameters:
+      - $ref: "#/components/parameters/ProjectID"
+      - $ref: "#/components/parameters/WebhookID"
+    post:
+      operationId: resumeProjectWebhook
+      summary: Resume a webhook
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Webhook" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/webhooks/{webhook_id}/secret:
+    parameters:
+      - $ref: "#/components/parameters/ProjectID"
+      - $ref: "#/components/parameters/WebhookID"
+    post:
+      operationId: rotateProjectWebhookSecret
+      summary: Replace the signing secret; the new one is returned once
+      description: The old secret stops being used at once.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookSecret" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/webhooks/{webhook_id}/test:
+    parameters:
+      - $ref: "#/components/parameters/ProjectID"
+      - $ref: "#/components/parameters/WebhookID"
+    post:
+      operationId: testProjectWebhook
+      summary: Send a webhook.test event
+      responses:
+        "202":
+          description: Queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookDelivery" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/webhooks/{webhook_id}/deliveries:
+    parameters:
+      - $ref: "#/components/parameters/ProjectID"
+      - $ref: "#/components/parameters/WebhookID"
+    get:
+      operationId: getProjectWebhookDeliveries
+      summary: List the deliveries of the last 30 days
+      parameters:
+        - name: before
+          in: query
+          description: Only deliveries with a smaller id; pass next_before to get the next page
+          schema: { type: integer, format: int64 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: Newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookDeliveries" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/webhooks/{webhook_id}/deliveries/{delivery_id}/resend:
+    parameters:
+      - $ref: "#/components/parameters/ProjectID"
+      - $ref: "#/components/parameters/WebhookID"
+      - name: delivery_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64 }
+    post:
+      operationId: resendProjectWebhookDelivery
+      summary: Send a delivery again now
+      description: The id and the body stay the same.
+      responses:
+        "202":
+          description: Queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookDelivery" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /projects/{id}/tokens:
     parameters:
       - $ref: "#/components/parameters/ProjectID"
@@ -2442,6 +2630,183 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/webhooks:
+    get:
+      operationId: getAdminWebhooks
+      summary: List the panel's webhooks
+      description: Needs an admin session.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Webhooks" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: postAdminWebhooks
+      summary: Add a webhook; the signing secret is returned once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookCreated" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/webhooks/{webhook_id}:
+    parameters:
+      - $ref: "#/components/parameters/WebhookID"
+    put:
+      operationId: putAdminWebhook
+      summary: Change a webhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Webhook" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteAdminWebhook
+      summary: Delete a webhook and its deliveries
+      responses:
+        "204": { description: No content }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/webhooks/{webhook_id}/pause:
+    parameters:
+      - $ref: "#/components/parameters/WebhookID"
+    post:
+      operationId: pauseAdminWebhook
+      summary: Pause a webhook
+      description: Cancels waiting deliveries. Events that happen while it is paused aren't sent later.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Webhook" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/webhooks/{webhook_id}/resume:
+    parameters:
+      - $ref: "#/components/parameters/WebhookID"
+    post:
+      operationId: resumeAdminWebhook
+      summary: Resume a webhook
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Webhook" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/webhooks/{webhook_id}/secret:
+    parameters:
+      - $ref: "#/components/parameters/WebhookID"
+    post:
+      operationId: rotateAdminWebhookSecret
+      summary: Replace the signing secret; the new one is returned once
+      description: The old secret stops being used at once.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookSecret" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/webhooks/{webhook_id}/test:
+    parameters:
+      - $ref: "#/components/parameters/WebhookID"
+    post:
+      operationId: testAdminWebhook
+      summary: Send a webhook.test event
+      responses:
+        "202":
+          description: Queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookDelivery" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/webhooks/{webhook_id}/deliveries:
+    parameters:
+      - $ref: "#/components/parameters/WebhookID"
+    get:
+      operationId: getAdminWebhookDeliveries
+      summary: List the deliveries of the last 30 days
+      parameters:
+        - name: before
+          in: query
+          description: Only deliveries with a smaller id; pass next_before to get the next page
+          schema: { type: integer, format: int64 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: Newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookDeliveries" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/webhooks/{webhook_id}/deliveries/{delivery_id}/resend:
+    parameters:
+      - $ref: "#/components/parameters/WebhookID"
+      - name: delivery_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64 }
+    post:
+      operationId: resendAdminWebhookDelivery
+      summary: Send a delivery again now
+      description: The id and the body stay the same.
+      responses:
+        "202":
+          description: Queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookDelivery" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
   /admin/actions:
     get:
@@ -4173,6 +4538,11 @@ components:
       in: path
       required: true
       schema: { type: integer, format: int64 }
+    WebhookID:
+      name: webhook_id
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
     AuditByEvent:
       name: event
       in: query
@@ -4632,6 +5002,65 @@ components:
         changes: { type: array, items: { $ref: "#/components/schemas/AuditChange" } }
         action_id: { type: integer, format: int64, nullable: true, description: The background action this belongs to }
         error_code: { type: string, nullable: true }
+    AuditTopic:
+      type: string
+      description: The part of an event name before the dot. A webhook that follows a topic gets every event in it.
+      enum: [server, volume, snapshot, backup, floating_ip, primary_ip, network, firewall, ssh_key, api_token, project, member, invite, webhook, session, user, passkey, settings, email_settings, sso_settings, location, node, location_enrollment, server_type, image, os_template, ip_pool, action, audit_log]
+    Webhook:
+      type: object
+      required: [id, created_at, name, url, topics, status, paused_reason, needs_secret, last_delivery]
+      properties:
+        id: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+        name: { type: string }
+        url: { type: string }
+        topics: { type: array, items: { $ref: "#/components/schemas/AuditTopic" }, description: Empty means every event }
+        status: { type: string, enum: [active, paused] }
+        paused_reason: { type: string, enum: [manual, failing], nullable: true, description: failing means Nebla paused it after 3 days of failures. }
+        needs_secret: { type: boolean, description: The saved signing secret can't be read. Nothing is sent until it is replaced. }
+        last_delivery: { allOf: [{ $ref: "#/components/schemas/WebhookDelivery" }], nullable: true }
+    WebhookInput:
+      type: object
+      required: [name, url, topics]
+      properties:
+        name: { type: string }
+        url: { type: string, description: A project's webhook needs https and a public address. }
+        topics: { type: array, items: { $ref: "#/components/schemas/AuditTopic" }, description: Empty means every event }
+    Webhooks:
+      type: object
+      required: [webhooks]
+      properties:
+        webhooks: { type: array, items: { $ref: "#/components/schemas/Webhook" } }
+    WebhookCreated:
+      type: object
+      required: [webhook, secret]
+      properties:
+        webhook: { $ref: "#/components/schemas/Webhook" }
+        secret: { type: string }
+    WebhookSecret:
+      type: object
+      required: [secret]
+      properties:
+        secret: { type: string }
+    WebhookDelivery:
+      type: object
+      required: [id, created_at, event, status, attempts, last_attempt_at, next_attempt_at, response_code, error]
+      properties:
+        id: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+        event: { type: string }
+        status: { type: string, enum: [pending, delivered, failed, cancelled] }
+        attempts: { type: integer }
+        last_attempt_at: { type: string, format: date-time, nullable: true }
+        next_attempt_at: { type: string, format: date-time, nullable: true, description: Only while it is pending }
+        response_code: { type: integer, nullable: true }
+        error: { type: string, enum: [timeout, connection_failed, tls_failed, address_not_allowed, redirect, bad_status, secret_unreadable], nullable: true, description: Why the last attempt failed }
+    WebhookDeliveries:
+      type: object
+      required: [deliveries, next_before]
+      properties:
+        deliveries: { type: array, items: { $ref: "#/components/schemas/WebhookDelivery" } }
+        next_before: { type: integer, format: int64, nullable: true, description: Pass as before to get the next page. Null on the last one. }
     AuditLog:
       type: object
       required: [entries, next_before]

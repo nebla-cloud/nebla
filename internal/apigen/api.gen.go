@@ -537,19 +537,118 @@ func (e AuditFormat) Valid() bool {
 
 // Defines values for AuditOutcome.
 const (
-	Failed    AuditOutcome = "failed"
-	Started   AuditOutcome = "started"
-	Succeeded AuditOutcome = "succeeded"
+	AuditOutcomeFailed    AuditOutcome = "failed"
+	AuditOutcomeStarted   AuditOutcome = "started"
+	AuditOutcomeSucceeded AuditOutcome = "succeeded"
 )
 
 // Valid indicates whether the value is a known member of the AuditOutcome enum.
 func (e AuditOutcome) Valid() bool {
 	switch e {
-	case Failed:
+	case AuditOutcomeFailed:
 		return true
-	case Started:
+	case AuditOutcomeStarted:
 		return true
-	case Succeeded:
+	case AuditOutcomeSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditTopic.
+const (
+	AuditTopicAction             AuditTopic = "action"
+	AuditTopicApiToken           AuditTopic = "api_token"
+	AuditTopicAuditLog           AuditTopic = "audit_log"
+	AuditTopicBackup             AuditTopic = "backup"
+	AuditTopicEmailSettings      AuditTopic = "email_settings"
+	AuditTopicFirewall           AuditTopic = "firewall"
+	AuditTopicFloatingIp         AuditTopic = "floating_ip"
+	AuditTopicImage              AuditTopic = "image"
+	AuditTopicInvite             AuditTopic = "invite"
+	AuditTopicIpPool             AuditTopic = "ip_pool"
+	AuditTopicLocation           AuditTopic = "location"
+	AuditTopicLocationEnrollment AuditTopic = "location_enrollment"
+	AuditTopicMember             AuditTopic = "member"
+	AuditTopicNetwork            AuditTopic = "network"
+	AuditTopicNode               AuditTopic = "node"
+	AuditTopicOsTemplate         AuditTopic = "os_template"
+	AuditTopicPasskey            AuditTopic = "passkey"
+	AuditTopicPrimaryIp          AuditTopic = "primary_ip"
+	AuditTopicProject            AuditTopic = "project"
+	AuditTopicServer             AuditTopic = "server"
+	AuditTopicServerType         AuditTopic = "server_type"
+	AuditTopicSession            AuditTopic = "session"
+	AuditTopicSettings           AuditTopic = "settings"
+	AuditTopicSnapshot           AuditTopic = "snapshot"
+	AuditTopicSshKey             AuditTopic = "ssh_key"
+	AuditTopicSsoSettings        AuditTopic = "sso_settings"
+	AuditTopicUser               AuditTopic = "user"
+	AuditTopicVolume             AuditTopic = "volume"
+	AuditTopicWebhook            AuditTopic = "webhook"
+)
+
+// Valid indicates whether the value is a known member of the AuditTopic enum.
+func (e AuditTopic) Valid() bool {
+	switch e {
+	case AuditTopicAction:
+		return true
+	case AuditTopicApiToken:
+		return true
+	case AuditTopicAuditLog:
+		return true
+	case AuditTopicBackup:
+		return true
+	case AuditTopicEmailSettings:
+		return true
+	case AuditTopicFirewall:
+		return true
+	case AuditTopicFloatingIp:
+		return true
+	case AuditTopicImage:
+		return true
+	case AuditTopicInvite:
+		return true
+	case AuditTopicIpPool:
+		return true
+	case AuditTopicLocation:
+		return true
+	case AuditTopicLocationEnrollment:
+		return true
+	case AuditTopicMember:
+		return true
+	case AuditTopicNetwork:
+		return true
+	case AuditTopicNode:
+		return true
+	case AuditTopicOsTemplate:
+		return true
+	case AuditTopicPasskey:
+		return true
+	case AuditTopicPrimaryIp:
+		return true
+	case AuditTopicProject:
+		return true
+	case AuditTopicServer:
+		return true
+	case AuditTopicServerType:
+		return true
+	case AuditTopicSession:
+		return true
+	case AuditTopicSettings:
+		return true
+	case AuditTopicSnapshot:
+		return true
+	case AuditTopicSshKey:
+		return true
+	case AuditTopicSsoSettings:
+		return true
+	case AuditTopicUser:
+		return true
+	case AuditTopicVolume:
+		return true
+	case AuditTopicWebhook:
 		return true
 	default:
 		return false
@@ -558,16 +657,16 @@ func (e AuditOutcome) Valid() bool {
 
 // Defines values for BackupKind.
 const (
-	Manual    BackupKind = "manual"
-	Scheduled BackupKind = "scheduled"
+	BackupKindManual    BackupKind = "manual"
+	BackupKindScheduled BackupKind = "scheduled"
 )
 
 // Valid indicates whether the value is a known member of the BackupKind enum.
 func (e BackupKind) Valid() bool {
 	switch e {
-	case Manual:
+	case BackupKindManual:
 		return true
-	case Scheduled:
+	case BackupKindScheduled:
 		return true
 	default:
 		return false
@@ -1186,6 +1285,99 @@ func (e VolumeStatus) Valid() bool {
 	}
 }
 
+// Defines values for WebhookPausedReason.
+const (
+	WebhookPausedReasonFailing WebhookPausedReason = "failing"
+	WebhookPausedReasonManual  WebhookPausedReason = "manual"
+)
+
+// Valid indicates whether the value is a known member of the WebhookPausedReason enum.
+func (e WebhookPausedReason) Valid() bool {
+	switch e {
+	case WebhookPausedReasonFailing:
+		return true
+	case WebhookPausedReasonManual:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WebhookStatus.
+const (
+	WebhookStatusActive WebhookStatus = "active"
+	WebhookStatusPaused WebhookStatus = "paused"
+)
+
+// Valid indicates whether the value is a known member of the WebhookStatus enum.
+func (e WebhookStatus) Valid() bool {
+	switch e {
+	case WebhookStatusActive:
+		return true
+	case WebhookStatusPaused:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WebhookDeliveryError.
+const (
+	AddressNotAllowed WebhookDeliveryError = "address_not_allowed"
+	BadStatus         WebhookDeliveryError = "bad_status"
+	ConnectionFailed  WebhookDeliveryError = "connection_failed"
+	Redirect          WebhookDeliveryError = "redirect"
+	SecretUnreadable  WebhookDeliveryError = "secret_unreadable"
+	Timeout           WebhookDeliveryError = "timeout"
+	TlsFailed         WebhookDeliveryError = "tls_failed"
+)
+
+// Valid indicates whether the value is a known member of the WebhookDeliveryError enum.
+func (e WebhookDeliveryError) Valid() bool {
+	switch e {
+	case AddressNotAllowed:
+		return true
+	case BadStatus:
+		return true
+	case ConnectionFailed:
+		return true
+	case Redirect:
+		return true
+	case SecretUnreadable:
+		return true
+	case Timeout:
+		return true
+	case TlsFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WebhookDeliveryStatus.
+const (
+	WebhookDeliveryStatusCancelled WebhookDeliveryStatus = "cancelled"
+	WebhookDeliveryStatusDelivered WebhookDeliveryStatus = "delivered"
+	WebhookDeliveryStatusFailed    WebhookDeliveryStatus = "failed"
+	WebhookDeliveryStatusPending   WebhookDeliveryStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the WebhookDeliveryStatus enum.
+func (e WebhookDeliveryStatus) Valid() bool {
+	switch e {
+	case WebhookDeliveryStatusCancelled:
+		return true
+	case WebhookDeliveryStatusDelivered:
+		return true
+	case WebhookDeliveryStatusFailed:
+		return true
+	case WebhookDeliveryStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetHealthz200JSONResponseBodyStatus.
 const (
 	Ok GetHealthz200JSONResponseBodyStatus = "ok"
@@ -1535,6 +1727,9 @@ type AuditResource struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
 }
+
+// AuditTopic The part of an event name before the dot. A webhook that follows a topic gets every event in it.
+type AuditTopic string
 
 // Backup defines model for Backup.
 type Backup struct {
@@ -3089,6 +3284,89 @@ type VolumeUpdate struct {
 	Protection *ProtectionInput `json:"protection,omitempty"`
 }
 
+// Webhook defines model for Webhook.
+type Webhook struct {
+	CreatedAt    time.Time        `json:"created_at"`
+	Id           int64            `json:"id"`
+	LastDelivery *WebhookDelivery `json:"last_delivery"`
+	Name         string           `json:"name"`
+
+	// NeedsSecret The saved signing secret can't be read. Nothing is sent until it is replaced.
+	NeedsSecret bool `json:"needs_secret"`
+
+	// PausedReason failing means Nebla paused it after 3 days of failures.
+	PausedReason *WebhookPausedReason `json:"paused_reason"`
+	Status       WebhookStatus        `json:"status"`
+
+	// Topics Empty means every event
+	Topics []AuditTopic `json:"topics"`
+	Url    string       `json:"url"`
+}
+
+// WebhookPausedReason failing means Nebla paused it after 3 days of failures.
+type WebhookPausedReason string
+
+// WebhookStatus defines model for Webhook.Status.
+type WebhookStatus string
+
+// WebhookCreated defines model for WebhookCreated.
+type WebhookCreated struct {
+	Secret  string  `json:"secret"`
+	Webhook Webhook `json:"webhook"`
+}
+
+// WebhookDeliveries defines model for WebhookDeliveries.
+type WebhookDeliveries struct {
+	Deliveries []WebhookDelivery `json:"deliveries"`
+
+	// NextBefore Pass as before to get the next page. Null on the last one.
+	NextBefore *int64 `json:"next_before"`
+}
+
+// WebhookDelivery defines model for WebhookDelivery.
+type WebhookDelivery struct {
+	Attempts  int       `json:"attempts"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Error Why the last attempt failed
+	Error         *WebhookDeliveryError `json:"error"`
+	Event         string                `json:"event"`
+	Id            int64                 `json:"id"`
+	LastAttemptAt *time.Time            `json:"last_attempt_at"`
+
+	// NextAttemptAt Only while it is pending
+	NextAttemptAt *time.Time            `json:"next_attempt_at"`
+	ResponseCode  *int                  `json:"response_code"`
+	Status        WebhookDeliveryStatus `json:"status"`
+}
+
+// WebhookDeliveryError Why the last attempt failed
+type WebhookDeliveryError string
+
+// WebhookDeliveryStatus defines model for WebhookDelivery.Status.
+type WebhookDeliveryStatus string
+
+// WebhookInput defines model for WebhookInput.
+type WebhookInput struct {
+	Name string `json:"name"`
+
+	// Topics Empty means every event
+	Topics []AuditTopic `json:"topics"`
+
+	// Url A project's webhook needs https and a public address.
+	Url string `json:"url"`
+}
+
+// WebhookSecret defines model for WebhookSecret.
+type WebhookSecret struct {
+	Secret string `json:"secret"`
+}
+
+// Webhooks defines model for Webhooks.
+type Webhooks struct {
+	Webhooks []Webhook `json:"webhooks"`
+}
+
 // AuditByActorID defines model for AuditByActorID.
 type AuditByActorID = int64
 
@@ -3124,6 +3402,9 @@ type PerPage = int
 
 // ProjectID defines model for ProjectID.
 type ProjectID = int64
+
+// WebhookID defines model for WebhookID.
+type WebhookID = int64
 
 // ActionCreated defines model for ActionCreated.
 type ActionCreated struct {
@@ -3280,6 +3561,13 @@ type DeleteAdminUserParams struct {
 type PostAdminUserPasswordJSONBody struct {
 	Password       string `json:"password"`
 	RemovePasskeys bool   `json:"remove_passkeys"`
+}
+
+// GetAdminWebhookDeliveriesParams defines parameters for GetAdminWebhookDeliveries.
+type GetAdminWebhookDeliveriesParams struct {
+	// Before Only deliveries with a smaller id; pass next_before to get the next page
+	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // PostAuthLoginJSONBody defines parameters for PostAuthLogin.
@@ -3540,6 +3828,13 @@ type PostProjectTokensJSONBody struct {
 	Permission TokenPermission `json:"permission"`
 }
 
+// GetProjectWebhookDeliveriesParams defines parameters for GetProjectWebhookDeliveries.
+type GetProjectWebhookDeliveriesParams struct {
+	// Before Only deliveries with a smaller id; pass next_before to get the next page
+	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetServerTypesParams defines parameters for GetServerTypes.
 type GetServerTypesParams struct {
 	Page    *Page    `form:"page,omitempty" json:"page,omitempty"`
@@ -3743,6 +4038,12 @@ type PutAdminUserJSONRequestBody = AdminUserInput
 // PostAdminUserPasswordJSONRequestBody defines body for PostAdminUserPassword for application/json ContentType.
 type PostAdminUserPasswordJSONRequestBody PostAdminUserPasswordJSONBody
 
+// PostAdminWebhooksJSONRequestBody defines body for PostAdminWebhooks for application/json ContentType.
+type PostAdminWebhooksJSONRequestBody = WebhookInput
+
+// PutAdminWebhookJSONRequestBody defines body for PutAdminWebhook for application/json ContentType.
+type PutAdminWebhookJSONRequestBody = WebhookInput
+
 // PostAuthLoginJSONRequestBody defines body for PostAuthLogin for application/json ContentType.
 type PostAuthLoginJSONRequestBody PostAuthLoginJSONBody
 
@@ -3847,6 +4148,12 @@ type PutProjectMemberJSONRequestBody PutProjectMemberJSONBody
 
 // PostProjectTokensJSONRequestBody defines body for PostProjectTokens for application/json ContentType.
 type PostProjectTokensJSONRequestBody PostProjectTokensJSONBody
+
+// PostProjectWebhooksJSONRequestBody defines body for PostProjectWebhooks for application/json ContentType.
+type PostProjectWebhooksJSONRequestBody = WebhookInput
+
+// PutProjectWebhookJSONRequestBody defines body for PutProjectWebhook for application/json ContentType.
+type PutProjectWebhookJSONRequestBody = WebhookInput
 
 // PostServersJSONRequestBody defines body for PostServers for application/json ContentType.
 type PostServersJSONRequestBody = ServerInput
@@ -4211,6 +4518,36 @@ type ServerInterface interface {
 	// DeleteAdminUserTotp Turn off a user's two-factor and sign them out
 	// (DELETE /admin/users/{id}/totp)
 	DeleteAdminUserTotp(w http.ResponseWriter, r *http.Request, id ID)
+	// GetAdminWebhooks List the panel's webhooks
+	// (GET /admin/webhooks)
+	GetAdminWebhooks(w http.ResponseWriter, r *http.Request)
+	// PostAdminWebhooks Add a webhook; the signing secret is returned once
+	// (POST /admin/webhooks)
+	PostAdminWebhooks(w http.ResponseWriter, r *http.Request)
+	// DeleteAdminWebhook Delete a webhook and its deliveries
+	// (DELETE /admin/webhooks/{webhook_id})
+	DeleteAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID)
+	// PutAdminWebhook Change a webhook
+	// (PUT /admin/webhooks/{webhook_id})
+	PutAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID)
+	// GetAdminWebhookDeliveries List the deliveries of the last 30 days
+	// (GET /admin/webhooks/{webhook_id}/deliveries)
+	GetAdminWebhookDeliveries(w http.ResponseWriter, r *http.Request, webhookId WebhookID, params GetAdminWebhookDeliveriesParams)
+	// ResendAdminWebhookDelivery Send a delivery again now
+	// (POST /admin/webhooks/{webhook_id}/deliveries/{delivery_id}/resend)
+	ResendAdminWebhookDelivery(w http.ResponseWriter, r *http.Request, webhookId WebhookID, deliveryId int64)
+	// PauseAdminWebhook Pause a webhook
+	// (POST /admin/webhooks/{webhook_id}/pause)
+	PauseAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID)
+	// ResumeAdminWebhook Resume a webhook
+	// (POST /admin/webhooks/{webhook_id}/resume)
+	ResumeAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID)
+	// RotateAdminWebhookSecret Replace the signing secret; the new one is returned once
+	// (POST /admin/webhooks/{webhook_id}/secret)
+	RotateAdminWebhookSecret(w http.ResponseWriter, r *http.Request, webhookId WebhookID)
+	// TestAdminWebhook Send a webhook.test event
+	// (POST /admin/webhooks/{webhook_id}/test)
+	TestAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID)
 	// PostAuthLogin Log in and set the session cookie
 	// (POST /auth/login)
 	PostAuthLogin(w http.ResponseWriter, r *http.Request)
@@ -4448,6 +4785,36 @@ type ServerInterface interface {
 	// DeleteProjectToken Revoke an API token
 	// (DELETE /projects/{id}/tokens/{token_id})
 	DeleteProjectToken(w http.ResponseWriter, r *http.Request, id ProjectID, tokenId int64)
+	// GetProjectWebhooks List a project's webhooks
+	// (GET /projects/{id}/webhooks)
+	GetProjectWebhooks(w http.ResponseWriter, r *http.Request, id ProjectID)
+	// PostProjectWebhooks Add a webhook; the signing secret is returned once
+	// (POST /projects/{id}/webhooks)
+	PostProjectWebhooks(w http.ResponseWriter, r *http.Request, id ProjectID)
+	// DeleteProjectWebhook Delete a webhook and its deliveries
+	// (DELETE /projects/{id}/webhooks/{webhook_id})
+	DeleteProjectWebhook(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID)
+	// PutProjectWebhook Change a webhook
+	// (PUT /projects/{id}/webhooks/{webhook_id})
+	PutProjectWebhook(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID)
+	// GetProjectWebhookDeliveries List the deliveries of the last 30 days
+	// (GET /projects/{id}/webhooks/{webhook_id}/deliveries)
+	GetProjectWebhookDeliveries(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID, params GetProjectWebhookDeliveriesParams)
+	// ResendProjectWebhookDelivery Send a delivery again now
+	// (POST /projects/{id}/webhooks/{webhook_id}/deliveries/{delivery_id}/resend)
+	ResendProjectWebhookDelivery(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID, deliveryId int64)
+	// PauseProjectWebhook Pause a webhook
+	// (POST /projects/{id}/webhooks/{webhook_id}/pause)
+	PauseProjectWebhook(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID)
+	// ResumeProjectWebhook Resume a webhook
+	// (POST /projects/{id}/webhooks/{webhook_id}/resume)
+	ResumeProjectWebhook(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID)
+	// RotateProjectWebhookSecret Replace the signing secret; the new one is returned once
+	// (POST /projects/{id}/webhooks/{webhook_id}/secret)
+	RotateProjectWebhookSecret(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID)
+	// TestProjectWebhook Send a webhook.test event
+	// (POST /projects/{id}/webhooks/{webhook_id}/test)
+	TestProjectWebhook(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID)
 	// GetServerTypes List server types, deprecated ones included
 	// (GET /server_types)
 	GetServerTypes(w http.ResponseWriter, r *http.Request, params GetServerTypesParams)
@@ -4973,6 +5340,66 @@ func (_ Unimplemented) DeleteAdminUserTotp(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetAdminWebhooks List the panel's webhooks
+// (GET /admin/webhooks)
+func (_ Unimplemented) GetAdminWebhooks(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostAdminWebhooks Add a webhook; the signing secret is returned once
+// (POST /admin/webhooks)
+func (_ Unimplemented) PostAdminWebhooks(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteAdminWebhook Delete a webhook and its deliveries
+// (DELETE /admin/webhooks/{webhook_id})
+func (_ Unimplemented) DeleteAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutAdminWebhook Change a webhook
+// (PUT /admin/webhooks/{webhook_id})
+func (_ Unimplemented) PutAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAdminWebhookDeliveries List the deliveries of the last 30 days
+// (GET /admin/webhooks/{webhook_id}/deliveries)
+func (_ Unimplemented) GetAdminWebhookDeliveries(w http.ResponseWriter, r *http.Request, webhookId WebhookID, params GetAdminWebhookDeliveriesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ResendAdminWebhookDelivery Send a delivery again now
+// (POST /admin/webhooks/{webhook_id}/deliveries/{delivery_id}/resend)
+func (_ Unimplemented) ResendAdminWebhookDelivery(w http.ResponseWriter, r *http.Request, webhookId WebhookID, deliveryId int64) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PauseAdminWebhook Pause a webhook
+// (POST /admin/webhooks/{webhook_id}/pause)
+func (_ Unimplemented) PauseAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ResumeAdminWebhook Resume a webhook
+// (POST /admin/webhooks/{webhook_id}/resume)
+func (_ Unimplemented) ResumeAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RotateAdminWebhookSecret Replace the signing secret; the new one is returned once
+// (POST /admin/webhooks/{webhook_id}/secret)
+func (_ Unimplemented) RotateAdminWebhookSecret(w http.ResponseWriter, r *http.Request, webhookId WebhookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// TestAdminWebhook Send a webhook.test event
+// (POST /admin/webhooks/{webhook_id}/test)
+func (_ Unimplemented) TestAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // PostAuthLogin Log in and set the session cookie
 // (POST /auth/login)
 func (_ Unimplemented) PostAuthLogin(w http.ResponseWriter, r *http.Request) {
@@ -5444,6 +5871,66 @@ func (_ Unimplemented) PostProjectTokens(w http.ResponseWriter, r *http.Request,
 // DeleteProjectToken Revoke an API token
 // (DELETE /projects/{id}/tokens/{token_id})
 func (_ Unimplemented) DeleteProjectToken(w http.ResponseWriter, r *http.Request, id ProjectID, tokenId int64) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetProjectWebhooks List a project's webhooks
+// (GET /projects/{id}/webhooks)
+func (_ Unimplemented) GetProjectWebhooks(w http.ResponseWriter, r *http.Request, id ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostProjectWebhooks Add a webhook; the signing secret is returned once
+// (POST /projects/{id}/webhooks)
+func (_ Unimplemented) PostProjectWebhooks(w http.ResponseWriter, r *http.Request, id ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteProjectWebhook Delete a webhook and its deliveries
+// (DELETE /projects/{id}/webhooks/{webhook_id})
+func (_ Unimplemented) DeleteProjectWebhook(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutProjectWebhook Change a webhook
+// (PUT /projects/{id}/webhooks/{webhook_id})
+func (_ Unimplemented) PutProjectWebhook(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetProjectWebhookDeliveries List the deliveries of the last 30 days
+// (GET /projects/{id}/webhooks/{webhook_id}/deliveries)
+func (_ Unimplemented) GetProjectWebhookDeliveries(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID, params GetProjectWebhookDeliveriesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ResendProjectWebhookDelivery Send a delivery again now
+// (POST /projects/{id}/webhooks/{webhook_id}/deliveries/{delivery_id}/resend)
+func (_ Unimplemented) ResendProjectWebhookDelivery(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID, deliveryId int64) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PauseProjectWebhook Pause a webhook
+// (POST /projects/{id}/webhooks/{webhook_id}/pause)
+func (_ Unimplemented) PauseProjectWebhook(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ResumeProjectWebhook Resume a webhook
+// (POST /projects/{id}/webhooks/{webhook_id}/resume)
+func (_ Unimplemented) ResumeProjectWebhook(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RotateProjectWebhookSecret Replace the signing secret; the new one is returned once
+// (POST /projects/{id}/webhooks/{webhook_id}/secret)
+func (_ Unimplemented) RotateProjectWebhookSecret(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// TestProjectWebhook Send a webhook.test event
+// (POST /projects/{id}/webhooks/{webhook_id}/test)
+func (_ Unimplemented) TestProjectWebhook(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7594,6 +8081,280 @@ func (siw *ServerInterfaceWrapper) DeleteAdminUserTotp(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteAdminUserTotp(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminWebhooks operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminWebhooks(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminWebhooks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminWebhooks operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminWebhooks(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminWebhooks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAdminWebhook operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "webhook_id" -------------
+	var webhookId WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook_id", chi.URLParam(r, "webhook_id"), &webhookId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminWebhook(w, r, webhookId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAdminWebhook operation middleware
+func (siw *ServerInterfaceWrapper) PutAdminWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "webhook_id" -------------
+	var webhookId WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook_id", chi.URLParam(r, "webhook_id"), &webhookId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAdminWebhook(w, r, webhookId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminWebhookDeliveries operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminWebhookDeliveries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "webhook_id" -------------
+	var webhookId WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook_id", chi.URLParam(r, "webhook_id"), &webhookId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAdminWebhookDeliveriesParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminWebhookDeliveries(w, r, webhookId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResendAdminWebhookDelivery operation middleware
+func (siw *ServerInterfaceWrapper) ResendAdminWebhookDelivery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "webhook_id" -------------
+	var webhookId WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook_id", chi.URLParam(r, "webhook_id"), &webhookId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "delivery_id" -------------
+	var deliveryId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "delivery_id", chi.URLParam(r, "delivery_id"), &deliveryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "delivery_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResendAdminWebhookDelivery(w, r, webhookId, deliveryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PauseAdminWebhook operation middleware
+func (siw *ServerInterfaceWrapper) PauseAdminWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "webhook_id" -------------
+	var webhookId WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook_id", chi.URLParam(r, "webhook_id"), &webhookId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PauseAdminWebhook(w, r, webhookId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResumeAdminWebhook operation middleware
+func (siw *ServerInterfaceWrapper) ResumeAdminWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "webhook_id" -------------
+	var webhookId WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook_id", chi.URLParam(r, "webhook_id"), &webhookId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResumeAdminWebhook(w, r, webhookId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RotateAdminWebhookSecret operation middleware
+func (siw *ServerInterfaceWrapper) RotateAdminWebhookSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "webhook_id" -------------
+	var webhookId WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook_id", chi.URLParam(r, "webhook_id"), &webhookId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RotateAdminWebhookSecret(w, r, webhookId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestAdminWebhook operation middleware
+func (siw *ServerInterfaceWrapper) TestAdminWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "webhook_id" -------------
+	var webhookId WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook_id", chi.URLParam(r, "webhook_id"), &webhookId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestAdminWebhook(w, r, webhookId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10090,6 +10851,376 @@ func (siw *ServerInterfaceWrapper) DeleteProjectToken(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// GetProjectWebhooks operation middleware
+func (siw *ServerInterfaceWrapper) GetProjectWebhooks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProjectWebhooks(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostProjectWebhooks operation middleware
+func (siw *ServerInterfaceWrapper) PostProjectWebhooks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostProjectWebhooks(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteProjectWebhook operation middleware
+func (siw *ServerInterfaceWrapper) DeleteProjectWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "webhook_id" -------------
+	var webhookId WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook_id", chi.URLParam(r, "webhook_id"), &webhookId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteProjectWebhook(w, r, id, webhookId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutProjectWebhook operation middleware
+func (siw *ServerInterfaceWrapper) PutProjectWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "webhook_id" -------------
+	var webhookId WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook_id", chi.URLParam(r, "webhook_id"), &webhookId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutProjectWebhook(w, r, id, webhookId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProjectWebhookDeliveries operation middleware
+func (siw *ServerInterfaceWrapper) GetProjectWebhookDeliveries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "webhook_id" -------------
+	var webhookId WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook_id", chi.URLParam(r, "webhook_id"), &webhookId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetProjectWebhookDeliveriesParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProjectWebhookDeliveries(w, r, id, webhookId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResendProjectWebhookDelivery operation middleware
+func (siw *ServerInterfaceWrapper) ResendProjectWebhookDelivery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "webhook_id" -------------
+	var webhookId WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook_id", chi.URLParam(r, "webhook_id"), &webhookId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "delivery_id" -------------
+	var deliveryId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "delivery_id", chi.URLParam(r, "delivery_id"), &deliveryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "delivery_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResendProjectWebhookDelivery(w, r, id, webhookId, deliveryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PauseProjectWebhook operation middleware
+func (siw *ServerInterfaceWrapper) PauseProjectWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "webhook_id" -------------
+	var webhookId WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook_id", chi.URLParam(r, "webhook_id"), &webhookId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PauseProjectWebhook(w, r, id, webhookId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResumeProjectWebhook operation middleware
+func (siw *ServerInterfaceWrapper) ResumeProjectWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "webhook_id" -------------
+	var webhookId WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook_id", chi.URLParam(r, "webhook_id"), &webhookId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResumeProjectWebhook(w, r, id, webhookId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RotateProjectWebhookSecret operation middleware
+func (siw *ServerInterfaceWrapper) RotateProjectWebhookSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "webhook_id" -------------
+	var webhookId WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook_id", chi.URLParam(r, "webhook_id"), &webhookId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RotateProjectWebhookSecret(w, r, id, webhookId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestProjectWebhook operation middleware
+func (siw *ServerInterfaceWrapper) TestProjectWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "webhook_id" -------------
+	var webhookId WebhookID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook_id", chi.URLParam(r, "webhook_id"), &webhookId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestProjectWebhook(w, r, id, webhookId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetServerTypes operation middleware
 func (siw *ServerInterfaceWrapper) GetServerTypes(w http.ResponseWriter, r *http.Request) {
 
@@ -12244,6 +13375,36 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/projects/{id}/audit_log/export", wrapper.GetProjectAuditLogExport)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/projects/{id}/webhooks", wrapper.GetProjectWebhooks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/projects/{id}/webhooks", wrapper.PostProjectWebhooks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/projects/{id}/webhooks/{webhook_id}", wrapper.DeleteProjectWebhook)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/projects/{id}/webhooks/{webhook_id}", wrapper.PutProjectWebhook)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/projects/{id}/webhooks/{webhook_id}/pause", wrapper.PauseProjectWebhook)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/projects/{id}/webhooks/{webhook_id}/resume", wrapper.ResumeProjectWebhook)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/projects/{id}/webhooks/{webhook_id}/secret", wrapper.RotateProjectWebhookSecret)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/projects/{id}/webhooks/{webhook_id}/test", wrapper.TestProjectWebhook)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/projects/{id}/webhooks/{webhook_id}/deliveries", wrapper.GetProjectWebhookDeliveries)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/projects/{id}/webhooks/{webhook_id}/deliveries/{delivery_id}/resend", wrapper.ResendProjectWebhookDelivery)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/projects/{id}/tokens", wrapper.GetProjectTokens)
 	})
 	r.Group(func(r chi.Router) {
@@ -12422,6 +13583,36 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/admin/audit_log/export", wrapper.GetAdminAuditLogExport)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/webhooks", wrapper.GetAdminWebhooks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/webhooks", wrapper.PostAdminWebhooks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/admin/webhooks/{webhook_id}", wrapper.DeleteAdminWebhook)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/admin/webhooks/{webhook_id}", wrapper.PutAdminWebhook)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/webhooks/{webhook_id}/pause", wrapper.PauseAdminWebhook)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/webhooks/{webhook_id}/resume", wrapper.ResumeAdminWebhook)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/webhooks/{webhook_id}/secret", wrapper.RotateAdminWebhookSecret)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/webhooks/{webhook_id}/test", wrapper.TestAdminWebhook)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/webhooks/{webhook_id}/deliveries", wrapper.GetAdminWebhookDeliveries)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/webhooks/{webhook_id}/deliveries/{delivery_id}/resend", wrapper.ResendAdminWebhookDelivery)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/admin/actions", wrapper.GetAdminActions)
@@ -17959,6 +19150,854 @@ type DeleteAdminUserTotpdefaultJSONResponse struct {
 }
 
 func (response DeleteAdminUserTotpdefaultJSONResponse) VisitDeleteAdminUserTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminWebhooksRequestObject struct {
+}
+
+type GetAdminWebhooksResponseObject interface {
+	VisitGetAdminWebhooksResponse(w http.ResponseWriter) error
+}
+
+type GetAdminWebhooks200JSONResponse Webhooks
+
+func (response GetAdminWebhooks200JSONResponse) VisitGetAdminWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminWebhooks401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdminWebhooks401JSONResponse) VisitGetAdminWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminWebhooks403JSONResponse Error
+
+func (response GetAdminWebhooks403JSONResponse) VisitGetAdminWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminWebhooksdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAdminWebhooksdefaultJSONResponse) VisitGetAdminWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminWebhooksRequestObject struct {
+	Body *PostAdminWebhooksJSONRequestBody
+}
+
+type PostAdminWebhooksResponseObject interface {
+	VisitPostAdminWebhooksResponse(w http.ResponseWriter) error
+}
+
+type PostAdminWebhooks201JSONResponse WebhookCreated
+
+func (response PostAdminWebhooks201JSONResponse) VisitPostAdminWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminWebhooks401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PostAdminWebhooks401JSONResponse) VisitPostAdminWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminWebhooks403JSONResponse Error
+
+func (response PostAdminWebhooks403JSONResponse) VisitPostAdminWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminWebhooks422JSONResponse Error
+
+func (response PostAdminWebhooks422JSONResponse) VisitPostAdminWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminWebhooksdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PostAdminWebhooksdefaultJSONResponse) VisitPostAdminWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminWebhookRequestObject struct {
+	WebhookId WebhookID `json:"webhook_id"`
+}
+
+type DeleteAdminWebhookResponseObject interface {
+	VisitDeleteAdminWebhookResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminWebhook204Response struct {
+}
+
+func (response DeleteAdminWebhook204Response) VisitDeleteAdminWebhookResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminWebhook401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteAdminWebhook401JSONResponse) VisitDeleteAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminWebhook403JSONResponse Error
+
+func (response DeleteAdminWebhook403JSONResponse) VisitDeleteAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminWebhook404JSONResponse Error
+
+func (response DeleteAdminWebhook404JSONResponse) VisitDeleteAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAdminWebhookdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteAdminWebhookdefaultJSONResponse) VisitDeleteAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminWebhookRequestObject struct {
+	WebhookId WebhookID `json:"webhook_id"`
+	Body      *PutAdminWebhookJSONRequestBody
+}
+
+type PutAdminWebhookResponseObject interface {
+	VisitPutAdminWebhookResponse(w http.ResponseWriter) error
+}
+
+type PutAdminWebhook200JSONResponse Webhook
+
+func (response PutAdminWebhook200JSONResponse) VisitPutAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminWebhook401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PutAdminWebhook401JSONResponse) VisitPutAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminWebhook403JSONResponse Error
+
+func (response PutAdminWebhook403JSONResponse) VisitPutAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminWebhook404JSONResponse Error
+
+func (response PutAdminWebhook404JSONResponse) VisitPutAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminWebhook422JSONResponse Error
+
+func (response PutAdminWebhook422JSONResponse) VisitPutAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdminWebhookdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PutAdminWebhookdefaultJSONResponse) VisitPutAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminWebhookDeliveriesRequestObject struct {
+	WebhookId WebhookID `json:"webhook_id"`
+	Params    GetAdminWebhookDeliveriesParams
+}
+
+type GetAdminWebhookDeliveriesResponseObject interface {
+	VisitGetAdminWebhookDeliveriesResponse(w http.ResponseWriter) error
+}
+
+type GetAdminWebhookDeliveries200JSONResponse WebhookDeliveries
+
+func (response GetAdminWebhookDeliveries200JSONResponse) VisitGetAdminWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminWebhookDeliveries401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdminWebhookDeliveries401JSONResponse) VisitGetAdminWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminWebhookDeliveries403JSONResponse Error
+
+func (response GetAdminWebhookDeliveries403JSONResponse) VisitGetAdminWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminWebhookDeliveries404JSONResponse Error
+
+func (response GetAdminWebhookDeliveries404JSONResponse) VisitGetAdminWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminWebhookDeliveries422JSONResponse Error
+
+func (response GetAdminWebhookDeliveries422JSONResponse) VisitGetAdminWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminWebhookDeliveriesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAdminWebhookDeliveriesdefaultJSONResponse) VisitGetAdminWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendAdminWebhookDeliveryRequestObject struct {
+	WebhookId  WebhookID `json:"webhook_id"`
+	DeliveryId int64     `json:"delivery_id"`
+}
+
+type ResendAdminWebhookDeliveryResponseObject interface {
+	VisitResendAdminWebhookDeliveryResponse(w http.ResponseWriter) error
+}
+
+type ResendAdminWebhookDelivery202JSONResponse WebhookDelivery
+
+func (response ResendAdminWebhookDelivery202JSONResponse) VisitResendAdminWebhookDeliveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendAdminWebhookDelivery401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ResendAdminWebhookDelivery401JSONResponse) VisitResendAdminWebhookDeliveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendAdminWebhookDelivery403JSONResponse Error
+
+func (response ResendAdminWebhookDelivery403JSONResponse) VisitResendAdminWebhookDeliveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendAdminWebhookDelivery404JSONResponse Error
+
+func (response ResendAdminWebhookDelivery404JSONResponse) VisitResendAdminWebhookDeliveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendAdminWebhookDelivery409JSONResponse Error
+
+func (response ResendAdminWebhookDelivery409JSONResponse) VisitResendAdminWebhookDeliveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendAdminWebhookDeliverydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ResendAdminWebhookDeliverydefaultJSONResponse) VisitResendAdminWebhookDeliveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseAdminWebhookRequestObject struct {
+	WebhookId WebhookID `json:"webhook_id"`
+}
+
+type PauseAdminWebhookResponseObject interface {
+	VisitPauseAdminWebhookResponse(w http.ResponseWriter) error
+}
+
+type PauseAdminWebhook200JSONResponse Webhook
+
+func (response PauseAdminWebhook200JSONResponse) VisitPauseAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseAdminWebhook401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PauseAdminWebhook401JSONResponse) VisitPauseAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseAdminWebhook403JSONResponse Error
+
+func (response PauseAdminWebhook403JSONResponse) VisitPauseAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseAdminWebhook404JSONResponse Error
+
+func (response PauseAdminWebhook404JSONResponse) VisitPauseAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseAdminWebhookdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PauseAdminWebhookdefaultJSONResponse) VisitPauseAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeAdminWebhookRequestObject struct {
+	WebhookId WebhookID `json:"webhook_id"`
+}
+
+type ResumeAdminWebhookResponseObject interface {
+	VisitResumeAdminWebhookResponse(w http.ResponseWriter) error
+}
+
+type ResumeAdminWebhook200JSONResponse Webhook
+
+func (response ResumeAdminWebhook200JSONResponse) VisitResumeAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeAdminWebhook401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ResumeAdminWebhook401JSONResponse) VisitResumeAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeAdminWebhook403JSONResponse Error
+
+func (response ResumeAdminWebhook403JSONResponse) VisitResumeAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeAdminWebhook404JSONResponse Error
+
+func (response ResumeAdminWebhook404JSONResponse) VisitResumeAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeAdminWebhookdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ResumeAdminWebhookdefaultJSONResponse) VisitResumeAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateAdminWebhookSecretRequestObject struct {
+	WebhookId WebhookID `json:"webhook_id"`
+}
+
+type RotateAdminWebhookSecretResponseObject interface {
+	VisitRotateAdminWebhookSecretResponse(w http.ResponseWriter) error
+}
+
+type RotateAdminWebhookSecret200JSONResponse WebhookSecret
+
+func (response RotateAdminWebhookSecret200JSONResponse) VisitRotateAdminWebhookSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateAdminWebhookSecret401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RotateAdminWebhookSecret401JSONResponse) VisitRotateAdminWebhookSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateAdminWebhookSecret403JSONResponse Error
+
+func (response RotateAdminWebhookSecret403JSONResponse) VisitRotateAdminWebhookSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateAdminWebhookSecret404JSONResponse Error
+
+func (response RotateAdminWebhookSecret404JSONResponse) VisitRotateAdminWebhookSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateAdminWebhookSecretdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RotateAdminWebhookSecretdefaultJSONResponse) VisitRotateAdminWebhookSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestAdminWebhookRequestObject struct {
+	WebhookId WebhookID `json:"webhook_id"`
+}
+
+type TestAdminWebhookResponseObject interface {
+	VisitTestAdminWebhookResponse(w http.ResponseWriter) error
+}
+
+type TestAdminWebhook202JSONResponse WebhookDelivery
+
+func (response TestAdminWebhook202JSONResponse) VisitTestAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestAdminWebhook401JSONResponse struct{ ErrorJSONResponse }
+
+func (response TestAdminWebhook401JSONResponse) VisitTestAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestAdminWebhook403JSONResponse Error
+
+func (response TestAdminWebhook403JSONResponse) VisitTestAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestAdminWebhook404JSONResponse Error
+
+func (response TestAdminWebhook404JSONResponse) VisitTestAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestAdminWebhook409JSONResponse Error
+
+func (response TestAdminWebhook409JSONResponse) VisitTestAdminWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestAdminWebhookdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response TestAdminWebhookdefaultJSONResponse) VisitTestAdminWebhookResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -24786,6 +26825,892 @@ func (response DeleteProjectTokendefaultJSONResponse) VisitDeleteProjectTokenRes
 	return err
 }
 
+type GetProjectWebhooksRequestObject struct {
+	Id ProjectID `json:"id"`
+}
+
+type GetProjectWebhooksResponseObject interface {
+	VisitGetProjectWebhooksResponse(w http.ResponseWriter) error
+}
+
+type GetProjectWebhooks200JSONResponse Webhooks
+
+func (response GetProjectWebhooks200JSONResponse) VisitGetProjectWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectWebhooks401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetProjectWebhooks401JSONResponse) VisitGetProjectWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectWebhooks403JSONResponse Error
+
+func (response GetProjectWebhooks403JSONResponse) VisitGetProjectWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectWebhooks404JSONResponse Error
+
+func (response GetProjectWebhooks404JSONResponse) VisitGetProjectWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectWebhooksdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetProjectWebhooksdefaultJSONResponse) VisitGetProjectWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostProjectWebhooksRequestObject struct {
+	Id   ProjectID `json:"id"`
+	Body *PostProjectWebhooksJSONRequestBody
+}
+
+type PostProjectWebhooksResponseObject interface {
+	VisitPostProjectWebhooksResponse(w http.ResponseWriter) error
+}
+
+type PostProjectWebhooks201JSONResponse WebhookCreated
+
+func (response PostProjectWebhooks201JSONResponse) VisitPostProjectWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostProjectWebhooks401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PostProjectWebhooks401JSONResponse) VisitPostProjectWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostProjectWebhooks403JSONResponse Error
+
+func (response PostProjectWebhooks403JSONResponse) VisitPostProjectWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostProjectWebhooks404JSONResponse Error
+
+func (response PostProjectWebhooks404JSONResponse) VisitPostProjectWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostProjectWebhooks422JSONResponse Error
+
+func (response PostProjectWebhooks422JSONResponse) VisitPostProjectWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostProjectWebhooksdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PostProjectWebhooksdefaultJSONResponse) VisitPostProjectWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteProjectWebhookRequestObject struct {
+	Id        ProjectID `json:"id"`
+	WebhookId WebhookID `json:"webhook_id"`
+}
+
+type DeleteProjectWebhookResponseObject interface {
+	VisitDeleteProjectWebhookResponse(w http.ResponseWriter) error
+}
+
+type DeleteProjectWebhook204Response struct {
+}
+
+func (response DeleteProjectWebhook204Response) VisitDeleteProjectWebhookResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteProjectWebhook401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteProjectWebhook401JSONResponse) VisitDeleteProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteProjectWebhook403JSONResponse Error
+
+func (response DeleteProjectWebhook403JSONResponse) VisitDeleteProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteProjectWebhook404JSONResponse Error
+
+func (response DeleteProjectWebhook404JSONResponse) VisitDeleteProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteProjectWebhookdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteProjectWebhookdefaultJSONResponse) VisitDeleteProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutProjectWebhookRequestObject struct {
+	Id        ProjectID `json:"id"`
+	WebhookId WebhookID `json:"webhook_id"`
+	Body      *PutProjectWebhookJSONRequestBody
+}
+
+type PutProjectWebhookResponseObject interface {
+	VisitPutProjectWebhookResponse(w http.ResponseWriter) error
+}
+
+type PutProjectWebhook200JSONResponse Webhook
+
+func (response PutProjectWebhook200JSONResponse) VisitPutProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutProjectWebhook401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PutProjectWebhook401JSONResponse) VisitPutProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutProjectWebhook403JSONResponse Error
+
+func (response PutProjectWebhook403JSONResponse) VisitPutProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutProjectWebhook404JSONResponse Error
+
+func (response PutProjectWebhook404JSONResponse) VisitPutProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutProjectWebhook422JSONResponse Error
+
+func (response PutProjectWebhook422JSONResponse) VisitPutProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutProjectWebhookdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PutProjectWebhookdefaultJSONResponse) VisitPutProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectWebhookDeliveriesRequestObject struct {
+	Id        ProjectID `json:"id"`
+	WebhookId WebhookID `json:"webhook_id"`
+	Params    GetProjectWebhookDeliveriesParams
+}
+
+type GetProjectWebhookDeliveriesResponseObject interface {
+	VisitGetProjectWebhookDeliveriesResponse(w http.ResponseWriter) error
+}
+
+type GetProjectWebhookDeliveries200JSONResponse WebhookDeliveries
+
+func (response GetProjectWebhookDeliveries200JSONResponse) VisitGetProjectWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectWebhookDeliveries401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetProjectWebhookDeliveries401JSONResponse) VisitGetProjectWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectWebhookDeliveries403JSONResponse Error
+
+func (response GetProjectWebhookDeliveries403JSONResponse) VisitGetProjectWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectWebhookDeliveries404JSONResponse Error
+
+func (response GetProjectWebhookDeliveries404JSONResponse) VisitGetProjectWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectWebhookDeliveries422JSONResponse Error
+
+func (response GetProjectWebhookDeliveries422JSONResponse) VisitGetProjectWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectWebhookDeliveriesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetProjectWebhookDeliveriesdefaultJSONResponse) VisitGetProjectWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendProjectWebhookDeliveryRequestObject struct {
+	Id         ProjectID `json:"id"`
+	WebhookId  WebhookID `json:"webhook_id"`
+	DeliveryId int64     `json:"delivery_id"`
+}
+
+type ResendProjectWebhookDeliveryResponseObject interface {
+	VisitResendProjectWebhookDeliveryResponse(w http.ResponseWriter) error
+}
+
+type ResendProjectWebhookDelivery202JSONResponse WebhookDelivery
+
+func (response ResendProjectWebhookDelivery202JSONResponse) VisitResendProjectWebhookDeliveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendProjectWebhookDelivery401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ResendProjectWebhookDelivery401JSONResponse) VisitResendProjectWebhookDeliveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendProjectWebhookDelivery403JSONResponse Error
+
+func (response ResendProjectWebhookDelivery403JSONResponse) VisitResendProjectWebhookDeliveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendProjectWebhookDelivery404JSONResponse Error
+
+func (response ResendProjectWebhookDelivery404JSONResponse) VisitResendProjectWebhookDeliveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendProjectWebhookDelivery409JSONResponse Error
+
+func (response ResendProjectWebhookDelivery409JSONResponse) VisitResendProjectWebhookDeliveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendProjectWebhookDeliverydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ResendProjectWebhookDeliverydefaultJSONResponse) VisitResendProjectWebhookDeliveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseProjectWebhookRequestObject struct {
+	Id        ProjectID `json:"id"`
+	WebhookId WebhookID `json:"webhook_id"`
+}
+
+type PauseProjectWebhookResponseObject interface {
+	VisitPauseProjectWebhookResponse(w http.ResponseWriter) error
+}
+
+type PauseProjectWebhook200JSONResponse Webhook
+
+func (response PauseProjectWebhook200JSONResponse) VisitPauseProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseProjectWebhook401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PauseProjectWebhook401JSONResponse) VisitPauseProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseProjectWebhook403JSONResponse Error
+
+func (response PauseProjectWebhook403JSONResponse) VisitPauseProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseProjectWebhook404JSONResponse Error
+
+func (response PauseProjectWebhook404JSONResponse) VisitPauseProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseProjectWebhookdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PauseProjectWebhookdefaultJSONResponse) VisitPauseProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeProjectWebhookRequestObject struct {
+	Id        ProjectID `json:"id"`
+	WebhookId WebhookID `json:"webhook_id"`
+}
+
+type ResumeProjectWebhookResponseObject interface {
+	VisitResumeProjectWebhookResponse(w http.ResponseWriter) error
+}
+
+type ResumeProjectWebhook200JSONResponse Webhook
+
+func (response ResumeProjectWebhook200JSONResponse) VisitResumeProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeProjectWebhook401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ResumeProjectWebhook401JSONResponse) VisitResumeProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeProjectWebhook403JSONResponse Error
+
+func (response ResumeProjectWebhook403JSONResponse) VisitResumeProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeProjectWebhook404JSONResponse Error
+
+func (response ResumeProjectWebhook404JSONResponse) VisitResumeProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeProjectWebhookdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ResumeProjectWebhookdefaultJSONResponse) VisitResumeProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateProjectWebhookSecretRequestObject struct {
+	Id        ProjectID `json:"id"`
+	WebhookId WebhookID `json:"webhook_id"`
+}
+
+type RotateProjectWebhookSecretResponseObject interface {
+	VisitRotateProjectWebhookSecretResponse(w http.ResponseWriter) error
+}
+
+type RotateProjectWebhookSecret200JSONResponse WebhookSecret
+
+func (response RotateProjectWebhookSecret200JSONResponse) VisitRotateProjectWebhookSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateProjectWebhookSecret401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RotateProjectWebhookSecret401JSONResponse) VisitRotateProjectWebhookSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateProjectWebhookSecret403JSONResponse Error
+
+func (response RotateProjectWebhookSecret403JSONResponse) VisitRotateProjectWebhookSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateProjectWebhookSecret404JSONResponse Error
+
+func (response RotateProjectWebhookSecret404JSONResponse) VisitRotateProjectWebhookSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateProjectWebhookSecretdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RotateProjectWebhookSecretdefaultJSONResponse) VisitRotateProjectWebhookSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestProjectWebhookRequestObject struct {
+	Id        ProjectID `json:"id"`
+	WebhookId WebhookID `json:"webhook_id"`
+}
+
+type TestProjectWebhookResponseObject interface {
+	VisitTestProjectWebhookResponse(w http.ResponseWriter) error
+}
+
+type TestProjectWebhook202JSONResponse WebhookDelivery
+
+func (response TestProjectWebhook202JSONResponse) VisitTestProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestProjectWebhook401JSONResponse struct{ ErrorJSONResponse }
+
+func (response TestProjectWebhook401JSONResponse) VisitTestProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestProjectWebhook403JSONResponse Error
+
+func (response TestProjectWebhook403JSONResponse) VisitTestProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestProjectWebhook404JSONResponse Error
+
+func (response TestProjectWebhook404JSONResponse) VisitTestProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestProjectWebhook409JSONResponse Error
+
+func (response TestProjectWebhook409JSONResponse) VisitTestProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestProjectWebhookdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response TestProjectWebhookdefaultJSONResponse) VisitTestProjectWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetServerTypesRequestObject struct {
 	Params GetServerTypesParams
 }
@@ -30284,6 +33209,36 @@ type StrictServerInterface interface {
 	// DeleteAdminUserTotp Turn off a user's two-factor and sign them out
 	// (DELETE /admin/users/{id}/totp)
 	DeleteAdminUserTotp(ctx context.Context, request DeleteAdminUserTotpRequestObject) (DeleteAdminUserTotpResponseObject, error)
+	// GetAdminWebhooks List the panel's webhooks
+	// (GET /admin/webhooks)
+	GetAdminWebhooks(ctx context.Context, request GetAdminWebhooksRequestObject) (GetAdminWebhooksResponseObject, error)
+	// PostAdminWebhooks Add a webhook; the signing secret is returned once
+	// (POST /admin/webhooks)
+	PostAdminWebhooks(ctx context.Context, request PostAdminWebhooksRequestObject) (PostAdminWebhooksResponseObject, error)
+	// DeleteAdminWebhook Delete a webhook and its deliveries
+	// (DELETE /admin/webhooks/{webhook_id})
+	DeleteAdminWebhook(ctx context.Context, request DeleteAdminWebhookRequestObject) (DeleteAdminWebhookResponseObject, error)
+	// PutAdminWebhook Change a webhook
+	// (PUT /admin/webhooks/{webhook_id})
+	PutAdminWebhook(ctx context.Context, request PutAdminWebhookRequestObject) (PutAdminWebhookResponseObject, error)
+	// GetAdminWebhookDeliveries List the deliveries of the last 30 days
+	// (GET /admin/webhooks/{webhook_id}/deliveries)
+	GetAdminWebhookDeliveries(ctx context.Context, request GetAdminWebhookDeliveriesRequestObject) (GetAdminWebhookDeliveriesResponseObject, error)
+	// ResendAdminWebhookDelivery Send a delivery again now
+	// (POST /admin/webhooks/{webhook_id}/deliveries/{delivery_id}/resend)
+	ResendAdminWebhookDelivery(ctx context.Context, request ResendAdminWebhookDeliveryRequestObject) (ResendAdminWebhookDeliveryResponseObject, error)
+	// PauseAdminWebhook Pause a webhook
+	// (POST /admin/webhooks/{webhook_id}/pause)
+	PauseAdminWebhook(ctx context.Context, request PauseAdminWebhookRequestObject) (PauseAdminWebhookResponseObject, error)
+	// ResumeAdminWebhook Resume a webhook
+	// (POST /admin/webhooks/{webhook_id}/resume)
+	ResumeAdminWebhook(ctx context.Context, request ResumeAdminWebhookRequestObject) (ResumeAdminWebhookResponseObject, error)
+	// RotateAdminWebhookSecret Replace the signing secret; the new one is returned once
+	// (POST /admin/webhooks/{webhook_id}/secret)
+	RotateAdminWebhookSecret(ctx context.Context, request RotateAdminWebhookSecretRequestObject) (RotateAdminWebhookSecretResponseObject, error)
+	// TestAdminWebhook Send a webhook.test event
+	// (POST /admin/webhooks/{webhook_id}/test)
+	TestAdminWebhook(ctx context.Context, request TestAdminWebhookRequestObject) (TestAdminWebhookResponseObject, error)
 	// PostAuthLogin Log in and set the session cookie
 	// (POST /auth/login)
 	PostAuthLogin(ctx context.Context, request PostAuthLoginRequestObject) (PostAuthLoginResponseObject, error)
@@ -30521,6 +33476,36 @@ type StrictServerInterface interface {
 	// DeleteProjectToken Revoke an API token
 	// (DELETE /projects/{id}/tokens/{token_id})
 	DeleteProjectToken(ctx context.Context, request DeleteProjectTokenRequestObject) (DeleteProjectTokenResponseObject, error)
+	// GetProjectWebhooks List a project's webhooks
+	// (GET /projects/{id}/webhooks)
+	GetProjectWebhooks(ctx context.Context, request GetProjectWebhooksRequestObject) (GetProjectWebhooksResponseObject, error)
+	// PostProjectWebhooks Add a webhook; the signing secret is returned once
+	// (POST /projects/{id}/webhooks)
+	PostProjectWebhooks(ctx context.Context, request PostProjectWebhooksRequestObject) (PostProjectWebhooksResponseObject, error)
+	// DeleteProjectWebhook Delete a webhook and its deliveries
+	// (DELETE /projects/{id}/webhooks/{webhook_id})
+	DeleteProjectWebhook(ctx context.Context, request DeleteProjectWebhookRequestObject) (DeleteProjectWebhookResponseObject, error)
+	// PutProjectWebhook Change a webhook
+	// (PUT /projects/{id}/webhooks/{webhook_id})
+	PutProjectWebhook(ctx context.Context, request PutProjectWebhookRequestObject) (PutProjectWebhookResponseObject, error)
+	// GetProjectWebhookDeliveries List the deliveries of the last 30 days
+	// (GET /projects/{id}/webhooks/{webhook_id}/deliveries)
+	GetProjectWebhookDeliveries(ctx context.Context, request GetProjectWebhookDeliveriesRequestObject) (GetProjectWebhookDeliveriesResponseObject, error)
+	// ResendProjectWebhookDelivery Send a delivery again now
+	// (POST /projects/{id}/webhooks/{webhook_id}/deliveries/{delivery_id}/resend)
+	ResendProjectWebhookDelivery(ctx context.Context, request ResendProjectWebhookDeliveryRequestObject) (ResendProjectWebhookDeliveryResponseObject, error)
+	// PauseProjectWebhook Pause a webhook
+	// (POST /projects/{id}/webhooks/{webhook_id}/pause)
+	PauseProjectWebhook(ctx context.Context, request PauseProjectWebhookRequestObject) (PauseProjectWebhookResponseObject, error)
+	// ResumeProjectWebhook Resume a webhook
+	// (POST /projects/{id}/webhooks/{webhook_id}/resume)
+	ResumeProjectWebhook(ctx context.Context, request ResumeProjectWebhookRequestObject) (ResumeProjectWebhookResponseObject, error)
+	// RotateProjectWebhookSecret Replace the signing secret; the new one is returned once
+	// (POST /projects/{id}/webhooks/{webhook_id}/secret)
+	RotateProjectWebhookSecret(ctx context.Context, request RotateProjectWebhookSecretRequestObject) (RotateProjectWebhookSecretResponseObject, error)
+	// TestProjectWebhook Send a webhook.test event
+	// (POST /projects/{id}/webhooks/{webhook_id}/test)
+	TestProjectWebhook(ctx context.Context, request TestProjectWebhookRequestObject) (TestProjectWebhookResponseObject, error)
 	// GetServerTypes List server types, deprecated ones included
 	// (GET /server_types)
 	GetServerTypes(ctx context.Context, request GetServerTypesRequestObject) (GetServerTypesResponseObject, error)
@@ -32385,6 +35370,278 @@ func (sh *strictHandler) DeleteAdminUserTotp(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteAdminUserTotpResponseObject); ok {
 		if err := validResponse.VisitDeleteAdminUserTotpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminWebhooks operation middleware
+func (sh *strictHandler) GetAdminWebhooks(w http.ResponseWriter, r *http.Request) {
+	var request GetAdminWebhooksRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminWebhooks(ctx, request.(GetAdminWebhooksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminWebhooks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminWebhooksResponseObject); ok {
+		if err := validResponse.VisitGetAdminWebhooksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminWebhooks operation middleware
+func (sh *strictHandler) PostAdminWebhooks(w http.ResponseWriter, r *http.Request) {
+	var request PostAdminWebhooksRequestObject
+
+	var body PostAdminWebhooksJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminWebhooks(ctx, request.(PostAdminWebhooksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminWebhooks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminWebhooksResponseObject); ok {
+		if err := validResponse.VisitPostAdminWebhooksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAdminWebhook operation middleware
+func (sh *strictHandler) DeleteAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID) {
+	var request DeleteAdminWebhookRequestObject
+
+	request.WebhookId = webhookId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminWebhook(ctx, request.(DeleteAdminWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminWebhookResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAdminWebhook operation middleware
+func (sh *strictHandler) PutAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID) {
+	var request PutAdminWebhookRequestObject
+
+	request.WebhookId = webhookId
+
+	var body PutAdminWebhookJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAdminWebhook(ctx, request.(PutAdminWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAdminWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAdminWebhookResponseObject); ok {
+		if err := validResponse.VisitPutAdminWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminWebhookDeliveries operation middleware
+func (sh *strictHandler) GetAdminWebhookDeliveries(w http.ResponseWriter, r *http.Request, webhookId WebhookID, params GetAdminWebhookDeliveriesParams) {
+	var request GetAdminWebhookDeliveriesRequestObject
+
+	request.WebhookId = webhookId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminWebhookDeliveries(ctx, request.(GetAdminWebhookDeliveriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminWebhookDeliveries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminWebhookDeliveriesResponseObject); ok {
+		if err := validResponse.VisitGetAdminWebhookDeliveriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResendAdminWebhookDelivery operation middleware
+func (sh *strictHandler) ResendAdminWebhookDelivery(w http.ResponseWriter, r *http.Request, webhookId WebhookID, deliveryId int64) {
+	var request ResendAdminWebhookDeliveryRequestObject
+
+	request.WebhookId = webhookId
+	request.DeliveryId = deliveryId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResendAdminWebhookDelivery(ctx, request.(ResendAdminWebhookDeliveryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResendAdminWebhookDelivery")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResendAdminWebhookDeliveryResponseObject); ok {
+		if err := validResponse.VisitResendAdminWebhookDeliveryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PauseAdminWebhook operation middleware
+func (sh *strictHandler) PauseAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID) {
+	var request PauseAdminWebhookRequestObject
+
+	request.WebhookId = webhookId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PauseAdminWebhook(ctx, request.(PauseAdminWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PauseAdminWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PauseAdminWebhookResponseObject); ok {
+		if err := validResponse.VisitPauseAdminWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResumeAdminWebhook operation middleware
+func (sh *strictHandler) ResumeAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID) {
+	var request ResumeAdminWebhookRequestObject
+
+	request.WebhookId = webhookId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResumeAdminWebhook(ctx, request.(ResumeAdminWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResumeAdminWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResumeAdminWebhookResponseObject); ok {
+		if err := validResponse.VisitResumeAdminWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RotateAdminWebhookSecret operation middleware
+func (sh *strictHandler) RotateAdminWebhookSecret(w http.ResponseWriter, r *http.Request, webhookId WebhookID) {
+	var request RotateAdminWebhookSecretRequestObject
+
+	request.WebhookId = webhookId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RotateAdminWebhookSecret(ctx, request.(RotateAdminWebhookSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RotateAdminWebhookSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RotateAdminWebhookSecretResponseObject); ok {
+		if err := validResponse.VisitRotateAdminWebhookSecretResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestAdminWebhook operation middleware
+func (sh *strictHandler) TestAdminWebhook(w http.ResponseWriter, r *http.Request, webhookId WebhookID) {
+	var request TestAdminWebhookRequestObject
+
+	request.WebhookId = webhookId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.TestAdminWebhook(ctx, request.(TestAdminWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestAdminWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestAdminWebhookResponseObject); ok {
+		if err := validResponse.VisitTestAdminWebhookResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -34640,6 +37897,290 @@ func (sh *strictHandler) DeleteProjectToken(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteProjectTokenResponseObject); ok {
 		if err := validResponse.VisitDeleteProjectTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProjectWebhooks operation middleware
+func (sh *strictHandler) GetProjectWebhooks(w http.ResponseWriter, r *http.Request, id ProjectID) {
+	var request GetProjectWebhooksRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetProjectWebhooks(ctx, request.(GetProjectWebhooksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProjectWebhooks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetProjectWebhooksResponseObject); ok {
+		if err := validResponse.VisitGetProjectWebhooksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostProjectWebhooks operation middleware
+func (sh *strictHandler) PostProjectWebhooks(w http.ResponseWriter, r *http.Request, id ProjectID) {
+	var request PostProjectWebhooksRequestObject
+
+	request.Id = id
+
+	var body PostProjectWebhooksJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostProjectWebhooks(ctx, request.(PostProjectWebhooksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostProjectWebhooks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostProjectWebhooksResponseObject); ok {
+		if err := validResponse.VisitPostProjectWebhooksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteProjectWebhook operation middleware
+func (sh *strictHandler) DeleteProjectWebhook(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID) {
+	var request DeleteProjectWebhookRequestObject
+
+	request.Id = id
+	request.WebhookId = webhookId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteProjectWebhook(ctx, request.(DeleteProjectWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteProjectWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteProjectWebhookResponseObject); ok {
+		if err := validResponse.VisitDeleteProjectWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutProjectWebhook operation middleware
+func (sh *strictHandler) PutProjectWebhook(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID) {
+	var request PutProjectWebhookRequestObject
+
+	request.Id = id
+	request.WebhookId = webhookId
+
+	var body PutProjectWebhookJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutProjectWebhook(ctx, request.(PutProjectWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutProjectWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutProjectWebhookResponseObject); ok {
+		if err := validResponse.VisitPutProjectWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProjectWebhookDeliveries operation middleware
+func (sh *strictHandler) GetProjectWebhookDeliveries(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID, params GetProjectWebhookDeliveriesParams) {
+	var request GetProjectWebhookDeliveriesRequestObject
+
+	request.Id = id
+	request.WebhookId = webhookId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetProjectWebhookDeliveries(ctx, request.(GetProjectWebhookDeliveriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProjectWebhookDeliveries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetProjectWebhookDeliveriesResponseObject); ok {
+		if err := validResponse.VisitGetProjectWebhookDeliveriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResendProjectWebhookDelivery operation middleware
+func (sh *strictHandler) ResendProjectWebhookDelivery(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID, deliveryId int64) {
+	var request ResendProjectWebhookDeliveryRequestObject
+
+	request.Id = id
+	request.WebhookId = webhookId
+	request.DeliveryId = deliveryId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResendProjectWebhookDelivery(ctx, request.(ResendProjectWebhookDeliveryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResendProjectWebhookDelivery")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResendProjectWebhookDeliveryResponseObject); ok {
+		if err := validResponse.VisitResendProjectWebhookDeliveryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PauseProjectWebhook operation middleware
+func (sh *strictHandler) PauseProjectWebhook(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID) {
+	var request PauseProjectWebhookRequestObject
+
+	request.Id = id
+	request.WebhookId = webhookId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PauseProjectWebhook(ctx, request.(PauseProjectWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PauseProjectWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PauseProjectWebhookResponseObject); ok {
+		if err := validResponse.VisitPauseProjectWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResumeProjectWebhook operation middleware
+func (sh *strictHandler) ResumeProjectWebhook(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID) {
+	var request ResumeProjectWebhookRequestObject
+
+	request.Id = id
+	request.WebhookId = webhookId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResumeProjectWebhook(ctx, request.(ResumeProjectWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResumeProjectWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResumeProjectWebhookResponseObject); ok {
+		if err := validResponse.VisitResumeProjectWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RotateProjectWebhookSecret operation middleware
+func (sh *strictHandler) RotateProjectWebhookSecret(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID) {
+	var request RotateProjectWebhookSecretRequestObject
+
+	request.Id = id
+	request.WebhookId = webhookId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RotateProjectWebhookSecret(ctx, request.(RotateProjectWebhookSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RotateProjectWebhookSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RotateProjectWebhookSecretResponseObject); ok {
+		if err := validResponse.VisitRotateProjectWebhookSecretResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestProjectWebhook operation middleware
+func (sh *strictHandler) TestProjectWebhook(w http.ResponseWriter, r *http.Request, id ProjectID, webhookId WebhookID) {
+	var request TestProjectWebhookRequestObject
+
+	request.Id = id
+	request.WebhookId = webhookId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.TestProjectWebhook(ctx, request.(TestProjectWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestProjectWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestProjectWebhookResponseObject); ok {
+		if err := validResponse.VisitTestProjectWebhookResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

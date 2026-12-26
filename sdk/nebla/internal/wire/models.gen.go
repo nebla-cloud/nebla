@@ -530,19 +530,118 @@ func (e AuditFormat) Valid() bool {
 
 // Defines values for AuditOutcome.
 const (
-	Failed    AuditOutcome = "failed"
-	Started   AuditOutcome = "started"
-	Succeeded AuditOutcome = "succeeded"
+	AuditOutcomeFailed    AuditOutcome = "failed"
+	AuditOutcomeStarted   AuditOutcome = "started"
+	AuditOutcomeSucceeded AuditOutcome = "succeeded"
 )
 
 // Valid indicates whether the value is a known member of the AuditOutcome enum.
 func (e AuditOutcome) Valid() bool {
 	switch e {
-	case Failed:
+	case AuditOutcomeFailed:
 		return true
-	case Started:
+	case AuditOutcomeStarted:
 		return true
-	case Succeeded:
+	case AuditOutcomeSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditTopic.
+const (
+	AuditTopicAPIToken           AuditTopic = "api_token"
+	AuditTopicAction             AuditTopic = "action"
+	AuditTopicAuditLog           AuditTopic = "audit_log"
+	AuditTopicBackup             AuditTopic = "backup"
+	AuditTopicEmailSettings      AuditTopic = "email_settings"
+	AuditTopicFirewall           AuditTopic = "firewall"
+	AuditTopicFloatingIP         AuditTopic = "floating_ip"
+	AuditTopicIPPool             AuditTopic = "ip_pool"
+	AuditTopicImage              AuditTopic = "image"
+	AuditTopicInvite             AuditTopic = "invite"
+	AuditTopicLocation           AuditTopic = "location"
+	AuditTopicLocationEnrollment AuditTopic = "location_enrollment"
+	AuditTopicMember             AuditTopic = "member"
+	AuditTopicNetwork            AuditTopic = "network"
+	AuditTopicNode               AuditTopic = "node"
+	AuditTopicOsTemplate         AuditTopic = "os_template"
+	AuditTopicPasskey            AuditTopic = "passkey"
+	AuditTopicPrimaryIP          AuditTopic = "primary_ip"
+	AuditTopicProject            AuditTopic = "project"
+	AuditTopicSSHKey             AuditTopic = "ssh_key"
+	AuditTopicServer             AuditTopic = "server"
+	AuditTopicServerType         AuditTopic = "server_type"
+	AuditTopicSession            AuditTopic = "session"
+	AuditTopicSettings           AuditTopic = "settings"
+	AuditTopicSnapshot           AuditTopic = "snapshot"
+	AuditTopicSsoSettings        AuditTopic = "sso_settings"
+	AuditTopicUser               AuditTopic = "user"
+	AuditTopicVolume             AuditTopic = "volume"
+	AuditTopicWebhook            AuditTopic = "webhook"
+)
+
+// Valid indicates whether the value is a known member of the AuditTopic enum.
+func (e AuditTopic) Valid() bool {
+	switch e {
+	case AuditTopicAPIToken:
+		return true
+	case AuditTopicAction:
+		return true
+	case AuditTopicAuditLog:
+		return true
+	case AuditTopicBackup:
+		return true
+	case AuditTopicEmailSettings:
+		return true
+	case AuditTopicFirewall:
+		return true
+	case AuditTopicFloatingIP:
+		return true
+	case AuditTopicIPPool:
+		return true
+	case AuditTopicImage:
+		return true
+	case AuditTopicInvite:
+		return true
+	case AuditTopicLocation:
+		return true
+	case AuditTopicLocationEnrollment:
+		return true
+	case AuditTopicMember:
+		return true
+	case AuditTopicNetwork:
+		return true
+	case AuditTopicNode:
+		return true
+	case AuditTopicOsTemplate:
+		return true
+	case AuditTopicPasskey:
+		return true
+	case AuditTopicPrimaryIP:
+		return true
+	case AuditTopicProject:
+		return true
+	case AuditTopicSSHKey:
+		return true
+	case AuditTopicServer:
+		return true
+	case AuditTopicServerType:
+		return true
+	case AuditTopicSession:
+		return true
+	case AuditTopicSettings:
+		return true
+	case AuditTopicSnapshot:
+		return true
+	case AuditTopicSsoSettings:
+		return true
+	case AuditTopicUser:
+		return true
+	case AuditTopicVolume:
+		return true
+	case AuditTopicWebhook:
 		return true
 	default:
 		return false
@@ -551,16 +650,16 @@ func (e AuditOutcome) Valid() bool {
 
 // Defines values for BackupKind.
 const (
-	Manual    BackupKind = "manual"
-	Scheduled BackupKind = "scheduled"
+	BackupKindManual    BackupKind = "manual"
+	BackupKindScheduled BackupKind = "scheduled"
 )
 
 // Valid indicates whether the value is a known member of the BackupKind enum.
 func (e BackupKind) Valid() bool {
 	switch e {
-	case Manual:
+	case BackupKindManual:
 		return true
-	case Scheduled:
+	case BackupKindScheduled:
 		return true
 	default:
 		return false
@@ -1179,6 +1278,99 @@ func (e VolumeStatus) Valid() bool {
 	}
 }
 
+// Defines values for WebhookPausedReason.
+const (
+	WebhookPausedReasonFailing WebhookPausedReason = "failing"
+	WebhookPausedReasonManual  WebhookPausedReason = "manual"
+)
+
+// Valid indicates whether the value is a known member of the WebhookPausedReason enum.
+func (e WebhookPausedReason) Valid() bool {
+	switch e {
+	case WebhookPausedReasonFailing:
+		return true
+	case WebhookPausedReasonManual:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WebhookStatus.
+const (
+	WebhookStatusActive WebhookStatus = "active"
+	WebhookStatusPaused WebhookStatus = "paused"
+)
+
+// Valid indicates whether the value is a known member of the WebhookStatus enum.
+func (e WebhookStatus) Valid() bool {
+	switch e {
+	case WebhookStatusActive:
+		return true
+	case WebhookStatusPaused:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WebhookDeliveryError.
+const (
+	AddressNotAllowed WebhookDeliveryError = "address_not_allowed"
+	BadStatus         WebhookDeliveryError = "bad_status"
+	ConnectionFailed  WebhookDeliveryError = "connection_failed"
+	Redirect          WebhookDeliveryError = "redirect"
+	SecretUnreadable  WebhookDeliveryError = "secret_unreadable"
+	TLSFailed         WebhookDeliveryError = "tls_failed"
+	Timeout           WebhookDeliveryError = "timeout"
+)
+
+// Valid indicates whether the value is a known member of the WebhookDeliveryError enum.
+func (e WebhookDeliveryError) Valid() bool {
+	switch e {
+	case AddressNotAllowed:
+		return true
+	case BadStatus:
+		return true
+	case ConnectionFailed:
+		return true
+	case Redirect:
+		return true
+	case SecretUnreadable:
+		return true
+	case TLSFailed:
+		return true
+	case Timeout:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WebhookDeliveryStatus.
+const (
+	WebhookDeliveryStatusCancelled WebhookDeliveryStatus = "cancelled"
+	WebhookDeliveryStatusDelivered WebhookDeliveryStatus = "delivered"
+	WebhookDeliveryStatusFailed    WebhookDeliveryStatus = "failed"
+	WebhookDeliveryStatusPending   WebhookDeliveryStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the WebhookDeliveryStatus enum.
+func (e WebhookDeliveryStatus) Valid() bool {
+	switch e {
+	case WebhookDeliveryStatusCancelled:
+		return true
+	case WebhookDeliveryStatusDelivered:
+		return true
+	case WebhookDeliveryStatusFailed:
+		return true
+	case WebhookDeliveryStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetHealthz200JSONResponseBodyStatus.
 const (
 	Ok GetHealthz200JSONResponseBodyStatus = "ok"
@@ -1528,6 +1720,9 @@ type AuditResource struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
 }
+
+// AuditTopic The part of an event name before the dot. A webhook that follows a topic gets every event in it.
+type AuditTopic string
 
 // Backup defines model for Backup.
 type Backup struct {
@@ -3082,6 +3277,89 @@ type VolumeUpdate struct {
 	Protection *ProtectionInput `json:"protection,omitempty"`
 }
 
+// Webhook defines model for Webhook.
+type Webhook struct {
+	CreatedAt    time.Time        `json:"created_at"`
+	ID           int64            `json:"id"`
+	LastDelivery *WebhookDelivery `json:"last_delivery"`
+	Name         string           `json:"name"`
+
+	// NeedsSecret The saved signing secret can't be read. Nothing is sent until it is replaced.
+	NeedsSecret bool `json:"needs_secret"`
+
+	// PausedReason failing means Nebla paused it after 3 days of failures.
+	PausedReason *WebhookPausedReason `json:"paused_reason"`
+	Status       WebhookStatus        `json:"status"`
+
+	// Topics Empty means every event
+	Topics []AuditTopic `json:"topics"`
+	URL    string       `json:"url"`
+}
+
+// WebhookPausedReason failing means Nebla paused it after 3 days of failures.
+type WebhookPausedReason string
+
+// WebhookStatus defines model for Webhook.Status.
+type WebhookStatus string
+
+// WebhookCreated defines model for WebhookCreated.
+type WebhookCreated struct {
+	Secret  string  `json:"secret"`
+	Webhook Webhook `json:"webhook"`
+}
+
+// WebhookDeliveries defines model for WebhookDeliveries.
+type WebhookDeliveries struct {
+	Deliveries []WebhookDelivery `json:"deliveries"`
+
+	// NextBefore Pass as before to get the next page. Null on the last one.
+	NextBefore *int64 `json:"next_before"`
+}
+
+// WebhookDelivery defines model for WebhookDelivery.
+type WebhookDelivery struct {
+	Attempts  int       `json:"attempts"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Error Why the last attempt failed
+	Error         *WebhookDeliveryError `json:"error"`
+	Event         string                `json:"event"`
+	ID            int64                 `json:"id"`
+	LastAttemptAt *time.Time            `json:"last_attempt_at"`
+
+	// NextAttemptAt Only while it is pending
+	NextAttemptAt *time.Time            `json:"next_attempt_at"`
+	ResponseCode  *int                  `json:"response_code"`
+	Status        WebhookDeliveryStatus `json:"status"`
+}
+
+// WebhookDeliveryError Why the last attempt failed
+type WebhookDeliveryError string
+
+// WebhookDeliveryStatus defines model for WebhookDelivery.Status.
+type WebhookDeliveryStatus string
+
+// WebhookInput defines model for WebhookInput.
+type WebhookInput struct {
+	Name string `json:"name"`
+
+	// Topics Empty means every event
+	Topics []AuditTopic `json:"topics"`
+
+	// URL A project's webhook needs https and a public address.
+	URL string `json:"url"`
+}
+
+// WebhookSecret defines model for WebhookSecret.
+type WebhookSecret struct {
+	Secret string `json:"secret"`
+}
+
+// Webhooks defines model for Webhooks.
+type Webhooks struct {
+	Webhooks []Webhook `json:"webhooks"`
+}
+
 // AuditByActorID defines model for AuditByActorID.
 type AuditByActorID = int64
 
@@ -3117,6 +3395,9 @@ type PerPage = int
 
 // ProjectID defines model for ProjectID.
 type ProjectID = int64
+
+// WebhookID defines model for WebhookID.
+type WebhookID = int64
 
 // ActionCreated defines model for ActionCreated.
 type ActionCreated struct {
@@ -3273,6 +3554,13 @@ type DeleteAdminUserParams struct {
 type PostAdminUserPasswordJSONBody struct {
 	Password       string `json:"password"`
 	RemovePasskeys bool   `json:"remove_passkeys"`
+}
+
+// GetAdminWebhookDeliveriesParams defines parameters for GetAdminWebhookDeliveries.
+type GetAdminWebhookDeliveriesParams struct {
+	// Before Only deliveries with a smaller id; pass next_before to get the next page
+	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // PostAuthLoginJSONBody defines parameters for PostAuthLogin.
@@ -3533,6 +3821,13 @@ type PostProjectTokensJSONBody struct {
 	Permission TokenPermission `json:"permission"`
 }
 
+// GetProjectWebhookDeliveriesParams defines parameters for GetProjectWebhookDeliveries.
+type GetProjectWebhookDeliveriesParams struct {
+	// Before Only deliveries with a smaller id; pass next_before to get the next page
+	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetServerTypesParams defines parameters for GetServerTypes.
 type GetServerTypesParams struct {
 	Page    *Page    `form:"page,omitempty" json:"page,omitempty"`
@@ -3736,6 +4031,12 @@ type PutAdminUserJSONRequestBody = AdminUserInput
 // PostAdminUserPasswordJSONRequestBody defines body for PostAdminUserPassword for application/json ContentType.
 type PostAdminUserPasswordJSONRequestBody PostAdminUserPasswordJSONBody
 
+// PostAdminWebhooksJSONRequestBody defines body for PostAdminWebhooks for application/json ContentType.
+type PostAdminWebhooksJSONRequestBody = WebhookInput
+
+// PutAdminWebhookJSONRequestBody defines body for PutAdminWebhook for application/json ContentType.
+type PutAdminWebhookJSONRequestBody = WebhookInput
+
 // PostAuthLoginJSONRequestBody defines body for PostAuthLogin for application/json ContentType.
 type PostAuthLoginJSONRequestBody PostAuthLoginJSONBody
 
@@ -3840,6 +4141,12 @@ type PutProjectMemberJSONRequestBody PutProjectMemberJSONBody
 
 // PostProjectTokensJSONRequestBody defines body for PostProjectTokens for application/json ContentType.
 type PostProjectTokensJSONRequestBody PostProjectTokensJSONBody
+
+// PostProjectWebhooksJSONRequestBody defines body for PostProjectWebhooks for application/json ContentType.
+type PostProjectWebhooksJSONRequestBody = WebhookInput
+
+// PutProjectWebhookJSONRequestBody defines body for PutProjectWebhook for application/json ContentType.
+type PutProjectWebhookJSONRequestBody = WebhookInput
 
 // PostServersJSONRequestBody defines body for PostServers for application/json ContentType.
 type PostServersJSONRequestBody = ServerInput

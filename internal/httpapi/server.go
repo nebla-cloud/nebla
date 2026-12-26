@@ -57,6 +57,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/sshkeys"
 	"github.com/nebla-cloud/nebla/internal/sso"
 	"github.com/nebla-cloud/nebla/internal/volumes"
+	"github.com/nebla-cloud/nebla/internal/webhooks"
 	"github.com/nebla-cloud/nebla/web"
 	"golang.org/x/time/rate"
 )
@@ -119,6 +120,7 @@ type server struct {
 	primaryIPs  *primaryips.Service
 	console     *console.Service
 	enroll      *enroll.Service
+	webhooks    *webhooks.Service
 	loginLimit  *ratelimit.Limiter
 	mailLimit   *ratelimit.Limiter
 	mailIPLimit *ratelimit.Limiter
@@ -241,6 +243,7 @@ func New(deps Deps) http.Handler {
 		networks:    nets,
 		primaryIPs:  newPrimaryIPs(deps, proj, log),
 		enroll:      deps.Enroll,
+		webhooks:    webhooks.New(webhooks.Options{Ent: deps.Ent, Box: box}),
 		mailIPLimit: ratelimit.New(rate.Every(10*time.Second), 10),
 		mailLimit:   ratelimit.New(rate.Every(time.Minute), 2),
 		resetLimit:  newResetLimiter(),

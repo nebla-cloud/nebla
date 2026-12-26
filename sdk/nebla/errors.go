@@ -126,6 +126,10 @@ const (
 	CodeVolumeServerMismatch       ErrorCode = "volume_server_mismatch"
 	CodeVolumeShrinkNotAllowed     ErrorCode = "volume_shrink_not_allowed"
 	CodeVolumesUnavailable         ErrorCode = "volumes_unavailable"
+	CodeWebhookLimit               ErrorCode = "webhook_limit"
+	CodeWebhookNotFound            ErrorCode = "webhook_not_found"
+	CodeWebhookPaused              ErrorCode = "webhook_paused"
+	CodeWebhookURLInvalid          ErrorCode = "webhook_url_invalid"
 	CodeUploadCancelled            ErrorCode = "upload_cancelled"
 	CodeUploadClosed               ErrorCode = "upload_closed"
 	CodeUploadFailed               ErrorCode = "upload_failed"
@@ -284,6 +288,10 @@ var (
 func KnownCodes() []ErrorCode {
 	return []ErrorCode{
 		CodeAgentDisabled,
+		CodeWebhookLimit,
+		CodeWebhookNotFound,
+		CodeWebhookPaused,
+		CodeWebhookURLInvalid,
 		CodeAgentForbidden,
 		CodeAgentUnavailable,
 		CodeUnsupportedOS,

@@ -140,6 +140,17 @@ var adminOps = map[string]bool{
 	"PostAdminLocationEnrollmentToken":  true,
 	"PostAdminLocationEnrollmentReport": true,
 	"PostAdminLocationEnrollmentFinish": true,
+
+	"GetAdminWebhooks":           true,
+	"PostAdminWebhooks":          true,
+	"PutAdminWebhook":            true,
+	"DeleteAdminWebhook":         true,
+	"PauseAdminWebhook":          true,
+	"ResumeAdminWebhook":         true,
+	"RotateAdminWebhookSecret":   true,
+	"TestAdminWebhook":           true,
+	"GetAdminWebhookDeliveries":  true,
+	"ResendAdminWebhookDelivery": true,
 }
 
 // UserFrom returns the authenticated user set by RequireUser or a session scope.

@@ -132,6 +132,20 @@ var auditedOps = map[string][]audit.Event{
 	"PostAdminIpPools":                  {audit.IPPoolCreate},
 	"PutAdminIpPool":                    {audit.IPPoolUpdate},
 	"DeleteAdminIpPool":                 {audit.IPPoolDelete},
+	"PostProjectWebhooks":               {audit.WebhookCreate},
+	"PutProjectWebhook":                 {audit.WebhookUpdate},
+	"DeleteProjectWebhook":              {audit.WebhookDelete},
+	"PauseProjectWebhook":               {audit.WebhookUpdate},
+	"ResumeProjectWebhook":              {audit.WebhookUpdate},
+	"RotateProjectWebhookSecret":        {audit.WebhookRotateSecret},
+	"TestProjectWebhook":                {audit.WebhookTest},
+	"PostAdminWebhooks":                 {audit.WebhookCreate},
+	"PutAdminWebhook":                   {audit.WebhookUpdate},
+	"DeleteAdminWebhook":                {audit.WebhookDelete},
+	"PauseAdminWebhook":                 {audit.WebhookUpdate},
+	"ResumeAdminWebhook":                {audit.WebhookUpdate},
+	"RotateAdminWebhookSecret":          {audit.WebhookRotateSecret},
+	"TestAdminWebhook":                  {audit.WebhookTest},
 }
 
 // auditExempt operations record nothing, for the reason given.
@@ -144,5 +158,7 @@ var auditExempt = map[string]string{
 	"PostAdminSettingsEmailTest":        "sends a test email and changes nothing",
 	"PostEnrollReport":                  "progress reported by the setup script",
 	"PostAdminLocationEnrollmentReport": "progress pasted from the setup script",
+	"ResendProjectWebhookDelivery":      "sends a recorded event again",
+	"ResendAdminWebhookDelivery":        "sends a recorded event again",
 	"PutSnapshotUpload":                 "one part of an upload; creating the snapshot is recorded",
 }
