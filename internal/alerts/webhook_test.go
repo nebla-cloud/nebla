@@ -20,7 +20,9 @@ import (
 	"encoding/json"
 	"flag"
 	"os"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/nebla-cloud/nebla/internal/alerts"
 	"github.com/nebla-cloud/nebla/internal/ent"
@@ -131,6 +133,54 @@ func TestAlertDeliveries(t *testing.T) {
 		require.Empty(t, e.open())
 		require.Len(t, e.sent(w), 2)
 	})
+	t.Run("an alert that is changed, paused or deleted", func(t *testing.T) {
+		e := newEnv(t)
+		svc := alerts.New(e.App.Ent, alerts.NewTargets(e.App.Ent, e.App.Catalog.ProxmoxFor))
+		w := e.hook(e.Project)
+		e.cpu(e.server(e.Project, "one", nil), 0.95)
+		input := alerts.Input{Name: "High CPU", Metric: alerts.ServerCPU, Limit: 90, ForMinutes: 5, Scope: "all", Remind: "never", Enabled: true}
+		changed, paused := input, input
+		changed.Limit, paused.Enabled = 99, false
+		update := func(in alerts.Input) func(int64) error {
+			return func(id int64) error { _, err := svc.Update(bg, e.Project, id, in); return err }
+		}
+		told := func() int {
+			n := 0
+			for _, d := range e.deliveries(w) {
+				if strings.HasPrefix(d.MessageID, "alr_") {
+					n++
+				}
+			}
+			return n
+		}
+		for i, end := range []func(int64) error{update(changed), update(paused), func(id int64) error { return svc.Delete(bg, e.Project, id) }} {
+			a := e.alert(nil)
+			e.run(6)
+			require.Equal(t, i+1, told())
+			require.NoError(t, end(a.ID))
+			e.run(6)
+			require.Empty(t, e.open())
+			require.Equal(t, i+1, told(), "it ended without a message")
+		}
+	})
+	t.Run("a Proxmox outage", func(t *testing.T) {
+		e := newEnv(t)
+		e.alert(nil)
+		w := e.hook(e.Project)
+		s := e.server(e.Project, "one", nil)
+		e.cpu(s, 0.95)
+		e.run(6)
+		e.App.PVE.SetDown(true)
+		for range 10 {
+			require.Error(t, e.c.Run(bg, e.Location))
+			e.now = e.now.Add(time.Minute)
+		}
+		require.Len(t, e.sent(w), 1)
+		e.App.PVE.SetDown(false)
+		e.cpu(s, 0.10)
+		e.run(6)
+		require.Len(t, e.sent(w), 2, "it recovers once Proxmox is back")
+	})
 }
 
 // golden compares a body, laid out for reading, with a file.
@@ -186,6 +236,15 @@ func TestAlertBody(t *testing.T) {
 		e.node("pve1", 0.95, 0.10)
 		e.run(6)
 		golden(t, "node.json", e.deliveries(w)[0].Body)
+	})
+	t.Run("a storage", func(t *testing.T) {
+		e := newEnv(t)
+		e.panelAlert(alerts.StorageFull, 85, 0, nil)
+		w := e.hook(0)
+		e.App.PVE.AddStorage("pve1", "ceph", []string{"images"}, true)
+		e.App.PVE.SetStorageUsage("ceph", 86, 100)
+		e.run(1)
+		golden(t, "storage.json", e.deliveries(w)[0].Body)
 	})
 }
 

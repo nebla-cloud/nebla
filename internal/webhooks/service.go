@@ -26,6 +26,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/nebla-cloud/nebla/internal/apierr"
@@ -150,7 +151,7 @@ func openSecret(box *crypto.Box, sealed []byte) ([]byte, error) {
 // check returns in as it is saved, or why it can't be.
 func (s *Service) check(ctx context.Context, projectID int64, in Input) (Input, error) {
 	in.Name = strings.TrimSpace(in.Name)
-	if in.Name == "" || len(in.Name) > 100 {
+	if in.Name == "" || utf8.RuneCountInString(in.Name) > 100 {
 		return in, invalid("name must be 1-100 characters")
 	}
 	known := audit.Topics()

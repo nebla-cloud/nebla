@@ -201,6 +201,8 @@ func TestAlertInput(t *testing.T) {
 		return out
 	}
 
+	long := strings.Repeat("名", 100) // characters count, not bytes
+	require.Equal(t, long, decodeJSON[apiAlert](t, e.App, e.C.Send("POST", "/v1/alerts", alertBody(map[string]any{"name": long})), 201).Name)
 	for name, bad := range map[string]map[string]any{
 		"no name":               {"name": "  "},
 		"long name":             {"name": string(make([]byte, 101))},

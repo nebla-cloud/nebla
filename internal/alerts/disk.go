@@ -20,6 +20,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -41,10 +42,13 @@ const (
 	agentsAtOnce = 4
 )
 
-// Fullest returns the filesystem with the highest use, passing over those that are read-only or temporary.
+// passedOver are the filesystems that are read-only, and so always full, or temporary. Windows calls a mounted CD CDFS or UDF.
+var passedOver = []string{"squashfs", "iso9660", "cdfs", "udf", "tmpfs", "devtmpfs", "overlay", "erofs"}
+
+// Fullest returns the filesystem with the highest use, leaving out those in passedOver.
 func Fullest(fs []pve.Filesystem) (percent float64, mount string, ok bool) {
 	for _, f := range fs {
-		if f.Total <= 0 || slices.Contains([]string{"squashfs", "iso9660", "udf", "tmpfs", "devtmpfs", "overlay", "erofs"}, f.Type) {
+		if f.Total <= 0 || slices.Contains(passedOver, strings.ToLower(f.Type)) {
 			continue
 		}
 		if p := float64(f.Used) / float64(f.Total) * 100; !ok || p > percent {

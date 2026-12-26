@@ -17,6 +17,7 @@ package alerts
 
 import (
 	"context"
+	"database/sql"
 	"slices"
 	"time"
 
@@ -97,6 +98,14 @@ func PeriodicJob() *river.PeriodicJob {
 func CleanupPeriodicJob() *river.PeriodicJob {
 	return river.NewPeriodicJob(river.PeriodicInterval(cleanupInterval),
 		func() (river.JobArgs, *river.InsertOpts) { return CleanupArgs{}, nil }, &river.PeriodicJobOpts{ID: KindCleanup, RunOnStart: true})
+}
+
+// ReleaseLost gives up the checks that were running when the panel was killed. They would keep new ones out until River
+// rescues them, over an hour later. Call it before the job runner starts.
+func ReleaseLost(ctx context.Context, sqlDB *sql.DB) error {
+	_, err := sqlDB.ExecContext(ctx, `UPDATE river_job SET state = 'discarded', finalized_at = now() WHERE state = 'running' AND kind IN ($1, $2, $3)`,
+		KindAll, KindLocation, KindDisks)
+	return err
 }
 
 // Register adds the alert workers.

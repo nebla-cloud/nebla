@@ -71,6 +71,8 @@ func TestStep(t *testing.T) {
 			join(triggered, every(11, 5, 50), every(19, 5, 50), one(24, 50, Recovered)), OK},
 		{"disk triggers at once and recovers 2 points under", disk,
 			join(one(0, 85, None), one(1, 86, Triggered), one(2, 84, None), one(3, 83.1, None), one(4, 83, Recovered)), OK},
+		{"a disk limit of 1 can be recovered from", Rule{Metric: StorageFull, Limit: 1},
+			join(one(0, 1.2, Triggered), one(1, 0.6, None), one(2, 0.5, Recovered)), OK},
 		{"disk has no gap rule", disk, join(one(0, 86, Triggered), one(60, 86, None), one(120, 80, Recovered)), OK},
 	}
 	for _, c := range cases {

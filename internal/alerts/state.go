@@ -24,8 +24,8 @@ const (
 	maxGap = 3 * time.Minute
 	// slack lets a check that runs slightly early still complete the time.
 	slack = 10 * time.Second
-	// fullMargin is how many points under the limit a disk or storage has to fall to recover.
-	fullMargin = 2
+	// fullMargin is how many points under the limit a disk or storage has to fall to recover, or half of a limit under 4.
+	fullMargin = 2.0
 )
 
 // Rule is the part of an alert that decides when it triggers.
@@ -70,7 +70,7 @@ func Step(r Rule, s State, value *float64, at time.Time) (State, Change) {
 
 	if s.Phase == Active {
 		if !r.Metric.Lasts() {
-			if *value > float64(r.Limit-fullMargin) {
+			if limit := float64(r.Limit); *value > limit-min(fullMargin, limit/2) {
 				return s, None
 			}
 			return State{Phase: OK, LastSeen: at, Value: *value}, Recovered

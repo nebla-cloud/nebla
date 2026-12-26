@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/alerts"
+	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/alert"
 	"github.com/nebla-cloud/nebla/internal/ent/alertincident"
@@ -453,6 +454,28 @@ func TestJob(t *testing.T) {
 	_, err = testutil.WorkJob(t, e.App.Pool, alerts.NewLocationWorker(e.c), alerts.LocationArgs{LocationID: e.Location})
 	require.NoError(t, err, "a failed check is logged; the next minute is the retry")
 	require.True(t, strings.HasPrefix(alerts.KindAll, "alerts_"))
+}
+
+// A panel killed during a check leaves its jobs running in the database, where they would keep new ones out.
+func TestReleaseLost(t *testing.T) {
+	e := newEnv(t)
+	for _, args := range []river.JobArgs{alerts.AllArgs{}, alerts.LocationArgs{LocationID: e.Location}, alerts.DisksArgs{LocationID: e.Location}} {
+		insert := func() bool {
+			var skipped bool
+			require.NoError(t, db.WithTx(bg, e.App.SQL, func(tx *sql.Tx, _ *ent.Client) error {
+				res, err := e.App.Jobs.InsertTx(bg, tx, args, nil)
+				skipped = err == nil && res.UniqueSkippedAsDuplicate
+				return err
+			}))
+			return !skipped
+		}
+		require.True(t, insert(), args.Kind())
+		_, err := e.App.SQL.ExecContext(bg, `UPDATE river_job SET state = 'running', attempt = 1, attempted_at = now() WHERE kind = $1`, args.Kind())
+		require.NoError(t, err)
+		require.False(t, insert(), args.Kind())
+		require.NoError(t, alerts.ReleaseLost(bg, e.App.SQL))
+		require.True(t, insert(), args.Kind())
+	}
 }
 
 // Checks run while the maintenance queue is full, so a hung location can't hold them up through the status sync.

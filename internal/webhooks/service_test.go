@@ -168,6 +168,8 @@ func TestInputRules(t *testing.T) {
 	w, _, err := e.Create(bg, 0, in("https://a.example.com", "user", "server", "user"))
 	require.NoError(t, err, "the panel's own topics are for panel webhooks")
 	require.Equal(t, []string{"user", "server"}, w.Topics)
+	_, _, err = e.Create(bg, e.a, webhooks.Input{Name: strings.Repeat("名", 100), URL: "https://a.example.com"})
+	require.NoError(t, err, "characters count, not bytes")
 }
 
 func TestSecretIsSealed(t *testing.T) {

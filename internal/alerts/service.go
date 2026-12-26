@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	entsql "entgo.io/ent/dialect/sql"
 
@@ -160,7 +161,7 @@ func (m Metric) known() bool {
 // check returns input as it is saved, or why it can't be. old is nil for a new alert.
 func check(ctx context.Context, tx *ent.Client, projectID int64, can options, input Input, old *ent.Alert) (Input, error) {
 	input.Name = strings.Join(strings.Fields(input.Name), " ")
-	if input.Name == "" || len(input.Name) > 100 {
+	if input.Name == "" || utf8.RuneCountInString(input.Name) > 100 {
 		return input, invalid("name must be 1-100 characters")
 	}
 	if !input.Metric.known() || input.Metric.Panel() != (projectID == 0) {

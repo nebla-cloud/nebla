@@ -253,6 +253,9 @@ func run() error {
 	if err := resumeIPs(ctx); err != nil {
 		log.Warn("resume IP changes", "err", err)
 	}
+	if err := alerts.ReleaseLost(ctx, sqlDB); err != nil {
+		return err
+	}
 	// River gets its own context so a signal stops it via Stop, not by cancelling Start's context.
 	if err := runner.Start(context.WithoutCancel(ctx)); err != nil {
 		bus.Close()

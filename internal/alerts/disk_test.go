@@ -52,6 +52,8 @@ func TestFullest(t *testing.T) {
 		"no size":     {[]pve.Filesystem{fsys("/x", "ext4", 0, 0)}, 0, ""},
 		"none at all": {nil, 0, ""},
 		"windows":     {[]pve.Filesystem{fsys(`C:\`, "NTFS", 90, 100)}, 90, `C:\`},
+		"windows with CDs": {[]pve.Filesystem{fsys(`C:\`, "NTFS", 40, 100), fsys(`D:\`, "CDFS", 9, 9), fsys(`E:\`, "UDF", 9, 9)},
+			40, `C:\`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			percent, mount, ok := alerts.Fullest(tc.in)
