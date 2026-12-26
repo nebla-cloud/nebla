@@ -41,6 +41,10 @@ func TestPreviewMessages(t *testing.T) {
 		AccessRemoved("hexy-lab"),
 		WebhookPaused(base+"/p/12/webhooks", "Deploy bot", "https://hooks.example.com"),
 	}
+	for _, kind := range []string{"triggered", "recovered", "reminder"} {
+		samples = append(samples, Alert(AlertMail{Kind: kind, Alert: "High CPU", What: "CPU", Limit: "90%", Lasting: "10 minutes", Noun: "server",
+			Project: "hexy-lab", Link: base + "/p/12/alerts", Lines: []AlertLine{{Name: "web-1", Value: "97%"}, {Name: "web-3", Value: "94.5%"}}, More: 3}))
+	}
 	for _, event := range []Event{PasswordChanged, PasswordReset, EmailChanged, TOTPEnabled, TOTPDisabled, TOTPReset, PasskeyAdded, PasskeyRemoved, PasskeysReset, SSOConnected, SSODisconnected} {
 		samples = append(samples, Security(event, when))
 	}

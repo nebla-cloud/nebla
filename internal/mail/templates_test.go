@@ -106,3 +106,37 @@ func TestResetLink(t *testing.T) {
 		}
 	}
 }
+
+func TestAlert(t *testing.T) {
+	a := AlertMail{Kind: "triggered", Alert: "High CPU", What: "CPU", Limit: "90%", Lasting: "10 minutes", Noun: "server", Project: "Production",
+		Link: "https://panel.test/p/1/alerts", Lines: []AlertLine{{Name: "web-<b>1</b>", Value: "97%"}}}
+	m := Alert(a)
+	require.Equal(t, "web-<b>1</b>: CPU above 90%", m.Subject)
+	require.Equal(t, "CPU has been above 90% for 10 minutes on web-<b>1</b> in Production.", m.Body)
+	html, plain, err := m.render()
+	require.NoError(t, err)
+	require.Contains(t, html, "web-&lt;b&gt;1&lt;/b&gt;")
+	require.NotContains(t, html, "<b>1</b>")
+	require.Contains(t, plain, "web-<b>1</b>: 97%")
+
+	a.Lines = []AlertLine{{Name: "web-1", Value: "97%"}, {Name: "web-3", Value: "94%", Detail: "/var"}}
+	require.Equal(t, "2 servers: CPU above 90%", Alert(a).Subject)
+	a.More = 5
+	m = Alert(a)
+	require.Equal(t, "7 servers: CPU above 90%", m.Subject)
+	html, plain, err = m.render()
+	require.NoError(t, err)
+	for _, part := range []string{html, plain} {
+		require.Contains(t, part, "and 5 more")
+		require.Contains(t, part, "94% on /var")
+		require.Contains(t, part, "High CPU")
+	}
+	a.Kind = "recovered"
+	require.Equal(t, "Recovered: 7 servers: CPU above 90%", Alert(a).Subject)
+	require.Equal(t, "CPU is back under 90% on 7 servers in Production.", Alert(a).Body)
+	a.Kind = "reminder"
+	require.Equal(t, "Still active: 7 servers: CPU above 90%", Alert(a).Subject)
+	require.Equal(t, "CPU is still above 90% on 7 servers in Production.", Alert(a).Body)
+	a.Kind, a.Lasting, a.Project = "triggered", "", ""
+	require.Equal(t, "CPU went above 90% on 7 servers.", Alert(a).Body)
+}

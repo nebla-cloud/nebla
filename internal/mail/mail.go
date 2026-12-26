@@ -134,6 +134,20 @@ func (s *SMTP) Send(ctx context.Context, to string, message Message) error {
 	return nil
 }
 
+// WithoutReply drops the mail server's own words from a Send error, because job errors are stored and logged, and a
+// server that refuses a message may quote it.
+func WithoutReply(err error) error {
+	var reply *textproto.Error
+	if errors.As(err, &reply) {
+		return fmt.Errorf("the mail server replied with code %d", reply.Code)
+	}
+	var malformed textproto.ProtocolError
+	if errors.As(err, &malformed) {
+		return errors.New("the mail server sent a malformed reply")
+	}
+	return err
+}
+
 // authError drops the mail server's own words, and doesn't wrap them either: a server may quote the AUTH command,
 // which carries the password, and callers log these errors or show them to admins.
 func authError(err error) error {

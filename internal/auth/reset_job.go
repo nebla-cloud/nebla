@@ -17,10 +17,8 @@ package auth
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
-	"net/textproto"
 	"slices"
 	"strings"
 	"time"
@@ -104,21 +102,11 @@ func (w *resetMailWorker) Work(ctx context.Context, job *river.Job[ResetMailArgs
 	return resetSendError(w.o.Mail.Send(ctx, to, mail.ResetLink(w.o.BaseURL+"/reset-password#token="+token)))
 }
 
-// resetSendError drops the mail server's own words: River stores and logs job errors, and a server that refuses a
-// message may quote the link in it.
 func resetSendError(err error) error {
 	if err == nil {
 		return nil
 	}
-	var reply *textproto.Error
-	if errors.As(err, &reply) {
-		return fmt.Errorf("send password reset mail: the mail server replied with code %d", reply.Code)
-	}
-	var malformed textproto.ProtocolError
-	if errors.As(err, &malformed) {
-		return errors.New("send password reset mail: the mail server sent a malformed reply")
-	}
-	return fmt.Errorf("send password reset mail: %w", err)
+	return fmt.Errorf("send password reset mail: %w", mail.WithoutReply(err))
 }
 
 // ResetCleanupArgs is the periodic job that deletes expired reset tokens.

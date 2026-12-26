@@ -30,6 +30,7 @@
 <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin-top:22px;padding:9px 16px;background:#f6f8fa;border-radius:10px;table-layout:fixed;font-size:14px;line-height:21px">
 {{range .Details}}<tr><td width="36%" style="color:#5b6470;padding:5px 0">{{.Label}}</td><td align="right" style="color:#262b33;font-weight:600;padding:5px 0;overflow-wrap:anywhere">{{.Value}}</td></tr>{{end}}
 </table>
+{{if .More}}<p style="margin:10px 16px 0;font-size:14px;line-height:21px;color:#5b6470">{{.More}}</p>{{end}}
 {{end}}
 {{if .Action}}
 <div style="margin-top:24px"><a class="action" href="{{.URL}}" style="display:inline-block;background:#15181d;color:#fff;border:solid #15181d;border-width:13px 22px;border-radius:9px;text-decoration:none;font-weight:600;font-size:15px;line-height:20px">{{.Action}}</a></div>

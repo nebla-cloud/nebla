@@ -17,6 +17,7 @@ package alerts_test
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"io"
 	"log/slog"
@@ -33,6 +34,8 @@ import (
 	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/nebla-cloud/nebla/internal/servers"
 	"github.com/nebla-cloud/nebla/internal/testutil"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/require"
 )
 
@@ -45,19 +48,26 @@ type env struct {
 	c   *alerts.Checker
 	now time.Time
 	mac int
+	// jobs is where the checker queues mail.
+	jobs alerts.Inserter
+}
+
+func (e *env) InsertTx(ctx context.Context, tx *sql.Tx, args river.JobArgs, opts *river.InsertOpts) (*rivertype.JobInsertResult, error) {
+	return e.jobs.InsertTx(ctx, tx, args, opts)
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	e := &env{ServerEnv: testutil.NewServerEnv(testutil.NewApp(t, testutil.QueueOnlyJobs(t))), t: t,
 		now: time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)}
+	e.jobs = e.App.Jobs
 	e.c = e.checker()
 	return e
 }
 
 func (e *env) checker() *alerts.Checker {
 	return alerts.NewChecker(alerts.CheckerOptions{SQL: e.App.SQL, Ent: e.App.Ent, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Proxmox: e.App.Catalog.ProxmoxFor, Now: func() time.Time { return e.now }})
+		Proxmox: e.App.Catalog.ProxmoxFor, Jobs: func() alerts.Inserter { return e }, Now: func() time.Time { return e.now }})
 }
 
 // server adds a running server of a project, with its VM in the fake.
@@ -362,7 +372,7 @@ func TestAlertChangedDuringCheck(t *testing.T) {
 	e.cpu(s, 0.95)
 	e.run(5)
 	e.c = alerts.NewChecker(alerts.CheckerOptions{SQL: e.App.SQL, Ent: e.App.Ent, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Now: func() time.Time { return e.now },
+		Now: func() time.Time { return e.now }, Jobs: func() alerts.Inserter { return e },
 		Proxmox: func(ctx context.Context, id int64) (pve.Client, error) {
 			require.NoError(t, e.App.Ent.Alert.UpdateOneID(a.ID).SetLimitValue(99).Exec(ctx))
 			return e.App.Catalog.ProxmoxFor(ctx, id)

@@ -161,3 +161,15 @@ func TestMetric(t *testing.T) {
 		}
 	}
 }
+
+func TestFormat(t *testing.T) {
+	for _, c := range []struct {
+		m    Metric
+		v    float64
+		want string
+	}{{ServerCPU, 97, "97%"}, {ServerCPU, 97.36, "97.4%"}, {ServerNetworkIn, 120.04, "120 Mbit/s"}, {ServerDiskRead, 5.5, "5.5 MB/s"}} {
+		if got := c.m.Format(c.v); got != c.want {
+			t.Errorf("%s %v: %q, want %q", c.m, c.v, got, c.want)
+		}
+	}
+}

@@ -41,6 +41,9 @@ const (
 	// QueueMaintenance runs periodic upkeep apart from user actions.
 	QueueMaintenance      = "maintenance"
 	MaxMaintenanceWorkers = 4
+	// QueueMail sends bulk email, so that a slow mail server can't hold up user actions.
+	QueueMail      = "mail"
+	MaxMailWorkers = 3
 	// RescueStuckJobsAfter must exceed every worker's Timeout; the longest is the 60 minute import_snapshot.
 	RescueStuckJobsAfter = 70 * time.Minute
 	// SoftStopTimeout is how long Stop lets jobs finish before cancelling their contexts.
@@ -104,7 +107,8 @@ func New(pool *pgxpool.Pool, sqlDB *sql.DB, workers *river.Workers, opts ...Opti
 		return nil, fmt.Errorf("river workers: %w", err)
 	}
 	cfg := &river.Config{
-		Queues:               map[string]river.QueueConfig{QueueDefault: {MaxWorkers: MaxWorkers}, QueueMaintenance: {MaxWorkers: MaxMaintenanceWorkers}},
+		Queues: map[string]river.QueueConfig{QueueDefault: {MaxWorkers: MaxWorkers}, QueueMaintenance: {MaxWorkers: MaxMaintenanceWorkers},
+			QueueMail: {MaxWorkers: MaxMailWorkers}},
 		Workers:              workers,
 		PeriodicJobs:         o.periodic,
 		Logger:               o.logger,

@@ -45,6 +45,7 @@ type CheckerOptions struct {
 	Ent     *ent.Client
 	Logger  *slog.Logger
 	Proxmox func(ctx context.Context, locationID int64) (pve.Client, error)
+	Jobs    func() Inserter  // where emails are queued
 	Now     func() time.Time // time.Now when nil
 }
 
@@ -83,8 +84,8 @@ func (c *Checker) Run(ctx context.Context, locationID int64) error {
 	}
 	usage, readErr := c.read(ctx, locationID)
 	at := c.o.Now()
-	err = db.WithTx(ctx, c.o.SQL, func(_ *sql.Tx, etx *ent.Client) error {
-		return c.save(ctx, etx, locationID, usage, at)
+	err = db.WithTx(ctx, c.o.SQL, func(tx *sql.Tx, etx *ent.Client) error {
+		return c.save(ctx, tx, etx, locationID, usage, at)
 	})
 	return errors.Join(readErr, err)
 }
@@ -198,7 +199,7 @@ func (c *Checker) serverTargets(ctx context.Context, etx *ent.Client, locationID
 
 // save applies the readings to every alert that covers the location. The alerts are read and locked here, after the
 // Proxmox call, so one changed in the meantime is checked with its new rule.
-func (c *Checker) save(ctx context.Context, etx *ent.Client, locationID int64, vms map[int]vmReading, at time.Time) error {
+func (c *Checker) save(ctx context.Context, tx *sql.Tx, etx *ent.Client, locationID int64, vms map[int]vmReading, at time.Time) error {
 	targets, err := c.serverTargets(ctx, etx, locationID, vms)
 	if err != nil {
 		return err
@@ -235,7 +236,11 @@ func (c *Checker) save(ctx context.Context, etx *ent.Client, locationID int64, v
 			c.o.Logger.Error("alert can't be checked", "alert_id", a.ID, "err", err)
 			continue
 		}
-		if err := c.checkAlert(ctx, etx, a, covers, byProject[*a.ProjectID], states[a.ID], locationID, at); err != nil {
+		n, err := checkAlert(ctx, etx, a, covers, byProject[*a.ProjectID], states[a.ID], locationID, at)
+		if err == nil && vms != nil { // nobody is reminded of what can't be confirmed
+			err = c.notify(ctx, tx, etx, a, n, at)
+		}
+		if err != nil {
 			return fmt.Errorf("alert %d: %w", a.ID, err)
 		}
 	}
@@ -266,8 +271,9 @@ func stateOf(row *ent.AlertState) State {
 }
 
 // checkAlert steps one alert over the targets of its project in this location. It consumes states.
-func (c *Checker) checkAlert(ctx context.Context, etx *ent.Client, a *ent.Alert, covers func(target) bool, targets []target,
-	states map[string]*ent.AlertState, locationID int64, at time.Time) error {
+func checkAlert(ctx context.Context, etx *ent.Client, a *ent.Alert, covers func(target) bool, targets []target,
+	states map[string]*ent.AlertState, locationID int64, at time.Time) (noteworthy, error) {
+	var out noteworthy
 	rule := ruleOf(a)
 	exists := map[string]bool{}
 	for _, t := range targets {
@@ -279,17 +285,27 @@ func (c *Checker) checkAlert(ctx context.Context, etx *ent.Client, a *ent.Alert,
 		delete(states, t.key)
 		if t.stopped {
 			if err := closeState(ctx, etx, row, alertincident.EndReasonStopped, at); err != nil {
-				return err
+				return out, err
 			}
 			continue
 		}
-		value := t.figures[rule.Metric]
-		if value == nil {
-			continue
+		value, change := t.figures[rule.Metric], None
+		if value != nil {
+			var next State
+			next, change = Step(rule, stateOf(row), value, at)
+			incident, err := saveStep(ctx, etx, a, t, locationID, row, next, change)
+			if err != nil {
+				return out, err
+			}
+			switch change {
+			case Triggered:
+				out.triggered = append(out.triggered, incident)
+			case Recovered:
+				out.recovered = append(out.recovered, incident)
+			}
 		}
-		next, change := Step(rule, stateOf(row), value, at)
-		if err := saveStep(ctx, etx, a, t, locationID, row, next, change); err != nil {
-			return err
+		if change == None && row != nil && row.IncidentID != nil {
+			out.active = append(out.active, *row.IncidentID)
 		}
 	}
 	for key, row := range states {
@@ -298,44 +314,46 @@ func (c *Checker) checkAlert(ctx context.Context, etx *ent.Client, a *ent.Alert,
 			why = alertincident.EndReasonNoLongerMatches
 		}
 		if err := closeState(ctx, etx, row, why, at); err != nil {
-			return err
+			return out, err
 		}
 	}
-	return nil
+	return out, nil
 }
 
-// saveStep stores the outcome of one step; row is nil when nothing was remembered.
-func saveStep(ctx context.Context, etx *ent.Client, a *ent.Alert, t target, locationID int64, row *ent.AlertState, next State, change Change) error {
+// saveStep stores the outcome of one step, and returns the incident it opened or ended. row is nil when nothing was remembered.
+func saveStep(ctx context.Context, etx *ent.Client, a *ent.Alert, t target, locationID int64, row *ent.AlertState, next State, change Change) (*ent.AlertIncident, error) {
+	var changed *ent.AlertIncident
 	if next.Phase == OK {
 		if row == nil {
-			return nil
+			return nil, nil
 		}
-		if row.IncidentID != nil {
-			if err := etx.AlertIncident.UpdateOneID(*row.IncidentID).SetValue(next.Value).SetEndedAt(next.LastSeen).
-				SetEndReason(alertincident.EndReasonRecovered).Exec(ctx); err != nil {
-				return err
+		if change == Recovered {
+			var err error
+			if changed, err = etx.AlertIncident.UpdateOneID(*row.IncidentID).SetValue(next.Value).SetEndedAt(next.LastSeen).
+				SetEndReason(alertincident.EndReasonRecovered).Save(ctx); err != nil {
+				return nil, err
 			}
 		}
-		return etx.AlertState.DeleteOne(row).Exec(ctx)
+		return changed, etx.AlertState.DeleteOne(row).Exec(ctx)
 	}
 	var incident *int64
 	switch {
 	case change == Triggered:
-		i, err := etx.AlertIncident.Create().SetAlertID(a.ID).SetNillableProjectID(a.ProjectID).SetAlertName(a.Name).SetMetric(a.Metric).
+		var err error
+		if changed, err = etx.AlertIncident.Create().SetAlertID(a.ID).SetNillableProjectID(a.ProjectID).SetAlertName(a.Name).SetMetric(a.Metric).
 			SetLimitValue(a.LimitValue).SetForMinutes(a.ForMinutes).SetTarget(t.key).SetTargetName(t.name).
-			SetValue(next.Value).SetPeak(next.Value).SetStartedAt(next.Since).SetLastNotifiedAt(next.LastSeen).Save(ctx)
-		if err != nil {
-			return err
+			SetValue(next.Value).SetPeak(next.Value).SetStartedAt(next.Since).SetLastNotifiedAt(next.LastSeen).Save(ctx); err != nil {
+			return nil, err
 		}
-		incident = &i.ID
+		incident = &changed.ID
 	case row != nil && row.IncidentID != nil:
 		incident = row.IncidentID
 		if _, err := etx.ExecContext(ctx, `UPDATE alert_incidents SET value = $1, peak = GREATEST(peak, $1) WHERE id = $2`, next.Value, *incident); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if row == nil {
-		return etx.AlertState.Create().SetAlertID(a.ID).SetTarget(t.key).SetLocationID(locationID).SetPhase(alertstate.Phase(next.Phase)).
+		return changed, etx.AlertState.Create().SetAlertID(a.ID).SetTarget(t.key).SetLocationID(locationID).SetPhase(alertstate.Phase(next.Phase)).
 			SetSince(next.Since).SetLastSeen(next.LastSeen).SetNillableUnderSince(next.UnderSince).SetValue(next.Value).
 			SetNillableIncidentID(incident).Exec(ctx)
 	}
@@ -346,7 +364,7 @@ func saveStep(ctx context.Context, etx *ent.Client, a *ent.Alert, t target, loca
 	} else {
 		u.SetUnderSince(*next.UnderSince)
 	}
-	return u.Exec(ctx)
+	return changed, u.Exec(ctx)
 }
 
 // closeState forgets a target, ending its incident for a reason nobody is emailed about.

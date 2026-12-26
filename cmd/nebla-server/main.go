@@ -158,7 +158,9 @@ func run() error {
 	auth.RegisterResetJobs(workers, auth.ResetJobOptions{Auth: accounts, Mail: mailSettings, BaseURL: cfg.BaseURL})
 	retention.Register(workers, client)
 	webhooks.RegisterCleanup(workers, client)
-	alerts.Register(workers, alerts.NewChecker(alerts.CheckerOptions{SQL: sqlDB, Ent: client, Logger: log, Proxmox: cat.ProxmoxFor}))
+	alerts.Register(workers, alerts.NewChecker(alerts.CheckerOptions{SQL: sqlDB, Ent: client, Logger: log, Proxmox: cat.ProxmoxFor,
+		Jobs: func() alerts.Inserter { return runner }}))
+	alerts.RegisterMail(workers, alerts.MailOptions{Ent: client, Mail: mailSettings, BaseURL: cfg.BaseURL, Logger: log})
 	runner, err = jobs.New(pool, sqlDB, workers, jobs.WithLogger(log),
 		jobs.WithPeriodicJobs(reconcile.PeriodicJob(), servers.UsagePeriodicJob(), volumes.UsagePeriodicJob(), snapshots.UsagePeriodicJob(), enroll.SweepPeriodicJob(),
 			auth.ChallengeCleanupPeriodicJob(), auth.ResetCleanupPeriodicJob(), retention.PeriodicJob(), webhooks.CleanupPeriodicJob(), alerts.PeriodicJob(), alerts.CleanupPeriodicJob(), backups.SchedulePeriodicJob(), backups.UsagePeriodicJob()))

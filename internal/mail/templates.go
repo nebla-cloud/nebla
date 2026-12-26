@@ -19,6 +19,7 @@ import (
 	"bytes"
 	_ "embed"
 	"html/template"
+	"strconv"
 	"strings"
 	text "text/template"
 )
@@ -34,7 +35,8 @@ var plainTemplate = text.Must(text.New("message").Parse(`{{.Title}}
 
 {{.Body}}
 {{range .Details}}
-{{.Label}}: {{.Value}}{{end}}
+{{.Label}}: {{.Value}}{{end}}{{if .More}}
+{{.More}}{{end}}
 {{if .Action}}
 {{.Action}}
 {{.URL}}
@@ -48,6 +50,7 @@ type detail struct{ Label, Value string }
 type Message struct {
 	Subject, Title, Body, Action, URL, Note string
 	Details                                 []detail
+	More                                    string // under the details
 }
 
 func (m Message) render() (string, string, error) {
@@ -161,6 +164,66 @@ func WebhookPaused(link, name, host string) Message {
 		Action:  "Open webhooks",
 		URL:     link,
 	}
+}
+
+// AlertLine is one server, node or storage in an alert email: "web-1", "97%" and maybe "/var".
+type AlertLine struct {
+	Name   string `json:"name"`
+	Value  string `json:"value"`
+	Detail string `json:"detail,omitempty"`
+}
+
+type AlertMail struct {
+	Kind                 string // "triggered", "recovered" or "reminder"
+	Alert, Project, Link string // Project is "" for the panel's own alerts
+	What, Limit          string // "CPU", "90%"
+	Lasting              string // "10 minutes", or "" when it triggers at once
+	Noun                 string // "server", "node" or "storage"
+	Lines                []AlertLine
+	More                 int // how many more there are than Lines
+}
+
+func Alert(a AlertMail) Message {
+	flat := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	count := len(a.Lines) + a.More
+	who := strconv.Itoa(count) + " " + a.Noun + "s"
+	if count == 1 {
+		who = flat(a.Lines[0].Name)
+	}
+	where := " on " + who
+	if a.Project != "" {
+		where += " in " + flat(a.Project)
+	}
+	m := Message{
+		Title:  a.What + " above " + a.Limit,
+		Action: "View alerts",
+		URL:    a.Link,
+		Note:   "You get this because you’re on the alert “" + flat(a.Alert) + "”.",
+	}
+	m.Subject = who + ": " + m.Title
+	switch {
+	case a.Kind == "recovered":
+		m.Subject, m.Title = "Recovered: "+m.Subject, "Recovered: "+m.Title
+		m.Body = a.What + " is back under " + a.Limit + where + "."
+	case a.Kind == "reminder":
+		m.Subject, m.Title = "Still active: "+m.Subject, "Still active: "+m.Title
+		m.Body = a.What + " is still above " + a.Limit + where + "."
+	case a.Lasting != "":
+		m.Body = a.What + " has been above " + a.Limit + " for " + a.Lasting + where + "."
+	default:
+		m.Body = a.What + " went above " + a.Limit + where + "."
+	}
+	for _, l := range a.Lines {
+		v := l.Value
+		if l.Detail != "" {
+			v += " on " + l.Detail
+		}
+		m.Details = append(m.Details, detail{l.Name, v})
+	}
+	if a.More > 0 {
+		m.More = "and " + strconv.Itoa(a.More) + " more"
+	}
+	return m
 }
 
 type Event struct{ Title, Body string }

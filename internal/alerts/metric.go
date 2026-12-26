@@ -16,6 +16,11 @@
 // Package alerts watches servers, nodes and storage, and tells people when one crosses a limit.
 package alerts
 
+import (
+	"math"
+	"strconv"
+)
+
 // Metric is what an alert watches.
 type Metric string
 
@@ -47,4 +52,47 @@ func (m Metric) Unit() string {
 		return "MB/s"
 	}
 	return "%"
+}
+
+// Format writes a value with its unit, to one decimal.
+func (m Metric) Format(v float64) string {
+	n := strconv.FormatFloat(math.Round(v*10)/10, 'f', -1, 64)
+	if m.Unit() == "%" {
+		return n + "%"
+	}
+	return n + " " + m.Unit()
+}
+
+// label names the metric in emails.
+func (m Metric) label() string {
+	switch m {
+	case ServerCPU, NodeCPU:
+		return "CPU"
+	case ServerMemory, NodeMemory:
+		return "Memory"
+	case ServerNetworkIn:
+		return "Incoming traffic"
+	case ServerNetworkOut:
+		return "Outgoing traffic"
+	case ServerDiskRead:
+		return "Disk read"
+	case ServerDiskWrite:
+		return "Disk write"
+	case ServerDiskFull:
+		return "Disk usage"
+	case StorageFull:
+		return "Storage usage"
+	}
+	return string(m)
+}
+
+// noun is what the metric measures.
+func (m Metric) noun() string {
+	switch m {
+	case NodeCPU, NodeMemory:
+		return "node"
+	case StorageFull:
+		return "storage"
+	}
+	return "server"
 }
