@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -85,6 +86,7 @@ const (
 	moveRescue     = "It is in rescue mode"
 	moveHA         = "Proxmox HA manages it"
 	moveSnapshot   = "It has a Proxmox snapshot and a local disk"
+	moveTPM        = "It has a TPM on this node's own storage"
 	moveNoRoom     = "No node has room"
 	moveGroupFull  = "Every node with room already has a server from its placement group"
 
@@ -176,8 +178,10 @@ type moveVM struct {
 	missing, offline, noRight bool
 	running, ha, snapshots    bool
 	lock, cpu                 string
-	bridges                   []string
-	disks                     []vmDisk
+	// nextCPU is the cpu setting of the next start, when a change is pending.
+	nextCPU string
+	bridges []string
+	disks   []vmDisk
 	// devices are the config keys that use hardware of the node.
 	devices []string
 }
@@ -187,7 +191,9 @@ type vmDisk struct {
 	// storage is "" for a physical disk.
 	storage      string
 	shared, boot bool
-	size         int64 // bytes; 0 when unknown
+	// firmware is the VM's own EFI disk or TPM state.
+	firmware bool
+	size     int64 // bytes; 0 when unknown
 }
 
 // readMoveVM reads row's VM; an error means nothing can be said about it right now.
@@ -232,7 +238,7 @@ func (s *Service) readMoveVM(ctx context.Context, site *moveSite, row *ent.Serve
 	if err != nil {
 		return nil, err
 	}
-	vm.lock, vm.cpu = cur["lock"], cur["cpu"]
+	vm.lock, vm.cpu, vm.nextCPU = cur["lock"], cur["cpu"], next["cpu"]
 	vm.addConfig(cur, here)
 	vm.addConfig(next, here)
 	snaps, err := site.pc.VMSnapshots(ctx, v.Node, vm.vmid)
@@ -293,7 +299,7 @@ func (vm *moveVM) addConfig(cfg map[string]string, here siteNode) {
 			}
 			d := vmDisk{key: k, volid: volid}
 			if sid, _, ok := strings.Cut(volid, ":"); ok && !strings.HasPrefix(volid, "/") {
-				d.storage, d.boot = sid, k == bootKey
+				d.storage, d.boot, d.firmware = sid, k == bootKey, (k == efiKey || k == tpmKey) && ownVolume(volid, vm.vmid)
 				d.shared = slices.ContainsFunc(here.storages, func(st pve.Storage) bool { return st.ID == sid && st.Shared })
 			}
 			d.size, _ = DiskBytes(val)
@@ -306,6 +312,17 @@ func (vm *moveVM) addConfig(cfg map[string]string, here siteNode) {
 	}
 	slices.Sort(vm.bridges)
 	slices.SortFunc(vm.disks, func(a, b vmDisk) int { return cmp.Or(cmp.Compare(a.key, b.key), cmp.Compare(a.volid, b.volid)) })
+}
+
+const (
+	efiKey = "efidisk0"
+	tpmKey = "tpmstate0"
+)
+
+// ownVolume reports whether volid is named after vmid, on block or file storage.
+func ownVolume(volid string, vmid int) bool {
+	_, name, _ := strings.Cut(volid, ":")
+	return strings.HasPrefix(path.Base(name), fmt.Sprintf("vm-%d-", vmid))
 }
 
 // firstOption is a config value's default option, which may be spelled out as key=.
@@ -340,15 +357,15 @@ func (vm *moveVM) bootDisk() (vmDisk, bool) {
 	return vm.disks[i], true
 }
 
-// newStorage is where the boot disk goes on node; "" means it stays on shared storage.
+// newStorage is where the local boot, EFI and TPM disks go on node; "" when there are none and nothing is copied.
 func (site *moveSite) newStorage(vm *moveVM, node string) string {
-	if boot, ok := vm.bootDisk(); !ok || boot.shared {
+	if !slices.ContainsFunc(vm.disks, func(d vmDisk) bool { return !d.shared && (d.boot || d.firmware) }) {
 		return ""
 	}
 	return site.disks.storage[node]
 }
 
-// diskGB is the room the boot disk needs on a target; 0 when it stays.
+// diskGB is the room the boot disk needs on a target; 0 when it stays. The EFI and TPM disks are too small to count.
 func (vm *moveVM) diskGB(row *ent.Server) int {
 	boot, ok := vm.bootDisk()
 	if !ok || boot.shared {
@@ -376,7 +393,7 @@ func (site *moveSite) target(vm *moveVM, n NodeLoad, req PlaceRequest) MoveTarge
 	override.AnyNode = true
 	why := override.reject(n)
 	if why == "" {
-		why = site.unfit(vm, n)
+		why = site.unfit(vm, n, req.DiskGB > 0)
 	}
 	if why != "" {
 		out.Reason = wording(why)
@@ -398,8 +415,8 @@ func (site *moveSite) target(vm *moveVM, n NodeLoad, req PlaceRequest) MoveTarge
 	return out
 }
 
-// unfit is why the node lacks something the VM needs, or "".
-func (site *moveSite) unfit(vm *moveVM, n NodeLoad) string {
+// unfit is why the node lacks something the VM needs, or ""; needRoom is whether its free disk space matters.
+func (site *moveSite) unfit(vm *moveVM, n NodeLoad, needRoom bool) string {
 	there, ok := site.nodes[n.Name]
 	if !ok || there.err != nil {
 		return targetUnchecked
@@ -410,16 +427,17 @@ func (site *moveSite) unfit(vm *moveVM, n NodeLoad) string {
 			need = append(need, d.storage)
 		}
 	}
-	to := site.newStorage(vm, n.Name)
-	if to != "" {
+	if to := site.newStorage(vm, n.Name); to != "" {
 		need = append(need, to)
 	}
+	// The seed ISO is written there again, now or at its next change.
+	need = append(need, site.loc.ISOStorage)
 	for _, id := range need {
 		if _, ok := there.storage(id); !ok {
 			return "no storage " + id
 		}
 	}
-	if to != "" && n.DiskFree == nil {
+	if needRoom && n.DiskFree == nil {
 		return targetUnchecked
 	}
 	for _, b := range vm.bridges {
@@ -427,11 +445,22 @@ func (site *moveSite) unfit(vm *moveVM, n NodeLoad) string {
 			return "no bridge " + b
 		}
 	}
+	if there.cpuErr != nil {
+		return ""
+	}
+	for _, setting := range []string{vm.cpu, vm.nextCPU} {
+		if f := cpuMissing(setting, there.cpu); f != "" {
+			return "its CPU lacks " + f
+		}
+	}
 	return ""
 }
 
 // noLive is why the running VM can't go to node without a restart, or "".
 func (site *moveSite) noLive(vm *moveVM, node string) string {
+	if slices.ContainsFunc(vm.disks, func(d vmDisk) bool { return d.key == tpmKey && !d.shared }) {
+		return moveTPM
+	}
 	for _, n := range []string{vm.node, node} {
 		if site.nodes[n].cpuErr != nil {
 			return "the CPU of " + n + " couldn't be read"
@@ -531,7 +560,7 @@ func moveBlocked(ctx context.Context, tx *ent.Client, site *moveSite, vm *moveVM
 		if i := slices.IndexFunc(vols, func(v *ent.Volume) bool { return vref.Matches(d.volid, v.Volid) }); i >= 0 {
 			return moveLocalVolume(vols[i]), nil
 		}
-		if !d.boot && (row.IsoVolid == nil || d.volid != *row.IsoVolid) {
+		if !d.boot && !d.firmware && (row.IsoVolid == nil || d.volid != *row.IsoVolid) {
 			unknown = cmp.Or(unknown, d.key)
 		}
 	}

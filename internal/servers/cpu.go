@@ -86,3 +86,18 @@ func cpuSetting(setting string) (typ string, added []string) {
 	}
 	return typ, added
 }
+
+// unlistedFlags are what Proxmox can add that cpuinfo doesn't show under that name, so nothing can be said about them.
+var unlistedFlags = strings.Fields("hv_tlbflush hv_evmcs nested_virt spec_ctrl virt_ssbd amd_ssbd amd_no_ssb")
+
+// cpuMissing is the first feature the cpu setting names, by level or +flag, that the CPU lacks; "" when it has them all.
+// Proxmox doesn't start a VM there.
+func cpuMissing(setting string, to pve.CPU) string {
+	typ, added := cpuSetting(setting)
+	for _, f := range append(slices.Clone(cpuLevels[typ]), added...) {
+		if !slices.Contains(to.Flags, f) && !slices.Contains(unlistedFlags, f) {
+			return f
+		}
+	}
+	return ""
+}

@@ -30,7 +30,7 @@ import (
 )
 
 var defaultCPU = pve.CPU{Vendor: "AuthenticAMD", Model: "AMD EPYC 7401P 24-Core Processor",
-	Flags: []string{"fpu", "vme", "de", "pse", "tsc", "msr", "pae", "mce"}}
+	Flags: strings.Fields("fpu vme de pse tsc msr pae mce pni ssse3 fma cx16 sse4_1 sse4_2 movbe popcnt aes xsave avx f16c lahf_lm abm bmi1 avx2 bmi2")}
 
 // FailMigrate ends the next migrate of vmid with exit, having cleaned up and released the lock.
 func (s *Server) FailMigrate(vmid int, exit string) {

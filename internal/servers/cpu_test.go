@@ -78,3 +78,31 @@ func TestCPUFits(t *testing.T) {
 		})
 	}
 }
+
+func TestCPUMissing(t *testing.T) {
+	v2 := strings.Fields("cx16 lahf_lm popcnt pni sse4_1 sse4_2 ssse3")
+	for _, tc := range []struct {
+		setting string
+		flags   []string
+		want    string
+	}{
+		{"x86-64-v2", v2, ""},
+		{"x86-64-v2-AES", v2, "aes"},
+		{"x86-64-v3", append(slices.Clone(v2), "aes", "avx"), "avx2"},
+		{"x86-64-v4", nil, "cx16"},
+		{"cputype=x86-64-v2,flags=+avx2;+aes", append(slices.Clone(v2), "aes"), "avx2"},
+		{"x86-64-v2,flags=-aes", v2, ""},
+		{"host", nil, ""},
+		{"host,flags=+pdpe1gb", nil, "pdpe1gb"},
+		{"EPYC", nil, ""},
+		{"kvm64,flags=+md-clear", nil, "md_clear"},
+		{"kvm64,flags=+md-clear", []string{"md_clear"}, ""},
+		{"", nil, ""},
+		// No CPU lists these, whether it has them or not.
+		{"kvm64,flags=+hv-tlbflush;+hv-evmcs;+nested-virt;+spec-ctrl;+virt-ssbd;+amd-ssbd;+amd-no-ssb", nil, ""},
+	} {
+		t.Run(tc.setting, func(t *testing.T) {
+			require.Equal(t, tc.want, servers.CPUMissing(tc.setting, pve.CPU{Flags: tc.flags}))
+		})
+	}
+}

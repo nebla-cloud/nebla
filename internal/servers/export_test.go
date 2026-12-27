@@ -148,6 +148,7 @@ var (
 	OpenMoves  = openMoves
 	TakenNodes = takenNodes
 	CPUFits    = cpuFits
+	CPUMissing = cpuMissing
 )
 
 // NodeLoads is what a placement in the location sees, by node; during runs between reading the disks and locking the nodes.

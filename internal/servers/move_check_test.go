@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/nebla-cloud/nebla/internal/ent"
@@ -286,6 +287,10 @@ func TestCheckMoveTargets(t *testing.T) {
 			m.server(func(u *ent.ServerUpdateOne) { u.SetIsoVolid("nfs:iso/a.iso") })
 			m.vm("ide2", "nfs:iso/a.iso,media=cdrom")
 		}, servers.MoveTarget{Reason: "no storage nfs"}, "no storage nfs"},
+		{"no ISO storage", func(_ *testing.T, m *moveEnv) { m.App.PVE.RemoveStorage("pve2", "local") },
+			servers.MoveTarget{Reason: "no storage local"}, "no storage local"},
+		{"inactive ISO storage", func(_ *testing.T, m *moveEnv) { m.App.PVE.SetStorageInactive("pve2", "local") },
+			servers.MoveTarget{Reason: "no storage local"}, "no storage local"},
 		{"storages unreadable", func(_ *testing.T, m *moveEnv) { m.App.PVE.FailNext("GET /nodes/pve2/storage", 500) },
 			servers.MoveTarget{Reason: "couldn't be checked"}, "couldn't be checked"},
 		{"bridges unreadable", func(_ *testing.T, m *moveEnv) { m.App.PVE.FailNext("GET /nodes/pve2/network", 500) },
@@ -354,10 +359,86 @@ func TestCheckMoveOtherCPU(t *testing.T) {
 	require.Empty(t, got.Pause)
 	require.False(t, got.Firewall, "it restarts anyway")
 
-	m.vm("cpu", "x86-64-v2-AES")
-	require.Contains(t, m.check(t).Reason, "the CPU has no cx16")
 	m.off()
 	require.Equal(t, servers.MoveOff, m.check(t).How)
+}
+
+func TestCheckMoveCPUWithoutNamedFeatures(t *testing.T) {
+	m := newMoveEnv(t)
+	m.App.PVE.SetCPU("pve2", pve.CPU{Vendor: "AuthenticAMD", Model: "old", Flags: strings.Fields("cx16 lahf_lm popcnt pni sse4_1 sse4_2 ssse3")})
+	want := func(reason string) {
+		t.Helper()
+		require.Equal(t, servers.MoveCheck{How: servers.MoveBlocked, Reason: reason,
+			Targets: []servers.MoveTarget{{Name: "pve2", How: servers.MoveBlocked, Reason: reason}}}, m.check(t))
+	}
+	want("its CPU lacks aes")
+	m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(false) })
+	want("its CPU lacks aes")
+	m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(true) })
+	m.off()
+	want("its CPU lacks aes")
+	m.vm("cpu", "kvm64,flags=+avx2")
+	want("its CPU lacks avx2")
+	m.vm("cpu", "kvm64")
+	require.Equal(t, servers.MoveOff, m.check(t).How)
+	m.App.PVE.SetVMStatus(m.vmid, "running")
+	require.Equal(t, servers.MoveRestart, m.check(t).How)
+	m.vm("cpu", "x86-64-v2")
+	require.Equal(t, servers.MoveLive, m.check(t).How)
+
+	// It would apply at the next start.
+	pc, err := m.App.Catalog.ProxmoxFor(context.Background(), m.Location)
+	require.NoError(t, err)
+	require.NoError(t, pc.SetConfig(context.Background(), "pve1", m.vmid, map[string]string{"cpu": "x86-64-v3"}))
+	want("its CPU lacks aes")
+}
+
+func TestCheckMoveUEFI(t *testing.T) {
+	own := func(m *moveEnv, storage string, n int) string {
+		return storage + ":vm-" + strconv.Itoa(m.vmid) + "-disk-" + strconv.Itoa(n) + ",size=4M"
+	}
+	const tpm = "It has a TPM on this node's own storage"
+	t.Run("EFI disk moves live", func(t *testing.T) {
+		m := newMoveEnv(t)
+		m.vm("efidisk0", own(m, "local-lvm", 1))
+		require.Equal(t, servers.MoveCheck{How: servers.MoveLive, Pause: "seconds", Node: "pve2", Targets: []servers.MoveTarget{liveTarget}}, m.check(t))
+	})
+	t.Run("beside a shared boot disk", func(t *testing.T) {
+		m := newMoveEnv(t)
+		m.sharedDisk()
+		m.vm("efidisk0", own(m, "local-lvm", 1))
+		localDisks(t, m.ServerEnv, 1, 0)
+		require.Equal(t, servers.MoveCheck{How: servers.MoveLive, Pause: "seconds", Node: "pve2", Targets: []servers.MoveTarget{liveTarget}}, m.check(t),
+			"it needs no room check")
+		m.App.PVE.RemoveStorage("pve2", "local-lvm")
+		require.Equal(t, "no storage local-lvm", m.check(t).Reason)
+	})
+	t.Run("on file storage", func(t *testing.T) {
+		m := newMoveEnv(t)
+		id := strconv.Itoa(m.vmid)
+		m.vm("efidisk0", "local:"+id+"/vm-"+id+"-disk-1.qcow2,size=4M")
+		require.Equal(t, servers.MoveLive, m.check(t).How)
+	})
+	t.Run("local TPM", func(t *testing.T) {
+		m := newMoveEnv(t)
+		m.sharedDisk()
+		m.firewall(t)
+		m.vm("tpmstate0", own(m, "local-lvm", 2))
+		require.Equal(t, servers.MoveCheck{How: servers.MoveRestart, Reason: tpm, Node: "pve2",
+			Targets: []servers.MoveTarget{{Name: "pve2", OK: true, How: servers.MoveRestart, Reason: tpm}}}, m.check(t))
+		m.off()
+		require.Equal(t, servers.MoveOff, m.check(t).How)
+	})
+	t.Run("shared TPM", func(t *testing.T) {
+		m := newMoveEnv(t)
+		m.vm("tpmstate0", own(m, "ceph", 2))
+		require.Equal(t, servers.MoveLive, m.check(t).How)
+	})
+	t.Run("another VM's", func(t *testing.T) {
+		m := newMoveEnv(t)
+		m.vm("efidisk0", "local-lvm:vm-1-disk-1,size=4M")
+		m.blocked(t, "It has a disk Nebla doesn't manage: efidisk0")
+	})
 }
 
 func TestCheckMoveUnreadableCPU(t *testing.T) {
