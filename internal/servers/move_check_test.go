@@ -257,10 +257,10 @@ func TestCheckMoveTargets(t *testing.T) {
 		}, servers.MoveTarget{Reason: "not enough disk"}, noRoom},
 		{"disabled", func(_ *testing.T, m *moveEnv) { m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(false) }) },
 			servers.MoveTarget{NeedsOverride: true, How: servers.MoveLive, Pause: "seconds", Reason: "switched off for new servers"},
-			"Every other node is switched off for new servers. An admin can still name pve2 with override"},
+			"Every other node is switched off for new servers. An admin can still choose pve2"},
 		{"memory limit", func(_ *testing.T, m *moveEnv) { m.node("pve2", func(u *ent.NodeUpdate) { u.SetMemoryLimitPercent(1) }) },
 			servers.MoveTarget{NeedsOverride: true, How: servers.MoveLive, Pause: "seconds", Reason: "over its memory limit"},
-			"Every other node is over its memory limit. An admin can still name pve2 with override"},
+			"Every other node is over its memory limit. An admin can still choose pve2"},
 		{"disabled and full", func(_ *testing.T, m *moveEnv) {
 			m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(false).SetMem(63 << 30) })
 		}, servers.MoveTarget{Reason: "not enough memory"}, noRoom},
@@ -594,6 +594,26 @@ func TestCheckMoveNotes(t *testing.T) {
 	}, m.check(t).Notes)
 }
 
+// Moving back to the node they lie on makes them restorable again.
+func TestCheckMoveNotesLeaveOutTheTargetsOwn(t *testing.T) {
+	ctx := context.Background()
+	m := newMoveEnv(t)
+	m.addPVE3()
+	m.App.PVE.AddStorage("pve2", "dump", []string{"backup"}, false)
+	m.App.Ent.Snapshot.Create().SetProjectID(m.Project).SetLocationID(m.Location).SetName("one").SetLabels(map[string]string{}).
+		SetServerID(m.id).SetSizeGB(1).SetNode("pve2").SetStatus(snapshot.StatusAvailable).ExecX(ctx)
+	m.App.Ent.Backup.Create().SetProjectID(m.Project).SetServerID(m.id).SetLocationID(m.Location).SetStorage("dump").SetNode("pve2").
+		SetKind(backup.KindManual).SetStatus(backup.StatusAvailable).SetInstanceGeneration(1).ExecX(ctx)
+
+	got := m.check(t)
+	require.Equal(t, "pve2", got.Targets[0].Name)
+	require.Empty(t, got.Targets[0].Notes)
+	require.Equal(t, []string{
+		"Its snapshot stays on pve2. It can't be restored to it while it is on another node.",
+		"Its backup stays on pve2. It can't be restored to it while it is on another node.",
+	}, got.Targets[1].Notes)
+}
+
 // An admin may pick another node than Nebla's, so each one says what the move to it would mean.
 func TestCheckMoveEveryTarget(t *testing.T) {
 	ctx := context.Background()
@@ -625,9 +645,9 @@ func TestCheckMoveEveryTarget(t *testing.T) {
 	require.Empty(t, got.Targets[1].Pause, "not a live move")
 
 	// "No node can take it" would be untrue while one can with override.
-	require.Equal(t, "Nebla chooses none of the nodes: pve2 switched off for new servers, pve3 not online. An admin can still name pve2 with override", got.Reason)
+	require.Equal(t, "Nebla chooses none of the nodes: pve2 switched off for new servers, pve3 not online. An admin can still choose pve2", got.Reason)
 	m.node("pve3", func(u *ent.NodeUpdate) { u.SetStatus("online").SetEnabled(false) })
-	require.Equal(t, "Every other node is switched off for new servers. An admin can still name pve2 or pve3 with override", m.check(t).Reason)
+	require.Equal(t, "Every other node is switched off for new servers. An admin can still choose pve2 or pve3", m.check(t).Reason)
 }
 
 func TestCheckMoveUnreadableServer(t *testing.T) {

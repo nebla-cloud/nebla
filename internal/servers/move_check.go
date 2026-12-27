@@ -714,7 +714,7 @@ func noTarget(targets []MoveTarget) string {
 		if same {
 			why = everyTarget(targets[0].Reason)
 		}
-		return why + ". An admin can still name " + strings.Join(override, " or ") + " with override"
+		return why + ". An admin can still choose " + strings.Join(override, " or ")
 	case full == len(targets):
 		return moveNoRoom
 	case full+group == len(targets):
@@ -747,41 +747,28 @@ func everyTarget(reason string) string {
 	return "No node can take it: " + reason
 }
 
-// moveNotes returns what won't follow the server to a node; "" is for when none is picked.
+// moveNotes returns what won't follow the server to a node; "" is for when none is picked. What lies on that node itself
+// can be restored there again, so it isn't named.
 func moveNotes(ctx context.Context, c *ent.Client, site *moveSite, row *ent.Server) (func(node string) []string, error) {
-	var out []string
-	add := func(kind string, on map[string]int) {
-		for _, n := range site.loc.Nodes {
-			switch on[n.Name] {
-			case 0:
-			case 1:
-				out = append(out, fmt.Sprintf("Its %s stays on %s. It can't be restored to it while it is on another node.", kind, n.Name))
-			default:
-				out = append(out, fmt.Sprintf("Its %d %ss stay on %s. They can't be restored to it while it is on another node.", on[n.Name], kind, n.Name))
-			}
-		}
-	}
 	snaps, err := c.Snapshot.Query().Where(snapshot.ServerID(row.ID), snapshot.NodeNEQ(""), snapshot.StatusEQ(snapshot.StatusAvailable)).
 		Select(snapshot.FieldNode).Strings(ctx)
 	if err != nil {
 		return nil, err
 	}
-	on := map[string]int{}
+	snapsOn := map[string]int{}
 	for _, n := range snaps {
-		on[n]++
+		snapsOn[n]++
 	}
-	add("snapshot", on)
 	backups, err := c.Backup.Query().Where(backup.ServerID(row.ID), backup.StatusEQ(backup.StatusAvailable)).All(ctx)
 	if err != nil {
 		return nil, err
 	}
-	on = map[string]int{}
+	backupsOn := map[string]int{}
 	for _, b := range backups {
 		if st, ok := site.nodes[b.Node].storage(b.Storage); ok && !st.Shared {
-			on[b.Node]++
+			backupsOn[b.Node]++
 		}
 	}
-	add("backup", on)
 	var templates []string
 	if row.ImageID != nil {
 		templates, err = c.ImageTemplate.Query().Where(imagetemplate.ImageID(*row.ImageID), imagetemplate.LocationID(row.LocationID)).
@@ -791,10 +778,24 @@ func moveNotes(ctx context.Context, c *ent.Client, site *moveSite, row *ent.Serv
 		}
 	}
 	return func(node string) []string {
-		// A template on shared storage has no node.
-		if node == "" || row.ImageID == nil || slices.Contains(templates, "") || slices.Contains(templates, node) {
-			return out
+		var out []string
+		add := func(kind string, on map[string]int) {
+			for _, n := range site.loc.Nodes {
+				switch {
+				case n.Name == node || on[n.Name] == 0:
+				case on[n.Name] == 1:
+					out = append(out, fmt.Sprintf("Its %s stays on %s. It can't be restored to it while it is on another node.", kind, n.Name))
+				default:
+					out = append(out, fmt.Sprintf("Its %d %ss stay on %s. They can't be restored to it while it is on another node.", on[n.Name], kind, n.Name))
+				}
+			}
 		}
-		return append(slices.Clip(out), fmt.Sprintf("Its image has no template on %s, so it can't be rebuilt there.", node))
+		add("snapshot", snapsOn)
+		add("backup", backupsOn)
+		// A template on shared storage has no node.
+		if node != "" && row.ImageID != nil && !slices.Contains(templates, "") && !slices.Contains(templates, node) {
+			out = append(out, fmt.Sprintf("Its image has no template on %s, so it can't be rebuilt there.", node))
+		}
+		return out
 	}, nil
 }

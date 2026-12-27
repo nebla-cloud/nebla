@@ -678,6 +678,12 @@ func (r *moveRun) taskUnread(ctx context.Context, unread error) error {
 	}
 	// Off its source, a running server's move has happened and only a lock delays it.
 	if r.vm.running && (r.vm.node != r.mv.Source || r.vm.lock() == "migrate") {
+		// An earlier read that found no lock may have left its mark, which would cut a later wait short.
+		if r.vm.lock() == "migrate" && r.mv.LockWaitSince != nil {
+			if err := r.save(ctx, r.mv.Update().ClearLockWaitSince()); err != nil {
+				return err
+			}
+		}
 		return unread
 	}
 	if r.vm.lock() != "migrate" {
@@ -761,7 +767,7 @@ func (r *moveRun) failed(ctx context.Context, why string) error {
 // left saves that the VM is on another node than its source, with the ISO to write there.
 func (r *moveRun) left(ctx context.Context, trouble string) error {
 	// A lock seen on the source says nothing about one here.
-	u := r.mv.Update().SetFailure("").ClearMigrateIdleSince()
+	u := r.mv.Update().SetFailure("").ClearMigrateIdleSince().ClearLockWaitSince()
 	if r.mv.IsoVolid == nil && r.row.IsoVolid != nil {
 		// It left before its drive was emptied.
 		shared, err := sharedVolume(ctx, r.pc, r.vm.node, *r.row.IsoVolid)

@@ -416,6 +416,30 @@ func TestMoveTaskCantBeRead(t *testing.T) {
 			r.landed(t, "pve2", "running")
 		})
 	}
+	// A failed read that found no lock left its mark, and then the lock shows or the server lands.
+	t.Run("the mark goes when the lock shows", func(t *testing.T) {
+		r := asked(t, false)
+		r.hideTask(http.StatusServiceUnavailable, 200)
+		r.lockWaited(time.Minute)
+		require.Equal(t, 5*time.Second, r.step(t))
+		require.Nil(t, r.row().LockWaitSince, "the next wait gets its full time")
+	})
+	t.Run("the mark goes when the server lands", func(t *testing.T) {
+		r := asked(t, false)
+		r.hideTask(http.StatusServiceUnavailable, 200)
+		r.lockWaited(time.Minute)
+		r.App.PVE.ReleaseTasks("qmigrate")
+		landed := false
+		servers.SetMoveAfterStep(r.w, func(n int) {
+			if n == servers.MoveMoved {
+				landed = true
+				require.Nil(t, r.row().LockWaitSince, "the next wait gets its full time")
+			}
+		})
+		r.finish(t)
+		require.True(t, landed)
+		r.landed(t, "pve2", "running")
+	})
 	// Right after a copy failed, one failed read mustn't lose what Proxmox says about it.
 	for _, status := range []int{http.StatusForbidden, http.StatusServiceUnavailable} {
 		t.Run(strconv.Itoa(status)+" for a moment after the copy failed", func(t *testing.T) {
