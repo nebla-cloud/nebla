@@ -16,6 +16,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, reactive } from 'vue'
 import { http } from 'msw'
+import { useToast } from '@nuxt/ui/composables/useToast'
 import type { AdminLocation } from '@/api/types'
 import { button, settle } from '@/features/volumes/testkit'
 import { mountApp, testRouter } from '@/test/mount'
@@ -33,6 +34,9 @@ let checked: number
 let sent: unknown[]
 let answers: (() => Response)[]
 let listed: number
+let nodeCount: number
+let ended: unknown
+let onPve2: NodeServer[]
 
 const target = (o: Partial<MoveTarget> = {}): MoveTarget => ({
   name: 'pve2',
@@ -98,7 +102,7 @@ const location = () =>
     private_networks: { state: 'not_set_up', zone: null, unusable: [], degraded: [] },
     placement_strategy: 'spread',
     pve: { url: 'https://pve:8006' },
-    nodes: [1, 2].map((n) => ({
+    nodes: [1, 2, 3].slice(0, nodeCount).map((n) => ({
       id: n,
       name: `pve${n}`,
       enabled: true,
@@ -123,6 +127,9 @@ beforeEach(() => {
   sent = []
   answers = []
   listed = 0
+  nodeCount = 2
+  ended = null
+  onPve2 = []
   server.use(
     http.get('*/v1/admin/locations', () => json(200, { locations: [location()] })),
     http.get('*/v1/admin/location_enrollments', () => json(200, { enrollments: [] })),
@@ -133,6 +140,15 @@ beforeEach(() => {
         meta: { pagination: { page: 1, per_page: 25, total_entries: servers.length } },
       })
     }),
+    http.get('*/v1/admin/locations/1/nodes/:node/servers', ({ request, params }) => {
+      const p = Number(new URL(request.url).searchParams.get('page'))
+      const all = params.node === '2' ? onPve2 : []
+      return json(200, {
+        servers: all.slice((p - 1) * 50, p * 50),
+        meta: { pagination: { page: p, per_page: 50, total_entries: all.length } },
+      })
+    }),
+    http.get('*/v1/admin/actions/9', () => json(200, ended)),
     http.get('*/v1/admin/servers/3/move', () => {
       const next = checks[Math.min(checked++, checks.length - 1)]!
       return json(200, next)
@@ -145,6 +161,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // Toasts outlive the page, and some stay until they are closed.
+  useToast().clear()
   unmount()
   document.body.innerHTML = ''
 })
@@ -222,6 +240,107 @@ describe('NodePage', () => {
     expect(text()).toContain('The last move failed')
     expect(text()).not.toContain('Moving to pve2')
     expect(moveButton().disabled).toBe(false)
+  })
+
+  describe('once a move has ended', { timeout: 15000 }, () => {
+    const action = (status: string, error: unknown = null) => ({
+      id: 9,
+      project_id: 7,
+      project_name: 'Shop',
+      command: 'move_server',
+      status,
+      progress: 100,
+      resources: [{ id: 3, type: 'server' }],
+      error,
+      started: '2026-12-27T08:00:00Z',
+      finished: '2026-12-27T08:01:00Z',
+    })
+    const failure = (code: string, detail: string) =>
+      action('error', { code, message: 'For members.', detail })
+    const follow = async () => {
+      servers = [row({ move: move() })]
+      await open()
+      expect(text()).toContain('Moving to pve2')
+    }
+    const says = (s: string) => vi.waitFor(() => expect(text()).toContain(s), { timeout: 8000 })
+
+    it('says that the server moved, although it left the list', async () => {
+      await follow()
+      ended = action('success')
+      servers = []
+      await says('web-3 moved to pve2')
+    })
+
+    it('says what is left to do, wherever the server is listed', async () => {
+      await follow()
+      ended = action('success')
+      servers = []
+      onPve2 = [
+        ...Array.from({ length: 50 }, (_, i) => row({ id: 100 + i, name: `other-${i}` })),
+        row({ move: move({ status: 'success', note: 'Its ISO is not attached yet.' }) }),
+      ]
+      await says('web-3 moved to pve2')
+      expect(text()).toContain('Its ISO is not attached yet.')
+    })
+
+    it('says when it moved but is off', async () => {
+      await follow()
+      ended = failure('move_not_started', "It couldn't be started: no memory")
+      servers = []
+      await says("web-3 moved but didn't start")
+      expect(text()).toContain("It couldn't be started: no memory")
+      expect(text()).not.toContain('For members.')
+    })
+
+    it('says once when it failed', async () => {
+      await follow()
+      ended = failure('move_failed', 'copy failed')
+      servers = [row({ move: move({ status: 'error', note: 'copy failed' }) })]
+      await says("web-3 wasn't moved")
+      await new Promise((r) => setTimeout(r, 2500))
+      expect(useToast().toasts.value).toHaveLength(1)
+    })
+
+    it('waits while the server is only on another page', async () => {
+      await follow()
+      ended = action('running')
+      servers = [row({ id: 4, name: 'web-4' })]
+      await says('web-4')
+      await new Promise((r) => setTimeout(r, 500))
+      expect(text()).not.toContain('web-3')
+      ended = action('success')
+      await says('web-3 moved to pve2')
+    })
+
+    it('asks again when the answer fails', async () => {
+      await follow()
+      let failures = 1
+      server.use(
+        http.get('*/v1/admin/actions/9', () =>
+          failures-- > 0 ? json(500, { error: { code: 'internal', message: 'no' } }) : undefined,
+        ),
+      )
+      ended = action('success')
+      servers = []
+      await says('web-3 moved to pve2')
+    })
+
+    it('says nothing about a move that had ended before', async () => {
+      servers = [row({ move: move({ status: 'error', note: 'copy failed' }) })]
+      ended = failure('move_failed', 'copy failed')
+      await open()
+      await new Promise((r) => setTimeout(r, 300))
+      expect(text()).not.toContain("web-3 wasn't moved")
+    })
+  })
+
+  it('does not ask for the permission where there is nowhere to move to', async () => {
+    moveOk = false
+    nodeCount = 1
+    await open()
+    expect(text()).toContain('web-3')
+    expect(text()).not.toContain('Moving servers needs one more permission')
+    expect(moveButton().disabled).toBe(true)
   })
 
   it('is linked from the location page by the node name', async () => {

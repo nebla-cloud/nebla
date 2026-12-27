@@ -33,6 +33,7 @@ import { usePageClamp } from '@/lib/usePageClamp'
 import MoveGrantAlert from './MoveGrantAlert.vue'
 import MoveServerModal from './MoveServerModal.vue'
 import { NODE_SERVERS_PER_PAGE, useNodeServers, type NodeServer } from './moveQueries'
+import { useMoveResults } from './moveResults'
 
 const route = useRoute()
 const router = useRouter()
@@ -46,6 +47,7 @@ const node = computed(() => location.value?.nodes.find((n) => n.id === nodeId.va
 const { data, isPending, error } = useNodeServers(locationId, nodeId, page)
 const servers = computed(() => data.value?.servers ?? [])
 const total = computed(() => data.value?.meta.pagination.total_entries ?? 0)
+useMoveResults(servers, locationId, locations)
 usePageClamp(
   page,
   computed(() => data.value?.servers.length),
@@ -95,7 +97,7 @@ const running = (s: NodeServer) => s.move?.status === 'running'
 
     <template v-else>
       <PageHeader :title="node.name" :description="`A node in ${location.name}.`" stack />
-      <MoveGrantAlert v-if="!location.move_ok" />
+      <MoveGrantAlert v-if="!location.move_ok && location.nodes.length >= 2" />
 
       <section class="flex flex-col gap-3">
         <h2 class="nb-h2 text-highlighted">Servers</h2>
