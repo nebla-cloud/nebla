@@ -65,6 +65,8 @@ type node struct {
 	hang     *storageHang
 	usage    *pve.NodeUsage // replaces cpu and memory in /cluster/resources
 	storages map[string]*storage
+	cpuInfo  *pve.CPU // nil reports defaultCPU
+	bridges  []string // nil lists vmbr0 and the node's VNets
 }
 
 type storage struct {
@@ -125,6 +127,7 @@ type task struct {
 	done  bool
 	kind  string
 	held  bool // stays running until ReleaseTasks, whatever its ready time
+	vmid  int
 }
 
 type failure struct {
@@ -205,6 +208,10 @@ type Server struct {
 	onRuleAdd    func(*pve.FirewallRule)
 	needDigest   bool
 	conflictDel  bool
+	// failMigrate, killMigrate and dropMigrate arm the next migrate of a VMID.
+	failMigrate map[int]string
+	killMigrate map[int]bool
+	dropMigrate map[int]bool
 	// shutdownTimeout is the timeout sent with each VMID's last shutdown or reboot.
 	shutdownTimeout map[int]string
 }
@@ -265,7 +272,7 @@ func (s *Server) AddStorage(nodeName, id string, content []string, shared bool) 
 
 // allPrivs is what the fake grants on a path without an explicit answer.
 var allPrivs = []string{"Sys.AccessNetwork", "Datastore.Allocate", "Datastore.AllocateSpace", "Datastore.AllocateTemplate", "Datastore.Audit",
-	"SDN.Audit", "Sys.Audit", "VM.Allocate", "VM.Audit", "VM.Backup", "VM.Config.Disk", "VM.GuestAgent.Unrestricted", "VM.Monitor"}
+	"SDN.Audit", "Sys.Audit", "VM.Allocate", "VM.Audit", "VM.Backup", "VM.Config.Disk", "VM.GuestAgent.Unrestricted", "VM.Migrate", "VM.Monitor"}
 
 // SetPermissions fixes the privileges the fake reports for path; nil restores the default (everything).
 func (s *Server) SetPermissions(path string, privs map[string]int) {
@@ -995,7 +1002,7 @@ func (s *Server) newTask(nodeName, kind string, vmid int, fail *failure, apply f
 	if fail != nil {
 		exit, apply = fmt.Sprintf("ERROR: injected failure (status %d)", fail.status), nil
 	}
-	s.tasks[upid] = &task{node: nodeName, exit: exit, ready: time.Now().Add(s.delay), apply: apply, kind: kind, held: s.holds[kind]}
+	s.tasks[upid] = &task{exit: exit, ready: time.Now().Add(s.delay), apply: apply, kind: kind, held: s.holds[kind], node: nodeName, vmid: vmid}
 	return upid
 }
 
@@ -1378,6 +1385,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 		}), nil
 	})
 	s.routesVzdump(mux, form, nodeFor)
+	s.routesMigrate(mux, form, nodeFor, vmFor)
 	s.handle(mux, "POST /nodes/{node}/qemu/{vmid}/template", true, func(r *http.Request, failed bool) (any, *apiErr) {
 		s.mu.Lock()
 		defer s.mu.Unlock()

@@ -184,6 +184,40 @@ type GuestRef struct {
 	Node, Kind string
 }
 
+// MigrateParams describes a move to another node.
+type MigrateParams struct {
+	Target         string
+	Online         bool
+	TargetStorage  string // "" keeps shared disks where they are and sends no with-local-disks
+	ConntrackState bool
+}
+
+// MigrateCheck is what Proxmox says before a move; it misses some things that abort one.
+type MigrateCheck struct {
+	LocalDisks     []LocalDisk
+	LocalResources []string
+	NotAllowed     string // why Proxmox refuses the target; "" when it doesn't
+}
+
+// LocalDisk is one volume on storage only the source node has.
+type LocalDisk struct {
+	Volid, Drive string
+	CDROM        bool
+	Size         int64 // bytes
+}
+
+// TaskState is one look at a task; Exit "OK" or "WARNINGS..." is success.
+type TaskState struct {
+	Running bool
+	Exit    string
+}
+
+// CPU is a node's processor.
+type CPU struct {
+	Vendor, Model string
+	Flags         []string
+}
+
 // IPFilterSetFor is the ipset Proxmox's ipfilter checks for the nic-th interface.
 func IPFilterSetFor(nic int) string { return "ipfilter-net" + strconv.Itoa(nic) }
 
@@ -206,6 +240,17 @@ type Client interface {
 	// ConvertToTemplate returns "" when Proxmox answers without a task.
 	ConvertToTemplate(ctx context.Context, node string, vmid int) (UPID, error)
 	WaitTask(ctx context.Context, node string, upid UPID) error
+	// TaskState looks at a task once, without waiting.
+	TaskState(ctx context.Context, node string, upid UPID) (TaskState, error)
+	Migrate(ctx context.Context, node string, vmid int, p MigrateParams) (UPID, error)
+	MigrateCheck(ctx context.Context, node string, vmid int, target string) (MigrateCheck, error)
+	// ActiveMigration finds the migrate task running for vmid on node.
+	ActiveMigration(ctx context.Context, node string, vmid int) (UPID, bool, error)
+	NodeCPU(ctx context.Context, node string) (CPU, error)
+	// Bridges lists the node's bridges, SDN VNets included.
+	Bridges(ctx context.Context, node string) ([]string, error)
+	// VMSnapshots lists snapshot names, without "current".
+	VMSnapshots(ctx context.Context, node string, vmid int) ([]string, error)
 	Config(ctx context.Context, node string, vmid int) (map[string]string, error)
 	// CurrentConfig is the config the running VM actually uses; pending changes are left out.
 	CurrentConfig(ctx context.Context, node string, vmid int) (map[string]string, error)

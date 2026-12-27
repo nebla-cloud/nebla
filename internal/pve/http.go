@@ -443,31 +443,39 @@ func (c *httpClient) task(ctx context.Context, method, path string, f url.Values
 	return UPID(up), nil
 }
 
-// WaitTask asks the node named in the task id, as only that one knows the task. It isn't always the
+// TaskState asks the node named in the task id, as only that one knows the task. It isn't always the
 // node a call was for: an upload's task runs on the node that took the request.
-func (c *httpClient) WaitTask(ctx context.Context, node string, upid UPID) error {
+func (c *httpClient) TaskState(ctx context.Context, node string, upid UPID) (TaskState, error) {
 	if p := strings.SplitN(string(upid), ":", 3); len(p) == 3 && p[0] == "UPID" && p[1] != "" {
 		node = p[1]
 	}
+	var st struct {
+		Status     string `json:"status"`
+		ExitStatus string `json:"exitstatus"`
+	}
 	path := "/nodes/" + url.PathEscape(node) + "/tasks/" + url.PathEscape(string(upid)) + "/status"
+	if err := c.do(ctx, http.MethodGet, path, nil, &st); err != nil {
+		return TaskState{}, err
+	}
+	return TaskState{Running: st.Status != "stopped", Exit: st.ExitStatus}, nil
+}
+
+func (c *httpClient) WaitTask(ctx context.Context, node string, upid UPID) error {
 	fails := 0
 	for {
-		var st struct {
-			Status     string `json:"status"`
-			ExitStatus string `json:"exitstatus"`
-		}
-		if err := c.do(ctx, http.MethodGet, path, nil, &st); err != nil {
+		st, err := c.TaskState(ctx, node, upid)
+		if err != nil {
 			if fails++; fails > maxPollErrors || !IsTransient(err) {
 				return err
 			}
 		} else {
 			fails = 0
-		}
-		if st.Status == "stopped" {
-			if st.ExitStatus == "OK" || strings.HasPrefix(st.ExitStatus, "WARNINGS") {
-				return nil
+			if !st.Running {
+				if st.Exit == "OK" || strings.HasPrefix(st.Exit, "WARNINGS") {
+					return nil
+				}
+				return &TaskError{UPID: upid, ExitStatus: st.Exit}
 			}
-			return &TaskError{UPID: upid, ExitStatus: st.ExitStatus}
 		}
 		select {
 		case <-ctx.Done():
@@ -1162,6 +1170,121 @@ func (c *httpClient) RRD(ctx context.Context, node string, vmid int, timeframe s
 	for i, r := range raw {
 		out[i] = RRDPoint{Time: int64(r.Time), CPU: r.CPU.v, Mem: r.Mem.v, MaxMem: r.MaxMem.v,
 			NetIn: r.NetIn.v, NetOut: r.NetOut.v, DiskRead: r.DiskRead.v, DiskWrite: r.DiskWrite.v}
+	}
+	return out, nil
+}
+
+func (c *httpClient) Migrate(ctx context.Context, node string, vmid int, p MigrateParams) (UPID, error) {
+	f := url.Values{"target": {p.Target}}
+	if p.Online {
+		f.Set("online", "1")
+	}
+	if p.TargetStorage != "" {
+		f.Set("with-local-disks", "1")
+		f.Set("targetstorage", p.TargetStorage)
+	}
+	if p.ConntrackState {
+		f.Set("with-conntrack-state", "1")
+	}
+	return c.task(ctx, http.MethodPost, vmPath(node, vmid)+"/migrate", f)
+}
+
+func (c *httpClient) MigrateCheck(ctx context.Context, node string, vmid int, target string) (MigrateCheck, error) {
+	var raw struct {
+		NotAllowed map[string]map[string]any `json:"not_allowed_nodes"`
+		LocalDisks []struct {
+			Volid string `json:"volid"`
+			Drive string `json:"drivename"`
+			CDROM num    `json:"cdrom"`
+			Size  num    `json:"size"`
+		} `json:"local_disks"`
+		LocalResources []string `json:"local_resources"`
+	}
+	if err := c.do(ctx, http.MethodGet, vmPath(node, vmid)+"/migrate", url.Values{"target": {target}}, &raw); err != nil {
+		return MigrateCheck{}, err
+	}
+	out := MigrateCheck{LocalResources: raw.LocalResources, NotAllowed: refusal(raw.NotAllowed[target])}
+	for _, d := range raw.LocalDisks {
+		out.LocalDisks = append(out.LocalDisks, LocalDisk{Volid: d.Volid, Drive: d.Drive, CDROM: d.CDROM != 0, Size: int64(d.Size)})
+	}
+	return out, nil
+}
+
+// refusal renders a not_allowed_nodes entry; an empty one allows the node.
+func refusal(why map[string]any) string {
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(why)) {
+		var vals []string
+		if list, ok := why[k].([]any); ok {
+			for _, v := range list {
+				vals = append(vals, anyString(v))
+			}
+		} else {
+			vals = []string{anyString(why[k])}
+		}
+		out = append(out, k+": "+strings.Join(vals, ", "))
+	}
+	return strings.Join(out, "; ")
+}
+
+func (c *httpClient) ActiveMigration(ctx context.Context, node string, vmid int) (UPID, bool, error) {
+	var raw []struct {
+		UPID string `json:"upid"`
+		Type string `json:"type"`
+	}
+	f := url.Values{"source": {"active"}, "vmid": {strconv.Itoa(vmid)}}
+	if err := c.do(ctx, http.MethodGet, "/nodes/"+url.PathEscape(node)+"/tasks", f, &raw); err != nil {
+		return "", false, err
+	}
+	for _, r := range raw {
+		if r.Type == "qmigrate" {
+			return UPID(r.UPID), true, nil
+		}
+	}
+	return "", false, nil
+}
+
+func (c *httpClient) NodeCPU(ctx context.Context, node string) (CPU, error) {
+	var raw struct {
+		Info struct {
+			Vendor string `json:"vendor"`
+			Model  string `json:"model"`
+			Flags  string `json:"flags"`
+		} `json:"cpuinfo"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/nodes/"+url.PathEscape(node)+"/status", nil, &raw); err != nil {
+		return CPU{}, err
+	}
+	return CPU{Vendor: raw.Info.Vendor, Model: raw.Info.Model, Flags: strings.Fields(raw.Info.Flags)}, nil
+}
+
+func (c *httpClient) Bridges(ctx context.Context, node string) ([]string, error) {
+	var raw []struct {
+		Iface string `json:"iface"`
+	}
+	f := url.Values{"type": {"any_bridge"}}
+	if err := c.do(ctx, http.MethodGet, "/nodes/"+url.PathEscape(node)+"/network", f, &raw); err != nil {
+		return nil, err
+	}
+	out := make([]string, len(raw))
+	for i, r := range raw {
+		out[i] = r.Iface
+	}
+	return out, nil
+}
+
+func (c *httpClient) VMSnapshots(ctx context.Context, node string, vmid int) ([]string, error) {
+	var raw []struct {
+		Name string `json:"name"`
+	}
+	if err := c.do(ctx, http.MethodGet, vmPath(node, vmid)+"/snapshot", nil, &raw); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, r := range raw {
+		if r.Name != "current" {
+			out = append(out, r.Name)
+		}
 	}
 	return out, nil
 }
