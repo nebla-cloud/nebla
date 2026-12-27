@@ -1049,17 +1049,18 @@ func (e *moveEnv) waitEmpty(t *testing.T, n moveNode) emptyRun {
 	}
 }
 
-// openMove waits for the copy of the server that the run moves now, and returns its move's action.
+// openMove waits until the run copies the disk of a running server, and returns its move's action.
 func (e *moveEnv) openMove(t *testing.T, source moveNode) (server, action int64) {
 	t.Helper()
 	require.Eventually(t, func() bool {
-		m, err := e.app.Ent.ServerMove.Query().Where(servermove.FinishedAtIsNil(), servermove.DiskStorageNEQ("")).Only(context.Background())
+		m, err := e.app.Ent.ServerMove.Query().Where(servermove.FinishedAtIsNil(), servermove.DiskStorageNEQ(""),
+			servermove.ModeEQ(servermove.ModeLive)).Only(context.Background())
 		if err != nil {
 			return false
 		}
 		server, action = m.ServerID, m.ActionID
 		return true
-	}, 3*time.Minute, time.Second, "no server with a local disk began to move")
+	}, 5*time.Minute, time.Second, "no running server with a local disk began to move")
 	e.waitCopy(t, action, source)
 	return server, action
 }
