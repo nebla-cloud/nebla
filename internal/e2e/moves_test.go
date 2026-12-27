@@ -300,12 +300,21 @@ type moveServer struct {
 	ip        string
 	privateIP string
 	instance  string
+	created   int64 // the action
 }
 
 // create builds a server on the first node and waits until its guest is up. network is "" for none.
 func (e *moveEnv) create(t *testing.T, network string) *moveServer {
 	t.Helper()
-	body := map[string]any{"name": fmt.Sprintf("nebla-move-%d", time.Now().Unix()), "server_type": "e2e-move", "image": "e2e-debian",
+	s := e.order(t, network)
+	e.ready(t, s, network)
+	return s
+}
+
+// order starts building a server; ready waits for it.
+func (e *moveEnv) order(t *testing.T, network string) *moveServer {
+	t.Helper()
+	body := map[string]any{"name": fmt.Sprintf("nebla-move-%d", time.Now().UnixMilli()), "server_type": "e2e-move", "image": "e2e-debian",
 		"location": "e2e", "ssh_keys": []string{"node"}, "user_data": moveUserData, "public_net": e.pubNet}
 	if network != "" {
 		body["networks"] = []map[string]string{{"network": network}}
@@ -317,14 +326,19 @@ func (e *moveEnv) create(t *testing.T, network string) *moveServer {
 		Action action `json:"action"`
 	}
 	call(t, e.app, e.c, http.MethodPost, "/v1/servers", body, http.StatusCreated, &made)
-	s := &moveServer{id: made.Server.ID}
+	s := &moveServer{id: made.Server.ID, created: made.Action.ID}
 	t.Cleanup(func() {
 		cleanupServer(t, e.app, e.c, s.id)
 		if left := taggedVMs(t, e.pc, s.id); len(left) > 0 {
 			t.Errorf("VMs left on the target: %+v", left)
 		}
 	})
-	waitAction(t, e.app, e.c, made.Action.ID)
+	return s
+}
+
+func (e *moveEnv) ready(t *testing.T, s *moveServer, network string) {
+	t.Helper()
+	waitAction(t, e.app, e.c, s.created)
 	waitStatus(t, e.app, e.c, s.id, "running")
 	vms := taggedVMs(t, e.pc, s.id)
 	require.Len(t, vms, 1)
@@ -341,7 +355,6 @@ func (e *moveEnv) create(t *testing.T, network string) *moveServer {
 	e.waitGuest(t, s)
 	s.instance = e.guest(t, s, "cat /var/lib/cloud/data/instance-id")
 	require.Equal(t, "1", e.guest(t, s, "wc -l < /var/log/e2e-first-boots"))
-	return s
 }
 
 func (e *moveEnv) tryGuest(s *moveServer, cmd string) (string, error) {
@@ -1065,9 +1078,13 @@ func TestEmptyNode(t *testing.T) {
 	e.enable(t, e.to, false)
 	local := e.tg.diskStorage
 	storage(shared)
-	onShared := e.create(t, "")
+	onShared := e.order(t, "")
+	waitAction(t, e.app, e.c, onShared.created)
 	storage(local)
-	live, off, walled, pinned := e.create(t, ""), e.create(t, ""), e.create(t, ""), e.create(t, "")
+	live, off, walled, pinned := e.order(t, ""), e.order(t, ""), e.order(t, ""), e.order(t, "")
+	for _, s := range []*moveServer{onShared, live, off, walled, pinned} {
+		e.ready(t, s, "")
+	}
 	e.power(t, off, "shutdown", "off")
 	e.firewall(t, walled)
 	var vc struct {
