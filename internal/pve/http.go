@@ -440,7 +440,12 @@ func (c *httpClient) task(ctx context.Context, method, path string, f url.Values
 	return UPID(up), nil
 }
 
+// WaitTask asks the node named in the task id, as only that one knows the task. It isn't always the
+// node a call was for: an upload's task runs on the node that took the request.
 func (c *httpClient) WaitTask(ctx context.Context, node string, upid UPID) error {
+	if p := strings.SplitN(string(upid), ":", 3); len(p) == 3 && p[0] == "UPID" && p[1] != "" {
+		node = p[1]
+	}
 	path := "/nodes/" + url.PathEscape(node) + "/tasks/" + url.PathEscape(string(upid)) + "/status"
 	fails := 0
 	for {
