@@ -28,6 +28,7 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/nebla-cloud/nebla/internal/pve/fake"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFakeAddToken(t *testing.T) {
@@ -938,5 +939,46 @@ func TestFakeImportUploadNeedsImportStorage(t *testing.T) {
 	err := c.UploadImport(context.Background(), "pve1", "local-lvm", "a.raw", strings.NewReader("x"), 1)
 	if err == nil || !strings.Contains(err.Error(), "does not support content type 'import'") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// Measured on Proxmox VE 9.3.1: a stopped VM is in prelaunch during its backup, and stays up if it is started then.
+func TestFakeBackupOfAStoppedVM(t *testing.T) {
+	ctx := context.Background()
+	for _, start := range []bool{false, true} {
+		s, c := backupEnv(t)
+		s.SetVMStatus(101, "stopped")
+		state := func() (listed, power, lock string) {
+			vms, err := c.VMs(ctx)
+			require.NoError(t, err)
+			i := slices.IndexFunc(vms, func(v pve.VM) bool { return v.VMID == 101 })
+			power, err = c.PowerState(ctx, "pve1", 101)
+			require.NoError(t, err)
+			cfg, err := c.CurrentConfig(ctx, "pve1", 101)
+			require.NoError(t, err)
+			return vms[i].Status, power, cfg["lock"]
+		}
+		want := func(status, wantLock string) {
+			t.Helper()
+			listed, power, lock := state()
+			require.Equal(t, []string{status, status, wantLock}, []string{listed, power, lock})
+		}
+		s.HoldTasks("vzdump")
+		_, err := c.Vzdump(ctx, "pve1", 101, "nebla-pbs", "")
+		require.NoError(t, err)
+		want("prelaunch", "backup")
+		raw, _, err := c.PowerAndHA(ctx, "pve1", 101)
+		require.NoError(t, err)
+		require.Equal(t, "running", raw)
+		after := "stopped"
+		if start {
+			up, err := c.Power(ctx, "pve1", 101, pve.PowerStart)
+			require.NoError(t, err)
+			require.NoError(t, c.WaitTask(ctx, "pve1", up))
+			want("running", "backup")
+			after = "running"
+		}
+		s.ReleaseTasks("vzdump")
+		want(after, "")
 	}
 }

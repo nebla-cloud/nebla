@@ -54,8 +54,11 @@ const (
 	// moveAskAgain is how long a request without an answer gets to show up as a task, counted from before it was sent.
 	moveAskAgain  = moveSendTimeout + 15*time.Second
 	moveWarnEvery = time.Minute
-	// moveLockLimit is how long other locks in Proxmox may keep a move from its last steps: three times what Nebla gives a
-	// backup of its own, as one scheduled in Proxmox may take longer.
+	// moveOffLockLimit is how long a lock may delay the migration of a server that Nebla shut down. Snapshots are done
+	// by then; for anything longer it is better to have the server back.
+	moveOffLockLimit = 5 * time.Minute
+	// moveLockLimit is how long locks may keep the server's start or its CD drive waiting in all: three times what Nebla
+	// gives a backup of its own, as one scheduled in Proxmox may take longer.
 	moveLockLimit = 6 * time.Hour
 	moveTries     = 3
 	moveLooks     = 5
@@ -117,18 +120,6 @@ type moveRun struct {
 	// fresh is set when this attempt saved asked_at and hasn't asked yet; conntrack is whether to hand over connections.
 	fresh, conntrack bool
 }
-
-// moveSeen is the VM as last seen.
-type moveSeen struct {
-	node    string
-	running bool
-	cfg     map[string]string
-}
-
-func (v moveSeen) lock() string { return v.cfg["lock"] }
-
-// errVMGone means no node has the VM any more.
-var errVMGone = errors.New("the VM no longer exists in Proxmox")
 
 func (w *MoveServerWorker) Work(ctx context.Context, job *river.Job[MoveServerArgs]) error {
 	// Held for the whole attempt, like a power job's: nothing else may start or stop the server meanwhile.
@@ -269,75 +260,6 @@ func (r *moveRun) pause(ctx context.Context) error {
 	}
 }
 
-// look finds the VM and reads it where it is. Proxmox may list a VM that just changed nodes on the old one or not at all,
-// so only what the node itself confirms counts. With gone set, a VM still on the source is looked at again as well.
-func (r *moveRun) look(ctx context.Context, gone bool) error {
-	if err := r.connect(ctx); err != nil {
-		return err
-	}
-	vmid, seen := *r.row.Vmid, false
-	for i := range moveLooks {
-		if i > 0 {
-			if err := r.pause(ctx); err != nil {
-				return err
-			}
-		}
-		v, err := OwnedVM(ctx, r.pc, r.row.ID, vmid)
-		if errors.Is(err, ErrMissing) {
-			continue
-		}
-		if err != nil {
-			return &stepError{"find vm", err}
-		}
-		if v.Status == "unknown" {
-			return transient("%s is not online", v.Node)
-		}
-		cfg, err := r.pc.CurrentConfig(ctx, v.Node, vmid)
-		if errors.Is(err, pve.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return &stepError{"read vm config", err}
-		}
-		power, _, err := r.pc.PowerAndHA(ctx, v.Node, vmid)
-		if errors.Is(err, pve.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return &stepError{"read vm power state", err}
-		}
-		r.vm, seen = moveSeen{v.Node, power == "running", cfg}, true
-		if !gone || v.Node != r.mv.Source {
-			return nil
-		}
-	}
-	if seen {
-		return nil
-	}
-	return r.confirmGone(ctx)
-}
-
-// confirmGone returns errVMGone once both nodes are online and neither has the VM.
-func (r *moveRun) confirmGone(ctx context.Context) error {
-	nodes, err := r.pc.Nodes(ctx)
-	if err != nil {
-		return &stepError{"list nodes", err}
-	}
-	for _, name := range []string{r.mv.Source, r.mv.Target} {
-		if !slices.ContainsFunc(nodes, func(n pve.Node) bool { return n.Name == name && n.Status == "online" }) {
-			return transient("vm %d isn't listed and %s is not online", *r.row.Vmid, name)
-		}
-		_, err := r.pc.CurrentConfig(ctx, name, *r.row.Vmid)
-		if err == nil {
-			return transient("vm %d isn't listed as this server's, but %s has it", *r.row.Vmid, name)
-		}
-		if !errors.Is(err, pve.ErrNotFound) {
-			return &stepError{"read vm config", err}
-		}
-	}
-	return errVMGone
-}
-
 // refused reports an answer that asking again won't change; anything else leaves open what Proxmox did.
 func refused(err error) bool {
 	var perm *permanentError
@@ -365,11 +287,8 @@ func (r *moveRun) before(ctx context.Context) error {
 	if r.vm.node != r.mv.Source {
 		return r.left(ctx, "")
 	}
-	if l := r.vm.lock(); l != "" {
-		if err := r.setWaiting(ctx, "Proxmox has locked its VM: "+l); err != nil {
-			return err
-		}
-		return river.JobSnooze(moveLockWait)
+	if err := r.unlocked(ctx); err != nil {
+		return err
 	}
 	if r.mv.Step < moveShutdown {
 		if err := r.shutdown(ctx); err != nil {
@@ -382,6 +301,28 @@ func (r *moveRun) before(ctx context.Context) error {
 		}
 	}
 	return r.prepare(ctx)
+}
+
+// unlocked snoozes while the VM is locked, as for a running action. A server that Nebla shut down doesn't wait long.
+func (r *moveRun) unlocked(ctx context.Context) error {
+	l := r.vm.lock()
+	if l == "" {
+		if r.mv.LockWaitSince == nil {
+			return nil
+		}
+		return r.save(ctx, r.mv.Update().ClearLockWaitSince())
+	}
+	why := "Proxmox has locked its VM: " + l
+	if r.mv.ShutdownSentAt == nil {
+		if err := r.setWaiting(ctx, why); err != nil {
+			return err
+		}
+		return river.JobSnooze(moveLockWait)
+	}
+	if _, err := r.heldUp(ctx, why, moveOffLockLimit); err != nil {
+		return err
+	}
+	return permanent("Proxmox kept its VM locked for over %s while the server was shut down: %s", moveOffLockLimit, l)
 }
 
 // shutdown asks the guest of a restart move to shut down; it never pulls the plug.
@@ -424,32 +365,12 @@ func (r *moveRun) shutdown(ctx context.Context) error {
 	return r.done(ctx, moveShutdown, r.mv.Update())
 }
 
-// waitPower waits up to limit for the VM to run or to be off, and reports whether it is.
-func (r *moveRun) waitPower(ctx context.Context, running bool, limit time.Duration) (bool, error) {
-	for deadline := time.Now().Add(limit); ; {
-		p, _, err := r.pc.PowerAndHA(ctx, r.vm.node, *r.row.Vmid)
-		if err != nil {
-			return false, &stepError{"read vm power state", err}
-		}
-		if r.vm.running = p == "running"; r.vm.running == running {
-			return true, nil
-		}
-		if time.Now().After(deadline) {
-			return false, nil
-		}
-		if err := r.pause(ctx); err != nil {
-			return false, err
-		}
-	}
-}
-
 // prepare saves that Proxmox is about to be asked.
 func (r *moveRun) prepare(ctx context.Context) error {
-	power, _, err := r.pc.PowerAndHA(ctx, r.vm.node, *r.row.Vmid)
+	err := r.readPower(ctx)
 	if err != nil {
-		return &stepError{"read vm power state", err}
+		return err
 	}
-	r.vm.running = power == "running"
 	if r.vm.running && r.mv.Mode != servermove.ModeLive {
 		return permanent("vm %d was started in Proxmox during the move", *r.row.Vmid)
 	}
@@ -580,15 +501,14 @@ func (r *moveRun) recover(ctx context.Context) error {
 		return r.landed(ctx, "")
 	case l == "migrate":
 		return r.failed(ctx, "The move stopped in Proxmox without an answer")
-	case l != "":
-		if err := r.setWaiting(ctx, "Proxmox has locked its VM: "+l); err != nil {
-			return err
-		}
-		return river.JobSnooze(moveLockWait)
-	case time.Since(*r.mv.AskedAt) < moveAskAgain:
+	case l == "" && time.Since(*r.mv.AskedAt) < moveAskAgain:
 		return river.JobSnooze(moveRetry)
 	}
-	if err := r.prepare(ctx); err != nil {
+	err = r.unlocked(ctx)
+	if err == nil {
+		err = r.prepare(ctx)
+	}
+	if err != nil {
 		if refused(err) {
 			return r.failed(ctx, err.Error())
 		}

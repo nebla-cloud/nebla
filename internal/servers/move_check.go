@@ -235,6 +235,13 @@ func (s *Service) readMoveVM(ctx context.Context, site *moveSite, row *ent.Serve
 		return nil, err
 	}
 	vm.running, vm.ha = power == "running", ha
+	if vm.running {
+		// It may only run for a backup.
+		if power, err = site.pc.PowerState(ctx, v.Node, vm.vmid); err != nil {
+			return nil, err
+		}
+		vm.running = power == "running"
+	}
 	cur, err := site.pc.CurrentConfig(ctx, v.Node, vm.vmid)
 	if err != nil {
 		return nil, err

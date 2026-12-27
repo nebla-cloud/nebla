@@ -96,9 +96,11 @@ type vm struct {
 	hidden  bool
 	managed int
 	// listAt hides the template flag from /cluster/resources until then.
-	listAt    time.Time
-	node      string
-	status    string
+	listAt time.Time
+	node   string
+	status string
+	// prelaunch is set while a backup runs the stopped VM without its guest.
+	prelaunch bool
 	config    map[string]string
 	firewall  map[string]string
 	ipsets    map[string][]string
@@ -575,12 +577,45 @@ func (s *Server) SetHAManaged(vmid int, managed bool) {
 	}
 }
 
+func (v *vm) qmpStatus() string {
+	if v.prelaunch {
+		return "prelaunch"
+	}
+	return v.status
+}
+
+// beginBackup locks v as vzdump does; a stopped VM is run without its guest meanwhile. Caller holds s.mu.
+func (v *vm) beginBackup() {
+	v.config["lock"], v.prelaunch = "backup", v.status != "running"
+}
+
+// endBackup unlocks v and stops it again, unless it was started meanwhile. Caller holds s.mu.
+func (v *vm) endBackup() {
+	delete(v.config, "lock")
+	v.prelaunch = false
+}
+
+// BeginBackup has something other than Nebla back up vmid until EndBackup.
+func (s *Server) BeginBackup(vmid int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sweep()
+	s.vms[vmid].beginBackup()
+}
+
+func (s *Server) EndBackup(vmid int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sweep()
+	s.vms[vmid].endBackup()
+}
+
 func (s *Server) SetVMStatus(vmid int, status string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sweep()
 	if v, ok := s.vms[vmid]; ok {
-		v.status = status
+		v.status, v.prelaunch = status, false
 	}
 }
 
@@ -1520,7 +1555,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 			}
 			u := v.usage
 			out = append(out, setFigures(map[string]any{"id": fmt.Sprintf("qemu/%d", id), "type": "qemu", "vmid": id, "node": v.node,
-				"name": v.config["name"], "status": v.status, "tags": v.config["tags"], "template": tmpl, "uptime": u.Uptime},
+				"name": v.config["name"], "status": v.qmpStatus(), "tags": v.config["tags"], "template": tmpl, "uptime": u.Uptime},
 				map[string]*float64{"cpu": u.CPU, "mem": u.Mem, "maxmem": u.MaxMem, "netin": u.NetIn, "netout": u.NetOut,
 					"diskread": u.DiskRead, "diskwrite": u.DiskWrite}))
 		}
@@ -1859,7 +1894,11 @@ func (s *Server) routes(mux *http.ServeMux) {
 		if e != nil {
 			return nil, e
 		}
-		return map[string]any{"status": v.status, "ha": map[string]int{"managed": v.managed}}, nil
+		status := v.status
+		if v.prelaunch {
+			status = "running"
+		}
+		return map[string]any{"status": status, "qmpstatus": v.qmpStatus(), "ha": map[string]int{"managed": v.managed}}, nil
 	})
 	s.handle(mux, "GET /nodes/{node}/qemu/{vmid}/config", false, func(r *http.Request, _ bool) (any, *apiErr) {
 		s.mu.Lock()
@@ -2249,6 +2288,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 			}
 			return s.newTask(v.node, "qm"+op, id, failPtr(failed), func() string {
 				switch l := v.config["lock"]; {
+				case op == "start" && v.prelaunch:
+					// The backup goes on and leaves it running.
+					v.status, v.prelaunch = "running", false
 				case op == "start" && l != "":
 					return "VM is locked (" + l + ")"
 				case op == "start" && v.status == "running":

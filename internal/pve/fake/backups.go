@@ -90,7 +90,9 @@ func (s *Server) routesVzdump(mux *http.ServeMux, form func(*http.Request) map[s
 			a.ipsets[k] = slices.Clone(val)
 		}
 		storageID := f["storage"]
+		v.beginBackup()
 		return s.newTask(n.name, "vzdump", id, nil, func() string {
+			v.endBackup()
 			if s.backups == nil {
 				s.backups = map[string]*archive{}
 			}

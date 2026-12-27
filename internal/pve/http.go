@@ -505,6 +505,23 @@ func (c *httpClient) PowerAndHA(ctx context.Context, node string, vmid int) (str
 	return status.Power, *status.HA.Managed != 0, nil
 }
 
+func (c *httpClient) PowerState(ctx context.Context, node string, vmid int) (string, error) {
+	var status struct {
+		Power string `json:"status"`
+		QMP   string `json:"qmpstatus"`
+	}
+	if err := c.do(ctx, http.MethodGet, vmPath(node, vmid)+"/status/current", nil, &status); err != nil {
+		return "", err
+	}
+	if status.Power == "" {
+		return "", fmt.Errorf("missing power status")
+	}
+	if status.QMP == "prelaunch" {
+		return status.QMP, nil
+	}
+	return status.Power, nil
+}
+
 func (c *httpClient) CurrentConfig(ctx context.Context, node string, vmid int) (map[string]string, error) {
 	return c.getMap(ctx, vmPath(node, vmid)+"/config?current=1")
 }

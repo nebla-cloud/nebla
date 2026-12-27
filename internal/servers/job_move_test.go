@@ -1402,40 +1402,194 @@ func TestMoveShutdownRefused(t *testing.T) {
 	})
 }
 
-// Proxmox runs a stopped VM paused while it backs it up, and stops it again after.
-func TestMoveRunningOnlyForItsBackup(t *testing.T) {
+// startedDuringBackup checks a server that was started while a backup of it still runs, and stays up after it.
+func (r *moveRig) startedDuringBackup(t *testing.T, node string) {
+	t.Helper()
+	vm, _ := r.App.PVE.VM(r.vmid)
+	require.Equal(t, "running", vm.Status)
+	require.Equal(t, "backup", vm.Config["lock"])
+	require.Equal(t, 1, r.powerCalls(node, "start"))
+}
+
+// Proxmox runs a stopped VM without its guest while it backs it up. It can be started then, and stays up.
+func TestMoveStartsDuringABackup(t *testing.T) {
 	for _, node := range []string{"pve1", "pve2"} {
 		t.Run(node, func(t *testing.T) {
 			r := lockedAt(t, node)
-			require.Equal(t, 10*time.Second, r.step(t))
-			r.App.PVE.SetVMStatus(r.vmid, "running")
-			for range 2 {
-				require.Equal(t, 10*time.Second, r.step(t))
-			}
-			r.App.PVE.SetVMStatus(r.vmid, "stopped")
 			r.vm("lock", "")
-			r.finish(t)
+			if node == "pve2" {
+				servers.SetMoveAfterStep(r.w, func(n int) {
+					if n == servers.MoveISOIn {
+						r.App.PVE.BeginBackup(r.vmid)
+					}
+				})
+			} else {
+				r.App.PVE.BeginBackup(r.vmid)
+			}
+			require.Zero(t, r.step(t), "nothing left to wait for")
+			r.startedDuringBackup(t, node)
+			r.App.PVE.EndBackup(r.vmid)
 			r.at(t, node, "running")
 		})
-	}
-	t.Run("begun just before the start", func(t *testing.T) {
-		r := newMoveRig(t)
-		r.firewall(t)
-		r.move(t, servers.MoveInput{Running: "restart"})
-		first := true
-		servers.SetSettleWait(t, func(context.Context, time.Duration) error {
-			if first {
-				first = false
-				r.vm("lock", "backup")
-				r.App.PVE.SetVMStatus(r.vmid, "running")
+		t.Run(node+", its ISO is out", func(t *testing.T) {
+			r := newMoveRig(t)
+			if node == "pve1" {
+				r.App.PVE.FailMigrate(r.vmid, "copy failed")
 			}
-			return nil
+			r.restart(t)
+			r.step(t)
+			r.App.PVE.BeginBackup(r.vmid)
+			for range 3 {
+				require.Equal(t, 10*time.Second, r.step(t))
+				r.startedDuringBackup(t, node)
+				require.Equal(t, server.StatusRunning, r.srv().Status)
+			}
+			r.App.PVE.EndBackup(r.vmid)
+			r.finish(t)
+			if node == "pve1" {
+				r.stayed(t, "running", "copy failed")
+			} else {
+				r.landed(t, node, "running")
+			}
 		})
+	}
+	t.Run("its owner switches it off again", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.restart(t)
 		r.step(t)
-		require.Equal(t, 10*time.Second, r.step(t))
+		r.App.PVE.BeginBackup(r.vmid)
+		r.step(t)
+		r.startedDuringBackup(t, "pve2")
 		r.App.PVE.SetVMStatus(r.vmid, "stopped")
-		r.vm("lock", "")
+		r.App.PVE.EndBackup(r.vmid)
 		r.finish(t)
-		r.landed(t, "pve2", "running")
+		r.landed(t, "pve2", "off")
+		require.Equal(t, 1, r.powerCalls("pve2", "start"))
 	})
+	t.Run("the guest had obeyed late", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.o.ShutdownGrace = 20 * time.Second
+		r.w = servers.NewMoveServerWorker(r.o)
+		r.App.PVE.HangShutdown = map[int]bool{r.vmid: true}
+		r.restart(t)
+		done := r.watching(t, context.Background())
+		r.App.PVE.SetVMStatus(r.vmid, "stopped")
+		r.App.PVE.BeginBackup(r.vmid)
+		require.NoError(t, <-done)
+		r.App.PVE.EndBackup(r.vmid)
+		r.stayed(t, "running", "did not shut down within")
+	})
+	t.Run("a server that is up needs no wait", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.sharedISO()
+		r.App.PVE.HangShutdown = map[int]bool{r.vmid: true}
+		r.restart(t)
+		done := r.watching(t, context.Background())
+		r.App.PVE.BeginBackup(r.vmid)
+		require.NoError(t, <-done)
+		r.at(t, "pve1", "running")
+		r.failed(t, actions.CodeMoveFailed, "did not shut down within")
+	})
+	t.Run("but it won't start", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.restart(t)
+		r.step(t)
+		r.App.PVE.BeginBackup(r.vmid)
+		for range 3 {
+			r.App.PVE.FailNext("/nodes/pve2/qemu/"+strconv.Itoa(r.vmid)+"/status/start", http.StatusInternalServerError)
+		}
+		require.Zero(t, r.step(t))
+		r.failed(t, actions.CodeMoveNotStarted, "injected failure")
+		require.Equal(t, server.StatusOff, r.srv().Status)
+		require.True(t, r.row().IsoPending)
+	})
+}
+
+// An off server that is backed up isn't asked to shut down, and isn't started after.
+func TestMoveSendsNoShutdownDuringABackupOfAnOffServer(t *testing.T) {
+	r := newMoveRig(t)
+	r.restart(t)
+	r.App.PVE.SetVMStatus(r.vmid, "stopped")
+	r.App.PVE.BeginBackup(r.vmid)
+	require.Equal(t, 10*time.Second, r.step(t))
+	require.Nil(t, r.row().LockWaitSince, "it waits as for a running action")
+	// Between reading its lock and its power state.
+	r.vm("lock", "")
+	r.finish(t)
+	require.Zero(t, r.powerCalls("pve1", "shutdown")+r.powerCalls("pve2", "start"))
+	require.Equal(t, server.StatusOff, r.srv().Status)
+}
+
+// Nebla shut the server down and then finds a lock before Proxmox was asked, or before it can be asked again.
+func TestMoveGivesUpOnALockWhileOff(t *testing.T) {
+	for _, asked := range []bool{false, true} {
+		setup := func(t *testing.T, lock func(r *moveRig)) *moveRig {
+			r := newMoveRig(t)
+			r.restart(t)
+			ctx, crash := context.WithCancel(context.Background())
+			if asked {
+				servers.SetMoveAfterAsked(r.w, crash)
+			} else {
+				servers.SetMoveAfterStep(r.w, func(n int) {
+					if n == servers.MoveShutdown {
+						crash()
+					}
+				})
+			}
+			require.Error(t, r.w.Work(ctx, r.job))
+			require.Error(t, ctx.Err())
+			require.Equal(t, asked, r.row().AskedAt != nil)
+			r.w = servers.NewMoveServerWorker(r.o)
+			lock(r)
+			require.Equal(t, 10*time.Second, r.step(t))
+			require.NotNil(t, r.row().LockWaitSince)
+			return r
+		}
+		stale := func(r *moveRig) { r.vm("lock", "backup") }
+		waited := func(r *moveRig, d time.Duration) {
+			r.row().Update().SetLockWaitSince(time.Now().Add(-d)).ExecX(context.Background())
+		}
+		name := "asked " + strconv.FormatBool(asked)
+		t.Run(name+", clears after giving up", func(t *testing.T) {
+			r := setup(t, stale)
+			waited(r, 6*time.Minute)
+			require.Equal(t, 10*time.Second, r.step(t))
+			require.Contains(t, r.row().Failure, "backup")
+			r.vm("lock", "")
+			r.finish(t)
+			r.stayed(t, "running", "backup")
+			require.Zero(t, r.migrations())
+		})
+		t.Run(name+", never clears", func(t *testing.T) {
+			r := setup(t, stale)
+			waited(r, 7*time.Hour)
+			require.Zero(t, r.step(t))
+			r.failed(t, actions.CodeMoveFailedOff, "backup")
+			require.Equal(t, server.StatusOff, r.srv().Status)
+			require.Equal(t, asked, r.row().IsoPending)
+		})
+		t.Run(name+", a long backup", func(t *testing.T) {
+			r := setup(t, func(r *moveRig) { r.App.PVE.BeginBackup(r.vmid) })
+			waited(r, 6*time.Minute)
+			r.step(t)
+			r.startedDuringBackup(t, "pve1")
+			r.App.PVE.EndBackup(r.vmid)
+			if r.row().FinishedAt == nil {
+				r.finish(t)
+			}
+			r.stayed(t, "running", "backup")
+			require.Zero(t, r.migrations())
+		})
+		t.Run(name+", clears in time", func(t *testing.T) {
+			r := setup(t, stale)
+			r.vm("lock", "")
+			if asked {
+				r.row().Update().SetAskedAt(time.Now().Add(-time.Minute)).ExecX(context.Background())
+			}
+			r.step(t)
+			require.Nil(t, r.row().LockWaitSince, "the next lock gets its own time")
+			r.finish(t)
+			r.landed(t, "pve2", "running")
+		})
+	}
 }
