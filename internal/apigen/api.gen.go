@@ -61,6 +61,27 @@ func (e AdminActionStatus) Valid() bool {
 	}
 }
 
+// Defines values for AdminNodeServerMoveStatus.
+const (
+	AdminNodeServerMoveStatusError   AdminNodeServerMoveStatus = "error"
+	AdminNodeServerMoveStatusRunning AdminNodeServerMoveStatus = "running"
+	AdminNodeServerMoveStatusSuccess AdminNodeServerMoveStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the AdminNodeServerMoveStatus enum.
+func (e AdminNodeServerMoveStatus) Valid() bool {
+	switch e {
+	case AdminNodeServerMoveStatusError:
+		return true
+	case AdminNodeServerMoveStatusRunning:
+		return true
+	case AdminNodeServerMoveStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminSettingsImageImports.
 const (
 	AdminSettingsImageImportsAny    AdminSettingsImageImports = "any"
@@ -1144,6 +1165,69 @@ func (e LocationEnrollmentState) Valid() bool {
 	}
 }
 
+// Defines values for MoveCheckPause.
+const (
+	Empty   MoveCheckPause = ""
+	Seconds MoveCheckPause = "seconds"
+	Short   MoveCheckPause = "short"
+)
+
+// Valid indicates whether the value is a known member of the MoveCheckPause enum.
+func (e MoveCheckPause) Valid() bool {
+	switch e {
+	case Empty:
+		return true
+	case Seconds:
+		return true
+	case Short:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MoveHow.
+const (
+	MoveHowBlocked MoveHow = "blocked"
+	MoveHowLive    MoveHow = "live"
+	MoveHowOff     MoveHow = "off"
+	MoveHowRestart MoveHow = "restart"
+)
+
+// Valid indicates whether the value is a known member of the MoveHow enum.
+func (e MoveHow) Valid() bool {
+	switch e {
+	case MoveHowBlocked:
+		return true
+	case MoveHowLive:
+		return true
+	case MoveHowOff:
+		return true
+	case MoveHowRestart:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MoveInputRunning.
+const (
+	MoveInputRunningLive    MoveInputRunning = "live"
+	MoveInputRunningRestart MoveInputRunning = "restart"
+)
+
+// Valid indicates whether the value is a known member of the MoveInputRunning enum.
+func (e MoveInputRunning) Valid() bool {
+	switch e {
+	case MoveInputRunningLive:
+		return true
+	case MoveInputRunningRestart:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PlacementStrategy.
 const (
 	Fill   PlacementStrategy = "fill"
@@ -1771,6 +1855,44 @@ type AdminLocation struct {
 	// VolumeStorageOk Read-only: whether the token may allocate on every resolved volume storage
 	VolumeStorageOk bool `json:"volume_storage_ok"`
 }
+
+// AdminNodeServer defines model for AdminNodeServer.
+type AdminNodeServer struct {
+	DiskGb   int   `json:"disk_gb"`
+	Id       int64 `json:"id"`
+	MemoryMb int   `json:"memory_mb"`
+
+	// Move The server's open move, or its last one
+	Move *struct {
+		ActionId int64      `json:"action_id"`
+		Finished *time.Time `json:"finished"`
+
+		// From The node the server was on
+		From string `json:"from"`
+		Id   int64  `json:"id"`
+
+		// Note What it waits for, why it failed or what was left behind; empty when there is nothing to say
+		Note    string                    `json:"note"`
+		Started time.Time                 `json:"started"`
+		Status  AdminNodeServerMoveStatus `json:"status"`
+
+		// To The node the move was meant for
+		To string `json:"to"`
+	} `json:"move"`
+	Name           string `json:"name"`
+	PlacementGroup *struct {
+		Id   int64  `json:"id"`
+		Name string `json:"name"`
+	} `json:"placement_group"`
+	Project struct {
+		Id   int64  `json:"id"`
+		Name string `json:"name"`
+	} `json:"project"`
+	Status string `json:"status"`
+}
+
+// AdminNodeServerMoveStatus defines model for AdminNodeServer.Move.Status.
+type AdminNodeServerMoveStatus string
 
 // AdminProject defines model for AdminProject.
 type AdminProject struct {
@@ -2725,6 +2847,67 @@ type Metrics struct {
 	TimeSeries map[string][][]*float64 `json:"time_series"`
 }
 
+// MoveCheck How a server can move, on the node Nebla itself would choose
+type MoveCheck struct {
+	// Firewall The server can move while running and has a firewall, which can be a few seconds late on the new node. The admin has to choose live or restart
+	Firewall bool `json:"firewall"`
+
+	// How live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move
+	How MoveHow `json:"how"`
+
+	// Node The node Nebla would move it to; empty when it chooses none
+	Node string `json:"node"`
+
+	// Notes What won't follow the server to another node
+	Notes []string `json:"notes"`
+
+	// Pause How long a live move pauses the server: short with a shared disk, seconds when disks are copied; empty unless how is live
+	Pause MoveCheckPause `json:"pause"`
+
+	// Reason Why it has to restart or can't move; empty otherwise
+	Reason string `json:"reason"`
+
+	// Targets Every other node of the location; empty when no node was judged
+	Targets []MoveTarget `json:"targets"`
+}
+
+// MoveCheckPause How long a live move pauses the server: short with a shared disk, seconds when disks are copied; empty unless how is live
+type MoveCheckPause string
+
+// MoveHow live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move
+type MoveHow string
+
+// MoveInput defines model for MoveInput.
+type MoveInput struct {
+	// Node Name of the node to move to; Nebla chooses when omitted
+	Node *string `json:"node,omitempty"`
+
+	// Override Use a named node that is switched off for new servers or over its memory limit
+	Override *bool `json:"override,omitempty"`
+
+	// Running How a running server moves. Needed when it has to restart or has a firewall
+	Running *MoveInputRunning `json:"running,omitempty"`
+}
+
+// MoveInputRunning How a running server moves. Needed when it has to restart or has a firewall
+type MoveInputRunning string
+
+// MoveTarget defines model for MoveTarget.
+type MoveTarget struct {
+	// How live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move
+	How  MoveHow `json:"how"`
+	Name string  `json:"name"`
+
+	// NeedsOverride Nebla won't choose this node, but an admin may with override
+	NeedsOverride bool `json:"needs_override"`
+
+	// Ok The server can be moved to this node
+	Ok bool `json:"ok"`
+
+	// Reason Why the node can't be used, needs override or means a restart; empty otherwise
+	Reason string `json:"reason"`
+}
+
 // Network defines model for Network.
 type Network struct {
 	Created time.Time `json:"created"`
@@ -2873,7 +3056,7 @@ type PasswordChange struct {
 	NewPassword     string `json:"new_password"`
 }
 
-// PlacementGroup Servers that are never placed on the same host
+// PlacementGroup Servers that are never placed on the same host. A member that is being moved counts on both hosts until its move ends
 type PlacementGroup struct {
 	// Conflicts The servers that share a host, one list per host
 	Conflicts [][]PlacementGroupMember `json:"conflicts"`
@@ -3250,7 +3433,7 @@ type ServerInput struct {
 		Network string `json:"network"`
 	} `json:"networks,omitempty"`
 
-	// PlacementGroup Placement group id or name; its servers never share a host. Refused with 422 placement_group_full when every host with room holds one already
+	// PlacementGroup Placement group id or name; its servers never share a host. Refused with 422 placement_group_full when every host with room holds one already. A member that is being moved counts on both hosts until its move ends
 	PlacementGroup *string `json:"placement_group,omitempty"`
 
 	// Protection A missing field keeps its current value; false on create
@@ -3370,7 +3553,7 @@ type ServerUpdate struct {
 	Labels *Labels `json:"labels,omitempty"`
 	Name   *string `json:"name,omitempty"`
 
-	// PlacementGroup Placement group id or name; empty leaves the group. Refused with 409 placement_group_conflict when the server shares a host with one of the group's servers
+	// PlacementGroup Placement group id or name; empty leaves the group. Refused with 409 placement_group_conflict when the server shares a host with one of the group's servers. A member that is being moved counts on both hosts until its move ends
 	PlacementGroup *string `json:"placement_group,omitempty"`
 
 	// Protection A missing field keeps its current value; false on create
@@ -3989,6 +4172,12 @@ type GetAdminLocationsParams struct {
 	PerPage *PerPage `form:"per_page,omitempty" json:"per_page,omitempty"`
 }
 
+// GetAdminLocationNodeServersParams defines parameters for GetAdminLocationNodeServers.
+type GetAdminLocationNodeServersParams struct {
+	Page    *Page    `form:"page,omitempty" json:"page,omitempty"`
+	PerPage *PerPage `form:"per_page,omitempty" json:"per_page,omitempty"`
+}
+
 // PutAdminLocationPlacementJSONBody defines parameters for PutAdminLocationPlacement.
 type PutAdminLocationPlacementJSONBody struct {
 	// Strategy spread picks the node with the most free memory; fill picks the fullest node that still has room
@@ -4523,6 +4712,9 @@ type PostAdminServerTypesJSONRequestBody = ServerTypeInput
 // PutAdminServerTypeJSONRequestBody defines body for PutAdminServerType for application/json ContentType.
 type PutAdminServerTypeJSONRequestBody = ServerTypeInput
 
+// PostAdminServerMoveJSONRequestBody defines body for PostAdminServerMove for application/json ContentType.
+type PostAdminServerMoveJSONRequestBody = MoveInput
+
 // PutAdminSettingsJSONRequestBody defines body for PutAdminSettings for application/json ContentType.
 type PutAdminSettingsJSONRequestBody = AdminSettingsInput
 
@@ -4976,6 +5168,9 @@ type ServerInterface interface {
 	// PutAdminLocationNode Enable or disable a node or override its disk storage
 	// (PUT /admin/locations/{id}/nodes/{node_id})
 	PutAdminLocationNode(w http.ResponseWriter, r *http.Request, id ID, nodeId int64)
+	// GetAdminLocationNodeServers List the servers on a node, each with its open or last move
+	// (GET /admin/locations/{id}/nodes/{node_id}/servers)
+	GetAdminLocationNodeServers(w http.ResponseWriter, r *http.Request, id ID, nodeId int64, params GetAdminLocationNodeServersParams)
 	// PutAdminLocationPlacement Choose how the location picks a node for new servers
 	// (PUT /admin/locations/{id}/placement)
 	PutAdminLocationPlacement(w http.ResponseWriter, r *http.Request, id ID)
@@ -5009,6 +5204,12 @@ type ServerInterface interface {
 	// PutAdminServerType Update a server type
 	// (PUT /admin/server_types/{id})
 	PutAdminServerType(w http.ResponseWriter, r *http.Request, id ID)
+	// GetAdminServerMove Preview how a server can move to another node of its location
+	// (GET /admin/servers/{id}/move)
+	GetAdminServerMove(w http.ResponseWriter, r *http.Request, id ID)
+	// PostAdminServerMove Move a server to another node of its location
+	// (POST /admin/servers/{id}/move)
+	PostAdminServerMove(w http.ResponseWriter, r *http.Request, id ID)
 	// GetAdminSettings Read admin settings
 	// (GET /admin/settings)
 	GetAdminSettings(w http.ResponseWriter, r *http.Request)
@@ -5795,6 +5996,12 @@ func (_ Unimplemented) PutAdminLocationNode(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetAdminLocationNodeServers List the servers on a node, each with its open or last move
+// (GET /admin/locations/{id}/nodes/{node_id}/servers)
+func (_ Unimplemented) GetAdminLocationNodeServers(w http.ResponseWriter, r *http.Request, id ID, nodeId int64, params GetAdminLocationNodeServersParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // PutAdminLocationPlacement Choose how the location picks a node for new servers
 // (PUT /admin/locations/{id}/placement)
 func (_ Unimplemented) PutAdminLocationPlacement(w http.ResponseWriter, r *http.Request, id ID) {
@@ -5858,6 +6065,18 @@ func (_ Unimplemented) GetAdminServerType(w http.ResponseWriter, r *http.Request
 // PutAdminServerType Update a server type
 // (PUT /admin/server_types/{id})
 func (_ Unimplemented) PutAdminServerType(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAdminServerMove Preview how a server can move to another node of its location
+// (GET /admin/servers/{id}/move)
+func (_ Unimplemented) GetAdminServerMove(w http.ResponseWriter, r *http.Request, id ID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostAdminServerMove Move a server to another node of its location
+// (POST /admin/servers/{id}/move)
+func (_ Unimplemented) PostAdminServerMove(w http.ResponseWriter, r *http.Request, id ID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8312,6 +8531,70 @@ func (siw *ServerInterfaceWrapper) PutAdminLocationNode(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// GetAdminLocationNodeServers operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminLocationNodeServers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", chi.URLParam(r, "node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAdminLocationNodeServersParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "per_page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "per_page", r.URL.Query(), &params.PerPage, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "per_page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "per_page", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminLocationNodeServers(w, r, id, nodeId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PutAdminLocationPlacement operation middleware
 func (siw *ServerInterfaceWrapper) PutAdminLocationPlacement(w http.ResponseWriter, r *http.Request) {
 
@@ -8617,6 +8900,58 @@ func (siw *ServerInterfaceWrapper) PutAdminServerType(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutAdminServerType(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminServerMove operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminServerMove(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminServerMove(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminServerMove operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminServerMove(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminServerMove(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14674,6 +15009,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/admin/locations/{id}/nodes/{node_id}", wrapper.PutAdminLocationNode)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/locations/{id}/nodes/{node_id}/servers", wrapper.GetAdminLocationNodeServers)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/servers/{id}/move", wrapper.GetAdminServerMove)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/servers/{id}/move", wrapper.PostAdminServerMove)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/admin/location_enrollments", wrapper.GetAdminLocationEnrollments)
 	})
 	r.Group(func(r chi.Router) {
@@ -18769,6 +19113,92 @@ func (response PutAdminLocationNodedefaultJSONResponse) VisitPutAdminLocationNod
 	return err
 }
 
+type GetAdminLocationNodeServersRequestObject struct {
+	Id     ID    `json:"id"`
+	NodeId int64 `json:"node_id"`
+	Params GetAdminLocationNodeServersParams
+}
+
+type GetAdminLocationNodeServersResponseObject interface {
+	VisitGetAdminLocationNodeServersResponse(w http.ResponseWriter) error
+}
+
+type GetAdminLocationNodeServers200JSONResponse struct {
+	Meta    Meta              `json:"meta"`
+	Servers []AdminNodeServer `json:"servers"`
+}
+
+func (response GetAdminLocationNodeServers200JSONResponse) VisitGetAdminLocationNodeServersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminLocationNodeServers401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdminLocationNodeServers401JSONResponse) VisitGetAdminLocationNodeServersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminLocationNodeServers403JSONResponse Error
+
+func (response GetAdminLocationNodeServers403JSONResponse) VisitGetAdminLocationNodeServersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminLocationNodeServers404JSONResponse Error
+
+func (response GetAdminLocationNodeServers404JSONResponse) VisitGetAdminLocationNodeServersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminLocationNodeServersdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAdminLocationNodeServersdefaultJSONResponse) VisitGetAdminLocationNodeServersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PutAdminLocationPlacementRequestObject struct {
 	Id   ID `json:"id"`
 	Body *PutAdminLocationPlacementJSONRequestBody
@@ -19727,6 +20157,199 @@ type PutAdminServerTypedefaultJSONResponse struct {
 }
 
 func (response PutAdminServerTypedefaultJSONResponse) VisitPutAdminServerTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminServerMoveRequestObject struct {
+	Id ID `json:"id"`
+}
+
+type GetAdminServerMoveResponseObject interface {
+	VisitGetAdminServerMoveResponse(w http.ResponseWriter) error
+}
+
+type GetAdminServerMove200JSONResponse MoveCheck
+
+func (response GetAdminServerMove200JSONResponse) VisitGetAdminServerMoveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminServerMove401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdminServerMove401JSONResponse) VisitGetAdminServerMoveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminServerMove403JSONResponse Error
+
+func (response GetAdminServerMove403JSONResponse) VisitGetAdminServerMoveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminServerMove404JSONResponse Error
+
+func (response GetAdminServerMove404JSONResponse) VisitGetAdminServerMoveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminServerMovedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAdminServerMovedefaultJSONResponse) VisitGetAdminServerMoveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminServerMoveRequestObject struct {
+	Id   ID `json:"id"`
+	Body *PostAdminServerMoveJSONRequestBody
+}
+
+type PostAdminServerMoveResponseObject interface {
+	VisitPostAdminServerMoveResponse(w http.ResponseWriter) error
+}
+
+type PostAdminServerMove201JSONResponse struct {
+	Action AdminAction `json:"action"`
+}
+
+func (response PostAdminServerMove201JSONResponse) VisitPostAdminServerMoveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminServerMove401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PostAdminServerMove401JSONResponse) VisitPostAdminServerMoveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminServerMove403JSONResponse Error
+
+func (response PostAdminServerMove403JSONResponse) VisitPostAdminServerMoveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminServerMove404JSONResponse Error
+
+func (response PostAdminServerMove404JSONResponse) VisitPostAdminServerMoveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminServerMove409JSONResponse Error
+
+func (response PostAdminServerMove409JSONResponse) VisitPostAdminServerMoveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminServerMove422JSONResponse Error
+
+func (response PostAdminServerMove422JSONResponse) VisitPostAdminServerMoveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminServerMovedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PostAdminServerMovedefaultJSONResponse) VisitPostAdminServerMoveResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -27064,7 +27687,7 @@ type PostPlacementGroupsResponseObject interface {
 }
 
 type PostPlacementGroups201JSONResponse struct {
-	// PlacementGroup Servers that are never placed on the same host
+	// PlacementGroup Servers that are never placed on the same host. A member that is being moved counts on both hosts until its move ends
 	PlacementGroup PlacementGroup `json:"placement_group"`
 }
 
@@ -36026,6 +36649,9 @@ type StrictServerInterface interface {
 	// PutAdminLocationNode Enable or disable a node or override its disk storage
 	// (PUT /admin/locations/{id}/nodes/{node_id})
 	PutAdminLocationNode(ctx context.Context, request PutAdminLocationNodeRequestObject) (PutAdminLocationNodeResponseObject, error)
+	// GetAdminLocationNodeServers List the servers on a node, each with its open or last move
+	// (GET /admin/locations/{id}/nodes/{node_id}/servers)
+	GetAdminLocationNodeServers(ctx context.Context, request GetAdminLocationNodeServersRequestObject) (GetAdminLocationNodeServersResponseObject, error)
 	// PutAdminLocationPlacement Choose how the location picks a node for new servers
 	// (PUT /admin/locations/{id}/placement)
 	PutAdminLocationPlacement(ctx context.Context, request PutAdminLocationPlacementRequestObject) (PutAdminLocationPlacementResponseObject, error)
@@ -36059,6 +36685,12 @@ type StrictServerInterface interface {
 	// PutAdminServerType Update a server type
 	// (PUT /admin/server_types/{id})
 	PutAdminServerType(ctx context.Context, request PutAdminServerTypeRequestObject) (PutAdminServerTypeResponseObject, error)
+	// GetAdminServerMove Preview how a server can move to another node of its location
+	// (GET /admin/servers/{id}/move)
+	GetAdminServerMove(ctx context.Context, request GetAdminServerMoveRequestObject) (GetAdminServerMoveResponseObject, error)
+	// PostAdminServerMove Move a server to another node of its location
+	// (POST /admin/servers/{id}/move)
+	PostAdminServerMove(ctx context.Context, request PostAdminServerMoveRequestObject) (PostAdminServerMoveResponseObject, error)
 	// GetAdminSettings Read admin settings
 	// (GET /admin/settings)
 	GetAdminSettings(ctx context.Context, request GetAdminSettingsRequestObject) (GetAdminSettingsResponseObject, error)
@@ -37750,6 +38382,34 @@ func (sh *strictHandler) PutAdminLocationNode(w http.ResponseWriter, r *http.Req
 	}
 }
 
+// GetAdminLocationNodeServers operation middleware
+func (sh *strictHandler) GetAdminLocationNodeServers(w http.ResponseWriter, r *http.Request, id ID, nodeId int64, params GetAdminLocationNodeServersParams) {
+	var request GetAdminLocationNodeServersRequestObject
+
+	request.Id = id
+	request.NodeId = nodeId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminLocationNodeServers(ctx, request.(GetAdminLocationNodeServersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminLocationNodeServers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminLocationNodeServersResponseObject); ok {
+		if err := validResponse.VisitGetAdminLocationNodeServersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PutAdminLocationPlacement operation middleware
 func (sh *strictHandler) PutAdminLocationPlacement(w http.ResponseWriter, r *http.Request, id ID) {
 	var request PutAdminLocationPlacementRequestObject
@@ -38055,6 +38715,65 @@ func (sh *strictHandler) PutAdminServerType(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutAdminServerTypeResponseObject); ok {
 		if err := validResponse.VisitPutAdminServerTypeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminServerMove operation middleware
+func (sh *strictHandler) GetAdminServerMove(w http.ResponseWriter, r *http.Request, id ID) {
+	var request GetAdminServerMoveRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminServerMove(ctx, request.(GetAdminServerMoveRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminServerMove")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminServerMoveResponseObject); ok {
+		if err := validResponse.VisitGetAdminServerMoveResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminServerMove operation middleware
+func (sh *strictHandler) PostAdminServerMove(w http.ResponseWriter, r *http.Request, id ID) {
+	var request PostAdminServerMoveRequestObject
+
+	request.Id = id
+
+	var body PostAdminServerMoveJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminServerMove(ctx, request.(PostAdminServerMoveRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminServerMove")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminServerMoveResponseObject); ok {
+		if err := validResponse.VisitPostAdminServerMoveResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

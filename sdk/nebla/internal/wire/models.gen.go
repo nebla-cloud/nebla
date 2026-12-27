@@ -54,6 +54,27 @@ func (e AdminActionStatus) Valid() bool {
 	}
 }
 
+// Defines values for AdminNodeServerMoveStatus.
+const (
+	AdminNodeServerMoveStatusError   AdminNodeServerMoveStatus = "error"
+	AdminNodeServerMoveStatusRunning AdminNodeServerMoveStatus = "running"
+	AdminNodeServerMoveStatusSuccess AdminNodeServerMoveStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the AdminNodeServerMoveStatus enum.
+func (e AdminNodeServerMoveStatus) Valid() bool {
+	switch e {
+	case AdminNodeServerMoveStatusError:
+		return true
+	case AdminNodeServerMoveStatusRunning:
+		return true
+	case AdminNodeServerMoveStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminSettingsImageImports.
 const (
 	AdminSettingsImageImportsAny    AdminSettingsImageImports = "any"
@@ -1137,6 +1158,69 @@ func (e LocationEnrollmentState) Valid() bool {
 	}
 }
 
+// Defines values for MoveCheckPause.
+const (
+	Empty   MoveCheckPause = ""
+	Seconds MoveCheckPause = "seconds"
+	Short   MoveCheckPause = "short"
+)
+
+// Valid indicates whether the value is a known member of the MoveCheckPause enum.
+func (e MoveCheckPause) Valid() bool {
+	switch e {
+	case Empty:
+		return true
+	case Seconds:
+		return true
+	case Short:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MoveHow.
+const (
+	MoveHowBlocked MoveHow = "blocked"
+	MoveHowLive    MoveHow = "live"
+	MoveHowOff     MoveHow = "off"
+	MoveHowRestart MoveHow = "restart"
+)
+
+// Valid indicates whether the value is a known member of the MoveHow enum.
+func (e MoveHow) Valid() bool {
+	switch e {
+	case MoveHowBlocked:
+		return true
+	case MoveHowLive:
+		return true
+	case MoveHowOff:
+		return true
+	case MoveHowRestart:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MoveInputRunning.
+const (
+	MoveInputRunningLive    MoveInputRunning = "live"
+	MoveInputRunningRestart MoveInputRunning = "restart"
+)
+
+// Valid indicates whether the value is a known member of the MoveInputRunning enum.
+func (e MoveInputRunning) Valid() bool {
+	switch e {
+	case MoveInputRunningLive:
+		return true
+	case MoveInputRunningRestart:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PlacementStrategy.
 const (
 	Fill   PlacementStrategy = "fill"
@@ -1764,6 +1848,44 @@ type AdminLocation struct {
 	// VolumeStorageOk Read-only: whether the token may allocate on every resolved volume storage
 	VolumeStorageOk bool `json:"volume_storage_ok"`
 }
+
+// AdminNodeServer defines model for AdminNodeServer.
+type AdminNodeServer struct {
+	DiskGb   int   `json:"disk_gb"`
+	ID       int64 `json:"id"`
+	MemoryMb int   `json:"memory_mb"`
+
+	// Move The server's open move, or its last one
+	Move *struct {
+		ActionID int64      `json:"action_id"`
+		Finished *time.Time `json:"finished"`
+
+		// From The node the server was on
+		From string `json:"from"`
+		ID   int64  `json:"id"`
+
+		// Note What it waits for, why it failed or what was left behind; empty when there is nothing to say
+		Note    string                    `json:"note"`
+		Started time.Time                 `json:"started"`
+		Status  AdminNodeServerMoveStatus `json:"status"`
+
+		// To The node the move was meant for
+		To string `json:"to"`
+	} `json:"move"`
+	Name           string `json:"name"`
+	PlacementGroup *struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+	} `json:"placement_group"`
+	Project struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+	} `json:"project"`
+	Status string `json:"status"`
+}
+
+// AdminNodeServerMoveStatus defines model for AdminNodeServer.Move.Status.
+type AdminNodeServerMoveStatus string
 
 // AdminProject defines model for AdminProject.
 type AdminProject struct {
@@ -2718,6 +2840,67 @@ type Metrics struct {
 	TimeSeries map[string][][]*float64 `json:"time_series"`
 }
 
+// MoveCheck How a server can move, on the node Nebla itself would choose
+type MoveCheck struct {
+	// Firewall The server can move while running and has a firewall, which can be a few seconds late on the new node. The admin has to choose live or restart
+	Firewall bool `json:"firewall"`
+
+	// How live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move
+	How MoveHow `json:"how"`
+
+	// Node The node Nebla would move it to; empty when it chooses none
+	Node string `json:"node"`
+
+	// Notes What won't follow the server to another node
+	Notes []string `json:"notes"`
+
+	// Pause How long a live move pauses the server: short with a shared disk, seconds when disks are copied; empty unless how is live
+	Pause MoveCheckPause `json:"pause"`
+
+	// Reason Why it has to restart or can't move; empty otherwise
+	Reason string `json:"reason"`
+
+	// Targets Every other node of the location; empty when no node was judged
+	Targets []MoveTarget `json:"targets"`
+}
+
+// MoveCheckPause How long a live move pauses the server: short with a shared disk, seconds when disks are copied; empty unless how is live
+type MoveCheckPause string
+
+// MoveHow live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move
+type MoveHow string
+
+// MoveInput defines model for MoveInput.
+type MoveInput struct {
+	// Node Name of the node to move to; Nebla chooses when omitted
+	Node *string `json:"node,omitempty"`
+
+	// Override Use a named node that is switched off for new servers or over its memory limit
+	Override *bool `json:"override,omitempty"`
+
+	// Running How a running server moves. Needed when it has to restart or has a firewall
+	Running *MoveInputRunning `json:"running,omitempty"`
+}
+
+// MoveInputRunning How a running server moves. Needed when it has to restart or has a firewall
+type MoveInputRunning string
+
+// MoveTarget defines model for MoveTarget.
+type MoveTarget struct {
+	// How live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move
+	How  MoveHow `json:"how"`
+	Name string  `json:"name"`
+
+	// NeedsOverride Nebla won't choose this node, but an admin may with override
+	NeedsOverride bool `json:"needs_override"`
+
+	// Ok The server can be moved to this node
+	Ok bool `json:"ok"`
+
+	// Reason Why the node can't be used, needs override or means a restart; empty otherwise
+	Reason string `json:"reason"`
+}
+
 // Network defines model for Network.
 type Network struct {
 	Created time.Time `json:"created"`
@@ -2866,7 +3049,7 @@ type PasswordChange struct {
 	NewPassword     string `json:"new_password"`
 }
 
-// PlacementGroup Servers that are never placed on the same host
+// PlacementGroup Servers that are never placed on the same host. A member that is being moved counts on both hosts until its move ends
 type PlacementGroup struct {
 	// Conflicts The servers that share a host, one list per host
 	Conflicts [][]PlacementGroupMember `json:"conflicts"`
@@ -3243,7 +3426,7 @@ type ServerInput struct {
 		Network string `json:"network"`
 	} `json:"networks,omitempty"`
 
-	// PlacementGroup Placement group id or name; its servers never share a host. Refused with 422 placement_group_full when every host with room holds one already
+	// PlacementGroup Placement group id or name; its servers never share a host. Refused with 422 placement_group_full when every host with room holds one already. A member that is being moved counts on both hosts until its move ends
 	PlacementGroup *string `json:"placement_group,omitempty"`
 
 	// Protection A missing field keeps its current value; false on create
@@ -3363,7 +3546,7 @@ type ServerUpdate struct {
 	Labels *Labels `json:"labels,omitempty"`
 	Name   *string `json:"name,omitempty"`
 
-	// PlacementGroup Placement group id or name; empty leaves the group. Refused with 409 placement_group_conflict when the server shares a host with one of the group's servers
+	// PlacementGroup Placement group id or name; empty leaves the group. Refused with 409 placement_group_conflict when the server shares a host with one of the group's servers. A member that is being moved counts on both hosts until its move ends
 	PlacementGroup *string `json:"placement_group,omitempty"`
 
 	// Protection A missing field keeps its current value; false on create
@@ -3982,6 +4165,12 @@ type GetAdminLocationsParams struct {
 	PerPage *PerPage `form:"per_page,omitempty" json:"per_page,omitempty"`
 }
 
+// GetAdminLocationNodeServersParams defines parameters for GetAdminLocationNodeServers.
+type GetAdminLocationNodeServersParams struct {
+	Page    *Page    `form:"page,omitempty" json:"page,omitempty"`
+	PerPage *PerPage `form:"per_page,omitempty" json:"per_page,omitempty"`
+}
+
 // PutAdminLocationPlacementJSONBody defines parameters for PutAdminLocationPlacement.
 type PutAdminLocationPlacementJSONBody struct {
 	// Strategy spread picks the node with the most free memory; fill picks the fullest node that still has room
@@ -4515,6 +4704,9 @@ type PostAdminServerTypesJSONRequestBody = ServerTypeInput
 
 // PutAdminServerTypeJSONRequestBody defines body for PutAdminServerType for application/json ContentType.
 type PutAdminServerTypeJSONRequestBody = ServerTypeInput
+
+// PostAdminServerMoveJSONRequestBody defines body for PostAdminServerMove for application/json ContentType.
+type PostAdminServerMoveJSONRequestBody = MoveInput
 
 // PutAdminSettingsJSONRequestBody defines body for PutAdminSettings for application/json ContentType.
 type PutAdminSettingsJSONRequestBody = AdminSettingsInput

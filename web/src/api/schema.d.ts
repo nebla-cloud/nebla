@@ -1205,6 +1205,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/locations/{id}/nodes/{node_id}/servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                node_id: number;
+            };
+            cookie?: never;
+        };
+        /** List the servers on a node, each with its open or last move */
+        get: operations["getAdminLocationNodeServers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/servers/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Preview how a server can move to another node of its location
+         * @description Changes nothing. The answer is an estimate; everything is checked again when the move starts.
+         */
+        get: operations["getAdminServerMove"];
+        put?: never;
+        /**
+         * Move a server to another node of its location
+         * @description The server is checked again first. Refused with 409 move_blocked when it can't move, 409 move_choice_needed when running has to say how a running server moves, 409 locked while another action runs on it, 422 move_override_needed when the named node needs override, and 422 move_target_unavailable when the named node can't take it.
+         */
+        post: operations["postAdminServerMove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/location_enrollments": {
         parameters: {
             query?: never;
@@ -3889,6 +3935,88 @@ export interface components {
          * @enum {string}
          */
         PlacementStrategy: "spread" | "fill";
+        /**
+         * @description live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move
+         * @enum {string}
+         */
+        MoveHow: "live" | "off" | "restart" | "blocked";
+        /** @description How a server can move, on the node Nebla itself would choose */
+        MoveCheck: {
+            how: components["schemas"]["MoveHow"];
+            /** @description Why it has to restart or can't move; empty otherwise */
+            reason: string;
+            /** @description The server can move while running and has a firewall, which can be a few seconds late on the new node. The admin has to choose live or restart */
+            firewall: boolean;
+            /**
+             * @description How long a live move pauses the server: short with a shared disk, seconds when disks are copied; empty unless how is live
+             * @enum {string}
+             */
+            pause: "" | "short" | "seconds";
+            /** @description The node Nebla would move it to; empty when it chooses none */
+            node: string;
+            /** @description Every other node of the location; empty when no node was judged */
+            targets: components["schemas"]["MoveTarget"][];
+            /** @description What won't follow the server to another node */
+            notes: string[];
+        };
+        MoveTarget: {
+            name: string;
+            /** @description The server can be moved to this node */
+            ok: boolean;
+            /** @description Nebla won't choose this node, but an admin may with override */
+            needs_override: boolean;
+            how: components["schemas"]["MoveHow"];
+            /** @description Why the node can't be used, needs override or means a restart; empty otherwise */
+            reason: string;
+        };
+        MoveInput: {
+            /** @description Name of the node to move to; Nebla chooses when omitted */
+            node?: string;
+            /**
+             * @description How a running server moves. Needed when it has to restart or has a firewall
+             * @enum {string}
+             */
+            running?: "live" | "restart";
+            /** @description Use a named node that is switched off for new servers or over its memory limit */
+            override?: boolean;
+        };
+        AdminNodeServer: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            project: {
+                /** Format: int64 */
+                id: number;
+                name: string;
+            };
+            status: string;
+            memory_mb: number;
+            disk_gb: number;
+            placement_group: {
+                /** Format: int64 */
+                id: number;
+                name: string;
+            } | null;
+            /** @description The server's open move, or its last one */
+            move: {
+                /** Format: int64 */
+                id: number;
+                /** Format: int64 */
+                action_id: number;
+                /** @enum {string} */
+                status: "running" | "success" | "error";
+                /** @description The node the server was on */
+                from: string;
+                /** @description The node the move was meant for */
+                to: string;
+                /** Format: date-time */
+                started: string;
+                /** Format: date-time */
+                finished: string | null;
+                /** @description What it waits for, why it failed or what was left behind; empty when there is nothing to say */
+                note: string;
+            } | null;
+        };
         NodeInput: {
             enabled?: boolean;
             /** @description Empty clears the override */
@@ -4358,7 +4486,7 @@ export interface components {
                 firewall: number;
             }[];
             backups?: components["schemas"]["BackupSettings"];
-            /** @description Placement group id or name; its servers never share a host. Refused with 422 placement_group_full when every host with room holds one already */
+            /** @description Placement group id or name; its servers never share a host. Refused with 422 placement_group_full when every host with room holds one already. A member that is being moved counts on both hosts until its move ends */
             placement_group?: string;
             /** @description Private networks to join at creation, at most 3, all in the server's location */
             networks?: {
@@ -4373,7 +4501,7 @@ export interface components {
             name?: string;
             labels?: components["schemas"]["Labels"];
             backups?: components["schemas"]["BackupSettings"];
-            /** @description Placement group id or name; empty leaves the group. Refused with 409 placement_group_conflict when the server shares a host with one of the group's servers */
+            /** @description Placement group id or name; empty leaves the group. Refused with 409 placement_group_conflict when the server shares a host with one of the group's servers. A member that is being moved counts on both hosts until its move ends */
             placement_group?: string;
         };
         /** @description Give image or snapshot, not both */
@@ -4527,7 +4655,7 @@ export interface components {
             server: number;
             name: string;
         };
-        /** @description Servers that are never placed on the same host */
+        /** @description Servers that are never placed on the same host. A member that is being moved counts on both hosts until its move ends */
         PlacementGroup: {
             /** Format: int64 */
             id: number;
@@ -7320,6 +7448,99 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminLocationNodeServers: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                node_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        servers: components["schemas"]["AdminNodeServer"][];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminServerMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveCheck"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    postAdminServerMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveInput"];
+            };
+        };
+        responses: {
+            /** @description The move started */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        action: components["schemas"]["AdminAction"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };

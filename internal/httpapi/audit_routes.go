@@ -123,6 +123,7 @@ var auditedOps = map[string][]audit.Event{
 	"PostAdminLocationSyncNodes":        {audit.LocationSyncNodes},
 	"PutAdminLocationNode":              {audit.NodeUpdate},
 	"PutAdminLocationPlacement":         {audit.LocationUpdate},
+	"PostAdminServerMove":               {audit.ServerMove, audit.NodeMoveServer},
 	"PostAdminLocationEnrollments":      {audit.LocationEnrollmentCreate},
 	"DeleteAdminLocationEnrollment":     {audit.LocationEnrollmentDelete},
 	"PostAdminLocationEnrollmentToken":  {audit.LocationEnrollmentTokenCreate},
