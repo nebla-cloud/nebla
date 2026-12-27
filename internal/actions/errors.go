@@ -41,6 +41,10 @@ const (
 	CodeAgentForbidden = "agent_forbidden"
 	// CodeUnsupportedOS means the guest is Windows.
 	CodeUnsupportedOS = "unsupported_os"
+	// CodeMoveFailed means the server is still where it was.
+	CodeMoveFailed = "move_failed"
+	// CodeMoveNotStarted means the server moved, but is off.
+	CodeMoveNotStarted = "move_not_started"
 	// The image import kinds.
 	CodeDownloadFailed     = "download_failed"
 	CodeImageTooLarge      = "image_too_large"
@@ -86,6 +90,7 @@ var verbs = map[string]string{
 	"delete_snapshot":      "delete the snapshot",
 	"reset_password":       "reset the root password",
 	"import_snapshot":      "import the image",
+	"move_server":          "move the server",
 }
 
 var templates = map[string]string{
@@ -107,6 +112,8 @@ var templates = map[string]string{
 	CodeAgentUnavailable:       "Couldn't %s because the server's guest agent isn't responding. Install and start qemu-guest-agent on the server, then try again.",
 	CodeAgentForbidden:         "Couldn't %s because password reset isn't enabled at this server's location. Contact your admin.",
 	CodeUnsupportedOS:          "Password reset isn't supported for Windows servers.",
+	CodeMoveFailed:             "This server couldn't be moved. Nothing about it has changed.",
+	CodeMoveNotStarted:         "This server was moved but didn't start. Try starting it.",
 	CodeDownloadFailed:         "Couldn't download the image. Check the URL, then try again.",
 	CodeImageTooLarge:          "The image is too large for this project's snapshot space.",
 	CodeImageInvalid:           "The file isn't a valid disk image in the chosen format.",

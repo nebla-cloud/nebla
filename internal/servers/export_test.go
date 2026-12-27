@@ -23,8 +23,6 @@ import (
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
-	"github.com/nebla-cloud/nebla/internal/ent/servermove"
-	"github.com/nebla-cloud/nebla/internal/placementgroups"
 	"github.com/nebla-cloud/nebla/internal/pve"
 )
 
@@ -93,6 +91,34 @@ func SetIPChangeBeforeOutcome(w *IPChangeWorker, f func()) { w.beforeOutcome = f
 
 // SetRestoreAfterStep installs a hook called after each restore step is persisted.
 func SetRestoreAfterStep(w *RestoreServerWorker, f func(step int)) { w.afterStep = f }
+
+// SetMoveAfterStep installs a hook called after each move step is saved.
+func SetMoveAfterStep(w *MoveServerWorker, f func(step int)) { w.afterStep = f }
+
+// SetMoveAfterAsked installs a hook between saving that Proxmox will be asked and asking it.
+func SetMoveAfterAsked(w *MoveServerWorker, f func()) { w.afterAsked = f }
+
+// SetMoveAfterPost installs a hook between Proxmox's answer and saving its task.
+func SetMoveAfterPost(w *MoveServerWorker, f func()) { w.afterPost = f }
+
+// SetMoveAfterISO installs a hook between emptying the CD drive and saving the step.
+func SetMoveAfterISO(w *MoveServerWorker, f func()) { w.afterISO = f }
+
+const (
+	MoveReserved = moveReserved
+	MoveShutdown = moveShutdown
+	MoveISOOut   = moveISOOut
+	MoveAsked    = moveAsked
+	MoveMoved    = moveMoved
+	MoveISOIn    = moveISOIn
+	MoveStarted  = moveStarted
+)
+
+// PlaceISO writes and attaches server id's ISO where its VM is, as the reconciler's repair does.
+func PlaceISO(ctx context.Context, o WorkerOptions, pc pve.Client, id int64, source string) error {
+	o.defaults()
+	return o.placeISO(ctx, pc, id, source)
+}
 
 // SetRestoreAfterPost installs a hook between the restore request and saving its UPID.
 func SetRestoreAfterPost(w *RestoreServerWorker, f func()) { w.afterPost = f }
@@ -173,44 +199,4 @@ func (s *Service) NodeLoads(ctx context.Context, locationID int64, during func()
 		return err
 	})
 	return out, err
-}
-
-// ReserveMove opens a move of a server in a group, with the locks in the order a real one takes them.
-func (s *Service) ReserveMove(ctx context.Context, projectID, serverID, actionID int64, group string) error {
-	srv, err := s.o.Ent.Server.Get(ctx, serverID)
-	if err != nil {
-		return err
-	}
-	loc, err := s.o.Catalog.GetLocation(ctx, srv.LocationID)
-	if err != nil {
-		return err
-	}
-	disks, err := s.readDisks(ctx, loc)
-	if err != nil {
-		return err
-	}
-	return db.WithTx(ctx, s.o.SQL, func(_ *sql.Tx, etx *ent.Client) error {
-		g, err := placementgroups.Lock(ctx, etx, projectID, group)
-		if err != nil {
-			return err
-		}
-		loads, err := lockNodes(ctx, etx, loc.ID, disks)
-		if err != nil {
-			return err
-		}
-		row, err := LockServerRow(ctx, etx, projectID, serverID)
-		if err != nil {
-			return err
-		}
-		taken, err := takenNodes(ctx, etx, g.ID, loc.ID)
-		if err != nil {
-			return err
-		}
-		place, _, err := Place(loads, PlaceRequest{MemoryMB: row.MemoryMB, Taken: taken, Exclude: row.Node, NoClone: true})
-		if err != nil {
-			return err
-		}
-		return etx.ServerMove.Create().SetServerID(row.ID).SetLocationID(loc.ID).SetActionID(actionID).SetSource(row.Node).SetTarget(place.Node).
-			SetMode(servermove.ModeOff).SetMemoryMB(row.MemoryMB).SetDiskGB(row.DiskGB).Exec(ctx)
-	})
 }

@@ -43,6 +43,10 @@ const (
 	FieldUpid = "upid"
 	// FieldAskedAt holds the string denoting the asked_at field in the database.
 	FieldAskedAt = "asked_at"
+	// FieldTargetHad holds the string denoting the target_had field in the database.
+	FieldTargetHad = "target_had"
+	// FieldFailure holds the string denoting the failure field in the database.
+	FieldFailure = "failure"
 	// FieldNote holds the string denoting the note field in the database.
 	FieldNote = "note"
 	// FieldIsoPending holds the string denoting the iso_pending field in the database.
@@ -90,6 +94,8 @@ var Columns = []string{
 	FieldStep,
 	FieldUpid,
 	FieldAskedAt,
+	FieldTargetHad,
+	FieldFailure,
 	FieldNote,
 	FieldIsoPending,
 	FieldCreatedAt,
@@ -113,6 +119,10 @@ var (
 	DefaultDiskStorage string
 	// DefaultStep holds the default value on creation for the "step" field.
 	DefaultStep int
+	// DefaultTargetHad holds the default value on creation for the "target_had" field.
+	DefaultTargetHad []string
+	// DefaultFailure holds the default value on creation for the "failure" field.
+	DefaultFailure string
 	// DefaultNote holds the default value on creation for the "note" field.
 	DefaultNote string
 	// DefaultIsoPending holds the default value on creation for the "iso_pending" field.
@@ -221,6 +231,11 @@ func ByUpid(opts ...sql.OrderTermOption) OrderOption {
 // ByAskedAt orders the results by the asked_at field.
 func ByAskedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAskedAt, opts...).ToFunc()
+}
+
+// ByFailure orders the results by the failure field.
+func ByFailure(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFailure, opts...).ToFunc()
 }
 
 // ByNote orders the results by the note field.

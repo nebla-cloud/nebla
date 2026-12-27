@@ -54,6 +54,7 @@ const events = {
     'Updated the firewall rules[ on {server}]',
     'updating the firewall rules[ on {server}]',
   ],
+  'server.move': ['Moved server[ {server}] to another host', 'moving server[ {server}]'],
   'server.console_open': ['Opened the console[ of {server}]', 'opening the console[ of {server}]'],
   'volume.create': [
     'Created volume[ {volume}][ on {server}]',
@@ -232,6 +233,10 @@ const events = {
     'Changed node[ {node}][ in {location}]',
     'changing node[ {node}][ in {location}]',
   ],
+  'node.move_server': [
+    'Moved server[ {server}] to another node',
+    'moving server[ {server}] to another node',
+  ],
   'location_enrollment.create': [
     'Started a location setup[: {location_enrollment}]',
     'starting a location setup[: {location_enrollment}]',
@@ -391,6 +396,8 @@ const errors: Record<string, string> = {
   power_off_required: 'The server has to be powered off first.',
   release_pending: 'The address was still being released from its previous server.',
   shutdown_timeout: "The server didn't shut down in time.",
+  move_failed: "The server couldn't be moved and is still where it was.",
+  move_not_started: "The server was moved but didn't start.",
   agent_disabled: 'The guest agent was off.',
   agent_unavailable: "The guest agent didn't respond.",
   agent_forbidden: "Password reset isn't enabled at this location.",

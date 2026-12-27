@@ -1,0 +1,193 @@
+// Copyright (C) 2026 The Nebla contributors
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+package servers
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+
+	"github.com/nebla-cloud/nebla/internal/actions"
+	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/audit"
+	"github.com/nebla-cloud/nebla/internal/db"
+	"github.com/nebla-cloud/nebla/internal/ent"
+	"github.com/nebla-cloud/nebla/internal/ent/servermove"
+	"github.com/nebla-cloud/nebla/internal/placementgroups"
+	"github.com/riverqueue/river"
+)
+
+// MoveInput is how an admin wants a server moved.
+type MoveInput struct {
+	// Node "" lets Nebla choose.
+	Node string
+	// Running is "live" or "restart". A running server needs it when it has to restart or has a firewall.
+	Running string
+	// Override allows a node that Nebla itself wouldn't choose.
+	Override bool
+}
+
+var errMoveChanged = apierr.New(http.StatusConflict, errLocked.Code, "The server changed while its move was being checked. Try again.")
+
+func moveRefusal(why string) error {
+	if why == moveBusy {
+		return errLocked
+	}
+	return apierr.New(http.StatusConflict, "move_blocked", why)
+}
+
+// Move starts moving a server to another node of its location. For admins only: the errors name nodes.
+func (s *Service) Move(ctx context.Context, serverID int64, in MoveInput) (actions.Action, error) {
+	var act actions.Action
+	if in.Running != "" && in.Running != string(MoveLive) && in.Running != string(MoveRestart) {
+		return act, invalid("running must be live or restart")
+	}
+	if s.o.Jobs == nil {
+		return act, errNoJobs
+	}
+	before, err := s.o.Ent.Server.Get(ctx, serverID)
+	if err != nil {
+		return act, notFound(err)
+	}
+	loc, err := s.o.Catalog.GetLocation(ctx, before.LocationID)
+	if err != nil {
+		return act, err
+	}
+	if why, err := moveRefused(ctx, s.o.Ent, loc, before); err != nil || why != "" {
+		return act, cmp.Or(err, moveRefusal(why))
+	}
+	site, err := s.readMoveSite(ctx, loc)
+	if err != nil {
+		return act, err
+	}
+	vm, err := s.readMoveVM(ctx, site, before)
+	if err != nil {
+		return act, err
+	}
+	actor := audit.ActorFrom(ctx)
+	actor.PanelAdmin = true
+	ctx = audit.WithActor(ctx, actor)
+	err = db.WithTx(ctx, s.o.SQL, func(tx *sql.Tx, etx *ent.Client) error {
+		// Lock order: placement group, nodes, server.
+		if g := before.PlacementGroupID; g != nil {
+			if _, err := placementgroups.Lock(ctx, etx, before.ProjectID, strconv.FormatInt(*g, 10)); err != nil {
+				var gone apierr.E
+				if errors.As(err, &gone) {
+					return errMoveChanged
+				}
+				return err
+			}
+		}
+		loads, err := lockNodes(ctx, etx, loc.ID, site.disks)
+		if err != nil {
+			return err
+		}
+		row, err := LockServerRow(ctx, etx, before.ProjectID, serverID)
+		if err != nil {
+			return err
+		}
+		if row.Node != before.Node || row.Status != before.Status || !samePtr(row.Vmid, before.Vmid) ||
+			!samePtr(row.PlacementGroupID, before.PlacementGroupID) {
+			return errMoveChanged
+		}
+		check, err := s.checkMove(ctx, etx, site, vm, row, loads)
+		if err != nil {
+			return err
+		}
+		to, err := pickTarget(check, vm.node, in)
+		if err != nil {
+			return err
+		}
+		mode, err := moveMode(vm.running, to, check.Firewall, in.Running)
+		if err != nil {
+			return err
+		}
+		act, err = s.o.Jobs.StartAction(ctx, tx, etx, row.ProjectID, KindMoveServer, []actions.Resource{{ID: row.ID, Type: ResourceType}},
+			func(actionID int64) river.JobArgs { return MoveServerArgs{ServerID: row.ID, ActionID: actionID} }, nil)
+		if err != nil {
+			return err
+		}
+		m, err := etx.ServerMove.Create().SetServerID(row.ID).SetLocationID(loc.ID).SetActionID(act.ID).
+			SetSource(vm.node).SetTarget(to.Name).SetMode(mode).SetWasRunning(vm.running).
+			SetMemoryMB(row.MemoryMB).SetDiskGB(vm.diskGB(row)).SetDiskStorage(site.newStorage(vm, to.Name)).SetStep(moveReserved).Save(ctx)
+		if err != nil {
+			return err
+		}
+		return recordMove(ctx, etx, m, row, audit.Entry{Outcome: audit.Started})
+	})
+	if err != nil {
+		return actions.Action{}, err
+	}
+	return act, nil
+}
+
+func samePtr[T comparable](a, b *T) bool { return a == b || a != nil && b != nil && *a == *b }
+
+// pickTarget is the node the admin named, or Nebla's choice.
+func pickTarget(check MoveCheck, source string, in MoveInput) (MoveTarget, error) {
+	if len(check.Targets) == 0 || in.Node == "" && check.Node == "" {
+		return MoveTarget{}, moveRefusal(check.Reason)
+	}
+	want := cmp.Or(in.Node, check.Node)
+	no := func(code, why string) (MoveTarget, error) {
+		return MoveTarget{}, apierr.New(http.StatusUnprocessableEntity, code, why)
+	}
+	if want == source {
+		return no("move_target_unavailable", "The server is already on "+want)
+	}
+	i := slices.IndexFunc(check.Targets, func(t MoveTarget) bool { return t.Name == want })
+	if i < 0 {
+		return no("move_target_unavailable", "This location has no node "+want)
+	}
+	t := check.Targets[i]
+	switch {
+	case t.NeedsOverride && !in.Override:
+		return no("move_override_needed", want+": "+t.Reason)
+	case !t.OK && !t.NeedsOverride:
+		return no("move_target_unavailable", want+": "+t.Reason)
+	}
+	return t, nil
+}
+
+// moveMode is how the server goes to its target; a restart always needs the admin's word.
+func moveMode(running bool, to MoveTarget, firewall bool, choice string) (servermove.Mode, error) {
+	needed := func(why string) error { return apierr.New(http.StatusConflict, "move_choice_needed", why) }
+	switch {
+	case !running:
+		return servermove.ModeOff, nil
+	case to.How == MoveRestart && choice != string(MoveRestart):
+		return "", needed("The server has to restart to move to " + to.Name)
+	case to.How == MoveRestart:
+		return servermove.ModeRestart, nil
+	case firewall && choice == "":
+		return "", needed("The server's firewall can be late after a live move. Choose live or restart.")
+	case firewall && choice == string(MoveRestart):
+		return servermove.ModeRestart, nil
+	}
+	return servermove.ModeLive, nil
+}
+
+// recordMove adds the panel-wide audit entry of a move, which unlike the project's names the nodes.
+func recordMove(ctx context.Context, tx *ent.Client, m *ent.ServerMove, row *ent.Server, e audit.Entry) error {
+	e.Event, e.ActionID = audit.NodeMoveServer, m.ActionID
+	e.Resources = []audit.Resource{{Type: ResourceType, ID: row.ID, Name: row.Name}}
+	e.Changes = audit.Diff("node", m.Source, m.Target)
+	return audit.Record(ctx, tx, e)
+}

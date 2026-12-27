@@ -160,4 +160,6 @@ func TestTopics(t *testing.T) {
 	}
 	require.ElementsMatch(t, web, all)
 	require.ElementsMatch(t, project, audit.ProjectTopics())
+	require.Contains(t, audit.ProjectTopics(), audit.ServerMove.Topic())
+	require.NotContains(t, audit.ProjectTopics(), audit.NodeMoveServer.Topic(), "it names nodes")
 }

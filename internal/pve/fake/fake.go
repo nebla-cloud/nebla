@@ -107,6 +107,7 @@ type vm struct {
 	pending   map[string]pendingChange
 	snaps     map[string]map[string]string // snapshot configs by name
 	unplug    map[string]int               // delete=<key> writes that stay pending
+	held      map[string]bool              // keys whose next write stays pending
 	passwords map[string]string            // agent-set guest passwords by user
 	usage     pve.VMUsage                  // figures for /cluster/resources
 	disks     []pve.Filesystem             // what get-fsinfo lists
@@ -212,6 +213,8 @@ type Server struct {
 	failMigrate map[int]string
 	killMigrate map[int]bool
 	dropMigrate map[int]bool
+	// migrateForm is what each VMID's last migrate request asked for.
+	migrateForm map[int]map[string]string
 	// shutdownTimeout is the timeout sent with each VMID's last shutdown or reboot.
 	shutdownTimeout map[int]string
 }
@@ -453,6 +456,25 @@ func (s *Server) SetPendingUnplug(vmid int, key string, n int) {
 		v.unplug = map[string]int{}
 	}
 	v.unplug[key] = n
+}
+
+// HoldConfig makes the next write of key on vmid stay pending.
+func (s *Server) HoldConfig(vmid int, key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v := s.vms[vmid]
+	if v.held == nil {
+		v.held = map[string]bool{}
+	}
+	v.held[key] = true
+}
+
+// ForgetTasks drops every task without its effects, as a node that restarted does.
+func (s *Server) ForgetTasks() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sweep()
+	clear(s.tasks)
 }
 
 // AddVM adds a stopped, non-template VM with a scsi0 disk.
@@ -1112,6 +1134,18 @@ func (s *Server) storageOf(nodeName, volid string) (*storage, bool) {
 	for _, o := range s.nodes {
 		if ost, ok := o.storages[id]; ok && ost.shared && ost.vols[volid] != nil {
 			return ost, true
+		}
+	}
+	return nil, false
+}
+
+// storageAnywhere is any node's storage still holding volid; caller holds s.mu.
+func (s *Server) storageAnywhere(volid string) (*storage, bool) {
+	for _, n := range s.nodes {
+		for _, st := range n.storages {
+			if st.vols[volid] != nil {
+				return st, true
+			}
 		}
 	}
 	return nil, false
@@ -1781,7 +1815,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 			if k == "delete" || k == "digest" {
 				continue
 			}
-			if isVirtio(k) && !hot || isNet(k) && !netHot || (k == "agent" || k == "cpu") && v.status == "running" {
+			if isVirtio(k) && !hot || isNet(k) && !netHot || (k == "agent" || k == "cpu") && v.status == "running" || v.held[k] {
+				delete(v.held, k)
 				v.setPending(k, pendingChange{value: val})
 				continue
 			}
@@ -2384,7 +2419,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 			delete(st.vols, id)
 			if s.uploadedImports[id] || strings.Contains(id, ":iso/") {
 				delete(s.uploadedImports, id)
-				delete(s.volumes, id)
+				// A moved server's ISO has the same name on both nodes.
+				if _, ok := s.storageAnywhere(id); !ok {
+					delete(s.volumes, id)
+				}
 			}
 			return s.newTask(n.name, "imgdel", 0, nil, nil), nil
 		}

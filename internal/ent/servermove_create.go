@@ -156,6 +156,26 @@ func (_c *ServerMoveCreate) SetNillableAskedAt(v *time.Time) *ServerMoveCreate {
 	return _c
 }
 
+// SetTargetHad sets the "target_had" field.
+func (_c *ServerMoveCreate) SetTargetHad(v []string) *ServerMoveCreate {
+	_c.mutation.SetTargetHad(v)
+	return _c
+}
+
+// SetFailure sets the "failure" field.
+func (_c *ServerMoveCreate) SetFailure(v string) *ServerMoveCreate {
+	_c.mutation.SetFailure(v)
+	return _c
+}
+
+// SetNillableFailure sets the "failure" field if the given value is not nil.
+func (_c *ServerMoveCreate) SetNillableFailure(v *string) *ServerMoveCreate {
+	if v != nil {
+		_c.SetFailure(*v)
+	}
+	return _c
+}
+
 // SetNote sets the "note" field.
 func (_c *ServerMoveCreate) SetNote(v string) *ServerMoveCreate {
 	_c.mutation.SetNote(v)
@@ -275,6 +295,14 @@ func (_c *ServerMoveCreate) defaults() {
 		v := servermove.DefaultStep
 		_c.mutation.SetStep(v)
 	}
+	if _, ok := _c.mutation.TargetHad(); !ok {
+		v := servermove.DefaultTargetHad
+		_c.mutation.SetTargetHad(v)
+	}
+	if _, ok := _c.mutation.Failure(); !ok {
+		v := servermove.DefaultFailure
+		_c.mutation.SetFailure(v)
+	}
 	if _, ok := _c.mutation.Note(); !ok {
 		v := servermove.DefaultNote
 		_c.mutation.SetNote(v)
@@ -328,6 +356,12 @@ func (_c *ServerMoveCreate) check() error {
 	}
 	if _, ok := _c.mutation.Step(); !ok {
 		return &ValidationError{Name: "step", err: errors.New(`ent: missing required field "ServerMove.step"`)}
+	}
+	if _, ok := _c.mutation.TargetHad(); !ok {
+		return &ValidationError{Name: "target_had", err: errors.New(`ent: missing required field "ServerMove.target_had"`)}
+	}
+	if _, ok := _c.mutation.Failure(); !ok {
+		return &ValidationError{Name: "failure", err: errors.New(`ent: missing required field "ServerMove.failure"`)}
 	}
 	if _, ok := _c.mutation.Note(); !ok {
 		return &ValidationError{Name: "note", err: errors.New(`ent: missing required field "ServerMove.note"`)}
@@ -421,6 +455,14 @@ func (_c *ServerMoveCreate) createSpec() (*ServerMove, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.AskedAt(); ok {
 		_spec.SetField(servermove.FieldAskedAt, field.TypeTime, value)
 		_node.AskedAt = &value
+	}
+	if value, ok := _c.mutation.TargetHad(); ok {
+		_spec.SetField(servermove.FieldTargetHad, field.TypeJSON, value)
+		_node.TargetHad = value
+	}
+	if value, ok := _c.mutation.Failure(); ok {
+		_spec.SetField(servermove.FieldFailure, field.TypeString, value)
+		_node.Failure = value
 	}
 	if value, ok := _c.mutation.Note(); ok {
 		_spec.SetField(servermove.FieldNote, field.TypeString, value)
@@ -665,6 +707,30 @@ func (u *ServerMoveUpsert) UpdateAskedAt() *ServerMoveUpsert {
 // ClearAskedAt clears the value of the "asked_at" field.
 func (u *ServerMoveUpsert) ClearAskedAt() *ServerMoveUpsert {
 	u.SetNull(servermove.FieldAskedAt)
+	return u
+}
+
+// SetTargetHad sets the "target_had" field.
+func (u *ServerMoveUpsert) SetTargetHad(v []string) *ServerMoveUpsert {
+	u.Set(servermove.FieldTargetHad, v)
+	return u
+}
+
+// UpdateTargetHad sets the "target_had" field to the value that was provided on create.
+func (u *ServerMoveUpsert) UpdateTargetHad() *ServerMoveUpsert {
+	u.SetExcluded(servermove.FieldTargetHad)
+	return u
+}
+
+// SetFailure sets the "failure" field.
+func (u *ServerMoveUpsert) SetFailure(v string) *ServerMoveUpsert {
+	u.Set(servermove.FieldFailure, v)
+	return u
+}
+
+// UpdateFailure sets the "failure" field to the value that was provided on create.
+func (u *ServerMoveUpsert) UpdateFailure() *ServerMoveUpsert {
+	u.SetExcluded(servermove.FieldFailure)
 	return u
 }
 
@@ -941,6 +1007,34 @@ func (u *ServerMoveUpsertOne) UpdateAskedAt() *ServerMoveUpsertOne {
 func (u *ServerMoveUpsertOne) ClearAskedAt() *ServerMoveUpsertOne {
 	return u.Update(func(s *ServerMoveUpsert) {
 		s.ClearAskedAt()
+	})
+}
+
+// SetTargetHad sets the "target_had" field.
+func (u *ServerMoveUpsertOne) SetTargetHad(v []string) *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.SetTargetHad(v)
+	})
+}
+
+// UpdateTargetHad sets the "target_had" field to the value that was provided on create.
+func (u *ServerMoveUpsertOne) UpdateTargetHad() *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.UpdateTargetHad()
+	})
+}
+
+// SetFailure sets the "failure" field.
+func (u *ServerMoveUpsertOne) SetFailure(v string) *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.SetFailure(v)
+	})
+}
+
+// UpdateFailure sets the "failure" field to the value that was provided on create.
+func (u *ServerMoveUpsertOne) UpdateFailure() *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.UpdateFailure()
 	})
 }
 
@@ -1390,6 +1484,34 @@ func (u *ServerMoveUpsertBulk) UpdateAskedAt() *ServerMoveUpsertBulk {
 func (u *ServerMoveUpsertBulk) ClearAskedAt() *ServerMoveUpsertBulk {
 	return u.Update(func(s *ServerMoveUpsert) {
 		s.ClearAskedAt()
+	})
+}
+
+// SetTargetHad sets the "target_had" field.
+func (u *ServerMoveUpsertBulk) SetTargetHad(v []string) *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.SetTargetHad(v)
+	})
+}
+
+// UpdateTargetHad sets the "target_had" field to the value that was provided on create.
+func (u *ServerMoveUpsertBulk) UpdateTargetHad() *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.UpdateTargetHad()
+	})
+}
+
+// SetFailure sets the "failure" field.
+func (u *ServerMoveUpsertBulk) SetFailure(v string) *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.SetFailure(v)
+	})
+}
+
+// UpdateFailure sets the "failure" field to the value that was provided on create.
+func (u *ServerMoveUpsertBulk) UpdateFailure() *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.UpdateFailure()
 	})
 }
 

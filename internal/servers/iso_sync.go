@@ -26,6 +26,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
+	"github.com/nebla-cloud/nebla/internal/ent/servermove"
 	"github.com/nebla-cloud/nebla/internal/ipam"
 	"github.com/nebla-cloud/nebla/internal/jobs"
 	"github.com/nebla-cloud/nebla/internal/pve"
@@ -48,7 +49,7 @@ func (SyncISOArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{MaxAttempts: 10, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: jobs.LiveStates}}
 }
 
-// errBuildInFlight means a create or rebuild owns the ISO; it queues a sync when it ends.
+// errBuildInFlight means a create, rebuild or move owns the ISO. A sync waits until it has ended.
 var errBuildInFlight = errors.New("a build owns the seed iso")
 
 // SyncISOWorker runs syncISO for one server, waiting out a build in flight.
@@ -202,6 +203,13 @@ func (o *WorkerOptions) syncISO(ctx context.Context, pc pve.Client, row *ent.Ser
 			return err
 		}
 		if Building(cur) {
+			return errBuildInFlight
+		}
+		moving, err := o.Ent.ServerMove.Query().Where(servermove.ServerID(cur.ID), servermove.FinishedAtIsNil()).Exist(ctx)
+		if err != nil {
+			return err
+		}
+		if moving {
 			return errBuildInFlight
 		}
 		if !isoSteady(cur) {

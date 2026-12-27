@@ -41,15 +41,19 @@ func (ServerMove) Fields() []ent.Field {
 		// memory_mb and disk_gb are what the move needs on the target.
 		field.Int("memory_mb"),
 		field.Int("disk_gb"),
-		// disk_storage is where the boot disk goes on the target; "" means it stays on shared storage.
+		// disk_storage is where the local disks go on the target; "" means nothing is copied.
 		field.Text("disk_storage").Default(""),
-		// iso_volid is the ISO to put back, set once the drive has been emptied.
+		// iso_volid is the ISO to put back, set just before the drive is emptied.
 		field.Text("iso_volid").Optional().Nillable(),
 		// step is the last finished job step, so retries resume.
 		field.Int("step").Default(0),
 		// asked_at is saved before Proxmox is asked to migrate, upid once it answered.
 		field.Text("upid").Optional().Nillable(),
 		field.Time("asked_at").Optional().Nillable(),
+		// target_had are the VM's volumes on disk_storage before Proxmox was asked, so that a copy left behind can be named.
+		field.JSON("target_had", []string{}).Default([]string{}).Annotations(entsql.Default("[]")),
+		// failure is why the move is being undone, saved first so that a retry goes on undoing it; for admins only.
+		field.Text("failure").Default(""),
 		// note is for admins only.
 		field.Text("note").Default(""),
 		// iso_pending marks a finished move whose ISO still has to be written.

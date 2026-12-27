@@ -24,6 +24,7 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/ent"
+	"github.com/nebla-cloud/nebla/internal/ent/action"
 	"github.com/nebla-cloud/nebla/internal/ent/node"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/servermove"
@@ -263,13 +264,18 @@ func TestMoveConcurrentInGroup(t *testing.T) {
 	e := newEnv(t)
 	g := newGroup(t, e, "web")
 	// Both on pve1, as after a move in Proxmox, so pve2 is the only place for either.
-	ids := []int64{onNode(t, e, "a", "pve1"), onNode(t, e, "b", "pve1")}
-	e.App.Ent.Server.Update().Where(server.IDIn(ids...)).SetPlacementGroupID(g.ID).ExecX(ctx)
+	var ids []int64
+	for _, name := range []string{"a", "b"} {
+		s := e.RunningServer(name)
+		e.App.PVE.SetVMConfig(100+int(s.ServerID), "scsi0", "ceph:vm-"+sid(100+s.ServerID)+"-disk-0,size=20G")
+		ids = append(ids, s.ServerID)
+	}
+	e.App.Ent.Server.Update().Where(server.IDIn(ids...)).SetPlacementGroupID(g.ID).SetCreateStep(servers.StepDone).ExecX(ctx)
 	for range 5 {
 		errs := make([]error, len(ids))
 		var wg sync.WaitGroup
 		for i, id := range ids {
-			wg.Go(func() { errs[i] = serverService(e).ReserveMove(ctx, e.Project, id, id, "web") })
+			wg.Go(func() { _, errs[i] = serverService(e).Move(ctx, id, servers.MoveInput{}) })
 		}
 		wg.Wait()
 		ok := 0
@@ -278,11 +284,13 @@ func TestMoveConcurrentInGroup(t *testing.T) {
 				ok++
 				continue
 			}
-			requireGroupFull(t, err)
+			require.Equal(t, "Every node with room already has a server from its placement group",
+				requireAPI(t, err, http.StatusConflict, "move_blocked").Msg)
 		}
 		require.Equal(t, 1, ok)
 		require.Equal(t, "pve2", e.App.Ent.ServerMove.Query().OnlyX(ctx).Target)
 		e.App.Ent.ServerMove.Delete().ExecX(ctx)
+		e.App.Ent.Action.Update().Where(action.Command(servers.KindMoveServer)).SetStatus(action.StatusError).ExecX(ctx)
 	}
 }
 

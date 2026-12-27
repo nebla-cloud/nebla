@@ -10,6 +10,7 @@ import (
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
+	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
 	"github.com/nebla-cloud/nebla/internal/ent/predicate"
 	"github.com/nebla-cloud/nebla/internal/ent/servermove"
@@ -194,6 +195,32 @@ func (_u *ServerMoveUpdate) ClearAskedAt() *ServerMoveUpdate {
 	return _u
 }
 
+// SetTargetHad sets the "target_had" field.
+func (_u *ServerMoveUpdate) SetTargetHad(v []string) *ServerMoveUpdate {
+	_u.mutation.SetTargetHad(v)
+	return _u
+}
+
+// AppendTargetHad appends value to the "target_had" field.
+func (_u *ServerMoveUpdate) AppendTargetHad(v []string) *ServerMoveUpdate {
+	_u.mutation.AppendTargetHad(v)
+	return _u
+}
+
+// SetFailure sets the "failure" field.
+func (_u *ServerMoveUpdate) SetFailure(v string) *ServerMoveUpdate {
+	_u.mutation.SetFailure(v)
+	return _u
+}
+
+// SetNillableFailure sets the "failure" field if the given value is not nil.
+func (_u *ServerMoveUpdate) SetNillableFailure(v *string) *ServerMoveUpdate {
+	if v != nil {
+		_u.SetFailure(*v)
+	}
+	return _u
+}
+
 // SetNote sets the "note" field.
 func (_u *ServerMoveUpdate) SetNote(v string) *ServerMoveUpdate {
 	_u.mutation.SetNote(v)
@@ -352,6 +379,17 @@ func (_u *ServerMoveUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 	}
 	if _u.mutation.AskedAtCleared() {
 		_spec.ClearField(servermove.FieldAskedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.TargetHad(); ok {
+		_spec.SetField(servermove.FieldTargetHad, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedTargetHad(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, servermove.FieldTargetHad, value)
+		})
+	}
+	if value, ok := _u.mutation.Failure(); ok {
+		_spec.SetField(servermove.FieldFailure, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Note(); ok {
 		_spec.SetField(servermove.FieldNote, field.TypeString, value)
@@ -552,6 +590,32 @@ func (_u *ServerMoveUpdateOne) ClearAskedAt() *ServerMoveUpdateOne {
 	return _u
 }
 
+// SetTargetHad sets the "target_had" field.
+func (_u *ServerMoveUpdateOne) SetTargetHad(v []string) *ServerMoveUpdateOne {
+	_u.mutation.SetTargetHad(v)
+	return _u
+}
+
+// AppendTargetHad appends value to the "target_had" field.
+func (_u *ServerMoveUpdateOne) AppendTargetHad(v []string) *ServerMoveUpdateOne {
+	_u.mutation.AppendTargetHad(v)
+	return _u
+}
+
+// SetFailure sets the "failure" field.
+func (_u *ServerMoveUpdateOne) SetFailure(v string) *ServerMoveUpdateOne {
+	_u.mutation.SetFailure(v)
+	return _u
+}
+
+// SetNillableFailure sets the "failure" field if the given value is not nil.
+func (_u *ServerMoveUpdateOne) SetNillableFailure(v *string) *ServerMoveUpdateOne {
+	if v != nil {
+		_u.SetFailure(*v)
+	}
+	return _u
+}
+
 // SetNote sets the "note" field.
 func (_u *ServerMoveUpdateOne) SetNote(v string) *ServerMoveUpdateOne {
 	_u.mutation.SetNote(v)
@@ -740,6 +804,17 @@ func (_u *ServerMoveUpdateOne) sqlSave(ctx context.Context) (_node *ServerMove, 
 	}
 	if _u.mutation.AskedAtCleared() {
 		_spec.ClearField(servermove.FieldAskedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.TargetHad(); ok {
+		_spec.SetField(servermove.FieldTargetHad, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedTargetHad(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, servermove.FieldTargetHad, value)
+		})
+	}
+	if value, ok := _u.mutation.Failure(); ok {
+		_spec.SetField(servermove.FieldFailure, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Note(); ok {
 		_spec.SetField(servermove.FieldNote, field.TypeString, value)

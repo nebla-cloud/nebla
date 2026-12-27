@@ -58,6 +58,12 @@ const (
 	CodeLocked                     ErrorCode = "locked"
 	CodeLoginRequired              ErrorCode = "login_required"
 	CodeMailFailed                 ErrorCode = "mail_failed"
+	CodeMoveBlocked                ErrorCode = "move_blocked"
+	CodeMoveChoiceNeeded           ErrorCode = "move_choice_needed"
+	CodeMoveFailed                 ErrorCode = "move_failed"
+	CodeMoveNotStarted             ErrorCode = "move_not_started"
+	CodeMoveOverrideNeeded         ErrorCode = "move_override_needed"
+	CodeMoveTargetUnavailable      ErrorCode = "move_target_unavailable"
 	CodeNameTaken                  ErrorCode = "name_taken"
 	CodeNoPrivateNetworksAvailable ErrorCode = "no_private_networks_available"
 	CodeNotFound                   ErrorCode = "not_found"
@@ -202,6 +208,12 @@ var (
 	ErrLocked                     = &Error{Code: CodeLocked}
 	ErrLoginRequired              = &Error{Code: CodeLoginRequired}
 	ErrMailFailed                 = &Error{Code: CodeMailFailed}
+	ErrMoveBlocked                = &Error{Code: CodeMoveBlocked}
+	ErrMoveChoiceNeeded           = &Error{Code: CodeMoveChoiceNeeded}
+	ErrMoveFailed                 = &Error{Code: CodeMoveFailed}
+	ErrMoveNotStarted             = &Error{Code: CodeMoveNotStarted}
+	ErrMoveOverrideNeeded         = &Error{Code: CodeMoveOverrideNeeded}
+	ErrMoveTargetUnavailable      = &Error{Code: CodeMoveTargetUnavailable}
 	ErrNameTaken                  = &Error{Code: CodeNameTaken}
 	ErrNoPrivateNetworksAvailable = &Error{Code: CodeNoPrivateNetworksAvailable}
 	ErrNotFound                   = &Error{Code: CodeNotFound}
@@ -349,6 +361,12 @@ func KnownCodes() []ErrorCode {
 		CodeLocked,
 		CodeLoginRequired,
 		CodeMailFailed,
+		CodeMoveBlocked,
+		CodeMoveChoiceNeeded,
+		CodeMoveFailed,
+		CodeMoveNotStarted,
+		CodeMoveOverrideNeeded,
+		CodeMoveTargetUnavailable,
 		CodeNameTaken,
 		CodeNoPrivateNetworksAvailable,
 		CodeNotFound,

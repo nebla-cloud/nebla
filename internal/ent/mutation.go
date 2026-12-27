@@ -34954,37 +34954,40 @@ func (m *ServerDiskReadingMutation) ResetEdge(name string) error {
 // ServerMoveMutation represents an operation that mutates the ServerMove nodes in the graph.
 type ServerMoveMutation struct {
 	config
-	op              Op
-	typ             string
-	id              *int64
-	action_id       *int64
-	addaction_id    *int64
-	source          *string
-	target          *string
-	mode            *servermove.Mode
-	was_running     *bool
-	memory_mb       *int
-	addmemory_mb    *int
-	disk_gb         *int
-	adddisk_gb      *int
-	disk_storage    *string
-	iso_volid       *string
-	step            *int
-	addstep         *int
-	upid            *string
-	asked_at        *time.Time
-	note            *string
-	iso_pending     *bool
-	created_at      *time.Time
-	finished_at     *time.Time
-	clearedFields   map[string]struct{}
-	server          *int64
-	clearedserver   bool
-	location        *int64
-	clearedlocation bool
-	done            bool
-	oldValue        func(context.Context) (*ServerMove, error)
-	predicates      []predicate.ServerMove
+	op               Op
+	typ              string
+	id               *int64
+	action_id        *int64
+	addaction_id     *int64
+	source           *string
+	target           *string
+	mode             *servermove.Mode
+	was_running      *bool
+	memory_mb        *int
+	addmemory_mb     *int
+	disk_gb          *int
+	adddisk_gb       *int
+	disk_storage     *string
+	iso_volid        *string
+	step             *int
+	addstep          *int
+	upid             *string
+	asked_at         *time.Time
+	target_had       *[]string
+	appendtarget_had []string
+	failure          *string
+	note             *string
+	iso_pending      *bool
+	created_at       *time.Time
+	finished_at      *time.Time
+	clearedFields    map[string]struct{}
+	server           *int64
+	clearedserver    bool
+	location         *int64
+	clearedlocation  bool
+	done             bool
+	oldValue         func(context.Context) (*ServerMove, error)
+	predicates       []predicate.ServerMove
 }
 
 var _ ent.Mutation = (*ServerMoveMutation)(nil)
@@ -35714,6 +35717,93 @@ func (m *ServerMoveMutation) ResetAskedAt() {
 	delete(m.clearedFields, servermove.FieldAskedAt)
 }
 
+// SetTargetHad sets the "target_had" field.
+func (m *ServerMoveMutation) SetTargetHad(s []string) {
+	m.target_had = &s
+	m.appendtarget_had = nil
+}
+
+// TargetHad returns the value of the "target_had" field in the mutation.
+func (m *ServerMoveMutation) TargetHad() (r []string, exists bool) {
+	v := m.target_had
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTargetHad returns the old "target_had" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldTargetHad(ctx context.Context) (v []string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTargetHad is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTargetHad requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTargetHad: %w", err)
+	}
+	return oldValue.TargetHad, nil
+}
+
+// AppendTargetHad adds s to the "target_had" field.
+func (m *ServerMoveMutation) AppendTargetHad(s []string) {
+	m.appendtarget_had = append(m.appendtarget_had, s...)
+}
+
+// AppendedTargetHad returns the list of values that were appended to the "target_had" field in this mutation.
+func (m *ServerMoveMutation) AppendedTargetHad() ([]string, bool) {
+	if len(m.appendtarget_had) == 0 {
+		return nil, false
+	}
+	return m.appendtarget_had, true
+}
+
+// ResetTargetHad resets all changes to the "target_had" field.
+func (m *ServerMoveMutation) ResetTargetHad() {
+	m.target_had = nil
+	m.appendtarget_had = nil
+}
+
+// SetFailure sets the "failure" field.
+func (m *ServerMoveMutation) SetFailure(s string) {
+	m.failure = &s
+}
+
+// Failure returns the value of the "failure" field in the mutation.
+func (m *ServerMoveMutation) Failure() (r string, exists bool) {
+	v := m.failure
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFailure returns the old "failure" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldFailure(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFailure is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFailure requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFailure: %w", err)
+	}
+	return oldValue.Failure, nil
+}
+
+// ResetFailure resets all changes to the "failure" field.
+func (m *ServerMoveMutation) ResetFailure() {
+	m.failure = nil
+}
+
 // SetNote sets the "note" field.
 func (m *ServerMoveMutation) SetNote(s string) {
 	m.note = &s
@@ -35959,7 +36049,7 @@ func (m *ServerMoveMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ServerMoveMutation) Fields() []string {
-	fields := make([]string, 0, 18)
+	fields := make([]string, 0, 20)
 	if m.server != nil {
 		fields = append(fields, servermove.FieldServerID)
 	}
@@ -36001,6 +36091,12 @@ func (m *ServerMoveMutation) Fields() []string {
 	}
 	if m.asked_at != nil {
 		fields = append(fields, servermove.FieldAskedAt)
+	}
+	if m.target_had != nil {
+		fields = append(fields, servermove.FieldTargetHad)
+	}
+	if m.failure != nil {
+		fields = append(fields, servermove.FieldFailure)
 	}
 	if m.note != nil {
 		fields = append(fields, servermove.FieldNote)
@@ -36050,6 +36146,10 @@ func (m *ServerMoveMutation) Field(name string) (ent.Value, bool) {
 		return m.Upid()
 	case servermove.FieldAskedAt:
 		return m.AskedAt()
+	case servermove.FieldTargetHad:
+		return m.TargetHad()
+	case servermove.FieldFailure:
+		return m.Failure()
 	case servermove.FieldNote:
 		return m.Note()
 	case servermove.FieldIsoPending:
@@ -36095,6 +36195,10 @@ func (m *ServerMoveMutation) OldField(ctx context.Context, name string) (ent.Val
 		return m.OldUpid(ctx)
 	case servermove.FieldAskedAt:
 		return m.OldAskedAt(ctx)
+	case servermove.FieldTargetHad:
+		return m.OldTargetHad(ctx)
+	case servermove.FieldFailure:
+		return m.OldFailure(ctx)
 	case servermove.FieldNote:
 		return m.OldNote(ctx)
 	case servermove.FieldIsoPending:
@@ -36209,6 +36313,20 @@ func (m *ServerMoveMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetAskedAt(v)
+		return nil
+	case servermove.FieldTargetHad:
+		v, ok := value.([]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTargetHad(v)
+		return nil
+	case servermove.FieldFailure:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFailure(v)
 		return nil
 	case servermove.FieldNote:
 		v, ok := value.(string)
@@ -36406,6 +36524,12 @@ func (m *ServerMoveMutation) ResetField(name string) error {
 		return nil
 	case servermove.FieldAskedAt:
 		m.ResetAskedAt()
+		return nil
+	case servermove.FieldTargetHad:
+		m.ResetTargetHad()
+		return nil
+	case servermove.FieldFailure:
+		m.ResetFailure()
 		return nil
 	case servermove.FieldNote:
 		m.ResetNote()

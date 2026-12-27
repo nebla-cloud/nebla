@@ -28,6 +28,7 @@ describe('actionLabel', () => {
       ['rebuild_server', 'rebuilt'],
       ['change_server_type', 'resized'],
       ['delete_server', 'deleted'],
+      ['move_server', 'moved to another host'],
     ]
     for (const [command, verb] of cases) expect(actionDone(command)).toBe(verb)
     expect(actionDone('attach_iso')).toBeNull()
@@ -43,6 +44,7 @@ describe('actionLabel', () => {
   it('actionLabel keeps the progress wording', () => {
     expect(actionLabel('reboot_server')).toBe('Rebooting')
     expect(actionLabel('change_server_type')).toBe('Resizing')
+    expect(actionLabel('move_server')).toBe('Moving to another host')
     expect(actionLabel('attach_iso')).toBe('Attach iso')
     expect(actionLabel('attach_volume')).toBe('Attaching volume')
   })

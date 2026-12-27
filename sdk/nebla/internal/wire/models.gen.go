@@ -363,6 +363,7 @@ const (
 	AuditEventNetworkCreate                 AuditEvent = "network.create"
 	AuditEventNetworkDelete                 AuditEvent = "network.delete"
 	AuditEventNetworkUpdate                 AuditEvent = "network.update"
+	AuditEventNodeMoveServer                AuditEvent = "node.move_server"
 	AuditEventNodeUpdate                    AuditEvent = "node.update"
 	AuditEventOsTemplateDisable             AuditEvent = "os_template.disable"
 	AuditEventOsTemplateEnable              AuditEvent = "os_template.enable"
@@ -393,6 +394,7 @@ const (
 	AuditEventServerDetachNetwork           AuditEvent = "server.detach_network"
 	AuditEventServerEnterRescue             AuditEvent = "server.enter_rescue"
 	AuditEventServerExitRescue              AuditEvent = "server.exit_rescue"
+	AuditEventServerMove                    AuditEvent = "server.move"
 	AuditEventServerReboot                  AuditEvent = "server.reboot"
 	AuditEventServerRebuild                 AuditEvent = "server.rebuild"
 	AuditEventServerReset                   AuditEvent = "server.reset"
@@ -533,6 +535,8 @@ func (e AuditEvent) Valid() bool {
 		return true
 	case AuditEventNetworkUpdate:
 		return true
+	case AuditEventNodeMoveServer:
+		return true
 	case AuditEventNodeUpdate:
 		return true
 	case AuditEventOsTemplateDisable:
@@ -592,6 +596,8 @@ func (e AuditEvent) Valid() bool {
 	case AuditEventServerEnterRescue:
 		return true
 	case AuditEventServerExitRescue:
+		return true
+	case AuditEventServerMove:
 		return true
 	case AuditEventServerReboot:
 		return true
@@ -1639,7 +1645,7 @@ func (e GetSnapshotsParamsSource) Valid() bool {
 type Action struct {
 	Command string `json:"command"`
 	Error   *struct {
-		// Code Stable kind: failed, timed_out, unreachable, server_missing, server_gone, orphaned firewall_unenforced, power_off_required, release_pending or shutdown_timeout
+		// Code Stable kind: failed, timed_out, unreachable, server_missing, server_gone, orphaned, firewall_unenforced, power_off_required, release_pending, shutdown_timeout, move_failed (the server is still where it was) or move_not_started (it moved but is off)
 		Code string `json:"code"`
 
 		// Message Plain text safe to show members

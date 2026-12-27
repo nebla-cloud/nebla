@@ -69,6 +69,9 @@ type WorkerOptions struct {
 	PollInterval time.Duration
 	// PowerWait bounds a power task and the wait for its state; 2m when zero.
 	PowerWait time.Duration
+	// ShutdownTimeout is how long a guest gets to shut down for a move; 3m when zero. ShutdownGrace is how long one that
+	// didn't is watched in case it still does; 5m when zero.
+	ShutdownTimeout, ShutdownGrace time.Duration
 	// Jobs returns the job runtime, built after the workers; the floating IP worker bumps firewalls with it.
 	Jobs func() *jobs.Jobs
 }
@@ -89,6 +92,7 @@ func RegisterWorkers(w *river.Workers, o WorkerOptions) {
 	river.AddWorker(w, nw.Attach())
 	river.AddWorker(w, nw.Detach())
 	river.AddWorker(w, NewSyncISOWorker(o))
+	river.AddWorker(w, NewMoveServerWorker(o))
 }
 
 func (o *WorkerOptions) defaults() {
@@ -103,6 +107,12 @@ func (o *WorkerOptions) defaults() {
 	}
 	if o.PowerWait <= 0 {
 		o.PowerWait = powerWait
+	}
+	if o.ShutdownTimeout <= 0 {
+		o.ShutdownTimeout = shutdownTimeout
+	}
+	if o.ShutdownGrace <= 0 {
+		o.ShutdownGrace = shutdownGrace
 	}
 }
 

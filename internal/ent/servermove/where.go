@@ -120,6 +120,11 @@ func AskedAt(v time.Time) predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldEQ(FieldAskedAt, v))
 }
 
+// Failure applies equality check predicate on the "failure" field. It's identical to FailureEQ.
+func Failure(v string) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldEQ(FieldFailure, v))
+}
+
 // Note applies equality check predicate on the "note" field. It's identical to NoteEQ.
 func Note(v string) predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldEQ(FieldNote, v))
@@ -763,6 +768,71 @@ func AskedAtIsNil() predicate.ServerMove {
 // AskedAtNotNil applies the NotNil predicate on the "asked_at" field.
 func AskedAtNotNil() predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldNotNull(FieldAskedAt))
+}
+
+// FailureEQ applies the EQ predicate on the "failure" field.
+func FailureEQ(v string) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldEQ(FieldFailure, v))
+}
+
+// FailureNEQ applies the NEQ predicate on the "failure" field.
+func FailureNEQ(v string) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldNEQ(FieldFailure, v))
+}
+
+// FailureIn applies the In predicate on the "failure" field.
+func FailureIn(vs ...string) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldIn(FieldFailure, vs...))
+}
+
+// FailureNotIn applies the NotIn predicate on the "failure" field.
+func FailureNotIn(vs ...string) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldNotIn(FieldFailure, vs...))
+}
+
+// FailureGT applies the GT predicate on the "failure" field.
+func FailureGT(v string) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldGT(FieldFailure, v))
+}
+
+// FailureGTE applies the GTE predicate on the "failure" field.
+func FailureGTE(v string) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldGTE(FieldFailure, v))
+}
+
+// FailureLT applies the LT predicate on the "failure" field.
+func FailureLT(v string) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldLT(FieldFailure, v))
+}
+
+// FailureLTE applies the LTE predicate on the "failure" field.
+func FailureLTE(v string) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldLTE(FieldFailure, v))
+}
+
+// FailureContains applies the Contains predicate on the "failure" field.
+func FailureContains(v string) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldContains(FieldFailure, v))
+}
+
+// FailureHasPrefix applies the HasPrefix predicate on the "failure" field.
+func FailureHasPrefix(v string) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldHasPrefix(FieldFailure, v))
+}
+
+// FailureHasSuffix applies the HasSuffix predicate on the "failure" field.
+func FailureHasSuffix(v string) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldHasSuffix(FieldFailure, v))
+}
+
+// FailureEqualFold applies the EqualFold predicate on the "failure" field.
+func FailureEqualFold(v string) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldEqualFold(FieldFailure, v))
+}
+
+// FailureContainsFold applies the ContainsFold predicate on the "failure" field.
+func FailureContainsFold(v string) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldContainsFold(FieldFailure, v))
 }
 
 // NoteEQ applies the EQ predicate on the "note" field.

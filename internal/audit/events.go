@@ -37,6 +37,7 @@ const (
 	ServerDetachNetwork Event = "server.detach_network"
 	ServerSyncFirewalls Event = "server.sync_firewalls"
 	ServerConsoleOpen   Event = "server.console_open"
+	ServerMove          Event = "server.move" // never says where to
 
 	VolumeCreate Event = "volume.create"
 	VolumeUpdate Event = "volume.update"
@@ -142,6 +143,7 @@ const (
 	LocationDelete    Event = "location.delete"
 	LocationSyncNodes Event = "location.sync_nodes"
 	NodeUpdate        Event = "node.update"
+	NodeMoveServer    Event = "node.move_server" // the panel's side of server.move, with both nodes
 
 	LocationEnrollmentCreate      Event = "location_enrollment.create"
 	LocationEnrollmentDelete      Event = "location_enrollment.delete"
@@ -169,7 +171,7 @@ const (
 )
 
 var events = []Event{
-	ServerCreate, ServerUpdate, ServerDelete, ServerRebuild, ServerChangeType, ServerStart, ServerStop, ServerShutdown, ServerReboot, ServerReset, ServerResetPassword, ServerEnterRescue, ServerExitRescue, ServerAttachNetwork, ServerDetachNetwork, ServerSyncFirewalls, ServerConsoleOpen,
+	ServerCreate, ServerUpdate, ServerDelete, ServerRebuild, ServerChangeType, ServerStart, ServerStop, ServerShutdown, ServerReboot, ServerReset, ServerResetPassword, ServerEnterRescue, ServerExitRescue, ServerAttachNetwork, ServerDetachNetwork, ServerSyncFirewalls, ServerConsoleOpen, ServerMove,
 	VolumeCreate, VolumeUpdate, VolumeDelete, VolumeAttach, VolumeDetach, VolumeResize,
 	SnapshotCreate, SnapshotImport, SnapshotUpdate, SnapshotDelete, SnapshotCancelUpload,
 	BackupCreate, BackupRestore, BackupDelete,
@@ -189,7 +191,7 @@ var events = []Event{
 	UserCreate, UserUpdate, UserDelete, UserPasswordChange, UserPasswordReset, UserTOTPEnable, UserTOTPDisable, UserEmailVerify, UserSSOConnect, UserSSODisconnect,
 	PasskeyCreate, PasskeyUpdate, PasskeyDelete,
 	SettingsUpdate, EmailSettingsUpdate, EmailSettingsDelete, SSOSettingsUpdate, SSOSettingsDelete,
-	LocationCreate, LocationUpdate, LocationDelete, LocationSyncNodes, NodeUpdate,
+	LocationCreate, LocationUpdate, LocationDelete, LocationSyncNodes, NodeUpdate, NodeMoveServer,
 	LocationEnrollmentCreate, LocationEnrollmentDelete, LocationEnrollmentTokenCreate, LocationEnrollmentFinish,
 	ServerTypeCreate, ServerTypeUpdate, ServerTypeDelete,
 	ImageCreate, ImageUpdate, ImageDelete,

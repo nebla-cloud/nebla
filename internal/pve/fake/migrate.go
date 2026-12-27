@@ -62,6 +62,13 @@ func (s *Server) DropMigrateReply(vmid int) {
 	s.dropMigrate[vmid] = true
 }
 
+// MigrateForm is what the last accepted migrate request of vmid asked for.
+func (s *Server) MigrateForm(vmid int) map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.migrateForm[vmid])
+}
+
 // SetCPU sets the processor a node's status reports.
 func (s *Server) SetCPU(nodeName string, c pve.CPU) {
 	s.mu.Lock()
@@ -302,6 +309,10 @@ func (s *Server) routesMigrate(mux *http.ServeMux, form func(*http.Request) map[
 		if failed {
 			return s.newTask(v.node, "qmigrate", id, failPtr(true), nil), nil
 		}
+		if s.migrateForm == nil {
+			s.migrateForm = map[int]map[string]string{}
+		}
+		s.migrateForm[id] = f
 		v.config["lock"] = "migrate"
 		up := s.newTask(v.node, "qmigrate", id, nil, func() string { return s.runMigrate(v, id, f) })
 		if s.dropMigrate[id] {

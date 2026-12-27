@@ -64,5 +64,5 @@ func TestPowerPaths(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
-	require.Equal(t, map[string]int{"cli.serverActionCmds.Reboot": 1, "httpapi.power.Power": 1, "servers.startVM.Power": 1, "servers.issue.Power": 1, "servers.task.Power": 1, "servers.task.Reboot": 1, "snapshots.power.Power": 1, "servers.destroyVM.Power": 1}, found)
+	require.Equal(t, map[string]int{"cli.serverActionCmds.Reboot": 1, "httpapi.power.Power": 1, "servers.startVM.Power": 1, "servers.issue.Power": 1, "servers.start.Power": 1, "servers.task.Power": 1, "servers.task.Reboot": 1, "snapshots.power.Power": 1, "servers.destroyVM.Power": 1}, found)
 }

@@ -3,6 +3,7 @@
 package ent
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -47,6 +48,10 @@ type ServerMove struct {
 	Upid *string `json:"upid,omitempty"`
 	// AskedAt holds the value of the "asked_at" field.
 	AskedAt *time.Time `json:"asked_at,omitempty"`
+	// TargetHad holds the value of the "target_had" field.
+	TargetHad []string `json:"target_had,omitempty"`
+	// Failure holds the value of the "failure" field.
+	Failure string `json:"failure,omitempty"`
 	// Note holds the value of the "note" field.
 	Note string `json:"note,omitempty"`
 	// IsoPending holds the value of the "iso_pending" field.
@@ -99,11 +104,13 @@ func (*ServerMove) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case servermove.FieldTargetHad:
+			values[i] = new([]byte)
 		case servermove.FieldWasRunning, servermove.FieldIsoPending:
 			values[i] = new(sql.NullBool)
 		case servermove.FieldID, servermove.FieldServerID, servermove.FieldLocationID, servermove.FieldActionID, servermove.FieldMemoryMB, servermove.FieldDiskGB, servermove.FieldStep:
 			values[i] = new(sql.NullInt64)
-		case servermove.FieldSource, servermove.FieldTarget, servermove.FieldMode, servermove.FieldDiskStorage, servermove.FieldIsoVolid, servermove.FieldUpid, servermove.FieldNote:
+		case servermove.FieldSource, servermove.FieldTarget, servermove.FieldMode, servermove.FieldDiskStorage, servermove.FieldIsoVolid, servermove.FieldUpid, servermove.FieldFailure, servermove.FieldNote:
 			values[i] = new(sql.NullString)
 		case servermove.FieldAskedAt, servermove.FieldCreatedAt, servermove.FieldFinishedAt:
 			values[i] = new(sql.NullTime)
@@ -214,6 +221,20 @@ func (_m *ServerMove) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.AskedAt = new(time.Time)
 				*_m.AskedAt = value.Time
+			}
+		case servermove.FieldTargetHad:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field target_had", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.TargetHad); err != nil {
+					return fmt.Errorf("unmarshal field target_had: %w", err)
+				}
+			}
+		case servermove.FieldFailure:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field failure", values[i])
+			} else if value.Valid {
+				_m.Failure = value.String
 			}
 		case servermove.FieldNote:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -333,6 +354,12 @@ func (_m *ServerMove) String() string {
 		builder.WriteString("asked_at=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
+	builder.WriteString(", ")
+	builder.WriteString("target_had=")
+	builder.WriteString(fmt.Sprintf("%v", _m.TargetHad))
+	builder.WriteString(", ")
+	builder.WriteString("failure=")
+	builder.WriteString(_m.Failure)
 	builder.WriteString(", ")
 	builder.WriteString("note=")
 	builder.WriteString(_m.Note)

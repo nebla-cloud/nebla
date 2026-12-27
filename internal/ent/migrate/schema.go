@@ -1477,6 +1477,8 @@ var (
 		{Name: "step", Type: field.TypeInt, Default: 0},
 		{Name: "upid", Type: field.TypeString, Nullable: true, Size: 2147483647},
 		{Name: "asked_at", Type: field.TypeTime, Nullable: true},
+		{Name: "target_had", Type: field.TypeJSON, Default: "[]"},
+		{Name: "failure", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "note", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "iso_pending", Type: field.TypeBool, Default: false},
 		{Name: "created_at", Type: field.TypeTime, Default: schema.Expr("now()")},
@@ -1492,13 +1494,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "server_moves_servers_server",
-				Columns:    []*schema.Column{ServerMovesColumns[17]},
+				Columns:    []*schema.Column{ServerMovesColumns[19]},
 				RefColumns: []*schema.Column{ServersColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "server_moves_locations_location",
-				Columns:    []*schema.Column{ServerMovesColumns[18]},
+				Columns:    []*schema.Column{ServerMovesColumns[20]},
 				RefColumns: []*schema.Column{LocationsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -1507,7 +1509,7 @@ var (
 			{
 				Name:    "server_moves_server_open_key",
 				Unique:  true,
-				Columns: []*schema.Column{ServerMovesColumns[17]},
+				Columns: []*schema.Column{ServerMovesColumns[19]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "finished_at IS NULL",
 				},
@@ -1520,7 +1522,7 @@ var (
 			{
 				Name:    "server_moves_location_id_idx",
 				Unique:  false,
-				Columns: []*schema.Column{ServerMovesColumns[18]},
+				Columns: []*schema.Column{ServerMovesColumns[20]},
 			},
 		},
 	}

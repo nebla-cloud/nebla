@@ -38,6 +38,7 @@ var events = map[string]audit.Event{
 	"reboot_server":        audit.ServerReboot,
 	"reset_server":         audit.ServerReset,
 	"reset_password":       audit.ServerResetPassword,
+	"move_server":          audit.ServerMove,
 	"apply_firewalls":      audit.ServerSyncFirewalls,
 	"attach_to_network":    audit.ServerAttachNetwork,
 	"detach_from_network":  audit.ServerDetachNetwork,
