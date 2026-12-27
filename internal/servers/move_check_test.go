@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
@@ -242,7 +243,7 @@ func TestCheckMoveTargets(t *testing.T) {
 		reason string
 	}{
 		{"offline", func(_ *testing.T, m *moveEnv) { m.node("pve2", func(u *ent.NodeUpdate) { u.SetStatus("offline") }) },
-			servers.MoveTarget{Reason: "not online"}, noRoom},
+			servers.MoveTarget{Reason: "not online"}, "No other node is online"},
 		{"memory", func(_ *testing.T, m *moveEnv) { m.node("pve2", func(u *ent.NodeUpdate) { u.SetMem(63 << 30) }) },
 			servers.MoveTarget{Reason: "not enough memory"}, noRoom},
 		{"disk", func(t *testing.T, m *moveEnv) { localDisks(t, m.ServerEnv, 100, 19) },
@@ -252,9 +253,9 @@ func TestCheckMoveTargets(t *testing.T) {
 			m.vm("scsi0", "local-lvm:vm-1-disk-0,size=30G")
 		}, servers.MoveTarget{Reason: "not enough disk"}, noRoom},
 		{"disabled", func(_ *testing.T, m *moveEnv) { m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(false) }) },
-			servers.MoveTarget{NeedsOverride: true, How: servers.MoveLive, Reason: "switched off for new servers"}, noRoom},
+			servers.MoveTarget{NeedsOverride: true, How: servers.MoveLive, Reason: "switched off for new servers"}, "Every other node is switched off for new servers"},
 		{"memory limit", func(_ *testing.T, m *moveEnv) { m.node("pve2", func(u *ent.NodeUpdate) { u.SetMemoryLimitPercent(1) }) },
-			servers.MoveTarget{NeedsOverride: true, How: servers.MoveLive, Reason: "over its memory limit"}, noRoom},
+			servers.MoveTarget{NeedsOverride: true, How: servers.MoveLive, Reason: "over its memory limit"}, "Every other node is over its memory limit"},
 		{"disabled and full", func(_ *testing.T, m *moveEnv) {
 			m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(false).SetMem(63 << 30) })
 		}, servers.MoveTarget{Reason: "not enough memory"}, noRoom},
@@ -270,31 +271,31 @@ func TestCheckMoveTargets(t *testing.T) {
 			}
 		}, servers.MoveTarget{Reason: "placement group"}, "Every node with room already has a server from its placement group"},
 		{"bridge", func(_ *testing.T, m *moveEnv) { m.App.PVE.SetBridges("pve2", "vmbr1") },
-			servers.MoveTarget{Reason: "no bridge vmbr0"}, "no bridge vmbr0"},
+			servers.MoveTarget{Reason: "no bridge vmbr0"}, "No other node has bridge vmbr0"},
 		{"private network", func(_ *testing.T, m *moveEnv) { m.vm("net1", "virtio=BC:24:11:00:00:02,bridge=nb0001") },
-			servers.MoveTarget{Reason: "no bridge nb0001"}, "no bridge nb0001"},
+			servers.MoveTarget{Reason: "no bridge nb0001"}, "No other node has bridge nb0001"},
 		{"disk storage", func(_ *testing.T, m *moveEnv) { m.App.PVE.RemoveStorage("pve2", "local-lvm") },
-			servers.MoveTarget{Reason: "no storage local-lvm"}, "no storage local-lvm"},
+			servers.MoveTarget{Reason: "no storage local-lvm"}, "No other node has storage local-lvm"},
 		{"disk storage of its own", func(_ *testing.T, m *moveEnv) {
 			m.node("pve2", func(u *ent.NodeUpdate) { u.SetDiskStorageOverride("fast") })
-		}, servers.MoveTarget{Reason: "no storage fast"}, "no storage fast"},
+		}, servers.MoveTarget{Reason: "no storage fast"}, "No other node has storage fast"},
 		{"shared boot disk", func(_ *testing.T, m *moveEnv) {
 			m.sharedDisk()
 			m.App.PVE.SetStorageInactive("pve2", "ceph")
-		}, servers.MoveTarget{Reason: "no storage ceph"}, "no storage ceph"},
+		}, servers.MoveTarget{Reason: "no storage ceph"}, "No other node has storage ceph"},
 		{"shared ISO", func(_ *testing.T, m *moveEnv) {
 			m.App.PVE.AddStorage("pve1", "nfs", []string{"iso"}, true)
 			m.server(func(u *ent.ServerUpdateOne) { u.SetIsoVolid("nfs:iso/a.iso") })
 			m.vm("ide2", "nfs:iso/a.iso,media=cdrom")
-		}, servers.MoveTarget{Reason: "no storage nfs"}, "no storage nfs"},
+		}, servers.MoveTarget{Reason: "no storage nfs"}, "No other node has storage nfs"},
 		{"no ISO storage", func(_ *testing.T, m *moveEnv) { m.App.PVE.RemoveStorage("pve2", "local") },
-			servers.MoveTarget{Reason: "no storage local"}, "no storage local"},
+			servers.MoveTarget{Reason: "no storage local"}, "No other node has storage local"},
 		{"inactive ISO storage", func(_ *testing.T, m *moveEnv) { m.App.PVE.SetStorageInactive("pve2", "local") },
-			servers.MoveTarget{Reason: "no storage local"}, "no storage local"},
+			servers.MoveTarget{Reason: "no storage local"}, "No other node has storage local"},
 		{"storages unreadable", func(_ *testing.T, m *moveEnv) { m.App.PVE.FailNext("GET /nodes/pve2/storage", 500) },
-			servers.MoveTarget{Reason: "couldn't be checked"}, "couldn't be checked"},
+			servers.MoveTarget{Reason: "couldn't be checked"}, "No other node could be checked"},
 		{"bridges unreadable", func(_ *testing.T, m *moveEnv) { m.App.PVE.FailNext("GET /nodes/pve2/network", 500) },
-			servers.MoveTarget{Reason: "couldn't be checked"}, "couldn't be checked"},
+			servers.MoveTarget{Reason: "couldn't be checked"}, "No other node could be checked"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newMoveEnv(t)
@@ -319,16 +320,37 @@ func TestCheckMoveTargets(t *testing.T) {
 	t.Run("only one node", func(t *testing.T) {
 		m := newMoveEnv(t)
 		m.App.Ent.Node.Delete().Where(node.Name("pve2")).ExecX(ctx)
-		m.blocked(t, noRoom)
+		m.blocked(t, "This location has no other node")
 	})
-	t.Run("different reasons", func(t *testing.T) {
+	t.Run("several nodes", func(t *testing.T) {
 		m := newMoveEnv(t)
 		m.addPVE3()
+		reason := func(want string) {
+			t.Helper()
+			got := m.check(t)
+			require.Equal(t, servers.MoveBlocked, got.How)
+			require.Equal(t, want, got.Reason)
+		}
 		m.App.PVE.SetBridges("pve2", "vmbr1")
+		m.App.PVE.SetBridges("pve3", "vmbr1")
+		reason("No other node has bridge vmbr0")
 		m.App.PVE.RemoveStorage("pve3", "local-lvm")
-		require.Equal(t, "pve2: no bridge vmbr0; pve3: no storage local-lvm", m.check(t).Reason)
+		reason("No node can take it: pve2 no bridge vmbr0, pve3 no storage local-lvm")
 		m.node("pve3", func(u *ent.NodeUpdate) { u.SetMem(63 << 30) })
-		require.Equal(t, noRoom, m.check(t).Reason)
+		reason("No node can take it: pve2 no bridge vmbr0, pve3 not enough memory")
+		m.App.PVE.SetStorageAvail("pve2", "local-lvm", 5<<10)
+		reason(noRoom)
+
+		// pve2 has room again, and a server of the group.
+		m.App.PVE.SetStorageAvail("pve2", "local-lvm", 100<<10)
+		newGroup(t, m.ServerEnv, "web")
+		for _, id := range []int64{m.id, onNode(t, m.ServerEnv, "b", "pve2")} {
+			_, err := setGroup(m.ServerEnv, id, "web")
+			require.NoError(t, err)
+		}
+		reason("Every node with room already has a server from its placement group")
+		m.node("pve3", func(u *ent.NodeUpdate) { u.SetStatus("offline") })
+		reason("No node can take it: pve2 placement group, pve3 not online")
 	})
 }
 
@@ -366,19 +388,19 @@ func TestCheckMoveOtherCPU(t *testing.T) {
 func TestCheckMoveCPUWithoutNamedFeatures(t *testing.T) {
 	m := newMoveEnv(t)
 	m.App.PVE.SetCPU("pve2", pve.CPU{Vendor: "AuthenticAMD", Model: "old", Flags: strings.Fields("cx16 lahf_lm popcnt pni sse4_1 sse4_2 ssse3")})
-	want := func(reason string) {
+	want := func(flag string) {
 		t.Helper()
-		require.Equal(t, servers.MoveCheck{How: servers.MoveBlocked, Reason: reason,
-			Targets: []servers.MoveTarget{{Name: "pve2", How: servers.MoveBlocked, Reason: reason}}}, m.check(t))
+		require.Equal(t, servers.MoveCheck{How: servers.MoveBlocked, Reason: "No other node's CPU has " + flag,
+			Targets: []servers.MoveTarget{{Name: "pve2", How: servers.MoveBlocked, Reason: "its CPU lacks " + flag}}}, m.check(t))
 	}
-	want("its CPU lacks aes")
+	want("aes")
 	m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(false) })
-	want("its CPU lacks aes")
+	want("aes")
 	m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(true) })
 	m.off()
-	want("its CPU lacks aes")
+	want("aes")
 	m.vm("cpu", "kvm64,flags=+avx2")
-	want("its CPU lacks avx2")
+	want("avx2")
 	m.vm("cpu", "kvm64")
 	require.Equal(t, servers.MoveOff, m.check(t).How)
 	m.App.PVE.SetVMStatus(m.vmid, "running")
@@ -390,7 +412,7 @@ func TestCheckMoveCPUWithoutNamedFeatures(t *testing.T) {
 	pc, err := m.App.Catalog.ProxmoxFor(context.Background(), m.Location)
 	require.NoError(t, err)
 	require.NoError(t, pc.SetConfig(context.Background(), "pve1", m.vmid, map[string]string{"cpu": "x86-64-v3"}))
-	want("its CPU lacks aes")
+	want("aes")
 }
 
 func TestCheckMoveUEFI(t *testing.T) {
@@ -411,7 +433,7 @@ func TestCheckMoveUEFI(t *testing.T) {
 		require.Equal(t, servers.MoveCheck{How: servers.MoveLive, Pause: "seconds", Node: "pve2", Targets: []servers.MoveTarget{liveTarget}}, m.check(t),
 			"it needs no room check")
 		m.App.PVE.RemoveStorage("pve2", "local-lvm")
-		require.Equal(t, "no storage local-lvm", m.check(t).Reason)
+		require.Equal(t, "No other node has storage local-lvm", m.check(t).Reason)
 	})
 	t.Run("on file storage", func(t *testing.T) {
 		m := newMoveEnv(t)
@@ -442,14 +464,72 @@ func TestCheckMoveUEFI(t *testing.T) {
 }
 
 func TestCheckMoveUnreadableCPU(t *testing.T) {
-	m := newMoveEnv(t)
-	for _, n := range []string{"pve1", "pve2"} {
-		m.App.PVE.FailNext("GET /nodes/"+n+"/status", 500)
-		got := m.check(t)
-		require.Equal(t, servers.MoveRestart, got.How)
-		require.Equal(t, "the CPU of "+n+" couldn't be read", got.Reason)
+	flags := []string{"fpu"}
+	for _, tc := range []struct {
+		name string
+		cpu  *pve.CPU // nil fails the read
+	}{
+		{"failed", nil},
+		{"no vendor", &pve.CPU{Model: "a", Flags: flags}},
+		{"no model", &pve.CPU{Vendor: "AuthenticAMD", Flags: flags}},
+		{"no flags", &pve.CPU{Vendor: "AuthenticAMD", Model: "a"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newMoveEnv(t)
+			check := func(node, setting string) servers.MoveTarget {
+				t.Helper()
+				if tc.cpu == nil {
+					m.App.PVE.FailNext("GET /nodes/"+node+"/status", 500)
+				}
+				m.vm("cpu", setting)
+				got := m.check(t)
+				require.Len(t, got.Targets, 1)
+				require.Equal(t, got.How, got.Targets[0].How)
+				return got.Targets[0]
+			}
+			restart := func(node string) servers.MoveTarget {
+				return servers.MoveTarget{Name: "pve2", OK: true, How: servers.MoveRestart, Reason: "the CPU of " + node + " couldn't be read"}
+			}
+			unchecked := servers.MoveTarget{Name: "pve2", How: servers.MoveBlocked, Reason: "couldn't be checked"}
+			good := pve.CPU{Vendor: "AuthenticAMD", Model: "a", Flags: strings.Fields("fpu cx16 lahf_lm popcnt pni sse4_1 sse4_2 ssse3 aes")}
+
+			// The source: only a live move is out.
+			m.App.PVE.SetCPU("pve2", good)
+			if tc.cpu != nil {
+				m.App.PVE.SetCPU("pve1", *tc.cpu)
+			}
+			for _, setting := range []string{"kvm64", "host", "x86-64-v2-AES"} {
+				require.Equal(t, restart("pve1"), check("pve1", setting), setting)
+			}
+
+			m.App.PVE.SetCPU("pve1", good)
+			if tc.cpu != nil {
+				m.App.PVE.SetCPU("pve2", *tc.cpu)
+			}
+			require.Equal(t, restart("pve2"), check("pve2", "kvm64"))
+			require.Equal(t, restart("pve2"), check("pve2", "host"))
+			require.Equal(t, unchecked, check("pve2", "x86-64-v2-AES"))
+			require.Equal(t, unchecked, check("pve2", "kvm64,flags=+aes"))
+			m.off()
+			require.Equal(t, unchecked, check("pve2", "x86-64-v2-AES"))
+			require.Equal(t, servers.MoveTarget{Name: "pve2", OK: true, How: servers.MoveOff}, check("pve2", "kvm64"))
+			pc, err := m.App.Catalog.ProxmoxFor(context.Background(), m.Location)
+			require.NoError(t, err)
+			m.App.PVE.SetVMStatus(m.vmid, "running")
+			require.NoError(t, pc.SetConfig(context.Background(), "pve1", m.vmid, map[string]string{"cpu": "x86-64-v3"}))
+			require.Equal(t, unchecked, check("pve2", "kvm64"), "a pending change counts")
+		})
 	}
-	require.Equal(t, servers.MoveLive, m.check(t).How)
+}
+
+func TestCheckMoveUsesOneConnection(t *testing.T) {
+	m := newMoveEnv(t)
+	m.App.SQL.SetMaxOpenConns(1)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	got, err := serverService(m.ServerEnv).CheckMove(ctx, m.id)
+	require.NoError(t, err)
+	require.Equal(t, "pve2", got.Node)
 }
 
 func TestCheckMovePicksByStrategy(t *testing.T) {

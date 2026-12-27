@@ -1781,7 +1781,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 			if k == "delete" || k == "digest" {
 				continue
 			}
-			if isVirtio(k) && !hot || isNet(k) && !netHot || k == "agent" && v.status == "running" {
+			if isVirtio(k) && !hot || isNet(k) && !netHot || (k == "agent" || k == "cpu") && v.status == "running" {
 				v.setPending(k, pendingChange{value: val})
 				continue
 			}

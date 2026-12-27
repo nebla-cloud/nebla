@@ -35,6 +35,9 @@ var (
 
 // cpuFits is "" when a running VM with this cpu setting can go from one CPU to the other, else why not.
 func cpuFits(setting string, from, to pve.CPU) string {
+	if !cpuKnown(from) || !cpuKnown(to) {
+		return "the CPU couldn't be read"
+	}
 	if from.Vendor != to.Vendor {
 		return "different CPU vendor"
 	}
@@ -47,11 +50,8 @@ func cpuFits(setting string, from, to pve.CPU) string {
 		return ""
 	}
 	typ, added := cpuSetting(setting)
-	if typ == "host" {
-		if from.Model != to.Model {
-			return "different CPU model"
-		}
-		return ""
+	if typ == "host" && from.Model != to.Model {
+		return "different CPU model"
 	}
 	missing := every
 	if level, ok := cpuLevels[typ]; ok {
@@ -65,6 +65,15 @@ func cpuFits(setting string, from, to pve.CPU) string {
 		return fmt.Sprintf("the CPU has no %s and %d more", strings.Join(missing[:show], ", "), n-show)
 	}
 	return "the CPU has no " + strings.Join(missing, ", ")
+}
+
+// cpuKnown reports whether Proxmox said enough about c to compare it.
+func cpuKnown(c pve.CPU) bool { return c.Vendor != "" && c.Model != "" && len(c.Flags) > 0 }
+
+// namesFeatures reports whether the cpu setting asks for a level or a +flag.
+func namesFeatures(setting string) bool {
+	typ, added := cpuSetting(setting)
+	return len(cpuLevels[typ])+len(added) > 0
 }
 
 // cpuSetting splits a VM's cpu value into its type and the flags it adds, spelled as in cpuinfo.

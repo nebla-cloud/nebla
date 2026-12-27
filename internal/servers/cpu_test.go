@@ -48,6 +48,12 @@ func TestCPUFits(t *testing.T) {
 	}{
 		{"host, same model", "host", rome, rome, ""},
 		{"host, other model", "host", rome, milan, "different CPU model"},
+		{"host, same model with a flag switched off", "host", rome, cpu(rome.Model, without(v3, "avx2")), "the CPU has no avx2"},
+		{"host, same model with more flags", "host", rome, cpu(rome.Model, v4), ""},
+		{"no vendor", "kvm64", pve.CPU{Model: "a", Flags: v2}, pve.CPU{Model: "a", Flags: v2}, "the CPU couldn't be read"},
+		{"no models", "host", cpu("", v2), cpu("", v2), "the CPU couldn't be read"},
+		{"no source flags", "kvm64", cpu("a", nil), rome, "the CPU couldn't be read"},
+		{"no target flags", "kvm64", rome, cpu("a", nil), "the CPU couldn't be read"},
 		{"host spelled out", "cputype=host,flags=+aes;-pcid", rome, milan, "different CPU model"},
 		{"host after its flags", "flags=+aes,cputype=host", rome, milan, "different CPU model"},
 		{"Intel to AMD", "x86-64-v2-AES", cpu("Xeon", v3), rome, "different CPU vendor"},

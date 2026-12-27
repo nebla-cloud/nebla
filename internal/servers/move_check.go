@@ -32,6 +32,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/backup"
+	"github.com/nebla-cloud/nebla/internal/ent/imagetemplate"
 	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
 	"github.com/nebla-cloud/nebla/internal/ent/volume"
 	"github.com/nebla-cloud/nebla/internal/firewalls"
@@ -89,8 +90,12 @@ const (
 	moveTPM        = "It has a TPM on this node's own storage"
 	moveNoRoom     = "No node has room"
 	moveGroupFull  = "Every node with room already has a server from its placement group"
+	moveNoOther    = "This location has no other node"
 
 	targetUnchecked = "couldn't be checked"
+	targetNoStorage = "no storage "
+	targetNoBridge  = "no bridge "
+	targetLacksCPU  = "its CPU lacks "
 )
 
 // targetReasons are the placement rejects as the move preview words them; the others are used as they are.
@@ -112,7 +117,8 @@ type moveSite struct {
 type siteNode struct {
 	storages []pve.Storage
 	bridges  []string
-	// err is why the storages or bridges are unknown; an unknown CPU only rules out a live move.
+	// err is why the storages or bridges are unknown. An unknown CPU rules out a live move, and any move of a VM whose cpu
+	// setting names features.
 	err    error
 	cpu    pve.CPU
 	cpuErr error
@@ -154,8 +160,8 @@ func (s *Service) readMoveSite(ctx context.Context, loc catalog.Location) (*move
 			reads.Go(func() { got.cpu, got.cpuErr = site.pc.NodeCPU(ctx, n.Name) })
 			reads.Wait()
 			got.err = cmp.Or(got.err, bridgeErr)
-			if got.cpuErr == nil && got.cpu.Vendor == "" {
-				got.cpuErr = errors.New("no CPU vendor")
+			if got.cpuErr == nil && !cpuKnown(got.cpu) {
+				got.cpuErr = errors.New("incomplete CPU details")
 			}
 			if got.err != nil || got.cpuErr != nil {
 				s.o.Logger.WarnContext(ctx, "move: node not fully checked", "location_id", loc.ID, "node", n.Name, "err", got.err, "cpu_err", got.cpuErr)
@@ -434,7 +440,7 @@ func (site *moveSite) unfit(vm *moveVM, n NodeLoad, needRoom bool) string {
 	need = append(need, site.loc.ISOStorage)
 	for _, id := range need {
 		if _, ok := there.storage(id); !ok {
-			return "no storage " + id
+			return targetNoStorage + id
 		}
 	}
 	if needRoom && n.DiskFree == nil {
@@ -442,15 +448,18 @@ func (site *moveSite) unfit(vm *moveVM, n NodeLoad, needRoom bool) string {
 	}
 	for _, b := range vm.bridges {
 		if !slices.Contains(there.bridges, b) {
-			return "no bridge " + b
+			return targetNoBridge + b
 		}
 	}
-	if there.cpuErr != nil {
-		return ""
-	}
 	for _, setting := range []string{vm.cpu, vm.nextCPU} {
+		if there.cpuErr != nil {
+			if namesFeatures(setting) {
+				return targetUnchecked
+			}
+			continue
+		}
 		if f := cpuMissing(setting, there.cpu); f != "" {
-			return "its CPU lacks " + f
+			return targetLacksCPU + f
 		}
 	}
 	return ""
@@ -583,7 +592,7 @@ func moveLocalVolume(v *ent.Volume) string {
 	return "It has a volume on this node's own storage: " + v.Name
 }
 
-// checkMove decides from what was read before, without asking Proxmox. The caller holds the locks lockNodes takes; row and
+// checkMove decides from what was read before, without asking Proxmox and only through tx. The caller holds the locks lockNodes takes; row and
 // loads were read under them.
 func (s *Service) checkMove(ctx context.Context, tx *ent.Client, site *moveSite, vm *moveVM, row *ent.Server, loads []NodeLoad) (MoveCheck, error) {
 	out := MoveCheck{How: MoveBlocked}
@@ -641,41 +650,62 @@ func (s *Service) checkMove(ctx context.Context, tx *ent.Client, site *moveSite,
 			out.Pause = "seconds"
 		}
 	}
-	out.Notes, err = s.moveNotes(ctx, tx, site, row, out.Node)
+	out.Notes, err = moveNotes(ctx, tx, site, row, out.Node)
 	return out, err
 }
 
 // noTarget sums up why none of the targets is OK.
 func noTarget(targets []MoveTarget) string {
-	room := len(targets) == 0
-	reasons := map[string]bool{}
-	other := false
-	var each []string
-	for _, t := range targets {
-		reasons[t.Reason] = true
-		each = append(each, t.Name+": "+t.Reason)
+	if len(targets) == 0 {
+		return moveNoOther
+	}
+	full, group, same := 0, 0, true
+	each := make([]string, len(targets))
+	for i, t := range targets {
 		switch t.Reason {
+		case "not enough memory", "not enough disk":
+			full++
 		case rejectGroup:
-		case "not online", "not enough memory", "not enough disk", "switched off for new servers", "over its memory limit":
-			room = true
-		default:
-			other = true
+			group++
 		}
+		same = same && t.Reason == targets[0].Reason
+		each[i] = t.Name + " " + t.Reason
 	}
 	switch {
-	// The group check comes after the room, so such a node had room.
-	case reasons[rejectGroup] && !other:
-		return moveGroupFull
-	case room:
+	case full == len(targets):
 		return moveNoRoom
-	case len(reasons) == 1:
-		return targets[0].Reason
+	case full+group == len(targets):
+		return moveGroupFull
+	case same:
+		return everyTarget(targets[0].Reason)
 	}
-	return strings.Join(each, "; ")
+	return "No node can take it: " + strings.Join(each, ", ")
+}
+
+// everyTarget is a reason all targets share, as a sentence.
+func everyTarget(reason string) string {
+	switch reason {
+	case targetReasons["offline"]:
+		return "No other node is online"
+	case targetReasons["disabled"], targetReasons["memory limit"]:
+		return "Every other node is " + reason
+	case targetUnchecked:
+		return "No other node could be checked"
+	}
+	if id, ok := strings.CutPrefix(reason, targetNoStorage); ok {
+		return "No other node has storage " + id
+	}
+	if b, ok := strings.CutPrefix(reason, targetNoBridge); ok {
+		return "No other node has bridge " + b
+	}
+	if f, ok := strings.CutPrefix(reason, targetLacksCPU); ok {
+		return "No other node's CPU has " + f
+	}
+	return "No node can take it: " + reason
 }
 
 // moveNotes say what stays behind; pick is "" when there is no target.
-func (s *Service) moveNotes(ctx context.Context, c *ent.Client, site *moveSite, row *ent.Server, pick string) ([]string, error) {
+func moveNotes(ctx context.Context, c *ent.Client, site *moveSite, row *ent.Server, pick string) ([]string, error) {
 	var out []string
 	add := func(kind string, on map[string]int) {
 		for _, n := range site.loc.Nodes {
@@ -712,11 +742,12 @@ func (s *Service) moveNotes(ctx context.Context, c *ent.Client, site *moveSite, 
 	if pick == "" || row.ImageID == nil {
 		return out, nil
 	}
-	tmpls, err := s.o.Catalog.TemplatesFor(ctx, *row.ImageID, row.LocationID)
+	has, err := c.ImageTemplate.Query().Where(imagetemplate.ImageID(*row.ImageID), imagetemplate.LocationID(row.LocationID),
+		imagetemplate.NodeIn("", pick)).Exist(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if (PlaceRequest{Templates: tmpls}).template(pick) == 0 {
+	if !has {
 		out = append(out, fmt.Sprintf("Its image has no template on %s, so it can't be rebuilt there.", pick))
 	}
 	return out, nil
