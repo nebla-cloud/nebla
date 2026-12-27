@@ -23,6 +23,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
+	"github.com/nebla-cloud/nebla/internal/ent/servermove"
 	"github.com/nebla-cloud/nebla/internal/pve"
 )
 
@@ -117,7 +118,11 @@ const (
 // PlaceISO writes and attaches server id's ISO where its VM is, as the reconciler's repair does.
 func PlaceISO(ctx context.Context, o WorkerOptions, pc pve.Client, id int64, source string) error {
 	o.defaults()
-	return o.placeISO(ctx, pc, id, source)
+	m, err := o.Ent.ServerMove.Query().Where(servermove.ServerID(id), servermove.Source(source)).Only(ctx)
+	if err != nil {
+		return err
+	}
+	return o.placeISO(ctx, pc, m)
 }
 
 // SetRestoreAfterPost installs a hook between the restore request and saving its UPID.

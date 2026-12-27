@@ -578,27 +578,31 @@ func init() {
 	// servermove.DefaultDiskStorage holds the default value on creation for the disk_storage field.
 	servermove.DefaultDiskStorage = servermoveDescDiskStorage.Default.(string)
 	// servermoveDescStep is the schema descriptor for step field.
-	servermoveDescStep := servermoveFields[15].Descriptor()
+	servermoveDescStep := servermoveFields[16].Descriptor()
 	// servermove.DefaultStep holds the default value on creation for the step field.
 	servermove.DefaultStep = servermoveDescStep.Default.(int)
 	// servermoveDescTargetHad is the schema descriptor for target_had field.
-	servermoveDescTargetHad := servermoveFields[18].Descriptor()
+	servermoveDescTargetHad := servermoveFields[19].Descriptor()
 	// servermove.DefaultTargetHad holds the default value on creation for the target_had field.
 	servermove.DefaultTargetHad = servermoveDescTargetHad.Default.([]string)
 	// servermoveDescFailure is the schema descriptor for failure field.
-	servermoveDescFailure := servermoveFields[19].Descriptor()
+	servermoveDescFailure := servermoveFields[20].Descriptor()
 	// servermove.DefaultFailure holds the default value on creation for the failure field.
 	servermove.DefaultFailure = servermoveDescFailure.Default.(string)
 	// servermoveDescNote is the schema descriptor for note field.
-	servermoveDescNote := servermoveFields[20].Descriptor()
+	servermoveDescNote := servermoveFields[21].Descriptor()
 	// servermove.DefaultNote holds the default value on creation for the note field.
 	servermove.DefaultNote = servermoveDescNote.Default.(string)
 	// servermoveDescIsoPending is the schema descriptor for iso_pending field.
-	servermoveDescIsoPending := servermoveFields[21].Descriptor()
+	servermoveDescIsoPending := servermoveFields[22].Descriptor()
 	// servermove.DefaultIsoPending holds the default value on creation for the iso_pending field.
 	servermove.DefaultIsoPending = servermoveDescIsoPending.Default.(bool)
+	// servermoveDescIsoLeft is the schema descriptor for iso_left field.
+	servermoveDescIsoLeft := servermoveFields[23].Descriptor()
+	// servermove.DefaultIsoLeft holds the default value on creation for the iso_left field.
+	servermove.DefaultIsoLeft = servermoveDescIsoLeft.Default.(bool)
 	// servermoveDescCreatedAt is the schema descriptor for created_at field.
-	servermoveDescCreatedAt := servermoveFields[22].Descriptor()
+	servermoveDescCreatedAt := servermoveFields[24].Descriptor()
 	// servermove.DefaultCreatedAt holds the default value on creation for the created_at field.
 	servermove.DefaultCreatedAt = servermoveDescCreatedAt.Default.(func() time.Time)
 	servernetworkFields := schema.ServerNetwork{}.Fields()

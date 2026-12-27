@@ -531,3 +531,37 @@ func TestMoveRepairTellsMembersNothing(t *testing.T) {
 		require.False(t, strings.Contains(b.String(), secret), b.String())
 	}
 }
+
+// Its node was taken out of the cluster and the move ended without the VM. Should it turn up again, the server goes on.
+func TestMoveLostServerComesBack(t *testing.T) {
+	for _, node := range []string{"pve1", "pve2"} {
+		t.Run(node, func(t *testing.T) {
+			m := newMoving(t)
+			// A cluster without any VM looks like an error.
+			m.App.PVE.AddVM("pve2", 900, "other")
+			m.App.PVE.HoldTasks("qmigrate")
+			m.move(t, "live")
+			m.work(t, 1)
+			m.App.PVE.ForgetTasks()
+			m.App.PVE.SetNodeRemoved("pve1", true)
+			m.work(t, 1)
+			m.row().Update().SetNodeGoneSince(time.Now().Add(-6 * time.Minute)).ExecX(context.Background())
+			m.finish(t)
+			m.run(t)
+			require.Equal(t, server.StatusMissing, get(t, m.ServerEnv, m.id).Status)
+			require.True(t, m.row().IsoPending)
+
+			m.App.PVE.SetNodeRemoved("pve1", false)
+			m.App.PVE.SetVMConfig(m.vmid, "lock", "")
+			m.App.PVE.MoveVM(m.vmid, node)
+			m.run(t)
+			m.run(t)
+			row := get(t, m.ServerEnv, m.id)
+			require.Equal(t, server.StatusRunning, row.Status)
+			require.Equal(t, node, row.Node)
+			require.False(t, m.row().IsoPending)
+			require.Equal(t, m.iso+",media=cdrom", m.drive())
+			require.True(t, m.hasISO(t, node))
+		})
+	}
+}

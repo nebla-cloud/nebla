@@ -1208,40 +1208,12 @@ func (c *httpClient) Migrate(ctx context.Context, node string, vmid int, p Migra
 
 func (c *httpClient) MigrateCheck(ctx context.Context, node string, vmid int, target string) (MigrateCheck, error) {
 	var raw struct {
-		NotAllowed map[string]map[string]any `json:"not_allowed_nodes"`
-		LocalDisks []struct {
-			Volid string `json:"volid"`
-			Drive string `json:"drivename"`
-			CDROM num    `json:"cdrom"`
-			Size  num    `json:"size"`
-		} `json:"local_disks"`
 		LocalResources []string `json:"local_resources"`
 	}
 	if err := c.do(ctx, http.MethodGet, vmPath(node, vmid)+"/migrate", url.Values{"target": {target}}, &raw); err != nil {
 		return MigrateCheck{}, err
 	}
-	out := MigrateCheck{LocalResources: raw.LocalResources, NotAllowed: refusal(raw.NotAllowed[target])}
-	for _, d := range raw.LocalDisks {
-		out.LocalDisks = append(out.LocalDisks, LocalDisk{Volid: d.Volid, Drive: d.Drive, CDROM: d.CDROM != 0, Size: int64(d.Size)})
-	}
-	return out, nil
-}
-
-// refusal renders a not_allowed_nodes entry; an empty one allows the node.
-func refusal(why map[string]any) string {
-	var out []string
-	for _, k := range slices.Sorted(maps.Keys(why)) {
-		var vals []string
-		if list, ok := why[k].([]any); ok {
-			for _, v := range list {
-				vals = append(vals, anyString(v))
-			}
-		} else {
-			vals = []string{anyString(why[k])}
-		}
-		out = append(out, k+": "+strings.Join(vals, ", "))
-	}
-	return strings.Join(out, "; ")
+	return MigrateCheck{LocalResources: raw.LocalResources}, nil
 }
 
 func (c *httpClient) ActiveMigration(ctx context.Context, node string, vmid int) (UPID, bool, error) {

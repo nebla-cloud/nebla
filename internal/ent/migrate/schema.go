@@ -1477,6 +1477,7 @@ var (
 		{Name: "shutdown_sent_at", Type: field.TypeTime, Nullable: true},
 		{Name: "lock_wait_since", Type: field.TypeTime, Nullable: true},
 		{Name: "migrate_idle_since", Type: field.TypeTime, Nullable: true},
+		{Name: "node_gone_since", Type: field.TypeTime, Nullable: true},
 		{Name: "step", Type: field.TypeInt, Default: 0},
 		{Name: "upid", Type: field.TypeString, Nullable: true, Size: 2147483647},
 		{Name: "asked_at", Type: field.TypeTime, Nullable: true},
@@ -1484,6 +1485,7 @@ var (
 		{Name: "failure", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "note", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "iso_pending", Type: field.TypeBool, Default: false},
+		{Name: "iso_left", Type: field.TypeBool, Default: false},
 		{Name: "created_at", Type: field.TypeTime, Default: schema.Expr("now()")},
 		{Name: "finished_at", Type: field.TypeTime, Nullable: true},
 		{Name: "server_id", Type: field.TypeInt64},
@@ -1497,13 +1499,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "server_moves_servers_server",
-				Columns:    []*schema.Column{ServerMovesColumns[22]},
+				Columns:    []*schema.Column{ServerMovesColumns[24]},
 				RefColumns: []*schema.Column{ServersColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "server_moves_locations_location",
-				Columns:    []*schema.Column{ServerMovesColumns[23]},
+				Columns:    []*schema.Column{ServerMovesColumns[25]},
 				RefColumns: []*schema.Column{LocationsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -1512,7 +1514,7 @@ var (
 			{
 				Name:    "server_moves_server_open_key",
 				Unique:  true,
-				Columns: []*schema.Column{ServerMovesColumns[22]},
+				Columns: []*schema.Column{ServerMovesColumns[24]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "finished_at IS NULL",
 				},
@@ -1525,7 +1527,7 @@ var (
 			{
 				Name:    "server_moves_location_id_idx",
 				Unique:  false,
-				Columns: []*schema.Column{ServerMovesColumns[23]},
+				Columns: []*schema.Column{ServerMovesColumns[25]},
 			},
 		},
 	}

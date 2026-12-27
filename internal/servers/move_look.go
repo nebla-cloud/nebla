@@ -18,9 +18,9 @@ package servers
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 
+	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/riverqueue/river"
 )
@@ -143,6 +143,12 @@ func (r *moveRun) look(ctx context.Context, gone bool) error {
 			return err
 		}
 		seen = true
+		if v.Node == r.mv.Source && r.mv.NodeGoneSince != nil {
+			// It answers, so it is there.
+			if err := r.save(ctx, r.mv.Update().ClearNodeGoneSince()); err != nil {
+				return err
+			}
+		}
 		if !gone || v.Node != r.mv.Source {
 			return nil
 		}
@@ -153,14 +159,72 @@ func (r *moveRun) look(ctx context.Context, gone bool) error {
 	return r.confirmGone(ctx)
 }
 
-// confirmGone returns errVMGone once both nodes are online and neither has the VM.
-func (r *moveRun) confirmGone(ctx context.Context) error {
-	nodes, err := r.pc.Nodes(ctx)
+// clusterNodes is the state of each of the cluster's nodes by name.
+func clusterNodes(ctx context.Context, pc pve.Client) (map[string]string, error) {
+	list, err := pc.Nodes(ctx)
 	if err != nil {
-		return &stepError{"list nodes", err}
+		return nil, &stepError{"list nodes", err}
 	}
+	if len(list) == 0 {
+		return nil, transient("Proxmox lists no nodes")
+	}
+	out := map[string]string{}
+	for _, n := range list {
+		out[n.Name] = n.Status
+	}
+	return out, nil
+}
+
+// nodes reads the cluster's nodes, and saves since when it lacks one of the move's. gone means that this is no longer a
+// passing state: a node that isn't listed has been removed, and nobody has to wait for it.
+func (r *moveRun) nodes(ctx context.Context) (nodes map[string]string, gone bool, err error) {
+	if nodes, err = clusterNodes(ctx, r.pc); err != nil {
+		return nil, false, err
+	}
+	missing := nodes[r.mv.Source] == "" || nodes[r.mv.Target] == ""
+	if u := markGone(r.mv, missing); u != nil {
+		if err := r.save(ctx, u); err != nil {
+			return nil, false, err
+		}
+	}
+	return nodes, missing && time.Since(*r.mv.NodeGoneSince) >= moveGoneAfter, nil
+}
+
+// markGone is the change to m now that a node is missing from the cluster or not, or nil.
+func markGone(m *ent.ServerMove, missing bool) *ent.ServerMoveUpdateOne {
+	switch {
+	case missing && m.NodeGoneSince == nil:
+		return m.Update().SetNodeGoneSince(time.Now())
+	case !missing && m.NodeGoneSince != nil:
+		return m.Update().ClearNodeGoneSince()
+	}
+	return nil
+}
+
+// sourceGone reports whether the source has been removed from the cluster.
+func (r *moveRun) sourceGone(ctx context.Context) bool {
+	nodes, gone, err := r.nodes(ctx)
+	return err == nil && gone && nodes[r.mv.Source] == ""
+}
+
+// confirmGone returns errVMGone once neither node has the VM: each is online and says so, or was removed from the cluster.
+func (r *moveRun) confirmGone(ctx context.Context) error {
+	nodes, gone, err := r.nodes(ctx)
+	if err != nil {
+		return err
+	}
+	r.removed = ""
 	for _, name := range []string{r.mv.Source, r.mv.Target} {
-		if !slices.ContainsFunc(nodes, func(n pve.Node) bool { return n.Name == name && n.Status == "online" }) {
+		status := nodes[name]
+		if status == "" && gone {
+			r.removed = join(r.removed, name+" is no longer in the cluster")
+			continue
+		}
+		if status == "" {
+			r.silent = name
+			return transient("vm %d isn't listed, and neither is %s", *r.row.Vmid, name)
+		}
+		if status != "online" {
 			r.silent = name
 			return transient("vm %d isn't listed and %s is not online", *r.row.Vmid, name)
 		}
@@ -266,21 +330,24 @@ func (r *moveRun) unanswered(ctx context.Context, err error) error {
 }
 
 // migrationRuns asks every node for a migration of the VM. It runs on the node the VM leaves, which an admin may have
-// chosen. The source has to answer even when it is offline, as the move's own ran there. A node that doesn't answer matters
-// only if no other has the migration.
+// chosen. The source has to answer even when it is offline, as the move's own ran there, unless it was removed from the
+// cluster. A node that doesn't answer matters only if no other has the migration.
 func (r *moveRun) migrationRuns(ctx context.Context) (bool, error) {
-	nodes, err := r.pc.Nodes(ctx)
+	nodes, gone, err := r.nodes(ctx)
 	if err != nil {
-		return false, &stepError{"list nodes", err}
+		return false, err
 	}
-	ask := []string{r.mv.Source}
+	var ask []string
 	var silent error
-	for _, n := range nodes {
-		switch {
-		case n.Status == "unknown":
-			silent = transient("Proxmox doesn't know the state of %s", n.Name)
-		case n.Status != "offline" && n.Name != r.mv.Source:
-			ask = append(ask, n.Name)
+	if nodes[r.mv.Source] == "" && !gone {
+		silent = transient("%s isn't in the cluster now", r.mv.Source)
+	}
+	for name, status := range nodes {
+		if status == "unknown" {
+			silent = transient("Proxmox doesn't know the state of %s", name)
+		}
+		if name == r.mv.Source || status != "unknown" && status != "offline" {
+			ask = append(ask, name)
 		}
 	}
 	for _, n := range ask {

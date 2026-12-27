@@ -60,9 +60,12 @@ const (
 	// moveStartLockLimit is how long locks may delay the start of a server that Nebla shut down. A backup doesn't delay it,
 	// so a longer one was most likely left behind, and somebody has to know that the server is off.
 	moveStartLockLimit = 30 * time.Minute
-	// moveISOLockLimit is how long locks may keep the CD drive waiting when no start is due: three times what Nebla gives a
-	// backup of its own, as one scheduled in Proxmox may take longer.
-	moveISOLockLimit = 6 * time.Hour
+	// moveISOLockLimit is how long locks may keep the CD drive waiting when no start is due. Its owner can do nothing with
+	// the server meanwhile, and the reconciler attaches the ISO later.
+	moveISOLockLimit = 5 * time.Minute
+	// moveGoneAfter is how long a node must have been missing from the cluster's list before it counts as removed. The list
+	// can lack one for a moment, as while a node is added again.
+	moveGoneAfter = 5 * time.Minute
 	// moveStuckAfter is how long a VM must have been locked for a migration without a task before that counts as left behind:
 	// Proxmox can list a new task late.
 	moveStuckAfter = 30 * time.Second
@@ -125,6 +128,8 @@ type moveRun struct {
 	lockSince *time.Time
 	// silent is the node that kept the last look from finding the VM.
 	silent string
+	// removed says which of the move's nodes the last look found removed from the cluster.
+	removed string
 	// over is set when the move turns out to be finished: another run settled it, and this one may write nothing more.
 	over bool
 }
@@ -612,6 +617,9 @@ func (r *moveRun) adopt(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	up, ok, err := r.pc.ActiveMigration(ctx, r.mv.Source, *r.row.Vmid)
+	if err != nil && r.sourceGone(ctx) {
+		return false, nil
+	}
 	if err != nil {
 		return false, &stepError{"list tasks of " + r.mv.Source, err}
 	}
@@ -629,6 +637,10 @@ func (r *moveRun) task(ctx context.Context) (st pve.TaskState, forgotten bool, e
 	}
 	var pe *pve.Error
 	if refused(err) && !(errors.As(err, &pe) && pe.Status == http.StatusForbidden) {
+		return st, true, nil
+	}
+	if r.sourceGone(ctx) {
+		// It ran there.
 		return st, true, nil
 	}
 	return st, false, &stepError{"read the task", err}
@@ -671,6 +683,9 @@ func (r *moveRun) poll(ctx context.Context) error {
 // nothing tells.
 func (r *moveRun) taskUnread(ctx context.Context, unread error) error {
 	if err := r.look(ctx, false); err != nil {
+		if errors.Is(err, errVMGone) {
+			return r.settleGone(ctx)
+		}
 		return unread
 	}
 	if r.vm.node != r.mv.Source && r.vm.lock() == "" {
@@ -717,6 +732,9 @@ func (r *moveRun) taskUnread(ctx context.Context, unread error) error {
 // on without knowing.
 func (r *moveRun) sourceSilent(ctx context.Context, silent error) (over bool, err error) {
 	if err := r.look(ctx, false); err != nil {
+		if errors.Is(err, errVMGone) {
+			return false, r.settleGone(ctx)
+		}
 		return false, silent
 	}
 	if r.vm.node != r.mv.Source && r.vm.lock() == "" {

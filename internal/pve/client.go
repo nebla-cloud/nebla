@@ -194,16 +194,7 @@ type MigrateParams struct {
 
 // MigrateCheck is what Proxmox says before a move; it misses some things that abort one.
 type MigrateCheck struct {
-	LocalDisks     []LocalDisk
 	LocalResources []string
-	NotAllowed     string // why Proxmox refuses the target; "" when it doesn't
-}
-
-// LocalDisk is one volume on storage only the source node has.
-type LocalDisk struct {
-	Volid, Drive string
-	CDROM        bool
-	Size         int64 // bytes
 }
 
 // TaskState is one look at a task; Exit "OK" or "WARNINGS..." is success.

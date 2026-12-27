@@ -156,6 +156,20 @@ func (_c *ServerMoveCreate) SetNillableMigrateIdleSince(v *time.Time) *ServerMov
 	return _c
 }
 
+// SetNodeGoneSince sets the "node_gone_since" field.
+func (_c *ServerMoveCreate) SetNodeGoneSince(v time.Time) *ServerMoveCreate {
+	_c.mutation.SetNodeGoneSince(v)
+	return _c
+}
+
+// SetNillableNodeGoneSince sets the "node_gone_since" field if the given value is not nil.
+func (_c *ServerMoveCreate) SetNillableNodeGoneSince(v *time.Time) *ServerMoveCreate {
+	if v != nil {
+		_c.SetNodeGoneSince(*v)
+	}
+	return _c
+}
+
 // SetStep sets the "step" field.
 func (_c *ServerMoveCreate) SetStep(v int) *ServerMoveCreate {
 	_c.mutation.SetStep(v)
@@ -242,6 +256,20 @@ func (_c *ServerMoveCreate) SetIsoPending(v bool) *ServerMoveCreate {
 func (_c *ServerMoveCreate) SetNillableIsoPending(v *bool) *ServerMoveCreate {
 	if v != nil {
 		_c.SetIsoPending(*v)
+	}
+	return _c
+}
+
+// SetIsoLeft sets the "iso_left" field.
+func (_c *ServerMoveCreate) SetIsoLeft(v bool) *ServerMoveCreate {
+	_c.mutation.SetIsoLeft(v)
+	return _c
+}
+
+// SetNillableIsoLeft sets the "iso_left" field if the given value is not nil.
+func (_c *ServerMoveCreate) SetNillableIsoLeft(v *bool) *ServerMoveCreate {
+	if v != nil {
+		_c.SetIsoLeft(*v)
 	}
 	return _c
 }
@@ -353,6 +381,10 @@ func (_c *ServerMoveCreate) defaults() {
 		v := servermove.DefaultIsoPending
 		_c.mutation.SetIsoPending(v)
 	}
+	if _, ok := _c.mutation.IsoLeft(); !ok {
+		v := servermove.DefaultIsoLeft
+		_c.mutation.SetIsoLeft(v)
+	}
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		v := servermove.DefaultCreatedAt()
 		_c.mutation.SetCreatedAt(v)
@@ -410,6 +442,9 @@ func (_c *ServerMoveCreate) check() error {
 	}
 	if _, ok := _c.mutation.IsoPending(); !ok {
 		return &ValidationError{Name: "iso_pending", err: errors.New(`ent: missing required field "ServerMove.iso_pending"`)}
+	}
+	if _, ok := _c.mutation.IsoLeft(); !ok {
+		return &ValidationError{Name: "iso_left", err: errors.New(`ent: missing required field "ServerMove.iso_left"`)}
 	}
 	if len(_c.mutation.ServerIDs()) == 0 {
 		return &ValidationError{Name: "server", err: errors.New(`ent: missing required edge "ServerMove.server"`)}
@@ -498,6 +533,10 @@ func (_c *ServerMoveCreate) createSpec() (*ServerMove, *sqlgraph.CreateSpec) {
 		_spec.SetField(servermove.FieldMigrateIdleSince, field.TypeTime, value)
 		_node.MigrateIdleSince = &value
 	}
+	if value, ok := _c.mutation.NodeGoneSince(); ok {
+		_spec.SetField(servermove.FieldNodeGoneSince, field.TypeTime, value)
+		_node.NodeGoneSince = &value
+	}
 	if value, ok := _c.mutation.Step(); ok {
 		_spec.SetField(servermove.FieldStep, field.TypeInt, value)
 		_node.Step = value
@@ -525,6 +564,10 @@ func (_c *ServerMoveCreate) createSpec() (*ServerMove, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.IsoPending(); ok {
 		_spec.SetField(servermove.FieldIsoPending, field.TypeBool, value)
 		_node.IsoPending = value
+	}
+	if value, ok := _c.mutation.IsoLeft(); ok {
+		_spec.SetField(servermove.FieldIsoLeft, field.TypeBool, value)
+		_node.IsoLeft = value
 	}
 	if value, ok := _c.mutation.CreatedAt(); ok {
 		_spec.SetField(servermove.FieldCreatedAt, field.TypeTime, value)
@@ -764,6 +807,24 @@ func (u *ServerMoveUpsert) ClearMigrateIdleSince() *ServerMoveUpsert {
 	return u
 }
 
+// SetNodeGoneSince sets the "node_gone_since" field.
+func (u *ServerMoveUpsert) SetNodeGoneSince(v time.Time) *ServerMoveUpsert {
+	u.Set(servermove.FieldNodeGoneSince, v)
+	return u
+}
+
+// UpdateNodeGoneSince sets the "node_gone_since" field to the value that was provided on create.
+func (u *ServerMoveUpsert) UpdateNodeGoneSince() *ServerMoveUpsert {
+	u.SetExcluded(servermove.FieldNodeGoneSince)
+	return u
+}
+
+// ClearNodeGoneSince clears the value of the "node_gone_since" field.
+func (u *ServerMoveUpsert) ClearNodeGoneSince() *ServerMoveUpsert {
+	u.SetNull(servermove.FieldNodeGoneSince)
+	return u
+}
+
 // SetStep sets the "step" field.
 func (u *ServerMoveUpsert) SetStep(v int) *ServerMoveUpsert {
 	u.Set(servermove.FieldStep, v)
@@ -863,6 +924,18 @@ func (u *ServerMoveUpsert) SetIsoPending(v bool) *ServerMoveUpsert {
 // UpdateIsoPending sets the "iso_pending" field to the value that was provided on create.
 func (u *ServerMoveUpsert) UpdateIsoPending() *ServerMoveUpsert {
 	u.SetExcluded(servermove.FieldIsoPending)
+	return u
+}
+
+// SetIsoLeft sets the "iso_left" field.
+func (u *ServerMoveUpsert) SetIsoLeft(v bool) *ServerMoveUpsert {
+	u.Set(servermove.FieldIsoLeft, v)
+	return u
+}
+
+// UpdateIsoLeft sets the "iso_left" field to the value that was provided on create.
+func (u *ServerMoveUpsert) UpdateIsoLeft() *ServerMoveUpsert {
+	u.SetExcluded(servermove.FieldIsoLeft)
 	return u
 }
 
@@ -1118,6 +1191,27 @@ func (u *ServerMoveUpsertOne) ClearMigrateIdleSince() *ServerMoveUpsertOne {
 	})
 }
 
+// SetNodeGoneSince sets the "node_gone_since" field.
+func (u *ServerMoveUpsertOne) SetNodeGoneSince(v time.Time) *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.SetNodeGoneSince(v)
+	})
+}
+
+// UpdateNodeGoneSince sets the "node_gone_since" field to the value that was provided on create.
+func (u *ServerMoveUpsertOne) UpdateNodeGoneSince() *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.UpdateNodeGoneSince()
+	})
+}
+
+// ClearNodeGoneSince clears the value of the "node_gone_since" field.
+func (u *ServerMoveUpsertOne) ClearNodeGoneSince() *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.ClearNodeGoneSince()
+	})
+}
+
 // SetStep sets the "step" field.
 func (u *ServerMoveUpsertOne) SetStep(v int) *ServerMoveUpsertOne {
 	return u.Update(func(s *ServerMoveUpsert) {
@@ -1234,6 +1328,20 @@ func (u *ServerMoveUpsertOne) SetIsoPending(v bool) *ServerMoveUpsertOne {
 func (u *ServerMoveUpsertOne) UpdateIsoPending() *ServerMoveUpsertOne {
 	return u.Update(func(s *ServerMoveUpsert) {
 		s.UpdateIsoPending()
+	})
+}
+
+// SetIsoLeft sets the "iso_left" field.
+func (u *ServerMoveUpsertOne) SetIsoLeft(v bool) *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.SetIsoLeft(v)
+	})
+}
+
+// UpdateIsoLeft sets the "iso_left" field to the value that was provided on create.
+func (u *ServerMoveUpsertOne) UpdateIsoLeft() *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.UpdateIsoLeft()
 	})
 }
 
@@ -1658,6 +1766,27 @@ func (u *ServerMoveUpsertBulk) ClearMigrateIdleSince() *ServerMoveUpsertBulk {
 	})
 }
 
+// SetNodeGoneSince sets the "node_gone_since" field.
+func (u *ServerMoveUpsertBulk) SetNodeGoneSince(v time.Time) *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.SetNodeGoneSince(v)
+	})
+}
+
+// UpdateNodeGoneSince sets the "node_gone_since" field to the value that was provided on create.
+func (u *ServerMoveUpsertBulk) UpdateNodeGoneSince() *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.UpdateNodeGoneSince()
+	})
+}
+
+// ClearNodeGoneSince clears the value of the "node_gone_since" field.
+func (u *ServerMoveUpsertBulk) ClearNodeGoneSince() *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.ClearNodeGoneSince()
+	})
+}
+
 // SetStep sets the "step" field.
 func (u *ServerMoveUpsertBulk) SetStep(v int) *ServerMoveUpsertBulk {
 	return u.Update(func(s *ServerMoveUpsert) {
@@ -1774,6 +1903,20 @@ func (u *ServerMoveUpsertBulk) SetIsoPending(v bool) *ServerMoveUpsertBulk {
 func (u *ServerMoveUpsertBulk) UpdateIsoPending() *ServerMoveUpsertBulk {
 	return u.Update(func(s *ServerMoveUpsert) {
 		s.UpdateIsoPending()
+	})
+}
+
+// SetIsoLeft sets the "iso_left" field.
+func (u *ServerMoveUpsertBulk) SetIsoLeft(v bool) *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.SetIsoLeft(v)
+	})
+}
+
+// UpdateIsoLeft sets the "iso_left" field to the value that was provided on create.
+func (u *ServerMoveUpsertBulk) UpdateIsoLeft() *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.UpdateIsoLeft()
 	})
 }
 

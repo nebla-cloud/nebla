@@ -126,8 +126,7 @@ func TestMigrateCheckReadsWhatProxmoxSends(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	got, err := pve.New(pve.Conn{BaseURL: srv.URL}).MigrateCheck(ctx(t), "pve1", 801, "pve2")
-	want := pve.MigrateCheck{LocalDisks: []pve.LocalDisk{{Volid: "local:iso/a.iso", Drive: "ide2", CDROM: true, Size: 1024}},
-		LocalResources: []string{"hostpci0"}, NotAllowed: "unavailable_storages: x, y"}
+	want := pve.MigrateCheck{LocalResources: []string{"hostpci0"}}
 	if err != nil || query.Get("target") != "pve2" || !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v query=%v err=%v", got, query, err)
 	}
@@ -173,10 +172,6 @@ func TestMigrateRenamesTakenDisk(t *testing.T) {
 func TestMigrateAbortsOnLocalISO(t *testing.T) {
 	f, c := migrateSetup(t)
 	f.SetVMConfig(801, "ide2", "local:iso/x.iso,media=cdrom")
-	got, err := c.MigrateCheck(ctx(t), "pve1", 801, "pve2")
-	if err != nil || got.NotAllowed != "" || len(got.LocalDisks) != 2 || !got.LocalDisks[0].CDROM {
-		t.Fatalf("check = %+v err=%v", got, err)
-	}
 	if exit := migrate(t, c, online); exit != "migration aborted" {
 		t.Fatalf("exit = %q", exit)
 	}
@@ -186,10 +181,6 @@ func TestMigrateAbortsOnLocalISO(t *testing.T) {
 func TestMigrateAbortsOnForeignDisk(t *testing.T) {
 	f, c := migrateSetup(t)
 	f.SetVMConfig(801, "scsi1", "local-lvm:vm-999999999-disk-0,size=1G")
-	got, err := c.MigrateCheck(ctx(t), "pve1", 801, "pve2")
-	if err != nil || got.NotAllowed != "" {
-		t.Fatalf("check = %+v err=%v", got, err)
-	}
 	if exit := migrate(t, c, online); exit != "migration aborted" {
 		t.Fatalf("exit = %q", exit)
 	}
@@ -200,10 +191,6 @@ func TestMigrateLeavesSharedDisksAlone(t *testing.T) {
 	f, c := migrateSetup(t)
 	f.SetVMConfig(801, "scsi0", "nfs:vm-999-disk-0,size=10G")
 	f.SetVMConfig(801, "ide2", "nfs:iso/x.iso,media=cdrom")
-	got, err := c.MigrateCheck(ctx(t), "pve1", 801, "pve2")
-	if err != nil || len(got.LocalDisks) != 0 {
-		t.Fatalf("check = %+v err=%v", got, err)
-	}
 	if exit := migrate(t, c, pve.MigrateParams{Target: "pve2", Online: true}); exit != "OK" {
 		t.Fatalf("exit = %q", exit)
 	}
@@ -288,22 +275,6 @@ func TestActiveMigrationSkipsEndedTask(t *testing.T) {
 	}
 	if up, ok, err := c.ActiveMigration(ctx(t), "pve1", 801); err != nil || ok {
 		t.Fatalf("ended: %q %v %v", up, ok, err)
-	}
-}
-
-func TestMigrateCheckListsLocalDisks(t *testing.T) {
-	f, c := migrateSetup(t)
-	f.SetVMConfig(801, "scsi1", "nfs:vm-801-disk-1,size=1G")
-	f.SetVMConfig(801, "ide2", "none,media=cdrom")
-	got, err := c.MigrateCheck(ctx(t), "pve1", 801, "pve2")
-	want := []pve.LocalDisk{{Volid: "local-lvm:vm-801-disk-0", Drive: "scsi0", Size: 10 * gib}}
-	if err != nil || got.NotAllowed != "" || len(got.LocalResources) != 0 || !reflect.DeepEqual(got.LocalDisks, want) {
-		t.Fatalf("check = %+v err=%v", got, err)
-	}
-	f.RemoveStorage("pve2", "local-lvm")
-	got, err = c.MigrateCheck(ctx(t), "pve1", 801, "pve2")
-	if err != nil || got.NotAllowed != "unavailable_storages: local-lvm" {
-		t.Fatalf("check = %+v err=%v", got, err)
 	}
 }
 

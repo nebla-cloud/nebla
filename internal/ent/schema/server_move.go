@@ -47,10 +47,14 @@ func (ServerMove) Fields() []ent.Field {
 		field.Text("iso_volid").Optional().Nillable(),
 		// shutdown_sent_at is saved before a restart move's shutdown is sent. Without it the server isn't started again.
 		field.Time("shutdown_sent_at").Optional().Nillable(),
-		// lock_wait_since is when a lock in Proxmox first kept the move from starting the server or changing its CD drive.
+		// lock_wait_since is since when the move has been held up by Proxmox: by a lock before the copy, before the start or
+		// before the CD drive is changed, by a task that can't be read, or by a node that doesn't say what it runs. Each wait
+		// has its own limit, and this is cleared when it ends.
 		field.Time("lock_wait_since").Optional().Nillable(),
 		// migrate_idle_since is since when Proxmox has had the VM locked for a migration without running one.
 		field.Time("migrate_idle_since").Optional().Nillable(),
+		// node_gone_since is since when the cluster's list of nodes has lacked the source or the target.
+		field.Time("node_gone_since").Optional().Nillable(),
 		// step is the last finished job step, so retries resume.
 		field.Int("step").Default(0),
 		// asked_at is saved before Proxmox is asked to migrate, upid once it answered.
@@ -64,6 +68,8 @@ func (ServerMove) Fields() []ent.Field {
 		field.Text("note").Default(""),
 		// iso_pending marks a finished move whose ISO still has to be written.
 		field.Bool("iso_pending").Default(false),
+		// iso_left marks a move whose old ISO, iso_volid, still has to be deleted on the source: it holds the user data.
+		field.Bool("iso_left").Default(false),
 		createdAt(),
 		field.Time("finished_at").Optional().Nillable(),
 	}

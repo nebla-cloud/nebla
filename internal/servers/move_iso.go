@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/nebla-cloud/nebla/internal/cloudinit"
+	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/pve"
 )
@@ -118,29 +119,29 @@ func (r *moveRun) isoBack(ctx context.Context) error {
 	if !refused(err) {
 		return err
 	}
-	return r.tries(ctx, func() error { return r.o.placeISO(ctx, r.pc, r.row.ID, r.mv.Source) })
+	return r.tries(ctx, func() error { return r.o.placeISO(ctx, r.pc, r.mv) })
 }
 
-// placeISO writes server id's ISO on the node its VM is on and attaches it. The name and the instance-id stay, so
-// cloud-init doesn't run again. The file on source, where the VM was, is deleted last.
-func (o *WorkerOptions) placeISO(ctx context.Context, pc pve.Client, serverID int64, source string) error {
-	return o.underISOLease(ctx, serverID, func(l *isoLeaseHeld) error { return o.writeISO(ctx, pc, l, serverID, source) })
+// placeISO writes the ISO of m's server on the node its VM is on and attaches it. The name and the instance-id stay, so
+// cloud-init doesn't run again. The file on the source is deleted, or else m says that it is still there.
+func (o *WorkerOptions) placeISO(ctx context.Context, pc pve.Client, m *ent.ServerMove) error {
+	return o.underISOLease(ctx, m.ServerID, func(l *isoLeaseHeld) error { return o.writeISO(ctx, pc, l, m) })
 }
 
 // writeISO is placeISO for a caller that holds the lease.
-func (o *WorkerOptions) writeISO(ctx context.Context, pc pve.Client, l *isoLeaseHeld, serverID int64, source string) error {
-	cur, err := o.Ent.Server.Get(ctx, serverID)
+func (o *WorkerOptions) writeISO(ctx context.Context, pc pve.Client, l *isoLeaseHeld, m *ent.ServerMove) error {
+	cur, err := o.Ent.Server.Get(ctx, m.ServerID)
 	if err != nil {
 		return err
 	}
 	if cur.Vmid == nil {
-		return missing("server %d has no vm", serverID)
+		return missing("server %d has no vm", cur.ID)
 	}
 	loc, err := o.Catalog.GetLocation(ctx, cur.LocationID)
 	if err != nil {
 		return err
 	}
-	v, err := OwnedVM(ctx, pc, serverID, *cur.Vmid)
+	v, err := OwnedVM(ctx, pc, cur.ID, *cur.Vmid)
 	if errors.Is(err, ErrMissing) {
 		return transient("vm %d isn't listed", *cur.Vmid)
 	}
@@ -155,12 +156,18 @@ func (o *WorkerOptions) writeISO(ctx context.Context, pc pve.Client, l *isoLease
 	if err != nil {
 		return permanent("%s", err)
 	}
-	name, old := isoName(cur, cur.IsoGeneration), ""
+	name := isoName(cur, cur.IsoGeneration)
 	if cur.IsoVolid != nil {
-		old = *cur.IsoVolid
+		old := *cur.IsoVolid
 		name = path.Base(old[strings.Index(old, ":")+1:])
 	}
 	volid := loc.ISOStorage + ":iso/" + name
+	// The old file goes first. On storage that all nodes share without Proxmox knowing, it is the one written next.
+	left := false
+	if err := o.dropOldISO(ctx, pc, m, v.Node, volid); err != nil {
+		o.Logger.Warn("move: delete old iso", "server_id", cur.ID, "node", m.Source, "volid", *m.IsoVolid, "err", err)
+		left = true
+	}
 	// An upload replaces a file of that name, so there is always one.
 	if err := pc.UploadISO(ctx, v.Node, loc.ISOStorage, name, iso); err != nil {
 		return &stepError{"write iso", err}
@@ -179,22 +186,24 @@ func (o *WorkerOptions) writeISO(ctx context.Context, pc pve.Client, l *isoLease
 	if n == 0 {
 		return transient("server %d changed while its iso was written", cur.ID)
 	}
-	if old == "" || source == "" || old == volid && source == v.Node {
-		return nil
-	}
-	if err := o.dropOldISO(ctx, pc, source, old, volid); err != nil {
-		o.Logger.Warn("move: delete old iso", "server_id", cur.ID, "node", source, "volid", old, "err", err)
-	}
-	return nil
+	return o.Ent.ServerMove.UpdateOneID(m.ID).SetIsoLeft(left).Exec(ctx)
 }
 
-// dropOldISO deletes the ISO left on source, unless it is the one just written, on shared storage.
-func (o *WorkerOptions) dropOldISO(ctx context.Context, pc pve.Client, source, old, volid string) error {
+// dropOldISO deletes the ISO that m left on its source, unless it is volid, the one in use on node.
+func (o *WorkerOptions) dropOldISO(ctx context.Context, pc pve.Client, m *ent.ServerMove, node, volid string) error {
+	if m.IsoVolid == nil {
+		return nil
+	}
+	old := *m.IsoVolid
 	if old == volid {
-		if shared, err := sharedVolume(ctx, pc, source, old); err != nil || shared {
+		if node == m.Source {
+			return nil
+		}
+		// node has the storage, and the source may no longer answer.
+		if shared, err := sharedVolume(ctx, pc, node, old); err != nil || shared {
 			return err
 		}
 	}
 	storage, _, _ := strings.Cut(old, ":")
-	return deleteISO(ctx, pc, source, storage, old)
+	return deleteISO(ctx, pc, m.Source, storage, old)
 }

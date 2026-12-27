@@ -18,6 +18,8 @@ package servers
 import (
 	"context"
 	"database/sql"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
@@ -25,6 +27,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/ipaddress"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
+	"github.com/nebla-cloud/nebla/internal/ent/servermove"
 	"github.com/nebla-cloud/nebla/internal/ext"
 	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/riverqueue/river"
@@ -118,12 +121,11 @@ func (w *DeleteServerWorker) run(ctx context.Context, pc pve.Client, row *ent.Se
 		if err != nil {
 			return err
 		}
+		var names []string
 		for gen := max(cur.IsoGeneration-1, 1); gen <= cur.IsoGeneration+1; gen++ {
-			if err := deleteISO(ctx, pc, row.Node, loc.ISOStorage, isoVolid(loc.ISOStorage, row, gen)); err != nil {
-				return err
-			}
+			names = append(names, isoVolid(loc.ISOStorage, row, gen))
 		}
-		return nil
+		return w.deleteISOs(ctx, pc, row, names)
 	})
 	if err != nil {
 		return &stepError{"delete cloud-init iso", err}
@@ -153,6 +155,40 @@ func (w *DeleteServerWorker) run(ctx context.Context, pc pve.Client, row *ent.Se
 		publishPrimary(ctx, w.o.Bus, ext.PrimaryIPDeleted, r)
 	}
 	w.o.publish(ctx, ext.ServerDeleted, row, map[string]any{"location": loc.Name})
+	return nil
+}
+
+// deleteISOs deletes the server's ISOs, volids, from its node, and what its moves left on others. A node that was removed
+// from the cluster took them with it. One that is offline only holds the delete up if the server is there.
+func (w *DeleteServerWorker) deleteISOs(ctx context.Context, pc pve.Client, row *ent.Server, volids []string) error {
+	moves, err := w.o.Ent.ServerMove.Query().Where(servermove.ServerID(row.ID), servermove.IsoVolidNotNil()).All(ctx)
+	if err != nil {
+		return err
+	}
+	on := map[string][]string{row.Node: volids}
+	for _, m := range moves {
+		if on[m.Source] == nil {
+			on[m.Source] = slices.Clone(volids)
+		}
+		if !slices.Contains(on[m.Source], *m.IsoVolid) {
+			on[m.Source] = append(on[m.Source], *m.IsoVolid)
+		}
+	}
+	for node, volids := range on {
+		for _, volid := range volids {
+			storage, _, _ := strings.Cut(volid, ":")
+			err := deleteISO(ctx, pc, node, storage, volid)
+			if err == nil {
+				continue
+			}
+			nodes, nerr := clusterNodes(ctx, pc)
+			if status := nodes[node]; nerr != nil || status == "online" || status != "" && node == row.Node {
+				return err
+			}
+			w.o.Logger.Warn("delete: iso stays on a node that can't be reached", "server_id", row.ID, "node", node, "volid", volid, "err", err)
+			break
+		}
+	}
 	return nil
 }
 

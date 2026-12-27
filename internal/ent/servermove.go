@@ -48,6 +48,8 @@ type ServerMove struct {
 	LockWaitSince *time.Time `json:"lock_wait_since,omitempty"`
 	// MigrateIdleSince holds the value of the "migrate_idle_since" field.
 	MigrateIdleSince *time.Time `json:"migrate_idle_since,omitempty"`
+	// NodeGoneSince holds the value of the "node_gone_since" field.
+	NodeGoneSince *time.Time `json:"node_gone_since,omitempty"`
 	// Step holds the value of the "step" field.
 	Step int `json:"step,omitempty"`
 	// Upid holds the value of the "upid" field.
@@ -62,6 +64,8 @@ type ServerMove struct {
 	Note string `json:"note,omitempty"`
 	// IsoPending holds the value of the "iso_pending" field.
 	IsoPending bool `json:"iso_pending,omitempty"`
+	// IsoLeft holds the value of the "iso_left" field.
+	IsoLeft bool `json:"iso_left,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	// FinishedAt holds the value of the "finished_at" field.
@@ -112,13 +116,13 @@ func (*ServerMove) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case servermove.FieldTargetHad:
 			values[i] = new([]byte)
-		case servermove.FieldWasRunning, servermove.FieldIsoPending:
+		case servermove.FieldWasRunning, servermove.FieldIsoPending, servermove.FieldIsoLeft:
 			values[i] = new(sql.NullBool)
 		case servermove.FieldID, servermove.FieldServerID, servermove.FieldLocationID, servermove.FieldActionID, servermove.FieldMemoryMB, servermove.FieldDiskGB, servermove.FieldStep:
 			values[i] = new(sql.NullInt64)
 		case servermove.FieldSource, servermove.FieldTarget, servermove.FieldMode, servermove.FieldDiskStorage, servermove.FieldIsoVolid, servermove.FieldUpid, servermove.FieldFailure, servermove.FieldNote:
 			values[i] = new(sql.NullString)
-		case servermove.FieldShutdownSentAt, servermove.FieldLockWaitSince, servermove.FieldMigrateIdleSince, servermove.FieldAskedAt, servermove.FieldCreatedAt, servermove.FieldFinishedAt:
+		case servermove.FieldShutdownSentAt, servermove.FieldLockWaitSince, servermove.FieldMigrateIdleSince, servermove.FieldNodeGoneSince, servermove.FieldAskedAt, servermove.FieldCreatedAt, servermove.FieldFinishedAt:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -229,6 +233,13 @@ func (_m *ServerMove) assignValues(columns []string, values []any) error {
 				_m.MigrateIdleSince = new(time.Time)
 				*_m.MigrateIdleSince = value.Time
 			}
+		case servermove.FieldNodeGoneSince:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field node_gone_since", values[i])
+			} else if value.Valid {
+				_m.NodeGoneSince = new(time.Time)
+				*_m.NodeGoneSince = value.Time
+			}
 		case servermove.FieldStep:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for field step", values[i])
@@ -274,6 +285,12 @@ func (_m *ServerMove) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field iso_pending", values[i])
 			} else if value.Valid {
 				_m.IsoPending = value.Bool
+			}
+		case servermove.FieldIsoLeft:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field iso_left", values[i])
+			} else if value.Valid {
+				_m.IsoLeft = value.Bool
 			}
 		case servermove.FieldCreatedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -384,6 +401,11 @@ func (_m *ServerMove) String() string {
 		builder.WriteString(v.Format(time.ANSIC))
 	}
 	builder.WriteString(", ")
+	if v := _m.NodeGoneSince; v != nil {
+		builder.WriteString("node_gone_since=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
 	builder.WriteString("step=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Step))
 	builder.WriteString(", ")
@@ -408,6 +430,9 @@ func (_m *ServerMove) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("iso_pending=")
 	builder.WriteString(fmt.Sprintf("%v", _m.IsoPending))
+	builder.WriteString(", ")
+	builder.WriteString("iso_left=")
+	builder.WriteString(fmt.Sprintf("%v", _m.IsoLeft))
 	builder.WriteString(", ")
 	builder.WriteString("created_at=")
 	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))

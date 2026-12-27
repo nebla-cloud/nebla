@@ -120,6 +120,11 @@ func MigrateIdleSince(v time.Time) predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldEQ(FieldMigrateIdleSince, v))
 }
 
+// NodeGoneSince applies equality check predicate on the "node_gone_since" field. It's identical to NodeGoneSinceEQ.
+func NodeGoneSince(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldEQ(FieldNodeGoneSince, v))
+}
+
 // Step applies equality check predicate on the "step" field. It's identical to StepEQ.
 func Step(v int) predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldEQ(FieldStep, v))
@@ -148,6 +153,11 @@ func Note(v string) predicate.ServerMove {
 // IsoPending applies equality check predicate on the "iso_pending" field. It's identical to IsoPendingEQ.
 func IsoPending(v bool) predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldEQ(FieldIsoPending, v))
+}
+
+// IsoLeft applies equality check predicate on the "iso_left" field. It's identical to IsoLeftEQ.
+func IsoLeft(v bool) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldEQ(FieldIsoLeft, v))
 }
 
 // CreatedAt applies equality check predicate on the "created_at" field. It's identical to CreatedAtEQ.
@@ -770,6 +780,56 @@ func MigrateIdleSinceNotNil() predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldNotNull(FieldMigrateIdleSince))
 }
 
+// NodeGoneSinceEQ applies the EQ predicate on the "node_gone_since" field.
+func NodeGoneSinceEQ(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldEQ(FieldNodeGoneSince, v))
+}
+
+// NodeGoneSinceNEQ applies the NEQ predicate on the "node_gone_since" field.
+func NodeGoneSinceNEQ(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldNEQ(FieldNodeGoneSince, v))
+}
+
+// NodeGoneSinceIn applies the In predicate on the "node_gone_since" field.
+func NodeGoneSinceIn(vs ...time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldIn(FieldNodeGoneSince, vs...))
+}
+
+// NodeGoneSinceNotIn applies the NotIn predicate on the "node_gone_since" field.
+func NodeGoneSinceNotIn(vs ...time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldNotIn(FieldNodeGoneSince, vs...))
+}
+
+// NodeGoneSinceGT applies the GT predicate on the "node_gone_since" field.
+func NodeGoneSinceGT(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldGT(FieldNodeGoneSince, v))
+}
+
+// NodeGoneSinceGTE applies the GTE predicate on the "node_gone_since" field.
+func NodeGoneSinceGTE(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldGTE(FieldNodeGoneSince, v))
+}
+
+// NodeGoneSinceLT applies the LT predicate on the "node_gone_since" field.
+func NodeGoneSinceLT(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldLT(FieldNodeGoneSince, v))
+}
+
+// NodeGoneSinceLTE applies the LTE predicate on the "node_gone_since" field.
+func NodeGoneSinceLTE(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldLTE(FieldNodeGoneSince, v))
+}
+
+// NodeGoneSinceIsNil applies the IsNil predicate on the "node_gone_since" field.
+func NodeGoneSinceIsNil() predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldIsNull(FieldNodeGoneSince))
+}
+
+// NodeGoneSinceNotNil applies the NotNil predicate on the "node_gone_since" field.
+func NodeGoneSinceNotNil() predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldNotNull(FieldNodeGoneSince))
+}
+
 // StepEQ applies the EQ predicate on the "step" field.
 func StepEQ(v int) predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldEQ(FieldStep, v))
@@ -1073,6 +1133,16 @@ func IsoPendingEQ(v bool) predicate.ServerMove {
 // IsoPendingNEQ applies the NEQ predicate on the "iso_pending" field.
 func IsoPendingNEQ(v bool) predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldNEQ(FieldIsoPending, v))
+}
+
+// IsoLeftEQ applies the EQ predicate on the "iso_left" field.
+func IsoLeftEQ(v bool) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldEQ(FieldIsoLeft, v))
+}
+
+// IsoLeftNEQ applies the NEQ predicate on the "iso_left" field.
+func IsoLeftNEQ(v bool) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldNEQ(FieldIsoLeft, v))
 }
 
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.

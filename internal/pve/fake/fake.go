@@ -62,6 +62,7 @@ type node struct {
 	cpu      float64
 	memUsed  int64
 	offline  bool
+	removed  bool
 	unknown  bool
 	hang     *storageHang
 	usage    *pve.NodeUsage // replaces cpu and memory in /cluster/resources
@@ -739,6 +740,32 @@ func (s *Server) SetNodeOffline(name string, offline bool) {
 	}
 }
 
+// SetNodeRemoved takes the node out of the cluster, or adds it again: it isn't listed, can't be reached, and its VMs are gone.
+func (s *Server) SetNodeRemoved(name string, removed bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sweep()
+	s.nodes[name].removed = removed
+	for _, n := range slices.Sorted(maps.Keys(s.nodes)) {
+		if s.nodes[s.entry].removed && !s.nodes[n].removed {
+			s.entry = n
+		}
+	}
+}
+
+// ShareStorage gives every node the same files on storage id, as a directory on an NFS mount that isn't marked as shared.
+func (s *Server) ShareStorage(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	vols := map[string]*volume{}
+	for _, n := range s.nodes {
+		if st := n.storages[id]; st != nil {
+			maps.Copy(vols, st.vols)
+			st.vols = vols
+		}
+	}
+}
+
 // SetNodeUnknown lists the node as "unknown", as Proxmox does while it gets no figures from it.
 func (s *Server) SetNodeUnknown(name string, unknown bool) {
 	s.mu.Lock()
@@ -1065,6 +1092,14 @@ func (s *Server) handle(mux *http.ServeMux, pattern string, taskEndpoint bool, h
 		f, failed := s.takeFail(r)
 		if failed && (!taskEndpoint || f.status >= 502 && f.status <= 504) {
 			writeJSON(w, f.status, map[string]any{"data": nil, "message": fmt.Sprintf("injected failure (status %d)", f.status)})
+			return
+		}
+		s.mu.Lock()
+		n := s.nodes[r.PathValue("node")]
+		removed := n != nil && n.removed
+		s.mu.Unlock()
+		if removed {
+			writeJSON(w, 500, map[string]any{"data": nil, "message": "hostname lookup '" + r.PathValue("node") + "' failed - failed to get address info"})
 			return
 		}
 		data, e := h(r, failed)
@@ -1542,6 +1577,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 		defer s.mu.Unlock()
 		out := []map[string]any{}
 		for _, n := range s.nodes {
+			if n.removed {
+				continue
+			}
 			status := "online"
 			switch {
 			case n.offline:
@@ -1600,7 +1638,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 		defer s.mu.Unlock()
 		out := []map[string]any{}
 		for id, v := range s.vms {
-			if n, ok := s.nodes[v.node]; v.hidden || ok && n.offline {
+			if n, ok := s.nodes[v.node]; v.hidden || ok && (n.offline || n.removed) {
 				continue
 			}
 			tmpl := 0
@@ -1623,6 +1661,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 		}
 		for _, name := range slices.Sorted(maps.Keys(s.nodes)) {
 			n := s.nodes[name]
+			if n.removed {
+				continue
+			}
 			status, stStatus := "online", "available"
 			if n.offline {
 				status, stStatus = "offline", "unknown"

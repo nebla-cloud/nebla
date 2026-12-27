@@ -43,6 +43,8 @@ const (
 	FieldLockWaitSince = "lock_wait_since"
 	// FieldMigrateIdleSince holds the string denoting the migrate_idle_since field in the database.
 	FieldMigrateIdleSince = "migrate_idle_since"
+	// FieldNodeGoneSince holds the string denoting the node_gone_since field in the database.
+	FieldNodeGoneSince = "node_gone_since"
 	// FieldStep holds the string denoting the step field in the database.
 	FieldStep = "step"
 	// FieldUpid holds the string denoting the upid field in the database.
@@ -57,6 +59,8 @@ const (
 	FieldNote = "note"
 	// FieldIsoPending holds the string denoting the iso_pending field in the database.
 	FieldIsoPending = "iso_pending"
+	// FieldIsoLeft holds the string denoting the iso_left field in the database.
+	FieldIsoLeft = "iso_left"
 	// FieldCreatedAt holds the string denoting the created_at field in the database.
 	FieldCreatedAt = "created_at"
 	// FieldFinishedAt holds the string denoting the finished_at field in the database.
@@ -100,6 +104,7 @@ var Columns = []string{
 	FieldShutdownSentAt,
 	FieldLockWaitSince,
 	FieldMigrateIdleSince,
+	FieldNodeGoneSince,
 	FieldStep,
 	FieldUpid,
 	FieldAskedAt,
@@ -107,6 +112,7 @@ var Columns = []string{
 	FieldFailure,
 	FieldNote,
 	FieldIsoPending,
+	FieldIsoLeft,
 	FieldCreatedAt,
 	FieldFinishedAt,
 }
@@ -136,6 +142,8 @@ var (
 	DefaultNote string
 	// DefaultIsoPending holds the default value on creation for the "iso_pending" field.
 	DefaultIsoPending bool
+	// DefaultIsoLeft holds the default value on creation for the "iso_left" field.
+	DefaultIsoLeft bool
 	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
 	DefaultCreatedAt func() time.Time
 )
@@ -242,6 +250,11 @@ func ByMigrateIdleSince(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldMigrateIdleSince, opts...).ToFunc()
 }
 
+// ByNodeGoneSince orders the results by the node_gone_since field.
+func ByNodeGoneSince(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldNodeGoneSince, opts...).ToFunc()
+}
+
 // ByStep orders the results by the step field.
 func ByStep(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldStep, opts...).ToFunc()
@@ -270,6 +283,11 @@ func ByNote(opts ...sql.OrderTermOption) OrderOption {
 // ByIsoPending orders the results by the iso_pending field.
 func ByIsoPending(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldIsoPending, opts...).ToFunc()
+}
+
+// ByIsoLeft orders the results by the iso_left field.
+func ByIsoLeft(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldIsoLeft, opts...).ToFunc()
 }
 
 // ByCreatedAt orders the results by the created_at field.

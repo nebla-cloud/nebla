@@ -47,7 +47,8 @@ type lostMove struct {
 }
 
 // RepairMoves gives every open move of the location that lost its job a new one, settles those whose action has ended, and
-// writes the ISOs that finished moves still owe. A failure is logged and doesn't stop the others; the next call tries again.
+// writes the ISOs that finished moves still owe and deletes those they left behind. A failure is logged and doesn't stop
+// the others; the next call tries again.
 func RepairMoves(ctx context.Context, opts *WorkerOptions, pc pve.Client, locationID int64) error {
 	o := *opts
 	o.defaults()
@@ -76,7 +77,8 @@ func RepairMoves(ctx context.Context, opts *WorkerOptions, pc pve.Client, locati
 			repair("queue the move", m.serverID, func(ctx context.Context) error { return o.requeueMove(ctx, m) })
 		}
 	}
-	owed, err := o.Ent.ServerMove.Query().Where(servermove.LocationID(locationID), servermove.FinishedAtNotNil(), servermove.IsoPending(true)).All(ctx)
+	owed, err := o.Ent.ServerMove.Query().Where(servermove.LocationID(locationID), servermove.FinishedAtNotNil(),
+		servermove.Or(servermove.IsoPending(true), servermove.IsoLeft(true))).All(ctx)
 	if err != nil {
 		errs = append(errs, fmt.Errorf("find pending isos: %w", err))
 	}
@@ -175,7 +177,8 @@ func (o *WorkerOptions) settleEnded(ctx context.Context, m lostMove) error {
 	return err
 }
 
-// repairISO writes and attaches the ISO that a finished move still owes, unless something else has the server now.
+// repairISO writes and attaches the ISO that a finished move still owes, or deletes the one it left on its source, unless
+// something else has the server now.
 func (o *WorkerOptions) repairISO(ctx context.Context, pc pve.Client, m *ent.ServerMove) error {
 	if ok, err := o.isoFree(ctx, m.ServerID); err != nil || !ok {
 		return err
@@ -212,7 +215,12 @@ func (o *WorkerOptions) repairISO(ctx context.Context, pc pve.Client, m *ent.Ser
 			held("Proxmox has locked its VM: " + lock)
 			return nil
 		}
-		err = o.writeISO(ctx, pc, l, m.ServerID, m.Source)
+		if !m.IsoPending {
+			if again, err := o.repairOldISO(ctx, pc, m, v.Node, row.IsoVolid, held); err != nil || !again {
+				return err
+			}
+		}
+		err = o.writeISO(ctx, pc, l, m)
 		if foundLocked(err) {
 			held(err.Error())
 			return nil
@@ -230,6 +238,39 @@ func (o *WorkerOptions) repairISO(ctx context.Context, pc pve.Client, m *ent.Ser
 		return nil
 	}
 	return err
+}
+
+// repairOldISO deletes the ISO that m left on its source. again is set when the server's own, on node, has to be written
+// again: it has the same name, and may have been the same file.
+func (o *WorkerOptions) repairOldISO(ctx context.Context, pc pve.Client, m *ent.ServerMove, node string, volid *string, held func(string)) (again bool, err error) {
+	nodes, err := clusterNodes(ctx, pc)
+	if err != nil {
+		return false, err
+	}
+	status := nodes[m.Source]
+	if u := markGone(m, status == ""); u != nil {
+		if m, err = u.Save(ctx); err != nil {
+			return false, err
+		}
+	}
+	switch {
+	case status == "" && time.Since(*m.NodeGoneSince) >= moveGoneAfter:
+		// It went with its node.
+		return false, m.Update().SetIsoLeft(false).Exec(ctx)
+	case status != "online":
+		held(m.Source + " is not online, and has the old ISO")
+		return false, nil
+	}
+	now := ""
+	if volid != nil {
+		now = *volid
+	}
+	if err := o.dropOldISO(ctx, pc, m, node, now); err != nil {
+		held("the old ISO on " + m.Source + " couldn't be deleted: " + err.Error())
+		return false, nil
+	}
+	again = node != m.Source && m.IsoVolid != nil && *m.IsoVolid == now
+	return again, m.Update().SetIsoLeft(false).SetIsoPending(again).Exec(ctx)
 }
 
 // isoFree reports whether the server's ISO may be repaired: it has its VM, and no action, move or rescue has the server.

@@ -128,7 +128,7 @@ func (r *moveRun) isoIn(ctx context.Context, skip bool) error {
 	}
 	if r.mv.IsoVolid != nil {
 		if !skip {
-			err := r.tries(ctx, func() error { return r.o.placeISO(ctx, r.pc, r.row.ID, r.mv.Source) })
+			err := r.tries(ctx, func() error { return r.o.placeISO(ctx, r.pc, r.mv) })
 			if err != nil && !refused(err) {
 				return err
 			}
@@ -430,7 +430,7 @@ func (r *moveRun) leftNote(ctx context.Context, stuck bool) string {
 
 func (r *moveRun) settleGone(ctx context.Context) error {
 	return r.settle(ctx, moveEnd{node: r.row.Node, status: server.StatusMissing, code: actions.CodeServerMissing,
-		note: join(r.mv.Failure, errVMGone.Error()), isoPending: r.mv.IsoVolid != nil})
+		note: join(r.mv.Failure, errVMGone.Error(), r.removed), isoPending: r.mv.IsoVolid != nil})
 }
 
 // moveEnd is how a move ends; code is "" when it worked.

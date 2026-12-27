@@ -194,6 +194,26 @@ func (_u *ServerMoveUpdate) ClearMigrateIdleSince() *ServerMoveUpdate {
 	return _u
 }
 
+// SetNodeGoneSince sets the "node_gone_since" field.
+func (_u *ServerMoveUpdate) SetNodeGoneSince(v time.Time) *ServerMoveUpdate {
+	_u.mutation.SetNodeGoneSince(v)
+	return _u
+}
+
+// SetNillableNodeGoneSince sets the "node_gone_since" field if the given value is not nil.
+func (_u *ServerMoveUpdate) SetNillableNodeGoneSince(v *time.Time) *ServerMoveUpdate {
+	if v != nil {
+		_u.SetNodeGoneSince(*v)
+	}
+	return _u
+}
+
+// ClearNodeGoneSince clears the value of the "node_gone_since" field.
+func (_u *ServerMoveUpdate) ClearNodeGoneSince() *ServerMoveUpdate {
+	_u.mutation.ClearNodeGoneSince()
+	return _u
+}
+
 // SetStep sets the "step" field.
 func (_u *ServerMoveUpdate) SetStep(v int) *ServerMoveUpdate {
 	_u.mutation.ResetStep()
@@ -305,6 +325,20 @@ func (_u *ServerMoveUpdate) SetIsoPending(v bool) *ServerMoveUpdate {
 func (_u *ServerMoveUpdate) SetNillableIsoPending(v *bool) *ServerMoveUpdate {
 	if v != nil {
 		_u.SetIsoPending(*v)
+	}
+	return _u
+}
+
+// SetIsoLeft sets the "iso_left" field.
+func (_u *ServerMoveUpdate) SetIsoLeft(v bool) *ServerMoveUpdate {
+	_u.mutation.SetIsoLeft(v)
+	return _u
+}
+
+// SetNillableIsoLeft sets the "iso_left" field if the given value is not nil.
+func (_u *ServerMoveUpdate) SetNillableIsoLeft(v *bool) *ServerMoveUpdate {
+	if v != nil {
+		_u.SetIsoLeft(*v)
 	}
 	return _u
 }
@@ -440,6 +474,12 @@ func (_u *ServerMoveUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 	if _u.mutation.MigrateIdleSinceCleared() {
 		_spec.ClearField(servermove.FieldMigrateIdleSince, field.TypeTime)
 	}
+	if value, ok := _u.mutation.NodeGoneSince(); ok {
+		_spec.SetField(servermove.FieldNodeGoneSince, field.TypeTime, value)
+	}
+	if _u.mutation.NodeGoneSinceCleared() {
+		_spec.ClearField(servermove.FieldNodeGoneSince, field.TypeTime)
+	}
 	if value, ok := _u.mutation.Step(); ok {
 		_spec.SetField(servermove.FieldStep, field.TypeInt, value)
 	}
@@ -474,6 +514,9 @@ func (_u *ServerMoveUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 	}
 	if value, ok := _u.mutation.IsoPending(); ok {
 		_spec.SetField(servermove.FieldIsoPending, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.IsoLeft(); ok {
+		_spec.SetField(servermove.FieldIsoLeft, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.FinishedAt(); ok {
 		_spec.SetField(servermove.FieldFinishedAt, field.TypeTime, value)
@@ -667,6 +710,26 @@ func (_u *ServerMoveUpdateOne) ClearMigrateIdleSince() *ServerMoveUpdateOne {
 	return _u
 }
 
+// SetNodeGoneSince sets the "node_gone_since" field.
+func (_u *ServerMoveUpdateOne) SetNodeGoneSince(v time.Time) *ServerMoveUpdateOne {
+	_u.mutation.SetNodeGoneSince(v)
+	return _u
+}
+
+// SetNillableNodeGoneSince sets the "node_gone_since" field if the given value is not nil.
+func (_u *ServerMoveUpdateOne) SetNillableNodeGoneSince(v *time.Time) *ServerMoveUpdateOne {
+	if v != nil {
+		_u.SetNodeGoneSince(*v)
+	}
+	return _u
+}
+
+// ClearNodeGoneSince clears the value of the "node_gone_since" field.
+func (_u *ServerMoveUpdateOne) ClearNodeGoneSince() *ServerMoveUpdateOne {
+	_u.mutation.ClearNodeGoneSince()
+	return _u
+}
+
 // SetStep sets the "step" field.
 func (_u *ServerMoveUpdateOne) SetStep(v int) *ServerMoveUpdateOne {
 	_u.mutation.ResetStep()
@@ -778,6 +841,20 @@ func (_u *ServerMoveUpdateOne) SetIsoPending(v bool) *ServerMoveUpdateOne {
 func (_u *ServerMoveUpdateOne) SetNillableIsoPending(v *bool) *ServerMoveUpdateOne {
 	if v != nil {
 		_u.SetIsoPending(*v)
+	}
+	return _u
+}
+
+// SetIsoLeft sets the "iso_left" field.
+func (_u *ServerMoveUpdateOne) SetIsoLeft(v bool) *ServerMoveUpdateOne {
+	_u.mutation.SetIsoLeft(v)
+	return _u
+}
+
+// SetNillableIsoLeft sets the "iso_left" field if the given value is not nil.
+func (_u *ServerMoveUpdateOne) SetNillableIsoLeft(v *bool) *ServerMoveUpdateOne {
+	if v != nil {
+		_u.SetIsoLeft(*v)
 	}
 	return _u
 }
@@ -943,6 +1020,12 @@ func (_u *ServerMoveUpdateOne) sqlSave(ctx context.Context) (_node *ServerMove, 
 	if _u.mutation.MigrateIdleSinceCleared() {
 		_spec.ClearField(servermove.FieldMigrateIdleSince, field.TypeTime)
 	}
+	if value, ok := _u.mutation.NodeGoneSince(); ok {
+		_spec.SetField(servermove.FieldNodeGoneSince, field.TypeTime, value)
+	}
+	if _u.mutation.NodeGoneSinceCleared() {
+		_spec.ClearField(servermove.FieldNodeGoneSince, field.TypeTime)
+	}
 	if value, ok := _u.mutation.Step(); ok {
 		_spec.SetField(servermove.FieldStep, field.TypeInt, value)
 	}
@@ -977,6 +1060,9 @@ func (_u *ServerMoveUpdateOne) sqlSave(ctx context.Context) (_node *ServerMove, 
 	}
 	if value, ok := _u.mutation.IsoPending(); ok {
 		_spec.SetField(servermove.FieldIsoPending, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.IsoLeft(); ok {
+		_spec.SetField(servermove.FieldIsoLeft, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.FinishedAt(); ok {
 		_spec.SetField(servermove.FieldFinishedAt, field.TypeTime, value)
