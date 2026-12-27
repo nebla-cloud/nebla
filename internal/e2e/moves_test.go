@@ -55,6 +55,7 @@ import (
 //	E2E_SHARED_STORAGE                     storage with images content that both nodes share; only for TestMoveShared
 //	E2E_SDN_ZONE, E2E_VNET_PREFIX          a VXLAN zone and its VNets, for the connection over a private network
 //	E2E_MOVE_NET                           that network's range, a /24
+//	E2E_MOVE_OTHER_CPU                     1 when the two nodes have different CPU models; only for TestMoveOtherCPU
 //	E2E_VZDUMP_STORAGE                     storage for a backup, "local" when unset
 //
 // Probes run on E2E_NODE, which gets E2E_GATEWAY on E2E_BRIDGE for as long as a test runs. The ISO storage has to be local
@@ -728,6 +729,52 @@ func TestMoveOff(t *testing.T) {
 	e.power(t, s, "poweron", "running")
 	e.waitGuest(t, s)
 	e.checkGuest(t, s)
+}
+
+// TestMoveOtherCPU needs nodes with different CPU models: a running server of type host then has to restart, both ways.
+func TestMoveOtherCPU(t *testing.T) {
+	if os.Getenv("E2E_MOVE_OTHER_CPU") != "1" {
+		t.Skip("E2E_MOVE_OTHER_CPU isn't 1; the nodes may have the same CPU")
+	}
+	e := newMoveEnv(t)
+	s := e.create(t, "")
+	e.power(t, s, "shutdown", "off")
+	e.from.must(t, fmt.Sprintf("qm set %d --cpu host", s.vmid))
+	e.power(t, s, "poweron", "running")
+	e.waitGuest(t, s)
+	path := fmt.Sprintf("/v1/admin/servers/%d/move", s.id)
+	for _, to := range []moveNode{e.to, e.from} {
+		var check struct {
+			How           string `json:"how"`
+			Node          string `json:"node"`
+			RestartReason string `json:"restart_reason"`
+		}
+		call(t, e.app, e.admin, http.MethodGet, path, nil, http.StatusOK, &check)
+		t.Logf("to %s: %+v", to.name, check)
+		require.Equal(t, "restart", check.How)
+		require.Equal(t, to.name, check.Node)
+		require.NotEmpty(t, check.RestartReason)
+		for _, body := range []map[string]any{{}, {"running": "live"}} {
+			var refused struct {
+				Error struct {
+					Code string `json:"code"`
+				} `json:"error"`
+			}
+			call(t, e.app, e.admin, http.MethodPost, path, body, http.StatusConflict, &refused)
+			require.Equal(t, "move_choice_needed", refused.Error.Code)
+		}
+		require.Equal(t, "success", e.waitMove(t, e.move(t, s, to, "restart")).Status)
+		other := e.from
+		if to.name == e.from.name {
+			other = e.to
+		}
+		e.checkAt(t, s, to, other, "running")
+		if to.name == e.to.name {
+			t.Logf("guest CPU there: %s", to.must(t, fmt.Sprintf("qm config %d | grep ^cpu", s.vmid)))
+		}
+		e.waitGuest(t, s)
+		e.checkGuest(t, s)
+	}
 }
 
 // firewall applies a firewall that lets in SSH and movePort only, and waits until Proxmox enforces it.
