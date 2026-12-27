@@ -84,6 +84,10 @@ func (r *moveRun) isoOut(ctx context.Context) error {
 			}
 		}
 		if volid != "none" {
+			// Not once another run has settled the move: it put the ISO back in.
+			if err := r.save(ctx, r.mv.Update().SetIsoVolid(*r.mv.IsoVolid)); err != nil {
+				return err
+			}
 			if err := r.pc.SetConfig(ctx, r.vm.node, *r.row.Vmid, map[string]string{isoDrive: "none" + cdrom}); err != nil {
 				return &stepError{"empty the CD drive", err}
 			}

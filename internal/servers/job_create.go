@@ -74,6 +74,8 @@ type WorkerOptions struct {
 	ShutdownTimeout, ShutdownGrace time.Duration
 	// Jobs returns the job runtime, built after the workers; the floating IP worker bumps firewalls with it.
 	Jobs func() *jobs.Jobs
+	// WaitLog remembers which waiting moves were logged; a new one when nil.
+	WaitLog *WaitLog
 }
 
 // RegisterWorkers adds the server job workers; they follow the jobs.StartAction worker contract.
@@ -101,6 +103,9 @@ func (o *WorkerOptions) defaults() {
 	}
 	if o.Logger == nil {
 		o.Logger = slog.Default()
+	}
+	if o.WaitLog == nil {
+		o.WaitLog = &WaitLog{}
 	}
 	if o.PollInterval <= 0 {
 		o.PollInterval = time.Second

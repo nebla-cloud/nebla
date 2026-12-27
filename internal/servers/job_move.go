@@ -18,6 +18,7 @@ package servers
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -25,7 +26,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
@@ -101,15 +101,11 @@ type MoveServerWorker struct {
 	o                               WorkerOptions
 	afterStep                       func(step int)
 	afterAsked, afterPost, afterISO func()
-
-	mu sync.Mutex
-	// warned is when each waiting move was last logged.
-	warned map[int64]time.Time
 }
 
 func NewMoveServerWorker(o WorkerOptions) *MoveServerWorker {
 	o.defaults()
-	return &MoveServerWorker{o: o, warned: map[int64]time.Time{}}
+	return &MoveServerWorker{o: o}
 }
 
 func (*MoveServerWorker) Timeout(*river.Job[MoveServerArgs]) time.Duration { return moveTimeout }
@@ -127,7 +123,16 @@ type moveRun struct {
 	fresh, conntrack bool
 	// lockSince is the wait for a lock that ended in this attempt. It goes on if the attempt finds the next lock.
 	lockSince *time.Time
+	// silent is the node that kept the last look from finding the VM.
+	silent string
+	// unread is why the move's task can't be read, once nobody waits for that any longer.
+	unread string
+	// over is set when the move turns out to be finished: another run settled it, and this one may write nothing more.
+	over bool
 }
+
+// errMoveOver stops a run whose move is finished.
+var errMoveOver = errors.New("the move is already finished")
 
 func (w *MoveServerWorker) Work(ctx context.Context, job *river.Job[MoveServerArgs]) error {
 	// Held for the whole attempt, like a power job's: nothing else may start or stop the server meanwhile.
@@ -156,12 +161,26 @@ func (w *MoveServerWorker) Work(ctx context.Context, job *river.Job[MoveServerAr
 		if act.Finished != nil {
 			run = func(context.Context) error { return permanent("its action ended before the move did") }
 		}
-		err := contract{job: job.JobRow, name: "move", log: r.log, run: run, fail: r.giveUp}.work(ctx)
+		try := func(ctx context.Context) error {
+			err := run(ctx)
+			if r.over {
+				return river.JobSnooze(moveRetry)
+			}
+			return err
+		}
+		err := contract{job: job.JobRow, name: "move", log: r.log, run: try, fail: r.giveUp}.work(ctx)
+		if r.over {
+			return river.JobSnooze(moveRetry)
+		}
 		if !r.past() {
 			return err
 		}
 	}
 	err = r.after(ctx)
+	if r.over {
+		// The next run finds nothing left to do, or a server that was deleted.
+		return river.JobSnooze(moveRetry)
+	}
 	if err == nil || snoozed(err) {
 		return err
 	}
@@ -177,11 +196,20 @@ func (r *moveRun) past() bool {
 
 // giveUp saves why the move is undone; undo does the rest.
 func (r *moveRun) giveUp(ctx context.Context, f failure) error {
-	return r.save(ctx, r.mv.Update().SetFailure(cmp.Or(f.detail, f.code)))
+	err := r.save(ctx, r.mv.Update().SetFailure(cmp.Or(f.detail, f.code)))
+	if r.over {
+		return nil
+	}
+	return err
 }
 
+// save writes to the move while it is open. A run that lost its lock may come here after another one settled the move.
 func (r *moveRun) save(ctx context.Context, u *ent.ServerMoveUpdateOne) error {
-	m, err := u.Save(ctx)
+	m, err := u.Where(servermove.FinishedAtIsNil()).Save(ctx)
+	if ent.IsNotFound(err) {
+		r.over = true
+		return errMoveOver
+	}
 	if err != nil {
 		return err
 	}
@@ -213,17 +241,14 @@ func (r *moveRun) note() string {
 
 // waiting shows admins why the move takes long, and logs it once in a while.
 func (r *moveRun) waiting(ctx context.Context, why error) {
-	r.w.mu.Lock()
-	last := r.w.warned[r.mv.ID]
-	due := time.Since(last) >= moveWarnEvery
-	if due {
-		r.w.warned[r.mv.ID] = time.Now()
+	if at := r.mv.ShutdownSentAt; r.silent != "" && at != nil && r.row.Status == server.StatusOff && time.Since(*at) >= moveStartLockLimit {
+		// Nothing can be done until then, but somebody has to know.
+		why = fmt.Errorf("the server is off because of this move, and %s doesn't answer. The move goes on when it does: %w", r.silent, why)
 	}
-	r.w.mu.Unlock()
-	if due {
+	if r.o.WaitLog.due(r.mv.ID) {
 		r.log.Warn("move is waiting", "step", r.mv.Step, "err", why)
 	}
-	if err := r.setWaiting(ctx, why.Error()); err != nil && ctx.Err() == nil {
+	if err := r.setWaiting(ctx, why.Error()); err != nil && ctx.Err() == nil && !r.over {
 		r.log.Error("save the move's note", "err", err)
 	}
 }
@@ -235,16 +260,31 @@ func (r *moveRun) setWaiting(ctx context.Context, why string) error {
 	return r.save(ctx, r.mv.Update().SetNote(waitingNote+why))
 }
 
+// setStatus writes the server's status while the move is open; after that it belongs to others.
 func (r *moveRun) setStatus(ctx context.Context, st server.Status) error {
 	if r.row.Status == st {
 		return nil
 	}
-	row, err := r.o.Ent.Server.UpdateOneID(r.row.ID).SetStatus(st).Save(ctx)
-	if err != nil {
-		return err
-	}
-	r.row = row
-	return nil
+	return db.WithTx(ctx, r.o.SQL, func(_ *sql.Tx, etx *ent.Client) error {
+		// settle takes the same lock, so what is read after it holds until the end.
+		row, err := LockServerRow(ctx, etx, r.row.ProjectID, r.row.ID)
+		if err != nil {
+			return err
+		}
+		open, err := etx.ServerMove.Query().Where(servermove.ID(r.mv.ID), servermove.FinishedAtIsNil()).Exist(ctx)
+		if err != nil {
+			return err
+		}
+		if !open {
+			r.over = true
+			return errMoveOver
+		}
+		if row, err = etx.Server.UpdateOne(row).SetStatus(st).Save(ctx); err != nil {
+			return err
+		}
+		r.row = row
+		return nil
+	})
 }
 
 func (r *moveRun) connect(ctx context.Context) error {
@@ -388,8 +428,14 @@ func (r *moveRun) shutdown(ctx context.Context) error {
 
 // prepare saves that Proxmox is about to be asked.
 func (r *moveRun) prepare(ctx context.Context) error {
-	err := r.readPower(ctx)
+	act, err := r.o.Ent.Action.Get(ctx, r.mv.ActionID)
 	if err != nil {
+		return err
+	}
+	if act.Finished != nil {
+		return permanent("its action ended before the move did")
+	}
+	if err := r.readPower(ctx); err != nil {
 		return err
 	}
 	if r.vm.running && r.mv.Mode != servermove.ModeLive {
@@ -405,14 +451,30 @@ func (r *moveRun) prepare(ctx context.Context) error {
 			return err
 		}
 	}
-	had := []string{}
-	if r.mv.DiskStorage != "" {
-		if had, err = r.volumesThere(ctx); err != nil {
+	u := r.mv.Update().SetAskedAt(time.Now()).SetNote(r.note())
+	if at := r.mv.AskedAt; at != nil {
+		// The first request may have left something there, so what was there before it stands.
+		u.Where(servermove.AskedAt(*at))
+	} else {
+		had := []string{}
+		if r.mv.DiskStorage != "" {
+			if had, err = r.volumesThere(ctx); err != nil {
+				return err
+			}
+		}
+		u.SetTargetHad(had).Where(servermove.AskedAtIsNil())
+	}
+	if err := r.save(ctx, u); err != nil {
+		if !r.over {
 			return err
 		}
-	}
-	if err := r.save(ctx, r.mv.Update().SetTargetHad(had).SetAskedAt(time.Now()).SetNote(r.note())); err != nil {
-		return err
+		now, gerr := r.o.Ent.ServerMove.Get(ctx, r.mv.ID)
+		if gerr != nil || now.FinishedAt != nil {
+			return err
+		}
+		// Another run asks at this moment. This one only follows.
+		r.mv, r.over = now, false
+		return river.JobSnooze(moveRetry)
 	}
 	r.fresh = true
 	if r.w.afterAsked != nil {
@@ -565,11 +627,19 @@ func (r *moveRun) poll(ctx context.Context) error {
 	}
 	st, err := r.pc.TaskState(ctx, upidNode(*r.mv.Upid), pve.UPID(*r.mv.Upid))
 	var pe *pve.Error
+	forgotten := err != nil && refused(err) && !(errors.As(err, &pe) && pe.Status == http.StatusForbidden)
+	if err != nil && !forgotten {
+		return r.taskUnread(ctx, &stepError{"read the task", err})
+	}
+	if r.mv.LockWaitSince != nil {
+		// Should it be unreadable again, that gets its own time.
+		if err := r.save(ctx, r.mv.Update().ClearLockWaitSince()); err != nil {
+			return err
+		}
+	}
 	switch {
-	case err != nil && refused(err) && !(errors.As(err, &pe) && pe.Status == http.StatusForbidden):
+	case forgotten:
 		return r.ended(ctx, "Proxmox no longer knows the task of this move", false)
-	case err != nil:
-		return r.orLanded(ctx, &stepError{"read the task", err})
 	case st.Running:
 		if r.note() != r.mv.Note {
 			if err := r.save(ctx, r.mv.Update().SetNote("")); err != nil {
@@ -583,17 +653,27 @@ func (r *moveRun) poll(ctx context.Context) error {
 	return r.ended(ctx, "The move ended in Proxmox with: "+st.Exit, false)
 }
 
-// orLanded goes on without the source's answer when the VM is safely on another node, else it returns err.
-func (r *moveRun) orLanded(ctx context.Context, err error) error {
-	if !r.away(ctx) {
+// taskUnread looks at the VM when its task can't be read. Proxmox keeps a VM locked for as long as it migrates it, so one
+// without that lock isn't being moved. That, and a limit on waiting, only matter while Nebla has the server switched off.
+func (r *moveRun) taskUnread(ctx context.Context, unread error) error {
+	if err := r.look(ctx, false); err != nil {
+		return unread
+	}
+	if r.vm.node != r.mv.Source && r.vm.lock() == "" {
+		return r.landed(ctx, r.mv.Failure)
+	}
+	if r.mv.ShutdownSentAt != nil && !r.vm.running && r.vm.lock() != "migrate" {
+		if time.Since(*r.mv.AskedAt) < moveAskAgain {
+			// Proxmox may set the lock a moment after it accepted.
+			return unread
+		}
+		return r.failed(ctx, "Proxmox no longer moves its VM, and how the move ended isn't known: "+unread.Error())
+	}
+	if err := r.unanswered(ctx, unread); err != nil {
 		return err
 	}
-	return r.landed(ctx, r.mv.Failure)
-}
-
-// away reports a VM that is known to be on another node than its source, with nothing going on.
-func (r *moveRun) away(ctx context.Context) bool {
-	return r.look(ctx, false) == nil && r.vm.node != r.mv.Source && r.vm.lock() == ""
+	r.unread = r.vm.blind
+	return r.failed(ctx, "It isn't known what became of the move: "+unread.Error())
 }
 
 // sourceSilent deals with a source that doesn't say what it runs. over means that this has taken too long and the move goes

@@ -102,6 +102,7 @@ func (r *moveRun) look(ctx context.Context, gone bool) error {
 	if err := r.connect(ctx); err != nil {
 		return err
 	}
+	r.silent = ""
 	vmid, seen := *r.row.Vmid, false
 	for i := range moveLooks {
 		if i > 0 {
@@ -114,9 +115,11 @@ func (r *moveRun) look(ctx context.Context, gone bool) error {
 			continue
 		}
 		if err != nil {
+			r.silent = "Proxmox"
 			return &stepError{"find vm", err}
 		}
 		if v.Status == "unknown" {
+			r.silent = v.Node
 			return transient("%s is not online", v.Node)
 		}
 		cfg, err := r.pc.CurrentConfig(ctx, v.Node, vmid)
@@ -124,6 +127,7 @@ func (r *moveRun) look(ctx context.Context, gone bool) error {
 			continue
 		}
 		if err != nil {
+			r.silent = v.Node
 			return &stepError{"read vm config", err}
 		}
 		r.vm = moveSeen{node: v.Node}
@@ -135,6 +139,7 @@ func (r *moveRun) look(ctx context.Context, gone bool) error {
 			continue
 		}
 		if err != nil {
+			r.silent = v.Node
 			return err
 		}
 		seen = true
@@ -156,6 +161,7 @@ func (r *moveRun) confirmGone(ctx context.Context) error {
 	}
 	for _, name := range []string{r.mv.Source, r.mv.Target} {
 		if !slices.ContainsFunc(nodes, func(n pve.Node) bool { return n.Name == name && n.Status == "online" }) {
+			r.silent = name
 			return transient("vm %d isn't listed and %s is not online", *r.row.Vmid, name)
 		}
 		_, err := r.pc.CurrentConfig(ctx, name, *r.row.Vmid)
@@ -173,6 +179,10 @@ func (r *moveRun) confirmGone(ctx context.Context) error {
 // then may anyone be told to remove it. It takes moveStuckAfter without a task on any node, across runs, to say so.
 func (r *moveRun) migrating(ctx context.Context) (stuck bool, err error) {
 	if r.vm.lock() != "migrate" {
+		return false, nil
+	}
+	if r.unread != "" && !r.vm.running {
+		r.vm.blind = r.unread
 		return false, nil
 	}
 	for i := range 2 {
@@ -223,8 +233,9 @@ func (r *moveRun) migrating(ctx context.Context) (stuck bool, err error) {
 	return true, nil
 }
 
-// unanswered returns err while a node doesn't say what it runs. That has no limit unless Nebla has the server switched off:
-// then nil means that it took too long, and blind is set.
+// unanswered returns err while a node doesn't say what it runs, although the VM itself can be read. That has no limit unless
+// Nebla has the server switched off: then nil means that it took too long, and blind is set. When the node of the VM is
+// away, look fails before this, and the move waits for it without a limit: it starts the server when the node is back.
 func (r *moveRun) unanswered(ctx context.Context, err error) error {
 	if r.mv.ShutdownSentAt == nil || r.vm.running {
 		return err

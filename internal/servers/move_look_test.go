@@ -16,8 +16,11 @@
 package servers_test
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -276,4 +279,275 @@ func TestMoveFailedSaysTheServerIsOff(t *testing.T) {
 	r.finish(t)
 	r.at(t, "pve1", "off")
 	r.failed(t, actions.CodeMoveFailed, "copy failed")
+}
+
+// hideTask has reading the move's task fail with status, whatever else works.
+func (r *moveRig) hideTask(status, times int) {
+	for range times {
+		r.App.PVE.FailNext("/tasks/"+*r.row().Upid+"/status", status)
+	}
+}
+
+func (r *moveRig) lockWaited(d time.Duration) {
+	r.row().Update().SetLockWaitSince(time.Now().Add(-d)).ExecX(context.Background())
+}
+
+func (r *moveRig) askedAgo(d time.Duration) {
+	r.row().Update().SetAskedAt(time.Now().Add(-d)).ExecX(context.Background())
+}
+
+// Only the task can't be read. Where the VM is, and its lock, still say what became of the copy.
+func TestMoveTaskCantBeRead(t *testing.T) {
+	asked := func(t *testing.T, restart bool) *moveRig {
+		r := newMoveRig(t)
+		r.App.PVE.HoldTasks("qmigrate")
+		if restart {
+			r.restart(t)
+		} else {
+			r.move(t, servers.MoveInput{})
+		}
+		r.step(t)
+		require.NotNil(t, r.row().Upid)
+		return r
+	}
+	for _, status := range []int{http.StatusForbidden, http.StatusServiceUnavailable} {
+		name := strconv.Itoa(status)
+		t.Run(name+", unlocked on the source", func(t *testing.T) {
+			r := asked(t, true)
+			r.App.PVE.FailMigrate(r.vmid, "copy cancelled")
+			r.hideTask(status, 200)
+			r.App.PVE.ReleaseTasks("qmigrate")
+			for range 3 {
+				require.Equal(t, 5*time.Second, r.step(t))
+				require.Empty(t, r.row().Failure, "Proxmox may not have locked it yet")
+			}
+			r.askedAgo(time.Minute)
+			r.finish(t)
+			r.stayed(t, "running", "read the task")
+			require.Equal(t, 1, r.powerCalls("pve1", "start"))
+			require.Equal(t, 1, r.migrations())
+		})
+		for _, runs := range []bool{true, false} {
+			t.Run(name+", locked, really runs "+strconv.FormatBool(runs), func(t *testing.T) {
+				r := asked(t, true)
+				if !runs {
+					r.App.PVE.ForgetTasks()
+				}
+				r.hideTask(status, 200)
+				r.askedAgo(3 * time.Hour)
+				for range 3 {
+					require.Equal(t, 5*time.Second, r.step(t))
+				}
+				r.lockWaited(29 * time.Minute)
+				require.Equal(t, 5*time.Second, r.step(t))
+				require.Empty(t, r.row().Failure)
+				r.lockWaited(31 * time.Minute)
+				require.Zero(t, r.step(t))
+				r.failed(t, actions.CodeMoveFailedOff, "is off", "read the task")
+				require.NotContains(t, r.row().Note, "unlock")
+				require.True(t, r.row().IsoPending)
+				require.Equal(t, server.StatusOff, r.srv().Status)
+				require.Zero(t, r.powerCalls("pve1", "start"))
+			})
+		}
+		t.Run(name+", landed", func(t *testing.T) {
+			r := asked(t, true)
+			r.hideTask(status, 200)
+			r.App.PVE.ReleaseTasks("qmigrate")
+			r.finish(t)
+			r.landed(t, "pve2", "running")
+		})
+		t.Run(name+", running", func(t *testing.T) {
+			r := asked(t, false)
+			r.hideTask(status, 200)
+			r.askedAgo(7 * time.Hour)
+			for range 3 {
+				require.Equal(t, 5*time.Second, r.step(t))
+				require.Nil(t, r.row().LockWaitSince)
+				require.Empty(t, r.row().Failure)
+			}
+			r.App.PVE.ReleaseTasks("qmigrate")
+			r.finish(t)
+			r.landed(t, "pve2", "running")
+		})
+	}
+	t.Run("only for a moment", func(t *testing.T) {
+		r := asked(t, true)
+		r.hideTask(http.StatusForbidden, 1)
+		require.Equal(t, 5*time.Second, r.step(t))
+		require.NotNil(t, r.row().LockWaitSince)
+		require.Equal(t, 2*time.Second, r.step(t))
+		require.Nil(t, r.row().LockWaitSince, "the next time gets its own 30 minutes")
+	})
+}
+
+// The panel stopped before the request went out, and then the action ended: nobody wants the move any more.
+func TestMoveAsksNothingForAnEndedAction(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		t.Run("restart "+strconv.FormatBool(restart), func(t *testing.T) {
+			r := newMoveRig(t)
+			if restart {
+				r.restart(t)
+			} else {
+				r.move(t, servers.MoveInput{})
+			}
+			ctx, crash := context.WithCancel(context.Background())
+			servers.SetMoveAfterAsked(r.w, crash)
+			require.Error(t, r.w.Work(ctx, r.job))
+			require.NotNil(t, r.row().AskedAt)
+			require.NoError(t, actions.Fail(context.Background(), r.App.Ent, r.act, actions.CodeOrphaned, "lost"))
+			r.askedAgo(time.Minute)
+			r.w = servers.NewMoveServerWorker(r.o)
+			r.finish(t)
+			require.Zero(t, r.migrations())
+			r.at(t, "pve1", "running")
+		})
+	}
+}
+
+// loseLock breaks the connection that holds the move's advisory lock, and returns the worker of another panel.
+func (r *moveRig) loseLock(t *testing.T) *servers.MoveServerWorker {
+	t.Helper()
+	res, err := r.App.SQL.Exec(`select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory'
+		and database = (select oid from pg_database where datname = current_database())`)
+	require.NoError(t, err)
+	n, err := res.RowsAffected()
+	require.NoError(t, err)
+	require.EqualValues(t, 1, n)
+	require.Eventually(t, func() bool {
+		var held int
+		require.NoError(t, r.App.SQL.QueryRow(`select count(*) from pg_locks where locktype = 'advisory'
+			and database = (select oid from pg_database where datname = current_database())`).Scan(&held))
+		return held == 0
+	}, 5*time.Second, 5*time.Millisecond)
+	return servers.NewMoveServerWorker(r.o)
+}
+
+// A worker that lost its lock goes on beside another one, which settles the move.
+func TestMoveSecondRunStopsOnceSettled(t *testing.T) {
+	other := func(t *testing.T, r *moveRig) {
+		t.Helper()
+		first := r.w
+		r.w = r.loseLock(t)
+		r.finish(t)
+		r.w = first
+	}
+	check := func(t *testing.T, r *moveRig, before string) {
+		t.Helper()
+		require.Equal(t, before, r.row().String())
+		r.landed(t, "pve2", "running")
+		require.Equal(t, 1, r.powerCalls("pve2", "start"))
+		require.Equal(t, 1, r.migrations())
+		require.Zero(t, r.step(t))
+	}
+	t.Run("about to start it", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.firewall(t)
+		r.move(t, servers.MoveInput{Running: "restart"})
+		r.step(t)
+		before := ""
+		servers.SetSettleWait(t, func(context.Context, time.Duration) error {
+			servers.SetSettleWait(t, func(context.Context, time.Duration) error { return nil })
+			other(t, r)
+			before = r.row().String()
+			return nil
+		})
+		require.NotZero(t, r.step(t))
+		check(t, r, before)
+	})
+	t.Run("about to empty the drive", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.restart(t)
+		before := ""
+		servers.SetMoveAfterStep(r.w, func(n int) {
+			if n == servers.MoveShutdown {
+				other(t, r)
+				before = r.row().String()
+			}
+		})
+		require.NotZero(t, r.step(t))
+		check(t, r, before)
+	})
+	t.Run("about to empty the drive again, back on the source", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.App.PVE.FailMigrate(r.vmid, "copy failed")
+		r.move(t, servers.MoveInput{})
+		r.row().Update().SetIsoVolid(r.iso).ExecX(context.Background())
+		servers.SetMoveAfterStep(r.w, func(n int) {
+			if n == servers.MoveShutdown {
+				other(t, r)
+			}
+		})
+		require.NotZero(t, r.step(t))
+		r.stayed(t, "running", "copy failed")
+	})
+}
+
+// What was on the target is only known before the first request.
+func TestMoveKeepsWhatTheTargetHad(t *testing.T) {
+	t.Run("asked again", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.move(t, servers.MoveInput{})
+		ctx, crash := context.WithCancel(context.Background())
+		servers.SetMoveAfterAsked(r.w, crash)
+		require.Error(t, r.w.Work(ctx, r.job))
+		r.alloc(t, "pve2")
+		r.askedAgo(time.Minute)
+		r.w = servers.NewMoveServerWorker(r.o)
+		r.step(t)
+		require.Equal(t, 1, r.migrations())
+		require.Empty(t, r.row().TargetHad)
+	})
+	t.Run("two runs", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.App.PVE.HoldTasks("qmigrate")
+		r.move(t, servers.MoveInput{})
+		before := ""
+		servers.SetMoveAfterStep(r.w, func(n int) {
+			if n != servers.MoveISOOut {
+				return
+			}
+			w := r.loseLock(t)
+			require.Error(t, w.Work(context.Background(), r.job))
+			require.NotNil(t, r.row().Upid)
+			r.alloc(t, "pve2")
+			before = r.row().String()
+		})
+		require.Equal(t, 2*time.Second, r.step(t))
+		require.Equal(t, before, r.row().String())
+		require.Equal(t, 1, r.migrations(), "the second run doesn't ask too")
+	})
+}
+
+// Nothing can be done while its node is away, but an admin has to see what that means.
+func TestMoveSaysTheServerIsOffWhileItsNodeIsAway(t *testing.T) {
+	r := newMoveRig(t)
+	var logs bytes.Buffer
+	r.o.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	r.w = servers.NewMoveServerWorker(r.o)
+	r.App.PVE.HoldTasks("qmigrate")
+	r.restart(t)
+	r.step(t)
+	r.App.PVE.ForgetTasks()
+	r.App.PVE.SetNodeOffline("pve1", true)
+	require.Equal(t, 5*time.Second, r.step(t))
+	require.NotContains(t, r.row().Note, "is off")
+	r.row().Update().SetShutdownSentAt(time.Now().Add(-31 * time.Minute)).ExecX(context.Background())
+	r.w = servers.NewMoveServerWorker(r.o)
+	require.Equal(t, 5*time.Second, r.step(t))
+	for _, s := range []string{r.row().Note, logs.String()} {
+		require.Contains(t, s, "server is off because of this move, and pve1 doesn't answer")
+	}
+	r.App.PVE.SetNodeOffline("pve1", false)
+	r.vm("lock", "")
+	r.finish(t)
+	r.stayed(t, "running")
+}
+
+func TestMoveAttemptsLostWithThePanel(t *testing.T) {
+	r := newMoveRig(t)
+	r.move(t, servers.MoveInput{})
+	r.job.Attempt = servers.MaxAttempts + 1
+	r.finish(t)
+	r.stayed(t, "running", "after 3 attempts: the panel was interrupted")
 }

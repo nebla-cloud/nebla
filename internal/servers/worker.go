@@ -16,6 +16,7 @@
 package servers
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -87,7 +88,7 @@ func (k contract) work(ctx context.Context) error {
 	}
 	if pending || k.job.Attempt > MaxAttempts {
 		if !pending {
-			f = failure{actions.CodeFailed, k.name + " did not finish after " + strconv.Itoa(MaxAttempts) + " attempts: " + lastError(k.job)}
+			f = failure{actions.CodeFailed, k.name + " did not finish after " + strconv.Itoa(MaxAttempts) + " attempts: " + cmp.Or(lastError(k.job), "the panel was interrupted")}
 			k.log.Error("attempts exhausted", "last_error", lastError(k.job))
 		}
 		return k.finish(ctx, f, errors.New(f.detail))

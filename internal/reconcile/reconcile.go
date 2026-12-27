@@ -63,7 +63,7 @@ const pveTimeout = 30 * time.Second
 const networkPoolTimeout = 5 * time.Minute
 
 // movesTimeout bounds the repair of moves, so that the rest of the pass gets its time too.
-const movesTimeout = time.Minute
+const movesTimeout = 25 * time.Second
 
 type Options struct {
 	SQL     *sql.DB
@@ -92,6 +92,7 @@ type Reconciler struct {
 	driftAt    map[int64]time.Time
 	driftEvery time.Duration
 	nicWarned  map[int64]time.Time
+	moveWaits  servers.WaitLog
 	// afterList runs once the VM list is read; tests use it to race a job.
 	afterList func()
 	// rescueHook runs inside each rescue transaction; an error fails it.
@@ -284,7 +285,7 @@ func (r *Reconciler) repairMoves(ctx context.Context, pc pve.Client, locationID 
 	ctx, cancel := context.WithTimeout(ctx, movesTimeout)
 	defer cancel()
 	return servers.RepairMoves(ctx, &servers.WorkerOptions{SQL: r.o.SQL, BootLocks: r.o.BootLocks, Ent: r.o.Ent, Catalog: r.o.Catalog,
-		Logger: r.o.Logger, Jobs: r.jobs.Load}, pc, locationID)
+		Logger: r.o.Logger, Jobs: r.jobs.Load, WaitLog: &r.moveWaits}, pc, locationID)
 }
 
 // recordFirewall stores the datacenter firewall switch on the location; nil when it could not be read.

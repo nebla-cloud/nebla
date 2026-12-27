@@ -34,8 +34,9 @@ import (
 	"github.com/riverqueue/river/rivertype"
 )
 
-// moveRepairTimeout bounds the repair of one move, so that a node that hangs doesn't use up the time of the others.
-const moveRepairTimeout = 30 * time.Second
+// moveRepairTimeout bounds the repair of one move, so that a node that hangs doesn't use up the time of the others. It
+// leaves room for the firewall wait before a start, which begins anew each time.
+const moveRepairTimeout = 20 * time.Second
 
 // lostMove is an open move without a job that will still run.
 type lostMove struct {
@@ -179,6 +180,12 @@ func (o *WorkerOptions) repairISO(ctx context.Context, pc pve.Client, m *ent.Ser
 	if ok, err := o.isoFree(ctx, m.ServerID); err != nil || !ok {
 		return err
 	}
+	// A lock isn't a failure, and may stay until an admin removes it.
+	held := func(why string) {
+		if o.WaitLog.due(m.ID) {
+			o.Logger.Warn("iso of a moved server is waiting", "server_id", m.ServerID, "err", why)
+		}
+	}
 	err := o.underISOLease(ctx, m.ServerID, func(l *isoLeaseHeld) error {
 		// Again, now that a move or build that begins waits for the lease.
 		ok, err := o.isoFree(ctx, m.ServerID)
@@ -202,9 +209,15 @@ func (o *WorkerOptions) repairISO(ctx context.Context, pc pve.Client, m *ent.Ser
 		}
 		if lock := cfg["lock"]; lock != "" {
 			// The drive couldn't be changed, so the file isn't written either.
-			return transient("Proxmox has locked its VM: %s", lock)
+			held("Proxmox has locked its VM: " + lock)
+			return nil
 		}
-		if err := o.writeISO(ctx, pc, l, m.ServerID, m.Source); err != nil {
+		err = o.writeISO(ctx, pc, l, m.ServerID, m.Source)
+		if foundLocked(err) {
+			held(err.Error())
+			return nil
+		}
+		if err != nil {
 			return err
 		}
 		return o.Ent.ServerMove.UpdateOneID(m.ID).SetIsoPending(false).Exec(ctx)

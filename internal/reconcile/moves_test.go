@@ -263,7 +263,11 @@ func TestMoveISORepairWaits(t *testing.T) {
 		m := pending(t)
 		m.App.PVE.SetVMConfig(m.vmid, "lock", "migrate")
 		n := m.uploads("pve2")
-		require.ErrorContains(t, m.r.Run(ctx, m.Location), "locked")
+		for range 3 {
+			m.run(t)
+		}
+		require.Equal(t, 1, strings.Count(m.logs.String(), "Proxmox has locked its VM: migrate"), "said once in a while")
+		require.True(t, m.row().IsoPending)
 		require.Equal(t, n, m.uploads("pve2"), "no file is written for nothing")
 		m.App.PVE.SetVMConfig(m.vmid, "lock", "")
 		m.run(t)
