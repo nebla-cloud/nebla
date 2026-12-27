@@ -376,9 +376,9 @@ func TestMoveRefused(t *testing.T) {
 		{"switched off node", servers.MoveInput{Node: "pve2"}, func(_ *testing.T, r *moveRig) {
 			r.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(false) })
 		}, http.StatusUnprocessableEntity, "move_override_needed", "switched off for new servers"},
-		{"restart not chosen", servers.MoveInput{}, func(_ *testing.T, r *moveRig) { r.needsRestart() }, http.StatusConflict, "move_choice_needed", ""},
+		{"restart not chosen", servers.MoveInput{}, func(_ *testing.T, r *moveRig) { r.needsRestart() }, http.StatusConflict, "move_choice_needed", "pve2: different CPU"},
 		{"live asked, restart needed", servers.MoveInput{Running: "live"}, func(_ *testing.T, r *moveRig) { r.needsRestart() },
-			http.StatusConflict, "move_choice_needed", ""},
+			http.StatusConflict, "move_choice_needed", "pve2: different CPU"},
 		{"firewall not chosen", servers.MoveInput{}, func(t *testing.T, r *moveRig) { r.firewall(t) }, http.StatusConflict, "move_choice_needed", "firewall"},
 		{"nonsense", servers.MoveInput{Running: "now"}, nil, http.StatusUnprocessableEntity, "invalid_input", ""},
 	} {

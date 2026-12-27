@@ -173,7 +173,7 @@ func moveMode(running bool, to MoveTarget, firewall bool, choice string) (server
 	case !running:
 		return servermove.ModeOff, nil
 	case to.How == MoveRestart && choice != string(MoveRestart):
-		return "", needed("The server has to restart to move to " + to.Name)
+		return "", needed("The server has to restart to move to " + to.Name + ": " + to.RestartReason)
 	case to.How == MoveRestart:
 		return servermove.ModeRestart, nil
 	case firewall && choice == "":

@@ -518,6 +518,49 @@ describe('ServerDetailShell', () => {
     })
   })
 
+  // The toast waits for refetches, and the page may show something else by then.
+  it.each([
+    ['another server', '/p/1/servers/2'],
+    ['the list', '/p/1/servers/new'],
+  ])(
+    'names the server the action was for, after leaving for %s',
+    async (_, to) => {
+      const s = makeServer()
+      serve(s)
+      let release!: () => void
+      const gate = new Promise<void>((r) => (release = r))
+      let reads = 0
+      let polls = 0
+      const deleting = action({ id: 3, command: 'delete_server' })
+      server.use(
+        http.get('*/v1/servers/1', async () => {
+          if (reads++) await gate
+          return json(200, s)
+        }),
+        http.get('*/v1/actions/3', () =>
+          json(200, polls++ ? { ...deleting, status: 'success', progress: 100 } : deleting),
+        ),
+        http.get('*/v1/servers/2', () => json(200, makeServer({ id: 2, name: 'web2' }))),
+        http.get('*/v1/servers/2/actions', () =>
+          json(200, {
+            actions: [],
+            meta: { pagination: { page: 1, per_page: 25, total_entries: 0 } },
+          }),
+        ),
+      )
+      const { router } = await mountDetail('/p/1/servers/1', { actionId: 3 })
+      await vi.waitFor(() => expect(reads).toBe(2), { timeout: 5000 })
+      await router.push(to)
+      await flushPromises()
+      release()
+      await vi.waitFor(() => expect(toastText()).toContain(`${s.name} deleted`), { timeout: 5000 })
+      expect(toastText()).not.toContain('web2 deleted')
+      // Nor is the admin taken off the page they went to.
+      expect(router.currentRoute.value.path).toBe(to)
+    },
+    15_000,
+  )
+
   it('action progress sits in a panel', async () => {
     serve(makeServer())
     server.use(

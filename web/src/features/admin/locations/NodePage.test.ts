@@ -455,6 +455,22 @@ function held(answer: () => Response) {
   return release
 }
 
+// jsdom runs no animations; with a named one the dialog stays until it ends, as in a browser.
+function animated() {
+  const real = window.getComputedStyle.bind(window)
+  return vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+    const style = real(el, pseudo)
+    const state = el.getAttribute('data-state')
+    return new Proxy(style, {
+      get: (t, k) => {
+        if (k === 'animationName') return state ? `dialog-${state}` : 'none'
+        const v = Reflect.get(t, k) as unknown
+        return typeof v === 'function' ? v.bind(t) : v
+      },
+    })
+  })
+}
+
 // The modal on its own, so that its props can change under it.
 async function openModal() {
   const props = reactive({ server: row(), node: 'pve1', open: true })
@@ -571,19 +587,7 @@ describe('MoveServerModal, after review', () => {
   })
 
   it('keeps what it showed while it closes, and checks afresh when opened again', async () => {
-    // jsdom runs no animations; with a named one the dialog stays until it ends, as in a browser.
-    const real = window.getComputedStyle.bind(window)
-    const styles = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
-      const style = real(el, pseudo)
-      const state = el.getAttribute('data-state')
-      return new Proxy(style, {
-        get: (t, k) => {
-          if (k === 'animationName') return state ? `dialog-${state}` : 'none'
-          const v = Reflect.get(t, k) as unknown
-          return typeof v === 'function' ? v.bind(t) : v
-        },
-      })
-    })
+    const styles = animated()
     try {
       const props = await openModal()
       await click(button('Cancel'))
@@ -593,6 +597,19 @@ describe('MoveServerModal, after review', () => {
       props.open = true
       await settle()
       expect(checked).toBe(2)
+    } finally {
+      styles.mockRestore()
+    }
+  })
+
+  it('sends nothing more from a dialog that is closing', async () => {
+    const styles = animated()
+    try {
+      const props = await openModal()
+      await click(submit()!)
+      expect(props.open).toBe(false)
+      await click(submit()!)
+      expect(sent).toHaveLength(1)
     } finally {
       styles.mockRestore()
     }

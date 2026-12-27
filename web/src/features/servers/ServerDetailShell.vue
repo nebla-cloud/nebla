@@ -59,7 +59,8 @@ const qc = useQueryClient()
 const { projectId } = useCurrentProject()
 const serverId = computed(() => parseProjectId(route.params.serverId) ?? 0)
 const actionId = ref<number | null>(null)
-const lastName = ref('')
+// The names of the servers shown here. An action can end after the page has moved on.
+const names = new Map<number, string>()
 const { action, running, error: actionError } = useActionPoll(actionId, { onDone: finished })
 const { data: server, error: loadError } = useServer(serverId, running)
 const locations = useLocations()
@@ -78,13 +79,19 @@ const restoring = computed(
       false),
 )
 provide(serverBusyKey, running)
+watch(
+  server,
+  (s) => {
+    if (s) names.set(s.id, s.name)
+  },
+  { immediate: true },
+)
 
 // The page is reused for the next server, which this one's action says nothing about.
 watch(
   serverId,
   () => {
     actionId.value = null
-    lastName.value = ''
   },
   { flush: 'sync' },
 )
@@ -104,9 +111,7 @@ watch(
     running,
   ],
   ([id, busy]) => {
-    if (id === undefined || busy) return
-    actionId.value = id
-    lastName.value = server.value?.name ?? ''
+    if (id !== undefined && !busy) actionId.value = id
   },
   { immediate: true },
 )
@@ -139,7 +144,6 @@ async function adoptHandoff(id: number, sid: number) {
 }
 
 function started(a: Action) {
-  lastName.value = server.value?.name ?? ''
   void qc.invalidateQueries({ queryKey: ['actions', projectId.value] })
   // An action that already finished has no progress to follow.
   if (a.status !== 'running') {
@@ -161,15 +165,13 @@ function started(a: Action) {
 }
 
 async function finished(a: Action) {
-  const name = lastName.value || server.value?.name || ''
+  const id = a.resources.find((r) => r.type === 'server')?.id ?? 0
+  const name = names.get(id)
   void qc.invalidateQueries({ queryKey: ['primary-ips', projectId.value] })
-  if (a.command === 'delete_server') {
-    toast.add({ title: `${name} deleted`, color: 'success' })
-    await router.push({ name: 'servers', params: { projectId: projectId.value } })
-    return
-  }
   const verb = actionDone(a.command)
-  if (verb) toast.add({ title: `${name} ${verb}`, color: 'success' })
+  if (name && verb) toast.add({ title: `${name} ${verb}`, color: 'success' })
+  if (a.command === 'delete_server' && serverId.value === id)
+    await router.push({ name: 'servers', params: { projectId: projectId.value } })
 }
 
 watch(

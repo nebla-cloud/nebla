@@ -154,7 +154,8 @@ async function submit() {
   const s = props.server
   const before = check.value
   const t = chosen.value
-  if (!s || !before || !t || !ready.value || pending.value) return
+  // The button still takes clicks while the dialog fades out.
+  if (!open.value || !s || !before || !t || !ready.value || pending.value) return
   failure.value = null
   const name = selected.value
   const body: MoveInput = {}
