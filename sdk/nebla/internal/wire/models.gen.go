@@ -161,31 +161,31 @@ func (e AdminSettingsInputRequireTwoFactor) Valid() bool {
 
 // Defines values for AlertIncidentEndReason.
 const (
-	AlertChanged    AlertIncidentEndReason = "alert_changed"
-	AlertDeleted    AlertIncidentEndReason = "alert_deleted"
-	AlertPaused     AlertIncidentEndReason = "alert_paused"
-	Deleted         AlertIncidentEndReason = "deleted"
-	NoLongerMatches AlertIncidentEndReason = "no_longer_matches"
-	Recovered       AlertIncidentEndReason = "recovered"
-	Stopped         AlertIncidentEndReason = "stopped"
+	AlertIncidentEndReasonAlertChanged    AlertIncidentEndReason = "alert_changed"
+	AlertIncidentEndReasonAlertDeleted    AlertIncidentEndReason = "alert_deleted"
+	AlertIncidentEndReasonAlertPaused     AlertIncidentEndReason = "alert_paused"
+	AlertIncidentEndReasonDeleted         AlertIncidentEndReason = "deleted"
+	AlertIncidentEndReasonNoLongerMatches AlertIncidentEndReason = "no_longer_matches"
+	AlertIncidentEndReasonRecovered       AlertIncidentEndReason = "recovered"
+	AlertIncidentEndReasonStopped         AlertIncidentEndReason = "stopped"
 )
 
 // Valid indicates whether the value is a known member of the AlertIncidentEndReason enum.
 func (e AlertIncidentEndReason) Valid() bool {
 	switch e {
-	case AlertChanged:
+	case AlertIncidentEndReasonAlertChanged:
 		return true
-	case AlertDeleted:
+	case AlertIncidentEndReasonAlertDeleted:
 		return true
-	case AlertPaused:
+	case AlertIncidentEndReasonAlertPaused:
 		return true
-	case Deleted:
+	case AlertIncidentEndReasonDeleted:
 		return true
-	case NoLongerMatches:
+	case AlertIncidentEndReasonNoLongerMatches:
 		return true
-	case Recovered:
+	case AlertIncidentEndReasonRecovered:
 		return true
-	case Stopped:
+	case AlertIncidentEndReasonStopped:
 		return true
 	default:
 		return false
@@ -969,6 +969,105 @@ func (e EmailSettingsInputSecurity) Valid() bool {
 	case EmailSettingsInputSecurityStarttls:
 		return true
 	case EmailSettingsInputSecurityTLS:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmptyInputFirewall.
+const (
+	EmptyInputFirewallLive    EmptyInputFirewall = "live"
+	EmptyInputFirewallRestart EmptyInputFirewall = "restart"
+)
+
+// Valid indicates whether the value is a known member of the EmptyInputFirewall enum.
+func (e EmptyInputFirewall) Valid() bool {
+	switch e {
+	case EmptyInputFirewallLive:
+		return true
+	case EmptyInputFirewallRestart:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmptyItemState.
+const (
+	EmptyItemStateFailed  EmptyItemState = "failed"
+	EmptyItemStateGone    EmptyItemState = "gone"
+	EmptyItemStateMoved   EmptyItemState = "moved"
+	EmptyItemStateMoving  EmptyItemState = "moving"
+	EmptyItemStateQueued  EmptyItemState = "queued"
+	EmptyItemStateSkipped EmptyItemState = "skipped"
+	EmptyItemStateWaiting EmptyItemState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the EmptyItemState enum.
+func (e EmptyItemState) Valid() bool {
+	switch e {
+	case EmptyItemStateFailed:
+		return true
+	case EmptyItemStateGone:
+		return true
+	case EmptyItemStateMoved:
+		return true
+	case EmptyItemStateMoving:
+		return true
+	case EmptyItemStateQueued:
+		return true
+	case EmptyItemStateSkipped:
+		return true
+	case EmptyItemStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmptyRunFirewall.
+const (
+	EmptyRunFirewallEmpty   EmptyRunFirewall = ""
+	EmptyRunFirewallLive    EmptyRunFirewall = "live"
+	EmptyRunFirewallRestart EmptyRunFirewall = "restart"
+)
+
+// Valid indicates whether the value is a known member of the EmptyRunFirewall enum.
+func (e EmptyRunFirewall) Valid() bool {
+	switch e {
+	case EmptyRunFirewallEmpty:
+		return true
+	case EmptyRunFirewallLive:
+		return true
+	case EmptyRunFirewallRestart:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmptyRunStatus.
+const (
+	EmptyRunStatusDone     EmptyRunStatus = "done"
+	EmptyRunStatusFailed   EmptyRunStatus = "failed"
+	EmptyRunStatusRunning  EmptyRunStatus = "running"
+	EmptyRunStatusStopped  EmptyRunStatus = "stopped"
+	EmptyRunStatusStopping EmptyRunStatus = "stopping"
+)
+
+// Valid indicates whether the value is a known member of the EmptyRunStatus enum.
+func (e EmptyRunStatus) Valid() bool {
+	switch e {
+	case EmptyRunStatusDone:
+		return true
+	case EmptyRunStatusFailed:
+		return true
+	case EmptyRunStatusRunning:
+		return true
+	case EmptyRunStatusStopped:
+		return true
+	case EmptyRunStatusStopping:
 		return true
 	default:
 		return false
@@ -2400,6 +2499,120 @@ type EmailSettingsInput struct {
 
 // EmailSettingsInputSecurity defines model for EmailSettingsInput.Security.
 type EmailSettingsInputSecurity string
+
+// EmptyCheck What emptying a node would do if it started now
+type EmptyCheck struct {
+	// OtherGuests VMs and containers on the node that Nebla doesn't manage
+	OtherGuests int `json:"other_guests"`
+
+	// Reason Why nothing can start; the rest is empty then. Empty otherwise
+	Reason string `json:"reason"`
+
+	// Servers In the order they would move; those that can't come last
+	Servers []EmptyServer `json:"servers"`
+
+	// Snapshots Snapshots that stay on the node
+	Snapshots int `json:"snapshots"`
+
+	// Targets The nodes that may take servers
+	Targets []string `json:"targets"`
+
+	// Templates Image templates that stay on the node
+	Templates int `json:"templates"`
+
+	// Volumes Unattached volumes that stay on the node
+	Volumes int `json:"volumes"`
+}
+
+// EmptyInput defines model for EmptyInput.
+type EmptyInput struct {
+	// Firewall How running servers with a firewall move. Needed when there are any
+	Firewall *EmptyInputFirewall `json:"firewall,omitempty"`
+
+	// Restart Shut down and start again servers that can't move while running; they are skipped otherwise
+	Restart *bool `json:"restart,omitempty"`
+}
+
+// EmptyInputFirewall How running servers with a firewall move. Needed when there are any
+type EmptyInputFirewall string
+
+// EmptyItem defines model for EmptyItem.
+type EmptyItem struct {
+	Name string `json:"name"`
+
+	// Project Empty once the server is deleted
+	Project string `json:"project"`
+
+	// Reason Why it waits, was skipped or failed, or what is left to do after its move
+	Reason string `json:"reason"`
+
+	// ServerID Null once the server is deleted
+	ServerID *int64 `json:"server_id"`
+
+	// Since Since when it is moving or waiting
+	Since *time.Time `json:"since"`
+
+	// State waiting is tried again, up to an hour; gone was deleted or left the node some other way
+	State EmptyItemState `json:"state"`
+
+	// To The node of its move; empty when none started
+	To string `json:"to"`
+}
+
+// EmptyItemState waiting is tried again, up to an hour; gone was deleted or left the node some other way
+type EmptyItemState string
+
+// EmptyRun defines model for EmptyRun.
+type EmptyRun struct {
+	Finished *time.Time       `json:"finished"`
+	Firewall EmptyRunFirewall `json:"firewall"`
+	ID       int64            `json:"id"`
+	Items    []EmptyItem      `json:"items"`
+	Node     string           `json:"node"`
+
+	// Reason Why it failed, or what holds it up; empty otherwise
+	Reason    string    `json:"reason"`
+	Restart   bool      `json:"restart"`
+	Started   time.Time `json:"started"`
+	StartedBy string    `json:"started_by"`
+
+	// Status stopping finishes the open move first; done means that every server was tried
+	Status EmptyRunStatus `json:"status"`
+}
+
+// EmptyRunFirewall defines model for EmptyRun.Firewall.
+type EmptyRunFirewall string
+
+// EmptyRunStatus stopping finishes the open move first; done means that every server was tried
+type EmptyRunStatus string
+
+// EmptyServer defines model for EmptyServer.
+type EmptyServer struct {
+	// Firewall It can move while running and has a firewall, so firewall in the request decides how it goes
+	Firewall bool `json:"firewall"`
+
+	// How live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move, or, for a whole check, that Nebla chooses no node
+	How      MoveHow `json:"how"`
+	ID       int64   `json:"id"`
+	MemoryMb int     `json:"memory_mb"`
+	Name     string  `json:"name"`
+
+	// Node The node it would go to; empty when blocked
+	Node string `json:"node"`
+
+	// Notes What won't follow the server
+	Notes   []string `json:"notes"`
+	Project struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+	} `json:"project"`
+
+	// Reason Why it has to restart or can't move; empty otherwise
+	Reason string `json:"reason"`
+
+	// Wait It is blocked only for now. The run waits for it, up to an hour
+	Wait bool `json:"wait"`
+}
 
 // EnrollCheck defines model for EnrollCheck.
 type EnrollCheck struct {
@@ -4734,6 +4947,9 @@ type PutAdminLocationJSONRequestBody = LocationInput
 
 // PutAdminLocationNodeJSONRequestBody defines body for PutAdminLocationNode for application/json ContentType.
 type PutAdminLocationNodeJSONRequestBody = NodeInput
+
+// PostAdminLocationNodeEmptyJSONRequestBody defines body for PostAdminLocationNodeEmpty for application/json ContentType.
+type PostAdminLocationNodeEmptyJSONRequestBody = EmptyInput
 
 // PutAdminLocationPlacementJSONRequestBody defines body for PutAdminLocationPlacement for application/json ContentType.
 type PutAdminLocationPlacementJSONRequestBody PutAdminLocationPlacementJSONBody

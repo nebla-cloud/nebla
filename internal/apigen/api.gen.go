@@ -168,31 +168,31 @@ func (e AdminSettingsInputRequireTwoFactor) Valid() bool {
 
 // Defines values for AlertIncidentEndReason.
 const (
-	AlertChanged    AlertIncidentEndReason = "alert_changed"
-	AlertDeleted    AlertIncidentEndReason = "alert_deleted"
-	AlertPaused     AlertIncidentEndReason = "alert_paused"
-	Deleted         AlertIncidentEndReason = "deleted"
-	NoLongerMatches AlertIncidentEndReason = "no_longer_matches"
-	Recovered       AlertIncidentEndReason = "recovered"
-	Stopped         AlertIncidentEndReason = "stopped"
+	AlertIncidentEndReasonAlertChanged    AlertIncidentEndReason = "alert_changed"
+	AlertIncidentEndReasonAlertDeleted    AlertIncidentEndReason = "alert_deleted"
+	AlertIncidentEndReasonAlertPaused     AlertIncidentEndReason = "alert_paused"
+	AlertIncidentEndReasonDeleted         AlertIncidentEndReason = "deleted"
+	AlertIncidentEndReasonNoLongerMatches AlertIncidentEndReason = "no_longer_matches"
+	AlertIncidentEndReasonRecovered       AlertIncidentEndReason = "recovered"
+	AlertIncidentEndReasonStopped         AlertIncidentEndReason = "stopped"
 )
 
 // Valid indicates whether the value is a known member of the AlertIncidentEndReason enum.
 func (e AlertIncidentEndReason) Valid() bool {
 	switch e {
-	case AlertChanged:
+	case AlertIncidentEndReasonAlertChanged:
 		return true
-	case AlertDeleted:
+	case AlertIncidentEndReasonAlertDeleted:
 		return true
-	case AlertPaused:
+	case AlertIncidentEndReasonAlertPaused:
 		return true
-	case Deleted:
+	case AlertIncidentEndReasonDeleted:
 		return true
-	case NoLongerMatches:
+	case AlertIncidentEndReasonNoLongerMatches:
 		return true
-	case Recovered:
+	case AlertIncidentEndReasonRecovered:
 		return true
-	case Stopped:
+	case AlertIncidentEndReasonStopped:
 		return true
 	default:
 		return false
@@ -976,6 +976,105 @@ func (e EmailSettingsInputSecurity) Valid() bool {
 	case EmailSettingsInputSecurityStarttls:
 		return true
 	case EmailSettingsInputSecurityTls:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmptyInputFirewall.
+const (
+	EmptyInputFirewallLive    EmptyInputFirewall = "live"
+	EmptyInputFirewallRestart EmptyInputFirewall = "restart"
+)
+
+// Valid indicates whether the value is a known member of the EmptyInputFirewall enum.
+func (e EmptyInputFirewall) Valid() bool {
+	switch e {
+	case EmptyInputFirewallLive:
+		return true
+	case EmptyInputFirewallRestart:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmptyItemState.
+const (
+	EmptyItemStateFailed  EmptyItemState = "failed"
+	EmptyItemStateGone    EmptyItemState = "gone"
+	EmptyItemStateMoved   EmptyItemState = "moved"
+	EmptyItemStateMoving  EmptyItemState = "moving"
+	EmptyItemStateQueued  EmptyItemState = "queued"
+	EmptyItemStateSkipped EmptyItemState = "skipped"
+	EmptyItemStateWaiting EmptyItemState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the EmptyItemState enum.
+func (e EmptyItemState) Valid() bool {
+	switch e {
+	case EmptyItemStateFailed:
+		return true
+	case EmptyItemStateGone:
+		return true
+	case EmptyItemStateMoved:
+		return true
+	case EmptyItemStateMoving:
+		return true
+	case EmptyItemStateQueued:
+		return true
+	case EmptyItemStateSkipped:
+		return true
+	case EmptyItemStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmptyRunFirewall.
+const (
+	EmptyRunFirewallEmpty   EmptyRunFirewall = ""
+	EmptyRunFirewallLive    EmptyRunFirewall = "live"
+	EmptyRunFirewallRestart EmptyRunFirewall = "restart"
+)
+
+// Valid indicates whether the value is a known member of the EmptyRunFirewall enum.
+func (e EmptyRunFirewall) Valid() bool {
+	switch e {
+	case EmptyRunFirewallEmpty:
+		return true
+	case EmptyRunFirewallLive:
+		return true
+	case EmptyRunFirewallRestart:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmptyRunStatus.
+const (
+	EmptyRunStatusDone     EmptyRunStatus = "done"
+	EmptyRunStatusFailed   EmptyRunStatus = "failed"
+	EmptyRunStatusRunning  EmptyRunStatus = "running"
+	EmptyRunStatusStopped  EmptyRunStatus = "stopped"
+	EmptyRunStatusStopping EmptyRunStatus = "stopping"
+)
+
+// Valid indicates whether the value is a known member of the EmptyRunStatus enum.
+func (e EmptyRunStatus) Valid() bool {
+	switch e {
+	case EmptyRunStatusDone:
+		return true
+	case EmptyRunStatusFailed:
+		return true
+	case EmptyRunStatusRunning:
+		return true
+	case EmptyRunStatusStopped:
+		return true
+	case EmptyRunStatusStopping:
 		return true
 	default:
 		return false
@@ -2407,6 +2506,120 @@ type EmailSettingsInput struct {
 
 // EmailSettingsInputSecurity defines model for EmailSettingsInput.Security.
 type EmailSettingsInputSecurity string
+
+// EmptyCheck What emptying a node would do if it started now
+type EmptyCheck struct {
+	// OtherGuests VMs and containers on the node that Nebla doesn't manage
+	OtherGuests int `json:"other_guests"`
+
+	// Reason Why nothing can start; the rest is empty then. Empty otherwise
+	Reason string `json:"reason"`
+
+	// Servers In the order they would move; those that can't come last
+	Servers []EmptyServer `json:"servers"`
+
+	// Snapshots Snapshots that stay on the node
+	Snapshots int `json:"snapshots"`
+
+	// Targets The nodes that may take servers
+	Targets []string `json:"targets"`
+
+	// Templates Image templates that stay on the node
+	Templates int `json:"templates"`
+
+	// Volumes Unattached volumes that stay on the node
+	Volumes int `json:"volumes"`
+}
+
+// EmptyInput defines model for EmptyInput.
+type EmptyInput struct {
+	// Firewall How running servers with a firewall move. Needed when there are any
+	Firewall *EmptyInputFirewall `json:"firewall,omitempty"`
+
+	// Restart Shut down and start again servers that can't move while running; they are skipped otherwise
+	Restart *bool `json:"restart,omitempty"`
+}
+
+// EmptyInputFirewall How running servers with a firewall move. Needed when there are any
+type EmptyInputFirewall string
+
+// EmptyItem defines model for EmptyItem.
+type EmptyItem struct {
+	Name string `json:"name"`
+
+	// Project Empty once the server is deleted
+	Project string `json:"project"`
+
+	// Reason Why it waits, was skipped or failed, or what is left to do after its move
+	Reason string `json:"reason"`
+
+	// ServerId Null once the server is deleted
+	ServerId *int64 `json:"server_id"`
+
+	// Since Since when it is moving or waiting
+	Since *time.Time `json:"since"`
+
+	// State waiting is tried again, up to an hour; gone was deleted or left the node some other way
+	State EmptyItemState `json:"state"`
+
+	// To The node of its move; empty when none started
+	To string `json:"to"`
+}
+
+// EmptyItemState waiting is tried again, up to an hour; gone was deleted or left the node some other way
+type EmptyItemState string
+
+// EmptyRun defines model for EmptyRun.
+type EmptyRun struct {
+	Finished *time.Time       `json:"finished"`
+	Firewall EmptyRunFirewall `json:"firewall"`
+	Id       int64            `json:"id"`
+	Items    []EmptyItem      `json:"items"`
+	Node     string           `json:"node"`
+
+	// Reason Why it failed, or what holds it up; empty otherwise
+	Reason    string    `json:"reason"`
+	Restart   bool      `json:"restart"`
+	Started   time.Time `json:"started"`
+	StartedBy string    `json:"started_by"`
+
+	// Status stopping finishes the open move first; done means that every server was tried
+	Status EmptyRunStatus `json:"status"`
+}
+
+// EmptyRunFirewall defines model for EmptyRun.Firewall.
+type EmptyRunFirewall string
+
+// EmptyRunStatus stopping finishes the open move first; done means that every server was tried
+type EmptyRunStatus string
+
+// EmptyServer defines model for EmptyServer.
+type EmptyServer struct {
+	// Firewall It can move while running and has a firewall, so firewall in the request decides how it goes
+	Firewall bool `json:"firewall"`
+
+	// How live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move, or, for a whole check, that Nebla chooses no node
+	How      MoveHow `json:"how"`
+	Id       int64   `json:"id"`
+	MemoryMb int     `json:"memory_mb"`
+	Name     string  `json:"name"`
+
+	// Node The node it would go to; empty when blocked
+	Node string `json:"node"`
+
+	// Notes What won't follow the server
+	Notes   []string `json:"notes"`
+	Project struct {
+		Id   int64  `json:"id"`
+		Name string `json:"name"`
+	} `json:"project"`
+
+	// Reason Why it has to restart or can't move; empty otherwise
+	Reason string `json:"reason"`
+
+	// Wait It is blocked only for now. The run waits for it, up to an hour
+	Wait bool `json:"wait"`
+}
 
 // EnrollCheck defines model for EnrollCheck.
 type EnrollCheck struct {
@@ -4742,6 +4955,9 @@ type PutAdminLocationJSONRequestBody = LocationInput
 // PutAdminLocationNodeJSONRequestBody defines body for PutAdminLocationNode for application/json ContentType.
 type PutAdminLocationNodeJSONRequestBody = NodeInput
 
+// PostAdminLocationNodeEmptyJSONRequestBody defines body for PostAdminLocationNodeEmpty for application/json ContentType.
+type PostAdminLocationNodeEmptyJSONRequestBody = EmptyInput
+
 // PutAdminLocationPlacementJSONRequestBody defines body for PutAdminLocationPlacement for application/json ContentType.
 type PutAdminLocationPlacementJSONRequestBody PutAdminLocationPlacementJSONBody
 
@@ -5210,6 +5426,18 @@ type ServerInterface interface {
 	// PutAdminLocationNode Enable or disable a node or override its disk storage
 	// (PUT /admin/locations/{id}/nodes/{node_id})
 	PutAdminLocationNode(w http.ResponseWriter, r *http.Request, id ID, nodeId int64)
+	// GetAdminLocationNodeEmpty Preview moving all servers of a node to other nodes
+	// (GET /admin/locations/{id}/nodes/{node_id}/empty)
+	GetAdminLocationNodeEmpty(w http.ResponseWriter, r *http.Request, id ID, nodeId int64)
+	// PostAdminLocationNodeEmpty Move all servers of a node to other nodes, one after the other
+	// (POST /admin/locations/{id}/nodes/{node_id}/empty)
+	PostAdminLocationNodeEmpty(w http.ResponseWriter, r *http.Request, id ID, nodeId int64)
+	// GetAdminLocationNodeEmptyRun Get the run that empties a node, or its last one
+	// (GET /admin/locations/{id}/nodes/{node_id}/empty/run)
+	GetAdminLocationNodeEmptyRun(w http.ResponseWriter, r *http.Request, id ID, nodeId int64)
+	// PostAdminLocationNodeEmptyStop Stop emptying a node
+	// (POST /admin/locations/{id}/nodes/{node_id}/empty/stop)
+	PostAdminLocationNodeEmptyStop(w http.ResponseWriter, r *http.Request, id ID, nodeId int64)
 	// GetAdminLocationNodeServers List the servers on a node, each with its open or last move
 	// (GET /admin/locations/{id}/nodes/{node_id}/servers)
 	GetAdminLocationNodeServers(w http.ResponseWriter, r *http.Request, id ID, nodeId int64, params GetAdminLocationNodeServersParams)
@@ -6035,6 +6263,30 @@ func (_ Unimplemented) PutAdminLocation(w http.ResponseWriter, r *http.Request, 
 // PutAdminLocationNode Enable or disable a node or override its disk storage
 // (PUT /admin/locations/{id}/nodes/{node_id})
 func (_ Unimplemented) PutAdminLocationNode(w http.ResponseWriter, r *http.Request, id ID, nodeId int64) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAdminLocationNodeEmpty Preview moving all servers of a node to other nodes
+// (GET /admin/locations/{id}/nodes/{node_id}/empty)
+func (_ Unimplemented) GetAdminLocationNodeEmpty(w http.ResponseWriter, r *http.Request, id ID, nodeId int64) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostAdminLocationNodeEmpty Move all servers of a node to other nodes, one after the other
+// (POST /admin/locations/{id}/nodes/{node_id}/empty)
+func (_ Unimplemented) PostAdminLocationNodeEmpty(w http.ResponseWriter, r *http.Request, id ID, nodeId int64) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAdminLocationNodeEmptyRun Get the run that empties a node, or its last one
+// (GET /admin/locations/{id}/nodes/{node_id}/empty/run)
+func (_ Unimplemented) GetAdminLocationNodeEmptyRun(w http.ResponseWriter, r *http.Request, id ID, nodeId int64) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostAdminLocationNodeEmptyStop Stop emptying a node
+// (POST /admin/locations/{id}/nodes/{node_id}/empty/stop)
+func (_ Unimplemented) PostAdminLocationNodeEmptyStop(w http.ResponseWriter, r *http.Request, id ID, nodeId int64) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8564,6 +8816,146 @@ func (siw *ServerInterfaceWrapper) PutAdminLocationNode(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutAdminLocationNode(w, r, id, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminLocationNodeEmpty operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminLocationNodeEmpty(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", chi.URLParam(r, "node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminLocationNodeEmpty(w, r, id, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminLocationNodeEmpty operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminLocationNodeEmpty(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", chi.URLParam(r, "node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminLocationNodeEmpty(w, r, id, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminLocationNodeEmptyRun operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminLocationNodeEmptyRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", chi.URLParam(r, "node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminLocationNodeEmptyRun(w, r, id, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminLocationNodeEmptyStop operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminLocationNodeEmptyStop(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", chi.URLParam(r, "node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminLocationNodeEmptyStop(w, r, id, nodeId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15054,6 +15446,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/admin/locations/{id}/nodes/{node_id}/servers", wrapper.GetAdminLocationNodeServers)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/locations/{id}/nodes/{node_id}/empty", wrapper.GetAdminLocationNodeEmpty)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/locations/{id}/nodes/{node_id}/empty", wrapper.PostAdminLocationNodeEmpty)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/locations/{id}/nodes/{node_id}/empty/run", wrapper.GetAdminLocationNodeEmptyRun)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/locations/{id}/nodes/{node_id}/empty/stop", wrapper.PostAdminLocationNodeEmptyStop)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/admin/servers/{id}/move", wrapper.GetAdminServerMove)
 	})
 	r.Group(func(r chi.Router) {
@@ -19144,6 +19548,397 @@ type PutAdminLocationNodedefaultJSONResponse struct {
 }
 
 func (response PutAdminLocationNodedefaultJSONResponse) VisitPutAdminLocationNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminLocationNodeEmptyRequestObject struct {
+	Id     ID    `json:"id"`
+	NodeId int64 `json:"node_id"`
+}
+
+type GetAdminLocationNodeEmptyResponseObject interface {
+	VisitGetAdminLocationNodeEmptyResponse(w http.ResponseWriter) error
+}
+
+type GetAdminLocationNodeEmpty200JSONResponse EmptyCheck
+
+func (response GetAdminLocationNodeEmpty200JSONResponse) VisitGetAdminLocationNodeEmptyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminLocationNodeEmpty401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdminLocationNodeEmpty401JSONResponse) VisitGetAdminLocationNodeEmptyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminLocationNodeEmpty403JSONResponse Error
+
+func (response GetAdminLocationNodeEmpty403JSONResponse) VisitGetAdminLocationNodeEmptyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminLocationNodeEmpty404JSONResponse Error
+
+func (response GetAdminLocationNodeEmpty404JSONResponse) VisitGetAdminLocationNodeEmptyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminLocationNodeEmpty503JSONResponse Error
+
+func (response GetAdminLocationNodeEmpty503JSONResponse) VisitGetAdminLocationNodeEmptyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminLocationNodeEmptydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAdminLocationNodeEmptydefaultJSONResponse) VisitGetAdminLocationNodeEmptyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminLocationNodeEmptyRequestObject struct {
+	Id     ID    `json:"id"`
+	NodeId int64 `json:"node_id"`
+	Body   *PostAdminLocationNodeEmptyJSONRequestBody
+}
+
+type PostAdminLocationNodeEmptyResponseObject interface {
+	VisitPostAdminLocationNodeEmptyResponse(w http.ResponseWriter) error
+}
+
+type PostAdminLocationNodeEmpty201JSONResponse struct {
+	Run EmptyRun `json:"run"`
+}
+
+func (response PostAdminLocationNodeEmpty201JSONResponse) VisitPostAdminLocationNodeEmptyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminLocationNodeEmpty401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PostAdminLocationNodeEmpty401JSONResponse) VisitPostAdminLocationNodeEmptyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminLocationNodeEmpty403JSONResponse Error
+
+func (response PostAdminLocationNodeEmpty403JSONResponse) VisitPostAdminLocationNodeEmptyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminLocationNodeEmpty404JSONResponse Error
+
+func (response PostAdminLocationNodeEmpty404JSONResponse) VisitPostAdminLocationNodeEmptyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminLocationNodeEmpty409JSONResponse Error
+
+func (response PostAdminLocationNodeEmpty409JSONResponse) VisitPostAdminLocationNodeEmptyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminLocationNodeEmpty422JSONResponse Error
+
+func (response PostAdminLocationNodeEmpty422JSONResponse) VisitPostAdminLocationNodeEmptyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminLocationNodeEmpty503JSONResponse Error
+
+func (response PostAdminLocationNodeEmpty503JSONResponse) VisitPostAdminLocationNodeEmptyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminLocationNodeEmptydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PostAdminLocationNodeEmptydefaultJSONResponse) VisitPostAdminLocationNodeEmptyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminLocationNodeEmptyRunRequestObject struct {
+	Id     ID    `json:"id"`
+	NodeId int64 `json:"node_id"`
+}
+
+type GetAdminLocationNodeEmptyRunResponseObject interface {
+	VisitGetAdminLocationNodeEmptyRunResponse(w http.ResponseWriter) error
+}
+
+type GetAdminLocationNodeEmptyRun200JSONResponse struct {
+	Run *EmptyRun `json:"run"`
+}
+
+func (response GetAdminLocationNodeEmptyRun200JSONResponse) VisitGetAdminLocationNodeEmptyRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminLocationNodeEmptyRun401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdminLocationNodeEmptyRun401JSONResponse) VisitGetAdminLocationNodeEmptyRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminLocationNodeEmptyRun403JSONResponse Error
+
+func (response GetAdminLocationNodeEmptyRun403JSONResponse) VisitGetAdminLocationNodeEmptyRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminLocationNodeEmptyRun404JSONResponse Error
+
+func (response GetAdminLocationNodeEmptyRun404JSONResponse) VisitGetAdminLocationNodeEmptyRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminLocationNodeEmptyRundefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAdminLocationNodeEmptyRundefaultJSONResponse) VisitGetAdminLocationNodeEmptyRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminLocationNodeEmptyStopRequestObject struct {
+	Id     ID    `json:"id"`
+	NodeId int64 `json:"node_id"`
+}
+
+type PostAdminLocationNodeEmptyStopResponseObject interface {
+	VisitPostAdminLocationNodeEmptyStopResponse(w http.ResponseWriter) error
+}
+
+type PostAdminLocationNodeEmptyStop200JSONResponse struct {
+	Run EmptyRun `json:"run"`
+}
+
+func (response PostAdminLocationNodeEmptyStop200JSONResponse) VisitPostAdminLocationNodeEmptyStopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminLocationNodeEmptyStop401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PostAdminLocationNodeEmptyStop401JSONResponse) VisitPostAdminLocationNodeEmptyStopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminLocationNodeEmptyStop403JSONResponse Error
+
+func (response PostAdminLocationNodeEmptyStop403JSONResponse) VisitPostAdminLocationNodeEmptyStopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminLocationNodeEmptyStop404JSONResponse Error
+
+func (response PostAdminLocationNodeEmptyStop404JSONResponse) VisitPostAdminLocationNodeEmptyStopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminLocationNodeEmptyStopdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PostAdminLocationNodeEmptyStopdefaultJSONResponse) VisitPostAdminLocationNodeEmptyStopResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -36719,6 +37514,18 @@ type StrictServerInterface interface {
 	// PutAdminLocationNode Enable or disable a node or override its disk storage
 	// (PUT /admin/locations/{id}/nodes/{node_id})
 	PutAdminLocationNode(ctx context.Context, request PutAdminLocationNodeRequestObject) (PutAdminLocationNodeResponseObject, error)
+	// GetAdminLocationNodeEmpty Preview moving all servers of a node to other nodes
+	// (GET /admin/locations/{id}/nodes/{node_id}/empty)
+	GetAdminLocationNodeEmpty(ctx context.Context, request GetAdminLocationNodeEmptyRequestObject) (GetAdminLocationNodeEmptyResponseObject, error)
+	// PostAdminLocationNodeEmpty Move all servers of a node to other nodes, one after the other
+	// (POST /admin/locations/{id}/nodes/{node_id}/empty)
+	PostAdminLocationNodeEmpty(ctx context.Context, request PostAdminLocationNodeEmptyRequestObject) (PostAdminLocationNodeEmptyResponseObject, error)
+	// GetAdminLocationNodeEmptyRun Get the run that empties a node, or its last one
+	// (GET /admin/locations/{id}/nodes/{node_id}/empty/run)
+	GetAdminLocationNodeEmptyRun(ctx context.Context, request GetAdminLocationNodeEmptyRunRequestObject) (GetAdminLocationNodeEmptyRunResponseObject, error)
+	// PostAdminLocationNodeEmptyStop Stop emptying a node
+	// (POST /admin/locations/{id}/nodes/{node_id}/empty/stop)
+	PostAdminLocationNodeEmptyStop(ctx context.Context, request PostAdminLocationNodeEmptyStopRequestObject) (PostAdminLocationNodeEmptyStopResponseObject, error)
 	// GetAdminLocationNodeServers List the servers on a node, each with its open or last move
 	// (GET /admin/locations/{id}/nodes/{node_id}/servers)
 	GetAdminLocationNodeServers(ctx context.Context, request GetAdminLocationNodeServersRequestObject) (GetAdminLocationNodeServersResponseObject, error)
@@ -38445,6 +39252,121 @@ func (sh *strictHandler) PutAdminLocationNode(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutAdminLocationNodeResponseObject); ok {
 		if err := validResponse.VisitPutAdminLocationNodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminLocationNodeEmpty operation middleware
+func (sh *strictHandler) GetAdminLocationNodeEmpty(w http.ResponseWriter, r *http.Request, id ID, nodeId int64) {
+	var request GetAdminLocationNodeEmptyRequestObject
+
+	request.Id = id
+	request.NodeId = nodeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminLocationNodeEmpty(ctx, request.(GetAdminLocationNodeEmptyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminLocationNodeEmpty")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminLocationNodeEmptyResponseObject); ok {
+		if err := validResponse.VisitGetAdminLocationNodeEmptyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminLocationNodeEmpty operation middleware
+func (sh *strictHandler) PostAdminLocationNodeEmpty(w http.ResponseWriter, r *http.Request, id ID, nodeId int64) {
+	var request PostAdminLocationNodeEmptyRequestObject
+
+	request.Id = id
+	request.NodeId = nodeId
+
+	var body PostAdminLocationNodeEmptyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminLocationNodeEmpty(ctx, request.(PostAdminLocationNodeEmptyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminLocationNodeEmpty")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminLocationNodeEmptyResponseObject); ok {
+		if err := validResponse.VisitPostAdminLocationNodeEmptyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminLocationNodeEmptyRun operation middleware
+func (sh *strictHandler) GetAdminLocationNodeEmptyRun(w http.ResponseWriter, r *http.Request, id ID, nodeId int64) {
+	var request GetAdminLocationNodeEmptyRunRequestObject
+
+	request.Id = id
+	request.NodeId = nodeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminLocationNodeEmptyRun(ctx, request.(GetAdminLocationNodeEmptyRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminLocationNodeEmptyRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminLocationNodeEmptyRunResponseObject); ok {
+		if err := validResponse.VisitGetAdminLocationNodeEmptyRunResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminLocationNodeEmptyStop operation middleware
+func (sh *strictHandler) PostAdminLocationNodeEmptyStop(w http.ResponseWriter, r *http.Request, id ID, nodeId int64) {
+	var request PostAdminLocationNodeEmptyStopRequestObject
+
+	request.Id = id
+	request.NodeId = nodeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminLocationNodeEmptyStop(ctx, request.(PostAdminLocationNodeEmptyStopRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminLocationNodeEmptyStop")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminLocationNodeEmptyStopResponseObject); ok {
+		if err := validResponse.VisitPostAdminLocationNodeEmptyStopResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

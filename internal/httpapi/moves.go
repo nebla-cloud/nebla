@@ -92,3 +92,64 @@ func (s *server) PostAdminServerMove(ctx context.Context, req apigen.PostAdminSe
 	}
 	return apigen.PostAdminServerMove201JSONResponse{Action: apiAdminAction(act)}, nil
 }
+
+func apiEmptyCheck(c servers.EmptyCheck) apigen.EmptyCheck {
+	out := apigen.EmptyCheck{Servers: make([]apigen.EmptyServer, len(c.Servers)), Targets: append([]string{}, c.Targets...), Snapshots: c.Snapshots,
+		Volumes: c.Volumes, Templates: c.Templates, OtherGuests: c.OtherGuests, Reason: c.Reason}
+	for i, v := range c.Servers {
+		e := apigen.EmptyServer{Id: v.ID, Name: v.Name, MemoryMb: v.MemoryMB, How: apigen.MoveHow(v.How), Firewall: v.Firewall, Wait: v.Wait,
+			Node: v.Node, Reason: v.Reason, Notes: append([]string{}, v.Notes...)}
+		e.Project.Id, e.Project.Name = v.ProjectID, v.Project
+		out.Servers[i] = e
+	}
+	return out
+}
+
+func apiEmptyRun(r servers.EmptyRun) apigen.EmptyRun {
+	out := apigen.EmptyRun{Id: r.ID, Node: r.Node, Status: apigen.EmptyRunStatus(r.Status), Reason: r.Reason, Restart: r.Restart,
+		Firewall: apigen.EmptyRunFirewall(r.Firewall), StartedBy: r.StartedBy, Started: r.Started, Finished: r.Finished, Items: make([]apigen.EmptyItem, len(r.Items))}
+	for i, it := range r.Items {
+		out.Items[i] = apigen.EmptyItem{Name: it.Name, Project: it.Project, State: apigen.EmptyItemState(it.State), Reason: it.Reason, Since: it.Since, To: it.To}
+		if it.ServerID != 0 {
+			out.Items[i].ServerId = &it.ServerID
+		}
+	}
+	return out
+}
+
+func (s *server) GetAdminLocationNodeEmpty(ctx context.Context, req apigen.GetAdminLocationNodeEmptyRequestObject) (apigen.GetAdminLocationNodeEmptyResponseObject, error) {
+	c, err := s.servers.CheckEmpty(ctx, req.Id, req.NodeId)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetAdminLocationNodeEmpty200JSONResponse(apiEmptyCheck(c)), nil
+}
+
+func (s *server) PostAdminLocationNodeEmpty(ctx context.Context, req apigen.PostAdminLocationNodeEmptyRequestObject) (apigen.PostAdminLocationNodeEmptyResponseObject, error) {
+	run, err := s.servers.StartEmpty(ctx, req.Id, req.NodeId, servers.EmptyInput{Restart: deref(req.Body.Restart), Firewall: string(deref(req.Body.Firewall))})
+	if err != nil {
+		return nil, err
+	}
+	return apigen.PostAdminLocationNodeEmpty201JSONResponse{Run: apiEmptyRun(run)}, nil
+}
+
+func (s *server) GetAdminLocationNodeEmptyRun(ctx context.Context, req apigen.GetAdminLocationNodeEmptyRunRequestObject) (apigen.GetAdminLocationNodeEmptyRunResponseObject, error) {
+	run, err := s.servers.LastEmpty(ctx, req.Id, req.NodeId)
+	if err != nil {
+		return nil, err
+	}
+	var out apigen.GetAdminLocationNodeEmptyRun200JSONResponse
+	if run != nil {
+		r := apiEmptyRun(*run)
+		out.Run = &r
+	}
+	return out, nil
+}
+
+func (s *server) PostAdminLocationNodeEmptyStop(ctx context.Context, req apigen.PostAdminLocationNodeEmptyStopRequestObject) (apigen.PostAdminLocationNodeEmptyStopResponseObject, error) {
+	run, err := s.servers.StopEmpty(ctx, req.Id, req.NodeId)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.PostAdminLocationNodeEmptyStop200JSONResponse{Run: apiEmptyRun(run)}, nil
+}

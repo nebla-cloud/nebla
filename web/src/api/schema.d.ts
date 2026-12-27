@@ -1225,6 +1225,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/locations/{id}/nodes/{node_id}/empty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                node_id: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * Preview moving all servers of a node to other nodes
+         * @description Changes nothing. The answer is an estimate: every server is checked again when its turn comes. Refused with 503 pve_unreachable when Proxmox can't be read.
+         */
+        get: operations["getAdminLocationNodeEmpty"];
+        put?: never;
+        /**
+         * Move all servers of a node to other nodes, one after the other
+         * @description Switches the node off for new servers, and leaves it off. Refused with 409 empty_running while a node of the location is being emptied, 409 empty_blocked when nothing can start, 409 move_choice_needed when firewall has to say how running servers with a firewall move, and 503 pve_unreachable when Proxmox can't be read.
+         */
+        post: operations["postAdminLocationNodeEmpty"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/locations/{id}/nodes/{node_id}/empty/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                node_id: number;
+            };
+            cookie?: never;
+        };
+        /** Get the run that empties a node, or its last one */
+        get: operations["getAdminLocationNodeEmptyRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/locations/{id}/nodes/{node_id}/empty/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                node_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop emptying a node
+         * @description The server that is moving now is finished first; the others stay. A run that has ended already is returned unchanged. Refused with 404 when the node was never emptied.
+         */
+        post: operations["postAdminLocationNodeEmptyStop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/servers/{id}/move": {
         parameters: {
             query?: never;
@@ -1242,7 +1312,7 @@ export interface paths {
         put?: never;
         /**
          * Move a server to another node of its location
-         * @description The server is checked again first. Refused with 409 move_blocked when it can't move, 409 move_choice_needed when running has to say how a running server moves, 409 locked while another action runs on it, 422 move_override_needed when the named node needs override, and 422 move_target_unavailable when the named node can't take it, and 503 pve_unreachable when Proxmox can't be read.
+         * @description The server is checked again first. Refused with 409 move_blocked when it can't move, 409 move_choice_needed when running has to say how a running server moves, 409 locked while another action runs on it or Proxmox has locked its VM, 422 move_override_needed when the named node needs override, and 422 move_target_unavailable when the named node can't take it, and 503 pve_unreachable when Proxmox can't be read.
          */
         post: operations["postAdminServerMove"];
         delete?: never;
@@ -3990,6 +4060,99 @@ export interface components {
             running?: "live" | "restart";
             /** @description Use a named node that is switched off for new servers or over its memory limit */
             override?: boolean;
+        };
+        /** @description What emptying a node would do if it started now */
+        EmptyCheck: {
+            /** @description In the order they would move; those that can't come last */
+            servers: components["schemas"]["EmptyServer"][];
+            /** @description The nodes that may take servers */
+            targets: string[];
+            /** @description Snapshots that stay on the node */
+            snapshots: number;
+            /** @description Unattached volumes that stay on the node */
+            volumes: number;
+            /** @description Image templates that stay on the node */
+            templates: number;
+            /** @description VMs and containers on the node that Nebla doesn't manage */
+            other_guests: number;
+            /** @description Why nothing can start; the rest is empty then. Empty otherwise */
+            reason: string;
+        };
+        EmptyServer: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            project: {
+                /** Format: int64 */
+                id: number;
+                name: string;
+            };
+            memory_mb: number;
+            how: components["schemas"]["MoveHow"];
+            /** @description It can move while running and has a firewall, so firewall in the request decides how it goes */
+            firewall: boolean;
+            /** @description It is blocked only for now. The run waits for it, up to an hour */
+            wait: boolean;
+            /** @description The node it would go to; empty when blocked */
+            node: string;
+            /** @description Why it has to restart or can't move; empty otherwise */
+            reason: string;
+            /** @description What won't follow the server */
+            notes: string[];
+        };
+        EmptyInput: {
+            /** @description Shut down and start again servers that can't move while running; they are skipped otherwise */
+            restart?: boolean;
+            /**
+             * @description How running servers with a firewall move. Needed when there are any
+             * @enum {string}
+             */
+            firewall?: "live" | "restart";
+        };
+        EmptyRun: {
+            /** Format: int64 */
+            id: number;
+            node: string;
+            /**
+             * @description stopping finishes the open move first; done means that every server was tried
+             * @enum {string}
+             */
+            status: "running" | "stopping" | "done" | "stopped" | "failed";
+            /** @description Why it failed, or what holds it up; empty otherwise */
+            reason: string;
+            restart: boolean;
+            /** @enum {string} */
+            firewall: "" | "live" | "restart";
+            started_by: string;
+            /** Format: date-time */
+            started: string;
+            /** Format: date-time */
+            finished: string | null;
+            items: components["schemas"]["EmptyItem"][];
+        };
+        EmptyItem: {
+            /**
+             * Format: int64
+             * @description Null once the server is deleted
+             */
+            server_id: number | null;
+            name: string;
+            /** @description Empty once the server is deleted */
+            project: string;
+            /**
+             * @description waiting is tried again, up to an hour; gone was deleted or left the node some other way
+             * @enum {string}
+             */
+            state: "queued" | "waiting" | "moving" | "moved" | "skipped" | "failed" | "gone";
+            /** @description Why it waits, was skipped or failed, or what is left to do after its move */
+            reason: string;
+            /**
+             * Format: date-time
+             * @description Since when it is moving or waiting
+             */
+            since: string | null;
+            /** @description The node of its move; empty when none started */
+            to: string;
         };
         AdminNodeServer: {
             /** Format: int64 */
@@ -7487,6 +7650,128 @@ export interface operations {
                     "application/json": {
                         servers: components["schemas"]["AdminNodeServer"][];
                         meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminLocationNodeEmpty: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                node_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyCheck"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    postAdminLocationNodeEmpty: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                node_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmptyInput"];
+            };
+        };
+        responses: {
+            /** @description The run started */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        run: components["schemas"]["EmptyRun"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminLocationNodeEmptyRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                node_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK; run is null when the node was never emptied */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        run: components["schemas"]["EmptyRun"] | null;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    postAdminLocationNodeEmptyStop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+                node_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        run: components["schemas"]["EmptyRun"];
                     };
                 };
             };
