@@ -306,8 +306,8 @@ func TestMoveRestart(t *testing.T) {
 	}
 }
 
-func TestMoveSharedISO(t *testing.T) {
-	r := newMoveRig(t)
+// sharedISO puts the server's ISO on storage both nodes see.
+func (r *moveRig) sharedISO() {
 	for _, n := range []string{"pve1", "pve2"} {
 		r.App.PVE.AddStorage(n, "nfs", []string{"iso"}, true)
 	}
@@ -315,6 +315,11 @@ func TestMoveSharedISO(t *testing.T) {
 	r.iso = "nfs:iso/web.iso"
 	r.server(func(u *ent.ServerUpdateOne) { u.SetIsoVolid(r.iso) })
 	r.vm("ide2", r.iso+",media=cdrom")
+}
+
+func TestMoveSharedISO(t *testing.T) {
+	r := newMoveRig(t)
+	r.sharedISO()
 	uploads := len(r.App.PVE.Uploads())
 	r.move(t, servers.MoveInput{})
 	r.finish(t)
@@ -1255,4 +1260,182 @@ func TestMoveWaitsForAnOnwardMigration(t *testing.T) {
 	r.finish(t)
 	r.landed(t, "pve3", "running")
 	require.NotContains(t, r.row().Note, "unlock")
+}
+
+// lockedAt shuts the server down for a move, then has something else lock its VM just before the start on node.
+func lockedAt(t *testing.T, node string) *moveRig {
+	r := newMoveRig(t)
+	if node == "pve2" {
+		r.restart(t)
+		servers.SetMoveAfterStep(r.w, func(n int) {
+			if n == servers.MoveISOIn {
+				r.vm("lock", "backup")
+			}
+		})
+		r.step(t)
+		return r
+	}
+	// With its ISO in place, starting it is all that is left to undo.
+	r.sharedISO()
+	r.App.PVE.FailMigrate(r.vmid, "copy failed")
+	r.restart(t)
+	r.step(t)
+	r.vm("lock", "backup")
+	return r
+}
+
+func TestMoveStartWaitsForALock(t *testing.T) {
+	for _, node := range []string{"pve1", "pve2"} {
+		t.Run(node, func(t *testing.T) {
+			r := lockedAt(t, node)
+			for range 5 {
+				require.Equal(t, 10*time.Second, r.step(t))
+			}
+			require.Contains(t, r.row().Note, "backup")
+			require.Equal(t, server.StatusOff, r.srv().Status)
+			require.LessOrEqual(t, r.powerCalls(node, "start"), 1, "waiting doesn't use up tries")
+			since := r.row().LockWaitSince
+			require.NotNil(t, since)
+
+			r.w = servers.NewMoveServerWorker(r.o)
+			require.Equal(t, 10*time.Second, r.step(t))
+			require.Equal(t, since, r.row().LockWaitSince, "a panel restart doesn't start the wait over")
+
+			r.vm("lock", "")
+			r.finish(t)
+			r.at(t, node, "running")
+			if node == "pve1" {
+				r.failed(t, actions.CodeMoveFailed, "copy failed")
+			} else {
+				require.Equal(t, actions.StatusSuccess, r.result(t).Status)
+			}
+			require.NotContains(t, r.row().Note, "backup")
+		})
+	}
+}
+
+func TestMoveLockNeverClears(t *testing.T) {
+	expire := func(t *testing.T, r *moveRig) {
+		t.Helper()
+		require.NotNil(t, r.row().LockWaitSince)
+		r.row().Update().SetLockWaitSince(time.Now().Add(-7 * time.Hour)).ExecX(context.Background())
+	}
+	for node, code := range map[string]string{"pve1": actions.CodeMoveFailedOff, "pve2": actions.CodeMoveNotStarted} {
+		t.Run(node, func(t *testing.T) {
+			r := lockedAt(t, node)
+			r.step(t)
+			expire(t, r)
+			require.Zero(t, r.step(t))
+			r.at(t, node, "off")
+			r.failed(t, code, "backup")
+			vm, _ := r.App.PVE.VM(r.vmid)
+			require.Equal(t, "backup", vm.Config["lock"])
+		})
+	}
+	t.Run("live, before its ISO is written", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.move(t, servers.MoveInput{})
+		r.step(t)
+		r.vm("lock", "backup")
+		require.Equal(t, 10*time.Second, r.step(t))
+		expire(t, r)
+		require.Zero(t, r.step(t))
+		require.Equal(t, actions.StatusSuccess, r.result(t).Status)
+		require.True(t, r.row().IsoPending)
+		require.Contains(t, r.row().Note, "backup")
+		require.Equal(t, server.StatusRunning, r.srv().Status)
+	})
+	t.Run("undo, before its ISO is attached", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.App.PVE.FailMigrate(r.vmid, "copy failed")
+		r.restart(t)
+		r.step(t)
+		r.vm("lock", "snapshot")
+		require.Equal(t, 10*time.Second, r.step(t))
+		expire(t, r)
+		require.Zero(t, r.step(t))
+		r.failed(t, actions.CodeMoveFailedOff, "copy failed", "snapshot")
+		require.True(t, r.row().IsoPending)
+		require.NotContains(t, r.row().Note, "qm unlock")
+	})
+}
+
+func TestMoveShutdownRefused(t *testing.T) {
+	t.Run("nothing to watch", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.o.ShutdownGrace = 5 * time.Second
+		r.w = servers.NewMoveServerWorker(r.o)
+		r.restart(t)
+		r.App.PVE.RefuseShutdown(r.vmid, func() {})
+		began := time.Now()
+		r.finish(t)
+		require.Less(t, time.Since(began), 4*time.Second)
+		r.stayed(t, "running", "VM.PowerMgmt")
+	})
+	t.Run("then its owner switches it off", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.restart(t)
+		r.App.PVE.RefuseShutdown(r.vmid, func() { r.App.PVE.SetDown(true) })
+		require.Equal(t, 5*time.Second, r.step(t))
+		require.Nil(t, r.row().ShutdownSentAt)
+		r.App.PVE.SetVMStatus(r.vmid, "stopped")
+		r.App.PVE.SetDown(false)
+		r.finish(t)
+		r.stayed(t, "off", "VM.PowerMgmt")
+		require.Zero(t, r.powerCalls("pve1", "start"))
+	})
+	t.Run("after one that may have been accepted", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.restart(t)
+		r.App.PVE.FailNext("/status/shutdown", http.StatusServiceUnavailable)
+		require.Error(t, r.w.Work(context.Background(), r.job))
+		require.NotNil(t, r.row().ShutdownSentAt)
+		r.App.PVE.RefuseShutdown(r.vmid, func() { r.App.PVE.SetDown(true) })
+		r.job.Attempt = 2
+		require.Equal(t, 5*time.Second, r.step(t))
+		require.NotNil(t, r.row().ShutdownSentAt)
+		r.App.PVE.SetVMStatus(r.vmid, "stopped")
+		r.App.PVE.SetDown(false)
+		r.finish(t)
+		r.stayed(t, "running", "VM.PowerMgmt")
+		require.Equal(t, 1, r.powerCalls("pve1", "start"))
+	})
+}
+
+// Proxmox runs a stopped VM paused while it backs it up, and stops it again after.
+func TestMoveRunningOnlyForItsBackup(t *testing.T) {
+	for _, node := range []string{"pve1", "pve2"} {
+		t.Run(node, func(t *testing.T) {
+			r := lockedAt(t, node)
+			require.Equal(t, 10*time.Second, r.step(t))
+			r.App.PVE.SetVMStatus(r.vmid, "running")
+			for range 2 {
+				require.Equal(t, 10*time.Second, r.step(t))
+			}
+			r.App.PVE.SetVMStatus(r.vmid, "stopped")
+			r.vm("lock", "")
+			r.finish(t)
+			r.at(t, node, "running")
+		})
+	}
+	t.Run("begun just before the start", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.firewall(t)
+		r.move(t, servers.MoveInput{Running: "restart"})
+		first := true
+		servers.SetSettleWait(t, func(context.Context, time.Duration) error {
+			if first {
+				first = false
+				r.vm("lock", "backup")
+				r.App.PVE.SetVMStatus(r.vmid, "running")
+			}
+			return nil
+		})
+		r.step(t)
+		require.Equal(t, 10*time.Second, r.step(t))
+		r.App.PVE.SetVMStatus(r.vmid, "stopped")
+		r.vm("lock", "")
+		r.finish(t)
+		r.landed(t, "pve2", "running")
+	})
 }

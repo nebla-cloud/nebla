@@ -34,6 +34,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/firewalls"
 	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/nebla-cloud/nebla/internal/rescuemode"
+	"github.com/riverqueue/river"
 )
 
 // land finishes a move whose VM left the source: its ISO, then its start if the move shut it down.
@@ -67,6 +68,12 @@ func (r *moveRun) land(ctx context.Context) error {
 		}
 		if stuck = r.vm.lock() == "migrate"; stuck && r.vm.node != on {
 			return r.snoozePoll()
+		}
+	}
+	// A locked VM's power state isn't trusted: a backup runs a stopped VM paused and stops it again.
+	if r.mv.Step < moveISOIn && r.mv.IsoVolid != nil || r.mv.Step < moveStarted && r.mv.ShutdownSentAt != nil {
+		if stuck, err = r.waitLock(ctx); err != nil {
+			return err
 		}
 	}
 	if r.mv.Step < moveISOIn {
@@ -162,7 +169,7 @@ func (r *moveRun) watchLateShutdown(ctx context.Context) error {
 // startThere starts the server on its new node; why is set when it won't start.
 func (r *moveRun) startThere(ctx context.Context, stuck bool) (why string, err error) {
 	if stuck {
-		return "It is off, and can't be started while it is locked", nil
+		return r.offLocked(), nil
 	}
 	fws, err := firewalls.Effective(ctx, r.o.Ent, r.row.ID)
 	if err != nil {
@@ -189,19 +196,34 @@ func (r *moveRun) start(ctx context.Context) (why string, err error) {
 	if err := r.setStatus(ctx, server.StatusStarting); err != nil {
 		return "", err
 	}
+	var locked error
 	err = r.tries(ctx, func() error {
 		// An earlier try may have worked after all.
-		if on, err := r.waitPower(ctx, true, 0); on || err != nil {
+		on, err := r.waitPower(ctx, true, 0)
+		if err != nil {
+			return err
+		}
+		if on {
+			cfg, err := r.pc.CurrentConfig(ctx, r.vm.node, *r.row.Vmid)
+			if err == nil && cfg["lock"] != "" {
+				// It may only run for a backup.
+				locked = fmt.Errorf("VM is locked (%s)", cfg["lock"])
+				return transient("%s", locked)
+			}
 			return err
 		}
 		up, err := r.pc.Power(ctx, r.vm.node, *r.row.Vmid, pve.PowerStart)
 		if err == nil {
 			err = r.pc.WaitTask(ctx, r.vm.node, up)
 		}
+		if foundLocked(err) {
+			locked = err
+			return transient("%s", err)
+		}
 		if err != nil {
 			return err
 		}
-		on, err := r.waitPower(ctx, true, startWait)
+		on, err = r.waitPower(ctx, true, startWait)
 		if err == nil && !on {
 			err = timedOut("vm %d did not start within %s", *r.row.Vmid, startWait)
 		}
@@ -209,6 +231,16 @@ func (r *moveRun) start(ctx context.Context) (why string, err error) {
 	})
 	if err == nil {
 		return "", nil
+	}
+	if locked != nil {
+		// Something locked it after it was read. That isn't a failed try.
+		if err := r.setStatus(ctx, server.StatusOff); err != nil {
+			return "", err
+		}
+		if _, err := r.heldUp(ctx, "Proxmox has locked its VM: "+locked.Error()); err != nil {
+			return "", err
+		}
+		return "It couldn't be started: " + locked.Error(), nil
 	}
 	if !refused(err) {
 		return "", &stepError{"start", err}
@@ -247,6 +279,11 @@ func (r *moveRun) undo(ctx context.Context) error {
 	}
 	end := moveEnd{node: r.vm.node, code: actions.CodeMoveFailed, note: r.mv.Failure}
 	stuck := r.vm.lock() == "migrate"
+	if r.mv.IsoVolid != nil || r.mv.ShutdownSentAt != nil {
+		if stuck, err = r.waitLock(ctx); err != nil {
+			return err
+		}
+	}
 	if r.mv.IsoVolid != nil {
 		end.isoPending = stuck
 		if !stuck {
@@ -273,7 +310,7 @@ func (r *moveRun) undo(ctx context.Context) error {
 		}
 	}
 	if asked {
-		end.note = join(end.note, r.leftNote(ctx, stuck))
+		end.note = join(end.note, r.leftNote(ctx, r.vm.lock() == "migrate"))
 	}
 	end.status = r.powerStatus()
 	return r.settle(ctx, end)
@@ -288,12 +325,55 @@ func (r *moveRun) runAgain(ctx context.Context, stuck bool) (why string, err err
 	case !r.stoppedByMove():
 		return "", nil
 	case stuck:
-		return "It is off, and can't be started while it is locked", nil
+		return r.offLocked(), nil
 	}
 	return r.start(ctx)
 }
 
+// waitLock snoozes while a lock that Proxmox drops by itself keeps the VM from being changed or started. stuck is set for
+// one that stays: a dead migration's, or any that was there for moveLockLimit.
+func (r *moveRun) waitLock(ctx context.Context) (stuck bool, err error) {
+	switch l := r.vm.lock(); l {
+	case "":
+		return false, nil
+	case "migrate":
+		return true, nil
+	default:
+		return r.heldUp(ctx, "Proxmox has locked its VM: "+l)
+	}
+}
+
+// heldUp snoozes the move until it was held up for moveLockLimit in all, counted from a saved time.
+func (r *moveRun) heldUp(ctx context.Context, why string) (over bool, err error) {
+	if r.mv.LockWaitSince == nil {
+		if err := r.save(ctx, r.mv.Update().SetLockWaitSince(time.Now())); err != nil {
+			return false, err
+		}
+	}
+	if time.Since(*r.mv.LockWaitSince) >= moveLockLimit {
+		return true, nil
+	}
+	if err := r.setWaiting(ctx, why); err != nil {
+		return false, err
+	}
+	return false, river.JobSnooze(moveLockWait)
+}
+
+// foundLocked reports a task or request that failed because the VM is locked.
+func foundLocked(err error) bool {
+	var task *pve.TaskError
+	var pe *pve.Error
+	return (errors.As(err, &task) || errors.As(err, &pe)) && strings.Contains(err.Error(), "is locked")
+}
+
+func (r *moveRun) offLocked() string {
+	return "It is off, and can't be started while Proxmox has it locked: " + r.vm.lock()
+}
+
 func (r *moveRun) lockedNote() string {
+	if l := r.vm.lock(); l != "migrate" {
+		return fmt.Sprintf("Proxmox kept its VM locked on %s: %s. Check what holds it.", r.vm.node, l)
+	}
 	return fmt.Sprintf("Proxmox left its VM locked. Check it, then run `qm unlock %d` on %s. "+
 		"It must be fully stopped and started before its next live move.", *r.row.Vmid, r.vm.node)
 }

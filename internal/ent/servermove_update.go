@@ -154,6 +154,26 @@ func (_u *ServerMoveUpdate) ClearShutdownSentAt() *ServerMoveUpdate {
 	return _u
 }
 
+// SetLockWaitSince sets the "lock_wait_since" field.
+func (_u *ServerMoveUpdate) SetLockWaitSince(v time.Time) *ServerMoveUpdate {
+	_u.mutation.SetLockWaitSince(v)
+	return _u
+}
+
+// SetNillableLockWaitSince sets the "lock_wait_since" field if the given value is not nil.
+func (_u *ServerMoveUpdate) SetNillableLockWaitSince(v *time.Time) *ServerMoveUpdate {
+	if v != nil {
+		_u.SetLockWaitSince(*v)
+	}
+	return _u
+}
+
+// ClearLockWaitSince clears the value of the "lock_wait_since" field.
+func (_u *ServerMoveUpdate) ClearLockWaitSince() *ServerMoveUpdate {
+	_u.mutation.ClearLockWaitSince()
+	return _u
+}
+
 // SetStep sets the "step" field.
 func (_u *ServerMoveUpdate) SetStep(v int) *ServerMoveUpdate {
 	_u.mutation.ResetStep()
@@ -388,6 +408,12 @@ func (_u *ServerMoveUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 	if _u.mutation.ShutdownSentAtCleared() {
 		_spec.ClearField(servermove.FieldShutdownSentAt, field.TypeTime)
 	}
+	if value, ok := _u.mutation.LockWaitSince(); ok {
+		_spec.SetField(servermove.FieldLockWaitSince, field.TypeTime, value)
+	}
+	if _u.mutation.LockWaitSinceCleared() {
+		_spec.ClearField(servermove.FieldLockWaitSince, field.TypeTime)
+	}
 	if value, ok := _u.mutation.Step(); ok {
 		_spec.SetField(servermove.FieldStep, field.TypeInt, value)
 	}
@@ -572,6 +598,26 @@ func (_u *ServerMoveUpdateOne) SetNillableShutdownSentAt(v *time.Time) *ServerMo
 // ClearShutdownSentAt clears the value of the "shutdown_sent_at" field.
 func (_u *ServerMoveUpdateOne) ClearShutdownSentAt() *ServerMoveUpdateOne {
 	_u.mutation.ClearShutdownSentAt()
+	return _u
+}
+
+// SetLockWaitSince sets the "lock_wait_since" field.
+func (_u *ServerMoveUpdateOne) SetLockWaitSince(v time.Time) *ServerMoveUpdateOne {
+	_u.mutation.SetLockWaitSince(v)
+	return _u
+}
+
+// SetNillableLockWaitSince sets the "lock_wait_since" field if the given value is not nil.
+func (_u *ServerMoveUpdateOne) SetNillableLockWaitSince(v *time.Time) *ServerMoveUpdateOne {
+	if v != nil {
+		_u.SetLockWaitSince(*v)
+	}
+	return _u
+}
+
+// ClearLockWaitSince clears the value of the "lock_wait_since" field.
+func (_u *ServerMoveUpdateOne) ClearLockWaitSince() *ServerMoveUpdateOne {
+	_u.mutation.ClearLockWaitSince()
 	return _u
 }
 
@@ -838,6 +884,12 @@ func (_u *ServerMoveUpdateOne) sqlSave(ctx context.Context) (_node *ServerMove, 
 	}
 	if _u.mutation.ShutdownSentAtCleared() {
 		_spec.ClearField(servermove.FieldShutdownSentAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.LockWaitSince(); ok {
+		_spec.SetField(servermove.FieldLockWaitSince, field.TypeTime, value)
+	}
+	if _u.mutation.LockWaitSinceCleared() {
+		_spec.ClearField(servermove.FieldLockWaitSince, field.TypeTime)
 	}
 	if value, ok := _u.mutation.Step(); ok {
 		_spec.SetField(servermove.FieldStep, field.TypeInt, value)

@@ -213,6 +213,8 @@ type Server struct {
 	failMigrate map[int]string
 	killMigrate map[int]bool
 	dropMigrate map[int]bool
+	// refuseShutdown has the VMIDs whose next shutdown is answered with 403, and what happens just before that.
+	refuseShutdown map[int]func()
 	// migrateForm is what each VMID's last migrate request asked for.
 	migrateForm map[int]map[string]string
 	// shutdownTimeout is the timeout sent with each VMID's last shutdown or reboot.
@@ -467,6 +469,16 @@ func (s *Server) HoldConfig(vmid int, key string) {
 		v.held = map[string]bool{}
 	}
 	v.held[key] = true
+}
+
+// RefuseShutdown answers the next shutdown of vmid with 403, after calling then.
+func (s *Server) RefuseShutdown(vmid int, then func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.refuseShutdown == nil {
+		s.refuseShutdown = map[int]func(){}
+	}
+	s.refuseShutdown[vmid] = then
 }
 
 // ForgetTasks drops every task without its effects, as a node that restarted does.
@@ -2216,8 +2228,16 @@ func (s *Server) routes(mux *http.ServeMux) {
 			if e != nil {
 				return nil, e
 			}
-			if e := locked(v, id); e != nil {
+			// A start is accepted and finds the lock in its task.
+			if e := locked(v, id); e != nil && op != "start" {
 				return nil, e
+			}
+			if then := s.refuseShutdown[id]; op == "shutdown" && then != nil {
+				delete(s.refuseShutdown, id)
+				s.mu.Unlock()
+				then()
+				s.mu.Lock()
+				return nil, &apiErr{403, "Permission check failed (/vms/" + strconv.Itoa(id) + ", VM.PowerMgmt)"}
 			}
 			timeout := ""
 			if op == "shutdown" || op == "reboot" {
@@ -2228,7 +2248,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 				s.shutdownTimeout[id] = timeout
 			}
 			return s.newTask(v.node, "qm"+op, id, failPtr(failed), func() string {
-				switch {
+				switch l := v.config["lock"]; {
+				case op == "start" && l != "":
+					return "VM is locked (" + l + ")"
 				case op == "start" && v.status == "running":
 					return fmt.Sprintf("ERROR: VM %d already running", id)
 				case op != "start" && v.status != "running":

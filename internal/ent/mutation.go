@@ -34970,6 +34970,7 @@ type ServerMoveMutation struct {
 	disk_storage     *string
 	iso_volid        *string
 	shutdown_sent_at *time.Time
+	lock_wait_since  *time.Time
 	step             *int
 	addstep          *int
 	upid             *string
@@ -35613,6 +35614,55 @@ func (m *ServerMoveMutation) ResetShutdownSentAt() {
 	delete(m.clearedFields, servermove.FieldShutdownSentAt)
 }
 
+// SetLockWaitSince sets the "lock_wait_since" field.
+func (m *ServerMoveMutation) SetLockWaitSince(t time.Time) {
+	m.lock_wait_since = &t
+}
+
+// LockWaitSince returns the value of the "lock_wait_since" field in the mutation.
+func (m *ServerMoveMutation) LockWaitSince() (r time.Time, exists bool) {
+	v := m.lock_wait_since
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLockWaitSince returns the old "lock_wait_since" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldLockWaitSince(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLockWaitSince is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLockWaitSince requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLockWaitSince: %w", err)
+	}
+	return oldValue.LockWaitSince, nil
+}
+
+// ClearLockWaitSince clears the value of the "lock_wait_since" field.
+func (m *ServerMoveMutation) ClearLockWaitSince() {
+	m.lock_wait_since = nil
+	m.clearedFields[servermove.FieldLockWaitSince] = struct{}{}
+}
+
+// LockWaitSinceCleared returns if the "lock_wait_since" field was cleared in this mutation.
+func (m *ServerMoveMutation) LockWaitSinceCleared() bool {
+	_, ok := m.clearedFields[servermove.FieldLockWaitSince]
+	return ok
+}
+
+// ResetLockWaitSince resets all changes to the "lock_wait_since" field.
+func (m *ServerMoveMutation) ResetLockWaitSince() {
+	m.lock_wait_since = nil
+	delete(m.clearedFields, servermove.FieldLockWaitSince)
+}
+
 // SetStep sets the "step" field.
 func (m *ServerMoveMutation) SetStep(i int) {
 	m.step = &i
@@ -36099,7 +36149,7 @@ func (m *ServerMoveMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ServerMoveMutation) Fields() []string {
-	fields := make([]string, 0, 21)
+	fields := make([]string, 0, 22)
 	if m.server != nil {
 		fields = append(fields, servermove.FieldServerID)
 	}
@@ -36135,6 +36185,9 @@ func (m *ServerMoveMutation) Fields() []string {
 	}
 	if m.shutdown_sent_at != nil {
 		fields = append(fields, servermove.FieldShutdownSentAt)
+	}
+	if m.lock_wait_since != nil {
+		fields = append(fields, servermove.FieldLockWaitSince)
 	}
 	if m.step != nil {
 		fields = append(fields, servermove.FieldStep)
@@ -36195,6 +36248,8 @@ func (m *ServerMoveMutation) Field(name string) (ent.Value, bool) {
 		return m.IsoVolid()
 	case servermove.FieldShutdownSentAt:
 		return m.ShutdownSentAt()
+	case servermove.FieldLockWaitSince:
+		return m.LockWaitSince()
 	case servermove.FieldStep:
 		return m.Step()
 	case servermove.FieldUpid:
@@ -36246,6 +36301,8 @@ func (m *ServerMoveMutation) OldField(ctx context.Context, name string) (ent.Val
 		return m.OldIsoVolid(ctx)
 	case servermove.FieldShutdownSentAt:
 		return m.OldShutdownSentAt(ctx)
+	case servermove.FieldLockWaitSince:
+		return m.OldLockWaitSince(ctx)
 	case servermove.FieldStep:
 		return m.OldStep(ctx)
 	case servermove.FieldUpid:
@@ -36356,6 +36413,13 @@ func (m *ServerMoveMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetShutdownSentAt(v)
+		return nil
+	case servermove.FieldLockWaitSince:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLockWaitSince(v)
 		return nil
 	case servermove.FieldStep:
 		v, ok := value.(int)
@@ -36507,6 +36571,9 @@ func (m *ServerMoveMutation) ClearedFields() []string {
 	if m.FieldCleared(servermove.FieldShutdownSentAt) {
 		fields = append(fields, servermove.FieldShutdownSentAt)
 	}
+	if m.FieldCleared(servermove.FieldLockWaitSince) {
+		fields = append(fields, servermove.FieldLockWaitSince)
+	}
 	if m.FieldCleared(servermove.FieldUpid) {
 		fields = append(fields, servermove.FieldUpid)
 	}
@@ -36535,6 +36602,9 @@ func (m *ServerMoveMutation) ClearField(name string) error {
 		return nil
 	case servermove.FieldShutdownSentAt:
 		m.ClearShutdownSentAt()
+		return nil
+	case servermove.FieldLockWaitSince:
+		m.ClearLockWaitSince()
 		return nil
 	case servermove.FieldUpid:
 		m.ClearUpid()
@@ -36588,6 +36658,9 @@ func (m *ServerMoveMutation) ResetField(name string) error {
 		return nil
 	case servermove.FieldShutdownSentAt:
 		m.ResetShutdownSentAt()
+		return nil
+	case servermove.FieldLockWaitSince:
+		m.ResetLockWaitSince()
 		return nil
 	case servermove.FieldStep:
 		m.ResetStep()

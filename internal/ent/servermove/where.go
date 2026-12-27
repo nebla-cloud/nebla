@@ -110,6 +110,11 @@ func ShutdownSentAt(v time.Time) predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldEQ(FieldShutdownSentAt, v))
 }
 
+// LockWaitSince applies equality check predicate on the "lock_wait_since" field. It's identical to LockWaitSinceEQ.
+func LockWaitSince(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldEQ(FieldLockWaitSince, v))
+}
+
 // Step applies equality check predicate on the "step" field. It's identical to StepEQ.
 func Step(v int) predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldEQ(FieldStep, v))
@@ -658,6 +663,56 @@ func ShutdownSentAtIsNil() predicate.ServerMove {
 // ShutdownSentAtNotNil applies the NotNil predicate on the "shutdown_sent_at" field.
 func ShutdownSentAtNotNil() predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldNotNull(FieldShutdownSentAt))
+}
+
+// LockWaitSinceEQ applies the EQ predicate on the "lock_wait_since" field.
+func LockWaitSinceEQ(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldEQ(FieldLockWaitSince, v))
+}
+
+// LockWaitSinceNEQ applies the NEQ predicate on the "lock_wait_since" field.
+func LockWaitSinceNEQ(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldNEQ(FieldLockWaitSince, v))
+}
+
+// LockWaitSinceIn applies the In predicate on the "lock_wait_since" field.
+func LockWaitSinceIn(vs ...time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldIn(FieldLockWaitSince, vs...))
+}
+
+// LockWaitSinceNotIn applies the NotIn predicate on the "lock_wait_since" field.
+func LockWaitSinceNotIn(vs ...time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldNotIn(FieldLockWaitSince, vs...))
+}
+
+// LockWaitSinceGT applies the GT predicate on the "lock_wait_since" field.
+func LockWaitSinceGT(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldGT(FieldLockWaitSince, v))
+}
+
+// LockWaitSinceGTE applies the GTE predicate on the "lock_wait_since" field.
+func LockWaitSinceGTE(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldGTE(FieldLockWaitSince, v))
+}
+
+// LockWaitSinceLT applies the LT predicate on the "lock_wait_since" field.
+func LockWaitSinceLT(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldLT(FieldLockWaitSince, v))
+}
+
+// LockWaitSinceLTE applies the LTE predicate on the "lock_wait_since" field.
+func LockWaitSinceLTE(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldLTE(FieldLockWaitSince, v))
+}
+
+// LockWaitSinceIsNil applies the IsNil predicate on the "lock_wait_since" field.
+func LockWaitSinceIsNil() predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldIsNull(FieldLockWaitSince))
+}
+
+// LockWaitSinceNotNil applies the NotNil predicate on the "lock_wait_since" field.
+func LockWaitSinceNotNil() predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldNotNull(FieldLockWaitSince))
 }
 
 // StepEQ applies the EQ predicate on the "step" field.

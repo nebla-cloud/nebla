@@ -128,6 +128,20 @@ func (_c *ServerMoveCreate) SetNillableShutdownSentAt(v *time.Time) *ServerMoveC
 	return _c
 }
 
+// SetLockWaitSince sets the "lock_wait_since" field.
+func (_c *ServerMoveCreate) SetLockWaitSince(v time.Time) *ServerMoveCreate {
+	_c.mutation.SetLockWaitSince(v)
+	return _c
+}
+
+// SetNillableLockWaitSince sets the "lock_wait_since" field if the given value is not nil.
+func (_c *ServerMoveCreate) SetNillableLockWaitSince(v *time.Time) *ServerMoveCreate {
+	if v != nil {
+		_c.SetLockWaitSince(*v)
+	}
+	return _c
+}
+
 // SetStep sets the "step" field.
 func (_c *ServerMoveCreate) SetStep(v int) *ServerMoveCreate {
 	_c.mutation.SetStep(v)
@@ -462,6 +476,10 @@ func (_c *ServerMoveCreate) createSpec() (*ServerMove, *sqlgraph.CreateSpec) {
 		_spec.SetField(servermove.FieldShutdownSentAt, field.TypeTime, value)
 		_node.ShutdownSentAt = &value
 	}
+	if value, ok := _c.mutation.LockWaitSince(); ok {
+		_spec.SetField(servermove.FieldLockWaitSince, field.TypeTime, value)
+		_node.LockWaitSince = &value
+	}
 	if value, ok := _c.mutation.Step(); ok {
 		_spec.SetField(servermove.FieldStep, field.TypeInt, value)
 		_node.Step = value
@@ -689,6 +707,24 @@ func (u *ServerMoveUpsert) UpdateShutdownSentAt() *ServerMoveUpsert {
 // ClearShutdownSentAt clears the value of the "shutdown_sent_at" field.
 func (u *ServerMoveUpsert) ClearShutdownSentAt() *ServerMoveUpsert {
 	u.SetNull(servermove.FieldShutdownSentAt)
+	return u
+}
+
+// SetLockWaitSince sets the "lock_wait_since" field.
+func (u *ServerMoveUpsert) SetLockWaitSince(v time.Time) *ServerMoveUpsert {
+	u.Set(servermove.FieldLockWaitSince, v)
+	return u
+}
+
+// UpdateLockWaitSince sets the "lock_wait_since" field to the value that was provided on create.
+func (u *ServerMoveUpsert) UpdateLockWaitSince() *ServerMoveUpsert {
+	u.SetExcluded(servermove.FieldLockWaitSince)
+	return u
+}
+
+// ClearLockWaitSince clears the value of the "lock_wait_since" field.
+func (u *ServerMoveUpsert) ClearLockWaitSince() *ServerMoveUpsert {
+	u.SetNull(servermove.FieldLockWaitSince)
 	return u
 }
 
@@ -1001,6 +1037,27 @@ func (u *ServerMoveUpsertOne) UpdateShutdownSentAt() *ServerMoveUpsertOne {
 func (u *ServerMoveUpsertOne) ClearShutdownSentAt() *ServerMoveUpsertOne {
 	return u.Update(func(s *ServerMoveUpsert) {
 		s.ClearShutdownSentAt()
+	})
+}
+
+// SetLockWaitSince sets the "lock_wait_since" field.
+func (u *ServerMoveUpsertOne) SetLockWaitSince(v time.Time) *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.SetLockWaitSince(v)
+	})
+}
+
+// UpdateLockWaitSince sets the "lock_wait_since" field to the value that was provided on create.
+func (u *ServerMoveUpsertOne) UpdateLockWaitSince() *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.UpdateLockWaitSince()
+	})
+}
+
+// ClearLockWaitSince clears the value of the "lock_wait_since" field.
+func (u *ServerMoveUpsertOne) ClearLockWaitSince() *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.ClearLockWaitSince()
 	})
 }
 
@@ -1499,6 +1556,27 @@ func (u *ServerMoveUpsertBulk) UpdateShutdownSentAt() *ServerMoveUpsertBulk {
 func (u *ServerMoveUpsertBulk) ClearShutdownSentAt() *ServerMoveUpsertBulk {
 	return u.Update(func(s *ServerMoveUpsert) {
 		s.ClearShutdownSentAt()
+	})
+}
+
+// SetLockWaitSince sets the "lock_wait_since" field.
+func (u *ServerMoveUpsertBulk) SetLockWaitSince(v time.Time) *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.SetLockWaitSince(v)
+	})
+}
+
+// UpdateLockWaitSince sets the "lock_wait_since" field to the value that was provided on create.
+func (u *ServerMoveUpsertBulk) UpdateLockWaitSince() *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.UpdateLockWaitSince()
+	})
+}
+
+// ClearLockWaitSince clears the value of the "lock_wait_since" field.
+func (u *ServerMoveUpsertBulk) ClearLockWaitSince() *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.ClearLockWaitSince()
 	})
 }
 

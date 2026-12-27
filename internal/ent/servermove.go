@@ -44,6 +44,8 @@ type ServerMove struct {
 	IsoVolid *string `json:"iso_volid,omitempty"`
 	// ShutdownSentAt holds the value of the "shutdown_sent_at" field.
 	ShutdownSentAt *time.Time `json:"shutdown_sent_at,omitempty"`
+	// LockWaitSince holds the value of the "lock_wait_since" field.
+	LockWaitSince *time.Time `json:"lock_wait_since,omitempty"`
 	// Step holds the value of the "step" field.
 	Step int `json:"step,omitempty"`
 	// Upid holds the value of the "upid" field.
@@ -114,7 +116,7 @@ func (*ServerMove) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case servermove.FieldSource, servermove.FieldTarget, servermove.FieldMode, servermove.FieldDiskStorage, servermove.FieldIsoVolid, servermove.FieldUpid, servermove.FieldFailure, servermove.FieldNote:
 			values[i] = new(sql.NullString)
-		case servermove.FieldShutdownSentAt, servermove.FieldAskedAt, servermove.FieldCreatedAt, servermove.FieldFinishedAt:
+		case servermove.FieldShutdownSentAt, servermove.FieldLockWaitSince, servermove.FieldAskedAt, servermove.FieldCreatedAt, servermove.FieldFinishedAt:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -210,6 +212,13 @@ func (_m *ServerMove) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.ShutdownSentAt = new(time.Time)
 				*_m.ShutdownSentAt = value.Time
+			}
+		case servermove.FieldLockWaitSince:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field lock_wait_since", values[i])
+			} else if value.Valid {
+				_m.LockWaitSince = new(time.Time)
+				*_m.LockWaitSince = value.Time
 			}
 		case servermove.FieldStep:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -353,6 +362,11 @@ func (_m *ServerMove) String() string {
 	builder.WriteString(", ")
 	if v := _m.ShutdownSentAt; v != nil {
 		builder.WriteString("shutdown_sent_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.LockWaitSince; v != nil {
+		builder.WriteString("lock_wait_since=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
 	builder.WriteString(", ")

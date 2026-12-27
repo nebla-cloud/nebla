@@ -54,6 +54,9 @@ const (
 	// moveAskAgain is how long a request without an answer gets to show up as a task, counted from before it was sent.
 	moveAskAgain  = moveSendTimeout + 15*time.Second
 	moveWarnEvery = time.Minute
+	// moveLockLimit is how long other locks in Proxmox may keep a move from its last steps: three times what Nebla gives a
+	// backup of its own, as one scheduled in Proxmox may take longer.
+	moveLockLimit = 6 * time.Hour
 	moveTries     = 3
 	moveLooks     = 5
 	// waitingNote starts a note that only says what a running move waits for.
@@ -385,6 +388,7 @@ func (r *moveRun) before(ctx context.Context) error {
 func (r *moveRun) shutdown(ctx context.Context) error {
 	if r.mv.Mode == servermove.ModeRestart {
 		if r.vm.running {
+			first := r.mv.ShutdownSentAt == nil
 			// Saved first: from here on the server may go off because of Nebla, at any later moment.
 			if err := r.save(ctx, r.mv.Update().SetShutdownSentAt(time.Now())); err != nil {
 				return err
@@ -393,6 +397,15 @@ func (r *moveRun) shutdown(ctx context.Context) error {
 				return err
 			}
 			if _, err := r.pc.Shutdown(ctx, r.vm.node, *r.row.Vmid, r.o.ShutdownTimeout); err != nil {
+				if first && refused(err) {
+					// No shutdown is under way, so Nebla isn't why the server goes off later.
+					if err := r.setStatus(ctx, server.StatusRunning); err != nil {
+						return err
+					}
+					if err := r.save(ctx, r.mv.Update().ClearShutdownSentAt()); err != nil {
+						return err
+					}
+				}
 				return &stepError{"shut down", err}
 			}
 			// The state decides, not the task: a guest may ignore ACPI or take its time.
