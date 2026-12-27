@@ -93,11 +93,11 @@ func TestMoveMemory(t *testing.T) {
 	}{
 		{"running on the source", "pve1", server.StatusRunning, false, [2]int64{gb2, gb2}, [2]int64{0, gb2}},
 		{"off on the source", "pve1", server.StatusOff, false, [2]int64{gb2, gb2}, [2]int64{gb2, gb2}},
-		{"missing on the source", "pve1", server.StatusMissing, false, [2]int64{gb2, gb2}, [2]int64{0, gb2}},
+		{"missing on the source", "pve1", server.StatusMissing, false, [2]int64{gb2, gb2}, [2]int64{gb2, gb2}},
 		// The target's measured memory has it.
-		{"running on the target", "pve2", server.StatusRunning, false, [2]int64{gb2, gb2}, [2]int64{0, 0}},
-		{"off on the target", "pve2", server.StatusOff, false, [2]int64{gb2, gb2}, [2]int64{0, gb2}},
-		{"missing on the target", "pve2", server.StatusMissing, false, [2]int64{gb2, gb2}, [2]int64{0, gb2}},
+		{"running on the target", "pve2", server.StatusRunning, false, [2]int64{gb2, gb2}, [2]int64{gb2, 0}},
+		{"off on the target", "pve2", server.StatusOff, false, [2]int64{gb2, gb2}, [2]int64{gb2, gb2}},
+		{"missing on the target", "pve2", server.StatusMissing, false, [2]int64{gb2, gb2}, [2]int64{gb2, gb2}},
 		{"finished on the target", "pve2", server.StatusOff, true, [2]int64{0, gb2}, [2]int64{0, gb2}},
 		{"finished on the source", "pve1", server.StatusRunning, true, [2]int64{gb2, 0}, [2]int64{0, 0}},
 	} {

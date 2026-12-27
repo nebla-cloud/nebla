@@ -736,8 +736,10 @@ func lockNodes(ctx context.Context, tx *ent.Client, locationID int64, disks disk
 		}
 	}
 	for _, m := range moves {
-		if on[m.ServerID] != m.Target {
-			reserved[m.Target] += int64(m.MemoryMB) << 20
+		for _, n := range []string{m.Source, m.Target} {
+			if on[m.ServerID] != n {
+				reserved[n] += int64(m.MemoryMB) << 20
+			}
 		}
 	}
 	promised, err := PromisedMemory(ctx, tx, locationID)
