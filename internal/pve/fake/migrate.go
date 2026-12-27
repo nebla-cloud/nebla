@@ -113,6 +113,19 @@ func (s *Server) localDisks(v *vm) []migrateDisk {
 	return out
 }
 
+var resourceKey = regexp.MustCompile(`^(usb|hostpci|serial|parallel)\d+$`)
+
+// localResources lists the config keys Proxmox takes for hardware of the node.
+func localResources(cfg map[string]string) []string {
+	out := []string{}
+	for _, k := range slices.Sorted(maps.Keys(cfg)) {
+		if k == "ivshmem" || resourceKey.MatchString(k) && cfg[k] != "socket" && !strings.HasPrefix(cfg[k], "spice") {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // optSize reads size=<n>[KMGT] from a disk's options.
 func optSize(opts string) int64 {
 	for _, p := range strings.Split(opts, ",") {
@@ -264,7 +277,7 @@ func (s *Server) routesMigrate(mux *http.ServeMux, form func(*http.Request) map[
 			allowedNodes = append(allowedNodes, want)
 		}
 		return map[string]any{"running": running, "allowed_nodes": allowedNodes, "not_allowed_nodes": map[string]any{want: why},
-			"local_disks": disks, "local_resources": []string{}, "mapped-resources": []string{}}, nil
+			"local_disks": disks, "local_resources": localResources(v.config), "mapped-resources": []string{}}, nil
 	})
 	s.handle(mux, "POST /nodes/{node}/qemu/{vmid}/migrate", true, func(r *http.Request, failed bool) (any, *apiErr) {
 		f := form(r)

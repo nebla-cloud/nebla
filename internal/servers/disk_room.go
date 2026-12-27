@@ -82,8 +82,8 @@ type diskRoom struct {
 	lastMoveID int64
 }
 
-// readDisks asks every enabled, online node of loc about its disk storage.
-func (s *Service) readDisks(ctx context.Context, loc catalog.Location) (diskRoom, error) {
+// startDiskRoom notes what is being built or moved; call it before asking the nodes about their storages.
+func (s *Service) startDiskRoom(ctx context.Context, loc catalog.Location) (diskRoom, error) {
 	out := diskRoom{storage: map[string]string{}, read: map[string]nodeDisk{}}
 	for _, n := range loc.Nodes {
 		out.storage[n.Name] = n.DiskStorage(loc)
@@ -102,6 +102,25 @@ func (s *Service) readDisks(ctx context.Context, loc catalog.Location) (diskRoom
 	if out.moving, err = s.o.Ent.ServerMove.Query().Where(servermove.LocationID(loc.ID), servermove.FinishedAtIsNil()).IDs(ctx); err != nil {
 		return out, err
 	}
+	return out, nil
+}
+
+// add records node's disk storage from its storage list; false when the list doesn't say how much room it has.
+func (r *diskRoom) add(node string, list []pve.Storage) bool {
+	i := slices.IndexFunc(list, func(st pve.Storage) bool { return st.ID == r.storage[node] && st.Active && st.Total > 0 })
+	if i < 0 {
+		return false
+	}
+	r.read[node] = nodeDisk{Shared: list[i].Shared, Avail: list[i].Avail}
+	return true
+}
+
+// readDisks asks every enabled, online node of loc about its disk storage.
+func (s *Service) readDisks(ctx context.Context, loc catalog.Location) (diskRoom, error) {
+	out, err := s.startDiskRoom(ctx, loc)
+	if err != nil {
+		return out, err
+	}
 	pc, err := s.o.Catalog.ProxmoxFor(ctx, loc.ID)
 	if err != nil {
 		s.o.Logger.WarnContext(ctx, "placement: disk space not checked", "location_id", loc.ID, "err", err)
@@ -116,16 +135,12 @@ func (s *Service) readDisks(ctx context.Context, loc catalog.Location) (diskRoom
 			continue
 		}
 		wg.Go(func() {
-			want := out.storage[n.Name]
 			list, err := pc.Storages(ctx, n.Name)
-			i := slices.IndexFunc(list, func(st pve.Storage) bool { return st.ID == want && st.Active && st.Total > 0 })
-			if err != nil || i < 0 {
-				s.o.Logger.WarnContext(ctx, "placement: disk space not checked", "location_id", loc.ID, "node", n.Name, "storage", want, "err", err)
-				return
-			}
 			mu.Lock()
 			defer mu.Unlock()
-			out.read[n.Name] = nodeDisk{Shared: list[i].Shared, Avail: list[i].Avail}
+			if err != nil || !out.add(n.Name, list) {
+				s.o.Logger.WarnContext(ctx, "placement: disk space not checked", "location_id", loc.ID, "node", n.Name, "storage", out.storage[n.Name], "err", err)
+			}
 		})
 	}
 	wg.Wait()

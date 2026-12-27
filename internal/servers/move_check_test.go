@@ -1,0 +1,436 @@
+// Copyright (C) 2026 The Nebla contributors
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+package servers_test
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"strconv"
+	"testing"
+
+	"github.com/nebla-cloud/nebla/internal/ent"
+	"github.com/nebla-cloud/nebla/internal/ent/action"
+	"github.com/nebla-cloud/nebla/internal/ent/backup"
+	"github.com/nebla-cloud/nebla/internal/ent/node"
+	"github.com/nebla-cloud/nebla/internal/ent/server"
+	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
+	"github.com/nebla-cloud/nebla/internal/ent/volume"
+	"github.com/nebla-cloud/nebla/internal/firewalls"
+	"github.com/nebla-cloud/nebla/internal/pve"
+	"github.com/nebla-cloud/nebla/internal/servers"
+	"github.com/nebla-cloud/nebla/internal/testutil"
+	"github.com/stretchr/testify/require"
+)
+
+// moveEnv has server web running on pve1 with a 20 GB node-local disk and a node-local seed ISO, and pve2 with room for it.
+type moveEnv struct {
+	*testutil.ServerEnv
+	id   int64
+	vmid int
+}
+
+func newMoveEnv(t *testing.T) *moveEnv {
+	t.Helper()
+	e := newEnv(t)
+	localDisks(t, e, 100, 100)
+	s := e.RunningServer("web")
+	m := &moveEnv{ServerEnv: e, id: s.ServerID, vmid: 100 + int(s.ServerID)}
+	iso := "local:iso/nb-srv-" + sid(m.id) + "-1.iso"
+	m.server(func(u *ent.ServerUpdateOne) { u.SetCreateStep(servers.StepDone).SetIsoVolid(iso) })
+	m.vm("scsi0", "local-lvm:vm-"+strconv.Itoa(m.vmid)+"-disk-0,size=20G")
+	m.vm("ide2", iso+",media=cdrom")
+	m.vm("net0", "virtio=BC:24:11:00:00:01,bridge=vmbr0,firewall=1")
+	m.vm("serial0", "socket")
+	m.vm("cpu", "x86-64-v2-AES")
+	return m
+}
+
+func (m *moveEnv) vm(key, value string) { m.App.PVE.SetVMConfig(m.vmid, key, value) }
+
+func (m *moveEnv) server(f func(*ent.ServerUpdateOne)) {
+	u := m.App.Ent.Server.UpdateOneID(m.id)
+	f(u)
+	u.ExecX(context.Background())
+}
+
+func (m *moveEnv) node(name string, f func(*ent.NodeUpdate)) {
+	u := m.App.Ent.Node.Update().Where(node.Name(name))
+	f(u)
+	u.ExecX(context.Background())
+}
+
+func (m *moveEnv) off() {
+	m.App.PVE.SetVMStatus(m.vmid, "stopped")
+	m.server(func(u *ent.ServerUpdateOne) { u.SetStatus(server.StatusOff) })
+}
+
+// sharedDisk puts the boot disk on ceph.
+func (m *moveEnv) sharedDisk() { m.vm("scsi0", "ceph:vm-"+strconv.Itoa(m.vmid)+"-disk-0,size=20G") }
+
+// addPVE3 adds a third node, with less free memory than pve2.
+func (m *moveEnv) addPVE3() {
+	m.App.PVE.AddNode("pve3", 16, 65536)
+	m.App.PVE.AddStorage("pve3", "local", []string{"iso"}, false)
+	m.App.PVE.AddStorage("pve3", "local-lvm", []string{"images"}, false)
+	m.App.PVE.AddStorage("pve3", "ceph", []string{"images"}, true)
+	m.App.Ent.Node.Create().SetLocationID(m.Location).SetName("pve3").SetStatus("online").SetEnabled(true).SetMaxcpu(16).
+		SetMaxmem(64 << 30).SetMem(8 << 30).ExecX(context.Background())
+}
+
+func (m *moveEnv) firewall(t *testing.T) {
+	t.Helper()
+	fw := fwService(m.ServerEnv)
+	f, _, err := fw.Create(context.Background(), m.Project, firewalls.CreateInput{Name: "fw", Rules: []firewalls.RuleInput{tcpIn("22")}})
+	require.NoError(t, err)
+	_, err = fw.ApplyTo(context.Background(), m.Project, f.ID, []firewalls.ResourceInput{{Type: "server", ServerID: &m.id}})
+	require.NoError(t, err)
+}
+
+func (m *moveEnv) check(t *testing.T) servers.MoveCheck {
+	t.Helper()
+	got, err := serverService(m.ServerEnv).CheckMove(context.Background(), m.id)
+	require.NoError(t, err)
+	return got
+}
+
+func (m *moveEnv) blocked(t *testing.T, reason string) {
+	t.Helper()
+	require.Equal(t, servers.MoveCheck{How: servers.MoveBlocked, Reason: reason}, m.check(t))
+}
+
+var liveTarget = servers.MoveTarget{Name: "pve2", OK: true, How: servers.MoveLive}
+
+func TestCheckMoveLive(t *testing.T) {
+	m := newMoveEnv(t)
+	require.Equal(t, servers.MoveCheck{How: servers.MoveLive, Pause: "seconds", Node: "pve2", Targets: []servers.MoveTarget{liveTarget}}, m.check(t))
+
+	m.sharedDisk()
+	require.Equal(t, servers.MoveCheck{How: servers.MoveLive, Pause: "short", Node: "pve2", Targets: []servers.MoveTarget{liveTarget}}, m.check(t))
+	require.False(t, slices.ContainsFunc(m.App.PVE.Calls(), func(c string) bool {
+		return c == "POST /nodes/pve1/qemu/"+strconv.Itoa(m.vmid)+"/migrate"
+	}), "a check moves nothing")
+
+	_, err := serverService(m.ServerEnv).CheckMove(context.Background(), m.id+1000)
+	requireAPI(t, err, http.StatusNotFound, "not_found")
+}
+
+func TestCheckMoveTrustsProxmoxOnPower(t *testing.T) {
+	m := newMoveEnv(t)
+	m.App.PVE.SetVMStatus(m.vmid, "stopped")
+	got := m.check(t)
+	require.Equal(t, servers.MoveOff, got.How)
+	require.Empty(t, got.Pause)
+	require.Equal(t, []servers.MoveTarget{{Name: "pve2", OK: true, How: servers.MoveOff}}, got.Targets)
+
+	m.App.PVE.SetVMStatus(m.vmid, "running")
+	m.server(func(u *ent.ServerUpdateOne) { u.SetStatus(server.StatusOff) })
+	require.Equal(t, servers.MoveLive, m.check(t).How)
+}
+
+func TestCheckMoveBlocked(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name, reason string
+		set          func(m *moveEnv)
+	}{
+		{"no permission", "The location's token needs VM.Migrate", func(m *moveEnv) {
+			m.App.Ent.Location.UpdateOneID(m.Location).SetMoveOk(false).ExecX(ctx)
+		}},
+		{"no permission on this VM", "The location's token needs VM.Migrate", func(m *moveEnv) {
+			m.App.PVE.SetPermissions("/vms/"+strconv.Itoa(m.vmid), map[string]int{"VM.Audit": 1})
+		}},
+		{"busy", "Another action is running", func(m *moveEnv) {
+			m.App.Ent.Action.Update().Where(servers.ActionsOf(m.Project, m.id)).SetStatus(action.StatusRunning).ExecX(ctx)
+		}},
+		{"missing", "Its VM is missing", func(m *moveEnv) { m.server(func(u *ent.ServerUpdateOne) { u.SetStatus(server.StatusMissing) }) }},
+		{"gone from Proxmox", "Its VM is missing", func(m *moveEnv) { m.App.PVE.DeleteVM(m.vmid) }},
+		{"another VM at its VMID", "Its VM is missing", func(m *moveEnv) { m.vm("tags", "someone-else") }},
+		{"never built", "It was never finished", func(m *moveEnv) {
+			m.server(func(u *ent.ServerUpdateOne) { u.ClearVmid().SetStatus(server.StatusError) })
+		}},
+		{"half built", "It was never finished", func(m *moveEnv) {
+			m.server(func(u *ent.ServerUpdateOne) { u.SetCreateStep(1).SetStatus(server.StatusError) })
+		}},
+		{"half rebuilt", "It was never finished", func(m *moveEnv) {
+			m.server(func(u *ent.ServerUpdateOne) { u.SetRebuildStep(1).SetStatus(server.StatusError) })
+		}},
+		{"rescue", "It is in rescue mode", func(m *moveEnv) { m.server(func(u *ent.ServerUpdateOne) { u.SetRescueState("active") }) }},
+		{"rescue recovery", "It is in rescue mode", func(m *moveEnv) { m.server(func(u *ent.ServerUpdateOne) { u.SetRescueState("recovery_required") }) }},
+		{"its node is off", "pve1 is not online", func(m *moveEnv) {
+			m.App.PVE.SetNodeOffline("pve1", true)
+			m.node("pve1", func(u *ent.NodeUpdate) { u.SetStatus("offline") })
+		}},
+		{"Proxmox can't reach its node", "pve1 is not online", func(m *moveEnv) { m.App.PVE.SetVMStatus(m.vmid, "unknown") }},
+		{"HA", "Proxmox HA manages it", func(m *moveEnv) { m.App.PVE.SetHAManaged(m.vmid, true) }},
+		{"locked", "Proxmox has locked its VM: migrate", func(m *moveEnv) { m.vm("lock", "migrate") }},
+		{"hostpci", "It uses a device of this node: hostpci0", func(m *moveEnv) { m.vm("hostpci0", "0000:01:00.0") }},
+		{"mapped hostpci", "It uses a device of this node: hostpci1", func(m *moveEnv) { m.vm("hostpci1", "mapping=gpu") }},
+		{"usb", "It uses a device of this node: usb0", func(m *moveEnv) { m.vm("usb0", "host=1234:5678") }},
+		{"usb without the key", "It uses a device of this node: usb0", func(m *moveEnv) { m.vm("usb0", "1234:5678,usb3=1") }},
+		{"serial port", "It uses a device of this node: serial1", func(m *moveEnv) { m.vm("serial1", "/dev/ttyS0") }},
+		{"parallel port", "It uses a device of this node: parallel0", func(m *moveEnv) { m.vm("parallel0", "/dev/parport0") }},
+		{"named by Proxmox only", "It uses a device of this node: ivshmem", func(m *moveEnv) { m.vm("ivshmem", "size=32") }},
+		{"physical CD drive", "It uses a device of this node: ide0", func(m *moveEnv) { m.vm("ide0", "cdrom,media=cdrom") }},
+		{"unknown disk", "It has a disk Nebla doesn't manage: scsi1", func(m *moveEnv) { m.vm("scsi1", "local-lvm:vm-1-disk-7,size=1G") }},
+		{"unused disk", "It has a disk Nebla doesn't manage: unused0", func(m *moveEnv) { m.vm("unused0", "local-lvm:vm-1-disk-7") }},
+		{"physical disk", "It has a disk Nebla doesn't manage: scsi1", func(m *moveEnv) { m.vm("scsi1", "/dev/sdb,size=1G") }},
+		{"someone's ISO", "It has a disk Nebla doesn't manage: ide0", func(m *moveEnv) { m.vm("ide0", "local:iso/tools.iso,media=cdrom") }},
+		{"volume on this node", "It has a volume on this node's own storage: data", func(m *moveEnv) {
+			v := m.App.Ent.Volume.Create().SetProjectID(m.Project).SetLocationID(m.Location).SetName("data").SetLabels(map[string]string{}).
+				SetSizeGB(1).SetStorage("local-lvm").SetNode("pve1").SetVolid("local-lvm:vm-1-disk-7").SetServerID(m.id).SetDevice("virtio1").
+				SetStatus(volume.StatusAttached).SaveX(ctx)
+			m.vm("virtio1", v.Volid)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newMoveEnv(t)
+			tc.set(m)
+			m.blocked(t, tc.reason)
+		})
+	}
+}
+
+func TestCheckMoveProxmoxSnapshot(t *testing.T) {
+	m := newMoveEnv(t)
+	ctx := context.Background()
+	tags := servers.TagNebla + ";" + servers.ServerTag(m.id)
+	replace := func(cfg map[string]string) {
+		cfg["tags"] = tags
+		m.App.PVE.AddForeignGuest(pve.GuestRef{VMID: m.vmid, Node: "pve1", Kind: "qemu"}, cfg, map[string]map[string]string{"before": {}})
+	}
+	const why = "It has a Proxmox snapshot and a local disk"
+	replace(map[string]string{"scsi0": "local-lvm:vm-1-disk-0,size=20G"})
+	m.blocked(t, why)
+	// The snapshot keeps the ISO even when the drive is emptied.
+	replace(map[string]string{"scsi0": "ceph:vm-1-disk-0,size=20G", "ide2": *m.App.Ent.Server.GetX(ctx, m.id).IsoVolid + ",media=cdrom"})
+	m.blocked(t, why)
+	replace(map[string]string{"scsi0": "ceph:vm-1-disk-0,size=20G"})
+	require.Equal(t, servers.MoveOff, m.check(t).How)
+}
+
+func TestCheckMoveHarmlessHardware(t *testing.T) {
+	m := newMoveEnv(t)
+	attachVol(t, m.ServerEnv, m.id, m.vmid, "data", "virtio1", 1)
+	m.vm("usb0", "spice")
+	m.vm("ide0", "none,media=cdrom")
+	m.vm("scsi1", "ceph:vm-1-disk-7,size=1G")
+	require.Equal(t, []servers.MoveTarget{liveTarget}, m.check(t).Targets)
+}
+
+func TestCheckMoveTargets(t *testing.T) {
+	ctx := context.Background()
+	const noRoom = "No node has room"
+	for _, tc := range []struct {
+		name   string
+		set    func(t *testing.T, m *moveEnv)
+		target servers.MoveTarget
+		reason string
+	}{
+		{"offline", func(_ *testing.T, m *moveEnv) { m.node("pve2", func(u *ent.NodeUpdate) { u.SetStatus("offline") }) },
+			servers.MoveTarget{Reason: "not online"}, noRoom},
+		{"memory", func(_ *testing.T, m *moveEnv) { m.node("pve2", func(u *ent.NodeUpdate) { u.SetMem(63 << 30) }) },
+			servers.MoveTarget{Reason: "not enough memory"}, noRoom},
+		{"disk", func(t *testing.T, m *moveEnv) { localDisks(t, m.ServerEnv, 100, 19) },
+			servers.MoveTarget{Reason: "not enough disk"}, noRoom},
+		{"disk that outgrew its plan", func(t *testing.T, m *moveEnv) {
+			localDisks(t, m.ServerEnv, 100, 25)
+			m.vm("scsi0", "local-lvm:vm-1-disk-0,size=30G")
+		}, servers.MoveTarget{Reason: "not enough disk"}, noRoom},
+		{"disabled", func(_ *testing.T, m *moveEnv) { m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(false) }) },
+			servers.MoveTarget{NeedsOverride: true, How: servers.MoveLive, Reason: "switched off for new servers"}, noRoom},
+		{"memory limit", func(_ *testing.T, m *moveEnv) { m.node("pve2", func(u *ent.NodeUpdate) { u.SetMemoryLimitPercent(1) }) },
+			servers.MoveTarget{NeedsOverride: true, How: servers.MoveLive, Reason: "over its memory limit"}, noRoom},
+		{"disabled and full", func(_ *testing.T, m *moveEnv) {
+			m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(false).SetMem(63 << 30) })
+		}, servers.MoveTarget{Reason: "not enough memory"}, noRoom},
+		{"disabled and without disk", func(t *testing.T, m *moveEnv) {
+			localDisks(t, m.ServerEnv, 100, 19)
+			m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(false) })
+		}, servers.MoveTarget{Reason: "not enough disk"}, noRoom},
+		{"placement group", func(t *testing.T, m *moveEnv) {
+			newGroup(t, m.ServerEnv, "web")
+			for _, id := range []int64{m.id, onNode(t, m.ServerEnv, "b", "pve2")} {
+				_, err := setGroup(m.ServerEnv, id, "web")
+				require.NoError(t, err)
+			}
+		}, servers.MoveTarget{Reason: "placement group"}, "Every node with room already has a server from its placement group"},
+		{"bridge", func(_ *testing.T, m *moveEnv) { m.App.PVE.SetBridges("pve2", "vmbr1") },
+			servers.MoveTarget{Reason: "no bridge vmbr0"}, "no bridge vmbr0"},
+		{"private network", func(_ *testing.T, m *moveEnv) { m.vm("net1", "virtio=BC:24:11:00:00:02,bridge=nb0001") },
+			servers.MoveTarget{Reason: "no bridge nb0001"}, "no bridge nb0001"},
+		{"disk storage", func(_ *testing.T, m *moveEnv) { m.App.PVE.RemoveStorage("pve2", "local-lvm") },
+			servers.MoveTarget{Reason: "no storage local-lvm"}, "no storage local-lvm"},
+		{"disk storage of its own", func(_ *testing.T, m *moveEnv) {
+			m.node("pve2", func(u *ent.NodeUpdate) { u.SetDiskStorageOverride("fast") })
+		}, servers.MoveTarget{Reason: "no storage fast"}, "no storage fast"},
+		{"shared boot disk", func(_ *testing.T, m *moveEnv) {
+			m.sharedDisk()
+			m.App.PVE.SetStorageInactive("pve2", "ceph")
+		}, servers.MoveTarget{Reason: "no storage ceph"}, "no storage ceph"},
+		{"shared ISO", func(_ *testing.T, m *moveEnv) {
+			m.App.PVE.AddStorage("pve1", "nfs", []string{"iso"}, true)
+			m.server(func(u *ent.ServerUpdateOne) { u.SetIsoVolid("nfs:iso/a.iso") })
+			m.vm("ide2", "nfs:iso/a.iso,media=cdrom")
+		}, servers.MoveTarget{Reason: "no storage nfs"}, "no storage nfs"},
+		{"storages unreadable", func(_ *testing.T, m *moveEnv) { m.App.PVE.FailNext("GET /nodes/pve2/storage", 500) },
+			servers.MoveTarget{Reason: "couldn't be checked"}, "couldn't be checked"},
+		{"bridges unreadable", func(_ *testing.T, m *moveEnv) { m.App.PVE.FailNext("GET /nodes/pve2/network", 500) },
+			servers.MoveTarget{Reason: "couldn't be checked"}, "couldn't be checked"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newMoveEnv(t)
+			tc.set(t, m)
+			tc.target.Name = "pve2"
+			if tc.target.How == "" {
+				tc.target.How = servers.MoveBlocked
+			}
+			require.Equal(t, servers.MoveCheck{How: servers.MoveBlocked, Reason: tc.reason, Targets: []servers.MoveTarget{tc.target}}, m.check(t))
+		})
+	}
+
+	t.Run("a shared boot disk needs no room", func(t *testing.T) {
+		m := newMoveEnv(t)
+		// The server being built there takes the free space below zero.
+		b := onNode(t, m.ServerEnv, "b", "pve2")
+		localDisks(t, m.ServerEnv, 5, 5)
+		m.App.Ent.Server.UpdateOneID(b).SetStatus(server.StatusInitializing).ExecX(ctx)
+		m.sharedDisk()
+		require.Equal(t, []servers.MoveTarget{liveTarget}, m.check(t).Targets)
+	})
+	t.Run("only one node", func(t *testing.T) {
+		m := newMoveEnv(t)
+		m.App.Ent.Node.Delete().Where(node.Name("pve2")).ExecX(ctx)
+		m.blocked(t, noRoom)
+	})
+	t.Run("different reasons", func(t *testing.T) {
+		m := newMoveEnv(t)
+		m.addPVE3()
+		m.App.PVE.SetBridges("pve2", "vmbr1")
+		m.App.PVE.RemoveStorage("pve3", "local-lvm")
+		require.Equal(t, "pve2: no bridge vmbr0; pve3: no storage local-lvm", m.check(t).Reason)
+		m.node("pve3", func(u *ent.NodeUpdate) { u.SetMem(63 << 30) })
+		require.Equal(t, noRoom, m.check(t).Reason)
+	})
+}
+
+func TestCheckMoveOtherCPU(t *testing.T) {
+	old := pve.CPU{Vendor: "AuthenticAMD", Model: "old", Flags: []string{"fpu"}}
+	restart := func(name, why string) servers.MoveTarget {
+		return servers.MoveTarget{Name: name, OK: true, How: servers.MoveRestart, Reason: why}
+	}
+	m := newMoveEnv(t)
+	m.addPVE3()
+	m.vm("cpu", "host")
+	m.firewall(t)
+	require.Equal(t, "pve2", m.check(t).Node, "it has the most free memory")
+
+	m.App.PVE.SetCPU("pve2", old)
+	got := m.check(t)
+	require.Equal(t, []servers.MoveTarget{restart("pve2", "different CPU model"), {Name: "pve3", OK: true, How: servers.MoveLive}}, got.Targets)
+	require.Equal(t, "pve3", got.Node, "a live move beats more room")
+	require.Equal(t, servers.MoveLive, got.How)
+	require.Empty(t, got.Reason)
+	require.True(t, got.Firewall)
+
+	m.App.PVE.SetCPU("pve3", old)
+	got = m.check(t)
+	require.Equal(t, servers.MoveRestart, got.How)
+	require.Equal(t, "different CPU model", got.Reason)
+	require.Equal(t, "pve2", got.Node)
+	require.Empty(t, got.Pause)
+	require.False(t, got.Firewall, "it restarts anyway")
+
+	m.vm("cpu", "x86-64-v2-AES")
+	require.Contains(t, m.check(t).Reason, "the CPU has no cx16")
+	m.off()
+	require.Equal(t, servers.MoveOff, m.check(t).How)
+}
+
+func TestCheckMoveUnreadableCPU(t *testing.T) {
+	m := newMoveEnv(t)
+	for _, n := range []string{"pve1", "pve2"} {
+		m.App.PVE.FailNext("GET /nodes/"+n+"/status", 500)
+		got := m.check(t)
+		require.Equal(t, servers.MoveRestart, got.How)
+		require.Equal(t, "the CPU of "+n+" couldn't be read", got.Reason)
+	}
+	require.Equal(t, servers.MoveLive, m.check(t).How)
+}
+
+func TestCheckMovePicksByStrategy(t *testing.T) {
+	m := newMoveEnv(t)
+	m.addPVE3()
+	require.Equal(t, "pve2", m.check(t).Node)
+	m.App.Ent.Location.UpdateOneID(m.Location).SetPlacementStrategy(servers.StrategyFill).ExecX(context.Background())
+	require.Equal(t, "pve3", m.check(t).Node)
+}
+
+func TestCheckMoveFirewall(t *testing.T) {
+	m := newMoveEnv(t)
+	require.False(t, m.check(t).Firewall)
+	m.firewall(t)
+	got := m.check(t)
+	require.Equal(t, servers.MoveLive, got.How, "a firewall apply doesn't block")
+	require.True(t, got.Firewall)
+	m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(false) })
+	require.True(t, m.check(t).Firewall, "the admin can still pick pve2")
+	m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(true) })
+	m.off()
+	got = m.check(t)
+	require.Equal(t, servers.MoveOff, got.How)
+	require.False(t, got.Firewall)
+}
+
+func TestCheckMoveNotes(t *testing.T) {
+	ctx := context.Background()
+	m := newMoveEnv(t)
+	m.App.PVE.AddStorage("pve1", "dump", []string{"backup"}, false)
+	m.App.PVE.AddStorage("pve1", "pbs", []string{"backup"}, true)
+	snap := func(name, node string, st snapshot.Status) {
+		m.App.Ent.Snapshot.Create().SetProjectID(m.Project).SetLocationID(m.Location).SetName(name).SetLabels(map[string]string{}).
+			SetServerID(m.id).SetSizeGB(1).SetNode(node).SetStatus(st).ExecX(ctx)
+	}
+	back := func(storage string) {
+		m.App.Ent.Backup.Create().SetProjectID(m.Project).SetServerID(m.id).SetLocationID(m.Location).SetStorage(storage).SetNode("pve1").
+			SetKind(backup.KindManual).SetStatus(backup.StatusAvailable).SetInstanceGeneration(1).ExecX(ctx)
+	}
+	snap("shared", "", snapshot.StatusAvailable)
+	snap("failed", "pve1", snapshot.StatusError)
+	back("pbs")
+	require.Empty(t, m.check(t).Notes)
+	snap("one", "pve1", snapshot.StatusAvailable)
+	back("dump")
+	require.Equal(t, []string{
+		"Its snapshot stays on pve1. It can't be restored to it while it is on another node.",
+		"Its backup stays on pve1. It can't be restored to it while it is on another node.",
+	}, m.check(t).Notes)
+	snap("two", "pve1", snapshot.StatusAvailable)
+	back("dump")
+	m.App.Ent.ImageTemplate.Update().SetNode("pve1").ExecX(ctx)
+	require.Equal(t, []string{
+		"Its 2 snapshots stay on pve1. They can't be restored to it while it is on another node.",
+		"Its 2 backups stay on pve1. They can't be restored to it while it is on another node.",
+		"Its image has no template on pve2, so it can't be rebuilt there.",
+	}, m.check(t).Notes)
+}
+
+func TestCheckMoveUnreadableServer(t *testing.T) {
+	m := newMoveEnv(t)
+	m.App.PVE.FailNext("GET /nodes/pve1/storage", 500)
+	_, err := serverService(m.ServerEnv).CheckMove(context.Background(), m.id)
+	require.ErrorContains(t, err, "pve1")
+}
