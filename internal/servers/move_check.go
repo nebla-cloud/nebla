@@ -56,8 +56,10 @@ const (
 // MoveCheck is how one server can move, on Nebla's own choice of target.
 type MoveCheck struct {
 	How MoveHow
-	// Reason is why it restarts or is blocked; for admins only.
+	// Reason is why it is blocked, or why Nebla chooses no node; for admins only.
 	Reason string
+	// RestartReason is why it has to restart; "" unless How is restart. For admins only.
+	RestartReason string
 	// Firewall is set when a live move is possible and a firewall blocks something, so the admin has to choose.
 	Firewall bool
 	// Pause is "short" with a shared disk and "seconds" with a local one; "" unless live.
@@ -76,8 +78,11 @@ type MoveTarget struct {
 	// NeedsOverride is set when only an admin's own pick may use the node.
 	NeedsOverride bool
 	// How is blocked when the node can't be used at all.
-	How    MoveHow
+	How MoveHow
+	// Reason is why the node can't be used or needs override.
 	Reason string
+	// RestartReason is as MoveCheck's, for a move to this node.
+	RestartReason string
 	// Pause and Notes are as MoveCheck's, for a move to this node.
 	Pause string
 	Notes []string
@@ -437,11 +442,10 @@ func (site *moveSite) target(vm *moveVM, n NodeLoad, req PlaceRequest) (out Move
 		out.Reason = wording(why)
 		return out
 	}
-	restart := ""
 	out.How = MoveOff
 	if vm.running {
 		out.How = MoveLive
-		if restart = site.noLive(vm, n.Name); restart != "" {
+		if out.RestartReason = site.noLive(vm, n.Name); out.RestartReason != "" {
 			out.How = MoveRestart
 		}
 	}
@@ -449,7 +453,7 @@ func (site *moveSite) target(vm *moveVM, n NodeLoad, req PlaceRequest) (out Move
 		out.NeedsOverride, out.Reason = true, wording(why)
 		return out
 	}
-	out.OK, out.Reason = true, restart
+	out.OK = true
 	return out
 }
 
@@ -674,7 +678,7 @@ func (s *Service) checkMove(ctx context.Context, tx *ent.Client, site *moveSite,
 			return MoveCheck{}, err
 		}
 		pick := out.Targets[slices.IndexFunc(out.Targets, func(t MoveTarget) bool { return t.Name == place.Node })]
-		out.Node, out.How, out.Reason, out.Pause = pick.Name, pick.How, pick.Reason, pick.Pause
+		out.Node, out.How, out.RestartReason, out.Pause = pick.Name, pick.How, pick.RestartReason, pick.Pause
 	}
 	notes, err := moveNotes(ctx, tx, site, row)
 	if err != nil {

@@ -3943,8 +3943,10 @@ export interface components {
         /** @description How a server can move, on the node Nebla itself would choose. how is blocked and node empty when Nebla chooses none. The server may still be movable then: a target with needs_override can be named in a move with override. */
         MoveCheck: {
             how: components["schemas"]["MoveHow"];
-            /** @description Why it has to restart, or why Nebla chooses no node; empty otherwise */
+            /** @description Why it can't move or why Nebla chooses no node; empty otherwise */
             reason: string;
+            /** @description Why it has to restart to move to node; empty unless how is restart */
+            restart_reason: string;
             /** @description The server can move while running and has a firewall, which can be a few seconds late on the new node. The admin has to choose live or restart */
             firewall: boolean;
             /**
@@ -3966,8 +3968,10 @@ export interface components {
             /** @description Nebla won't choose this node, but an admin may with override */
             needs_override: boolean;
             how: components["schemas"]["MoveHow"];
-            /** @description Why the node can't be used, needs override or means a restart; empty otherwise */
+            /** @description Why the node can't be used or needs override; empty otherwise */
             reason: string;
+            /** @description Why moving there means a restart, also on a node that needs override; empty unless how is restart */
+            restart_reason: string;
             /**
              * @description As the check's pause, for a move to this node
              * @enum {string}

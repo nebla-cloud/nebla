@@ -50,10 +50,10 @@ func apiNodeServer(s servers.NodeServer) apigen.AdminNodeServer {
 }
 
 func apiMoveCheck(c servers.MoveCheck) apigen.MoveCheck {
-	out := apigen.MoveCheck{How: apigen.MoveHow(c.How), Reason: c.Reason, Firewall: c.Firewall, Pause: apigen.MoveCheckPause(c.Pause),
+	out := apigen.MoveCheck{How: apigen.MoveHow(c.How), Reason: c.Reason, RestartReason: c.RestartReason, Firewall: c.Firewall, Pause: apigen.MoveCheckPause(c.Pause),
 		Node: c.Node, Targets: make([]apigen.MoveTarget, len(c.Targets)), Notes: append([]string{}, c.Notes...)}
 	for i, t := range c.Targets {
-		out.Targets[i] = apigen.MoveTarget{Name: t.Name, Ok: t.OK, NeedsOverride: t.NeedsOverride, How: apigen.MoveHow(t.How), Reason: t.Reason,
+		out.Targets[i] = apigen.MoveTarget{Name: t.Name, Ok: t.OK, NeedsOverride: t.NeedsOverride, How: apigen.MoveHow(t.How), Reason: t.Reason, RestartReason: t.RestartReason,
 			Pause: apigen.MoveTargetPause(t.Pause), Notes: append([]string{}, t.Notes...)}
 	}
 	return out

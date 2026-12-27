@@ -2878,8 +2878,11 @@ type MoveCheck struct {
 	// Pause How long a live move to node pauses the server: short with a shared disk, seconds when disks are copied; empty unless how is live
 	Pause MoveCheckPause `json:"pause"`
 
-	// Reason Why it has to restart, or why Nebla chooses no node; empty otherwise
+	// Reason Why it can't move or why Nebla chooses no node; empty otherwise
 	Reason string `json:"reason"`
+
+	// RestartReason Why it has to restart to move to node; empty unless how is restart
+	RestartReason string `json:"restart_reason"`
 
 	// Targets Every other node of the location; empty when no node was judged
 	Targets []MoveTarget `json:"targets"`
@@ -2924,8 +2927,11 @@ type MoveTarget struct {
 	// Pause As the check's pause, for a move to this node
 	Pause MoveTargetPause `json:"pause"`
 
-	// Reason Why the node can't be used, needs override or means a restart; empty otherwise
+	// Reason Why the node can't be used or needs override; empty otherwise
 	Reason string `json:"reason"`
+
+	// RestartReason Why moving there means a restart, also on a node that needs override; empty unless how is restart
+	RestartReason string `json:"restart_reason"`
 }
 
 // MoveTargetPause As the check's pause, for a move to this node

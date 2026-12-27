@@ -362,7 +362,7 @@ func TestCheckMoveTargets(t *testing.T) {
 func TestCheckMoveOtherCPU(t *testing.T) {
 	old := pve.CPU{Vendor: "AuthenticAMD", Model: "old", Flags: []string{"fpu"}}
 	restart := func(name, why string) servers.MoveTarget {
-		return servers.MoveTarget{Name: name, OK: true, How: servers.MoveRestart, Reason: why}
+		return servers.MoveTarget{Name: name, OK: true, How: servers.MoveRestart, RestartReason: why}
 	}
 	m := newMoveEnv(t)
 	m.addPVE3()
@@ -381,13 +381,26 @@ func TestCheckMoveOtherCPU(t *testing.T) {
 	m.App.PVE.SetCPU("pve3", old)
 	got = m.check(t)
 	require.Equal(t, servers.MoveRestart, got.How)
-	require.Equal(t, "different CPU model", got.Reason)
+	require.Equal(t, "different CPU model", got.RestartReason)
+	require.Empty(t, got.Reason)
 	require.Equal(t, "pve2", got.Node)
 	require.Empty(t, got.Pause)
 	require.False(t, got.Firewall, "it restarts anyway")
 
 	m.off()
 	require.Equal(t, servers.MoveOff, m.check(t).How)
+}
+
+// An admin who overrides still has to hear that the server restarts, and why.
+func TestCheckMoveOverrideThatRestarts(t *testing.T) {
+	m := newMoveEnv(t)
+	m.vm("cpu", "host")
+	m.App.PVE.SetCPU("pve2", pve.CPU{Vendor: "AuthenticAMD", Model: "old", Flags: []string{"fpu"}})
+	m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(false) })
+	got := m.check(t)
+	require.Equal(t, "switched off for new servers", got.Targets[0].Reason)
+	require.Equal(t, "different CPU model", got.Targets[0].RestartReason)
+	require.Empty(t, got.RestartReason, "Nebla picks no node")
 }
 
 func TestCheckMoveCPUWithoutNamedFeatures(t *testing.T) {
@@ -451,8 +464,8 @@ func TestCheckMoveUEFI(t *testing.T) {
 		m.sharedDisk()
 		m.firewall(t)
 		m.vm("tpmstate0", own(m, "local-lvm", 2))
-		require.Equal(t, servers.MoveCheck{How: servers.MoveRestart, Reason: tpm, Node: "pve2",
-			Targets: []servers.MoveTarget{{Name: "pve2", OK: true, How: servers.MoveRestart, Reason: tpm}}}, m.check(t))
+		require.Equal(t, servers.MoveCheck{How: servers.MoveRestart, RestartReason: tpm, Node: "pve2",
+			Targets: []servers.MoveTarget{{Name: "pve2", OK: true, How: servers.MoveRestart, RestartReason: tpm}}}, m.check(t))
 		m.off()
 		require.Equal(t, servers.MoveOff, m.check(t).How)
 	})
@@ -493,7 +506,7 @@ func TestCheckMoveUnreadableCPU(t *testing.T) {
 				return got.Targets[0]
 			}
 			restart := func(node string) servers.MoveTarget {
-				return servers.MoveTarget{Name: "pve2", OK: true, How: servers.MoveRestart, Reason: "the CPU of " + node + " couldn't be read"}
+				return servers.MoveTarget{Name: "pve2", OK: true, How: servers.MoveRestart, RestartReason: "the CPU of " + node + " couldn't be read"}
 			}
 			unchecked := servers.MoveTarget{Name: "pve2", How: servers.MoveBlocked, Reason: "couldn't be checked"}
 			good := pve.CPU{Vendor: "AuthenticAMD", Model: "a", Flags: strings.Fields("fpu cx16 lahf_lm popcnt pni sse4_1 sse4_2 ssse3 aes")}

@@ -5947,10 +5947,11 @@ components:
       description: >-
         How a server can move, on the node Nebla itself would choose. how is blocked and node empty when Nebla chooses
         none. The server may still be movable then: a target with needs_override can be named in a move with override.
-      required: [how, reason, firewall, pause, node, targets, notes]
+      required: [how, reason, restart_reason, firewall, pause, node, targets, notes]
       properties:
         how: { $ref: "#/components/schemas/MoveHow" }
-        reason: { type: string, description: "Why it has to restart, or why Nebla chooses no node; empty otherwise" }
+        reason: { type: string, description: "Why it can't move or why Nebla chooses no node; empty otherwise" }
+        restart_reason: { type: string, description: "Why it has to restart to move to node; empty unless how is restart" }
         firewall:
           type: boolean
           description: "The server can move while running and has a firewall, which can be a few seconds late on the new node. The admin has to choose live or restart"
@@ -5969,13 +5970,14 @@ components:
           items: { type: string }
     MoveTarget:
       type: object
-      required: [name, ok, needs_override, how, reason, pause, notes]
+      required: [name, ok, needs_override, how, reason, restart_reason, pause, notes]
       properties:
         name: { type: string }
         ok: { type: boolean, description: The server can be moved to this node }
         needs_override: { type: boolean, description: "Nebla won't choose this node, but an admin may with override" }
         how: { $ref: "#/components/schemas/MoveHow" }
-        reason: { type: string, description: "Why the node can't be used, needs override or means a restart; empty otherwise" }
+        reason: { type: string, description: "Why the node can't be used or needs override; empty otherwise" }
+        restart_reason: { type: string, description: "Why moving there means a restart, also on a node that needs override; empty unless how is restart" }
         pause:
           type: string
           enum: ["", short, seconds]

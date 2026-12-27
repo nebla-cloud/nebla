@@ -171,8 +171,8 @@ func TestAdminMoveAPI(t *testing.T) {
 		return raw
 	}
 
-	require.JSONEq(t, `{"how":"live","reason":"","firewall":false,"pause":"seconds","node":"pve2","notes":[],
-		"targets":[{"name":"pve2","ok":true,"needs_override":false,"how":"live","reason":"","pause":"seconds","notes":[]}]}`,
+	require.JSONEq(t, `{"how":"live","reason":"","restart_reason":"","firewall":false,"pause":"seconds","node":"pve2","notes":[],
+		"targets":[{"name":"pve2","ok":true,"needs_override":false,"how":"live","reason":"","restart_reason":"","pause":"seconds","notes":[]}]}`,
 		admin(m.Admin.Get(movePath(id)), 200))
 
 	created := m.App.Ent.Server.GetX(t.Context(), id)
@@ -192,13 +192,13 @@ func TestAdminMoveAPI(t *testing.T) {
 	requireErr(t, m.App, m.Admin.Send("POST", movePath(id), map[string]any{"node": "pve9"}), 422, "move_target_unavailable")
 	m.App.Ent.Node.UpdateOneID(m.pve2).SetEnabled(false).ExecX(t.Context())
 	requireErr(t, m.App, m.Admin.Send("POST", movePath(id), map[string]any{"node": "pve2"}), 422, "move_override_needed")
-	require.JSONEq(t, `[{"name":"pve2","ok":false,"needs_override":true,"how":"live","reason":"switched off for new servers","pause":"seconds","notes":[]}]`,
+	require.JSONEq(t, `[{"name":"pve2","ok":false,"needs_override":true,"how":"live","reason":"switched off for new servers","restart_reason":"","pause":"seconds","notes":[]}]`,
 		field(t, admin(m.Admin.Get(movePath(id)), 200), "targets"))
 	m.App.Ent.Node.UpdateOneID(m.pve2).SetEnabled(true).ExecX(t.Context())
 
 	// Without VM.Migrate the check says so.
 	m.App.Ent.Location.UpdateOneID(m.Location).SetMoveOk(false).ExecX(t.Context())
-	require.JSONEq(t, `{"how":"blocked","reason":"The location's token needs VM.Migrate","firewall":false,"pause":"","node":"",
+	require.JSONEq(t, `{"how":"blocked","reason":"The location's token needs VM.Migrate","restart_reason":"","firewall":false,"pause":"","node":"",
 		"targets":[],"notes":[]}`, admin(m.Admin.Get(movePath(id)), 200))
 	requireErr(t, m.App, m.Admin.Send("POST", movePath(id), map[string]any{}), 409, "move_blocked")
 	m.App.Ent.Location.UpdateOneID(m.Location).SetMoveOk(true).ExecX(t.Context())
