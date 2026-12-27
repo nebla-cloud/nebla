@@ -93,13 +93,17 @@ func TestEmptyNodeAPI(t *testing.T) {
 
 	requireErr(t, m.App, m.Admin.Send("POST", path, map[string]any{"firewall": "x"}), 422, "invalid_input")
 	requireErr(t, m.App, m.Admin.Send("POST", m.emptyPath(m.pve2), map[string]any{}), 409, "empty_blocked")
-	run := decodeJSON[apiEmptyRun](t, m.App, m.Admin.Send("POST", path, map[string]any{}), 201).Run
+	log := newAuditProbe(t, m.App)
+	_, started := log.do(m.Admin, "node.empty", "POST", strings.TrimPrefix(path, "/v1"), map[string]any{})
+	require.Equal(t, "started", string(started.Outcome))
+	run := decodeJSON[apiEmptyRun](t, m.App, m.Admin.Get(path+"/run"), 200).Run
 	require.Equal(t, []string{"pve1", "running", "web", "shop", "queued"}, []string{run.Node, run.Status, run.Items[0].Name, run.Items[0].Project, run.Items[0].State})
 	require.Equal(t, id, *run.Items[0].ServerID)
 	require.NotEmpty(t, run.StartedBy)
 	require.False(t, m.App.Ent.Node.Query().Where(node.ID(m.pve1)).OnlyX(t.Context()).Enabled)
 	requireErr(t, m.App, m.Admin.Send("POST", path, map[string]any{}), 409, "empty_running")
-	require.Equal(t, "stopping", decodeJSON[apiEmptyRun](t, m.App, m.Admin.Send("POST", path+"/stop", nil), 200).Run.Status)
+	log.do(m.Admin, "node.empty_stop", "POST", strings.TrimPrefix(path, "/v1")+"/stop", nil)
+	require.Equal(t, "stopping", decodeJSON[apiEmptyRun](t, m.App, m.Admin.Get(path+"/run"), 200).Run.Status)
 	m.workEmpty(t, run.ID, func() {})
 	run = decodeJSON[apiEmptyRun](t, m.App, m.Admin.Get(path+"/run"), 200).Run
 	require.Equal(t, "stopped", run.Status)
