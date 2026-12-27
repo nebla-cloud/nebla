@@ -259,10 +259,11 @@ describe('admin locations', () => {
       const command = 'pveum role modify Nebla --privs VM.Migrate --append 1'
       const writeText = vi.fn().mockResolvedValue(undefined)
       vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
-      const page = async (ok: boolean) => {
+      const two = [node(2, 'pve1', 'online', true), node(3, 'pve2', 'online', true)]
+      const page = async (ok: boolean, nodes = two) => {
         document.body.innerHTML = ''
         const router = detailRouter()
-        server.use(list([{ ...loc([node(2, 'pve1', 'online', true)]), move_ok: ok }]))
+        server.use(list([{ ...loc(nodes), move_ok: ok }]))
         await router.push('/admin/locations/1')
         const { wrapper } = mountApp(LocationDetailPage, { router })
         await vi.waitFor(() => expect(wrapper.text()).toContain('pve1'))
@@ -279,6 +280,8 @@ describe('admin locations', () => {
       expect(writeText).toHaveBeenCalledWith(command)
       vi.unstubAllGlobals()
       expect((await page(true)).find('[data-testid="move-grant"]').exists()).toBe(false)
+      const single = await page(false, two.slice(0, 1))
+      expect(single.find('[data-testid="move-grant"]').exists()).toBe(false)
     })
 
     it('uses the singular for one backup on an earlier storage', async () => {

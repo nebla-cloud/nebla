@@ -238,7 +238,7 @@ const gb = (bytes: number) => `${Math.round(bytes / 1024 ** 3)} GB`
       </UAlert>
 
       <UAlert
-        v-if="!location.move_ok"
+        v-if="!location.move_ok && location.nodes.length >= 2"
         data-testid="move-grant"
         color="warning"
         variant="subtle"

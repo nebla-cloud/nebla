@@ -955,14 +955,17 @@ func TestMoveOK(t *testing.T) {
 		})
 	}
 
-	// Stored false, check would say true, but every permission read fails: the flag stays false.
+	// Stored true, then every permission read fails: the flag stays true.
 	pv.SetPermissions("/vms", map[string]int{"VM.Migrate": 1})
+	got, err := svc.SyncNodes(ctx, loc.ID)
+	require.NoError(t, err)
+	require.True(t, got.MoveOK)
 	for range 10 {
 		pv.FailNext("GET /access/permissions", 500)
 	}
-	got, err := svc.SyncNodes(ctx, loc.ID)
+	got, err = svc.SyncNodes(ctx, loc.ID)
 	require.NoError(t, err)
-	require.False(t, got.MoveOK, "an errored check keeps the stored value")
+	require.True(t, got.MoveOK, "an errored check keeps the stored value")
 }
 
 // lastEntry is the newest audit entry for event.
