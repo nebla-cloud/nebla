@@ -1049,18 +1049,39 @@ func (e *moveEnv) waitEmpty(t *testing.T, n moveNode) emptyRun {
 	}
 }
 
+// sync runs the reconciler every 30 seconds until the test ends, as the panel does. Free memory comes from it.
+func (e *moveEnv) sync(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	t.Cleanup(func() { cancel(); <-done })
+	go func() {
+		defer close(done)
+		for ctx.Err() == nil {
+			if err := e.rec.Run(ctx, e.loc); err != nil && ctx.Err() == nil {
+				t.Logf("reconcile: %v", err)
+			}
+			select {
+			case <-ctx.Done():
+			case <-time.After(30 * time.Second):
+			}
+		}
+	}()
+}
+
 // openMove waits until the run copies the disk of a running server, and returns its move's action.
 func (e *moveEnv) openMove(t *testing.T, source moveNode) (server, action int64) {
 	t.Helper()
-	require.Eventually(t, func() bool {
+	for deadline := time.Now().Add(5 * time.Minute); ; time.Sleep(time.Second) {
 		m, err := e.app.Ent.ServerMove.Query().Where(servermove.FinishedAtIsNil(), servermove.DiskStorageNEQ(""),
 			servermove.ModeEQ(servermove.ModeLive)).Only(context.Background())
-		if err != nil {
-			return false
+		if err == nil {
+			server, action = m.ServerID, m.ActionID
+			break
 		}
-		server, action = m.ServerID, m.ActionID
-		return true
-	}, 5*time.Minute, time.Second, "no running server with a local disk began to move")
+		r := e.emptyRun(t, source)
+		require.Nil(t, r.Finished, "the run ended first: %+v", r)
+		require.True(t, time.Now().Before(deadline), "no running server with a local disk began to move: %+v", r)
+	}
 	e.waitCopy(t, action, source)
 	return server, action
 }
@@ -1098,6 +1119,7 @@ func TestEmptyNode(t *testing.T) {
 	waitAction(t, e.app, e.c, vc.Action.ID)
 	e.enable(t, e.to, true)
 	require.NoError(t, e.rec.Run(ctx, e.loc))
+	e.sync(t)
 
 	bootID := "cat /proc/sys/kernel/random/boot_id"
 	running := []*moveServer{live, onShared, walled, pinned}
@@ -1190,6 +1212,7 @@ func TestEmptyNode(t *testing.T) {
 
 	// Back, and stopped during the first copy: that move ends, and no other starts.
 	e.enable(t, e.from, true)
+	require.NoError(t, e.rec.Run(ctx, e.loc))
 	call(t, e.app, e.admin, http.MethodPost, e.nodePath(t, e.to)+"/empty", map[string]any{"firewall": "restart"}, http.StatusCreated, nil)
 	first, _ := e.openMove(t, e.to)
 	before := e.emptyRun(t, e.to).states()["moved"]
