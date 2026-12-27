@@ -142,6 +142,20 @@ func (_c *ServerMoveCreate) SetNillableLockWaitSince(v *time.Time) *ServerMoveCr
 	return _c
 }
 
+// SetMigrateIdleSince sets the "migrate_idle_since" field.
+func (_c *ServerMoveCreate) SetMigrateIdleSince(v time.Time) *ServerMoveCreate {
+	_c.mutation.SetMigrateIdleSince(v)
+	return _c
+}
+
+// SetNillableMigrateIdleSince sets the "migrate_idle_since" field if the given value is not nil.
+func (_c *ServerMoveCreate) SetNillableMigrateIdleSince(v *time.Time) *ServerMoveCreate {
+	if v != nil {
+		_c.SetMigrateIdleSince(*v)
+	}
+	return _c
+}
+
 // SetStep sets the "step" field.
 func (_c *ServerMoveCreate) SetStep(v int) *ServerMoveCreate {
 	_c.mutation.SetStep(v)
@@ -480,6 +494,10 @@ func (_c *ServerMoveCreate) createSpec() (*ServerMove, *sqlgraph.CreateSpec) {
 		_spec.SetField(servermove.FieldLockWaitSince, field.TypeTime, value)
 		_node.LockWaitSince = &value
 	}
+	if value, ok := _c.mutation.MigrateIdleSince(); ok {
+		_spec.SetField(servermove.FieldMigrateIdleSince, field.TypeTime, value)
+		_node.MigrateIdleSince = &value
+	}
 	if value, ok := _c.mutation.Step(); ok {
 		_spec.SetField(servermove.FieldStep, field.TypeInt, value)
 		_node.Step = value
@@ -725,6 +743,24 @@ func (u *ServerMoveUpsert) UpdateLockWaitSince() *ServerMoveUpsert {
 // ClearLockWaitSince clears the value of the "lock_wait_since" field.
 func (u *ServerMoveUpsert) ClearLockWaitSince() *ServerMoveUpsert {
 	u.SetNull(servermove.FieldLockWaitSince)
+	return u
+}
+
+// SetMigrateIdleSince sets the "migrate_idle_since" field.
+func (u *ServerMoveUpsert) SetMigrateIdleSince(v time.Time) *ServerMoveUpsert {
+	u.Set(servermove.FieldMigrateIdleSince, v)
+	return u
+}
+
+// UpdateMigrateIdleSince sets the "migrate_idle_since" field to the value that was provided on create.
+func (u *ServerMoveUpsert) UpdateMigrateIdleSince() *ServerMoveUpsert {
+	u.SetExcluded(servermove.FieldMigrateIdleSince)
+	return u
+}
+
+// ClearMigrateIdleSince clears the value of the "migrate_idle_since" field.
+func (u *ServerMoveUpsert) ClearMigrateIdleSince() *ServerMoveUpsert {
+	u.SetNull(servermove.FieldMigrateIdleSince)
 	return u
 }
 
@@ -1058,6 +1094,27 @@ func (u *ServerMoveUpsertOne) UpdateLockWaitSince() *ServerMoveUpsertOne {
 func (u *ServerMoveUpsertOne) ClearLockWaitSince() *ServerMoveUpsertOne {
 	return u.Update(func(s *ServerMoveUpsert) {
 		s.ClearLockWaitSince()
+	})
+}
+
+// SetMigrateIdleSince sets the "migrate_idle_since" field.
+func (u *ServerMoveUpsertOne) SetMigrateIdleSince(v time.Time) *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.SetMigrateIdleSince(v)
+	})
+}
+
+// UpdateMigrateIdleSince sets the "migrate_idle_since" field to the value that was provided on create.
+func (u *ServerMoveUpsertOne) UpdateMigrateIdleSince() *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.UpdateMigrateIdleSince()
+	})
+}
+
+// ClearMigrateIdleSince clears the value of the "migrate_idle_since" field.
+func (u *ServerMoveUpsertOne) ClearMigrateIdleSince() *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.ClearMigrateIdleSince()
 	})
 }
 
@@ -1577,6 +1634,27 @@ func (u *ServerMoveUpsertBulk) UpdateLockWaitSince() *ServerMoveUpsertBulk {
 func (u *ServerMoveUpsertBulk) ClearLockWaitSince() *ServerMoveUpsertBulk {
 	return u.Update(func(s *ServerMoveUpsert) {
 		s.ClearLockWaitSince()
+	})
+}
+
+// SetMigrateIdleSince sets the "migrate_idle_since" field.
+func (u *ServerMoveUpsertBulk) SetMigrateIdleSince(v time.Time) *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.SetMigrateIdleSince(v)
+	})
+}
+
+// UpdateMigrateIdleSince sets the "migrate_idle_since" field to the value that was provided on create.
+func (u *ServerMoveUpsertBulk) UpdateMigrateIdleSince() *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.UpdateMigrateIdleSince()
+	})
+}
+
+// ClearMigrateIdleSince clears the value of the "migrate_idle_since" field.
+func (u *ServerMoveUpsertBulk) ClearMigrateIdleSince() *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.ClearMigrateIdleSince()
 	})
 }
 

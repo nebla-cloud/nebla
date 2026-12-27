@@ -32,6 +32,8 @@ type moveSeen struct {
 	running, idle bool
 	// stuck is set by migrating: a migration left its lock and no longer runs.
 	stuck bool
+	// blind is why it isn't known whether a migration still runs, once nobody waits for that any longer.
+	blind string
 	cfg   map[string]string
 }
 
@@ -62,13 +64,32 @@ func (r *moveRun) readPower(ctx context.Context) error {
 	return nil
 }
 
+// saw takes over a config that was just read. What is known about a migration's lock goes with the lock.
+func (r *moveRun) saw(ctx context.Context, cfg map[string]string) error {
+	r.vm.cfg = cfg
+	if r.vm.lock() == "migrate" {
+		return nil
+	}
+	r.vm.stuck, r.vm.blind = false, ""
+	return r.migrateNotIdle(ctx)
+}
+
+func (r *moveRun) migrateNotIdle(ctx context.Context) error {
+	if r.mv.MigrateIdleSince == nil {
+		return nil
+	}
+	return r.save(ctx, r.mv.Update().ClearMigrateIdleSince())
+}
+
 // reread reads the VM's lock and power state again where it was last seen.
 func (r *moveRun) reread(ctx context.Context) error {
 	cfg, err := r.pc.CurrentConfig(ctx, r.vm.node, *r.row.Vmid)
 	if err != nil {
 		return &stepError{"read vm config", err}
 	}
-	r.vm.cfg = cfg
+	if err := r.saw(ctx, cfg); err != nil {
+		return err
+	}
 	return r.readPower(ctx)
 }
 
@@ -105,7 +126,10 @@ func (r *moveRun) look(ctx context.Context, gone bool) error {
 		if err != nil {
 			return &stepError{"read vm config", err}
 		}
-		r.vm = moveSeen{node: v.Node, cfg: cfg}
+		r.vm = moveSeen{node: v.Node}
+		if err := r.saw(ctx, cfg); err != nil {
+			return err
+		}
 		err = r.readPower(ctx)
 		if errors.Is(err, pve.ErrNotFound) {
 			continue
@@ -146,7 +170,7 @@ func (r *moveRun) confirmGone(ctx context.Context) error {
 }
 
 // migrating snoozes while Proxmox migrates the VM, whoever asked for it. stuck means a migration left its lock behind: only
-// then may anyone be told to remove it.
+// then may anyone be told to remove it. It takes moveStuckAfter without a task on any node, across runs, to say so.
 func (r *moveRun) migrating(ctx context.Context) (stuck bool, err error) {
 	if r.vm.lock() != "migrate" {
 		return false, nil
@@ -154,12 +178,15 @@ func (r *moveRun) migrating(ctx context.Context) (stuck bool, err error) {
 	for i := range 2 {
 		busy, err := r.migrationRuns(ctx)
 		if err != nil {
-			return false, err
+			if cerr := r.migrateNotIdle(ctx); cerr != nil {
+				return false, cerr
+			}
+			return false, r.unanswered(ctx, err)
 		}
 		if busy {
 			// This lock ends by itself, so it isn't counted as waiting for one.
-			if r.mv.LockWaitSince != nil {
-				if err := r.save(ctx, r.mv.Update().ClearLockWaitSince()); err != nil {
+			if r.mv.LockWaitSince != nil || r.mv.MigrateIdleSince != nil {
+				if err := r.save(ctx, r.mv.Update().ClearLockWaitSince().ClearMigrateIdleSince()); err != nil {
 					return false, err
 				}
 			}
@@ -181,33 +208,65 @@ func (r *moveRun) migrating(ctx context.Context) (stuck bool, err error) {
 			return false, river.JobSnooze(movePollFast)
 		}
 	}
+	if r.mv.MigrateIdleSince == nil {
+		if err := r.save(ctx, r.mv.Update().SetMigrateIdleSince(time.Now())); err != nil {
+			return false, err
+		}
+	}
+	if time.Since(*r.mv.MigrateIdleSince) < moveStuckAfter {
+		if err := r.setWaiting(ctx, r.vm.held()); err != nil {
+			return false, err
+		}
+		return false, river.JobSnooze(moveRetry)
+	}
 	r.vm.stuck = true
 	return true, nil
 }
 
+// unanswered returns err while a node doesn't say what it runs. That has no limit unless Nebla has the server switched off:
+// then nil means that it took too long, and blind is set.
+func (r *moveRun) unanswered(ctx context.Context, err error) error {
+	if r.mv.ShutdownSentAt == nil || r.vm.running {
+		return err
+	}
+	if _, werr := r.heldUp(ctx, err.Error(), moveStartLockLimit); werr != nil {
+		if snoozed(werr) {
+			return river.JobSnooze(moveRetry)
+		}
+		return werr
+	}
+	r.vm.blind = "Whether a migration of it still runs couldn't be checked: " + err.Error()
+	return nil
+}
+
 // migrationRuns asks every node for a migration of the VM. It runs on the node the VM leaves, which an admin may have
-// chosen. The source has to answer even when it is offline, as the move's own ran there.
+// chosen. The source has to answer even when it is offline, as the move's own ran there. A node that doesn't answer matters
+// only if no other has the migration.
 func (r *moveRun) migrationRuns(ctx context.Context) (bool, error) {
 	nodes, err := r.pc.Nodes(ctx)
 	if err != nil {
 		return false, &stepError{"list nodes", err}
 	}
 	ask := []string{r.mv.Source}
+	var silent error
 	for _, n := range nodes {
-		if n.Status == "online" && n.Name != r.mv.Source {
+		switch {
+		case n.Status == "unknown":
+			silent = transient("Proxmox doesn't know the state of %s", n.Name)
+		case n.Status != "offline" && n.Name != r.mv.Source:
 			ask = append(ask, n.Name)
 		}
 	}
 	for _, n := range ask {
 		_, busy, err := r.pc.ActiveMigration(ctx, n, *r.row.Vmid)
 		if err != nil {
-			return false, &stepError{"list tasks of " + n, err}
+			silent = &stepError{"list tasks of " + n, err}
 		}
 		if busy {
 			return true, nil
 		}
 	}
-	return false, nil
+	return false, silent
 }
 
 // waitPower waits up to limit for the VM to run or to be off, and reports whether it is.

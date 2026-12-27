@@ -41,6 +41,8 @@ const (
 	FieldShutdownSentAt = "shutdown_sent_at"
 	// FieldLockWaitSince holds the string denoting the lock_wait_since field in the database.
 	FieldLockWaitSince = "lock_wait_since"
+	// FieldMigrateIdleSince holds the string denoting the migrate_idle_since field in the database.
+	FieldMigrateIdleSince = "migrate_idle_since"
 	// FieldStep holds the string denoting the step field in the database.
 	FieldStep = "step"
 	// FieldUpid holds the string denoting the upid field in the database.
@@ -97,6 +99,7 @@ var Columns = []string{
 	FieldIsoVolid,
 	FieldShutdownSentAt,
 	FieldLockWaitSince,
+	FieldMigrateIdleSince,
 	FieldStep,
 	FieldUpid,
 	FieldAskedAt,
@@ -232,6 +235,11 @@ func ByShutdownSentAt(opts ...sql.OrderTermOption) OrderOption {
 // ByLockWaitSince orders the results by the lock_wait_since field.
 func ByLockWaitSince(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldLockWaitSince, opts...).ToFunc()
+}
+
+// ByMigrateIdleSince orders the results by the migrate_idle_since field.
+func ByMigrateIdleSince(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldMigrateIdleSince, opts...).ToFunc()
 }
 
 // ByStep orders the results by the step field.

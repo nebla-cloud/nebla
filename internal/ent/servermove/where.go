@@ -115,6 +115,11 @@ func LockWaitSince(v time.Time) predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldEQ(FieldLockWaitSince, v))
 }
 
+// MigrateIdleSince applies equality check predicate on the "migrate_idle_since" field. It's identical to MigrateIdleSinceEQ.
+func MigrateIdleSince(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldEQ(FieldMigrateIdleSince, v))
+}
+
 // Step applies equality check predicate on the "step" field. It's identical to StepEQ.
 func Step(v int) predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldEQ(FieldStep, v))
@@ -713,6 +718,56 @@ func LockWaitSinceIsNil() predicate.ServerMove {
 // LockWaitSinceNotNil applies the NotNil predicate on the "lock_wait_since" field.
 func LockWaitSinceNotNil() predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldNotNull(FieldLockWaitSince))
+}
+
+// MigrateIdleSinceEQ applies the EQ predicate on the "migrate_idle_since" field.
+func MigrateIdleSinceEQ(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldEQ(FieldMigrateIdleSince, v))
+}
+
+// MigrateIdleSinceNEQ applies the NEQ predicate on the "migrate_idle_since" field.
+func MigrateIdleSinceNEQ(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldNEQ(FieldMigrateIdleSince, v))
+}
+
+// MigrateIdleSinceIn applies the In predicate on the "migrate_idle_since" field.
+func MigrateIdleSinceIn(vs ...time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldIn(FieldMigrateIdleSince, vs...))
+}
+
+// MigrateIdleSinceNotIn applies the NotIn predicate on the "migrate_idle_since" field.
+func MigrateIdleSinceNotIn(vs ...time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldNotIn(FieldMigrateIdleSince, vs...))
+}
+
+// MigrateIdleSinceGT applies the GT predicate on the "migrate_idle_since" field.
+func MigrateIdleSinceGT(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldGT(FieldMigrateIdleSince, v))
+}
+
+// MigrateIdleSinceGTE applies the GTE predicate on the "migrate_idle_since" field.
+func MigrateIdleSinceGTE(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldGTE(FieldMigrateIdleSince, v))
+}
+
+// MigrateIdleSinceLT applies the LT predicate on the "migrate_idle_since" field.
+func MigrateIdleSinceLT(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldLT(FieldMigrateIdleSince, v))
+}
+
+// MigrateIdleSinceLTE applies the LTE predicate on the "migrate_idle_since" field.
+func MigrateIdleSinceLTE(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldLTE(FieldMigrateIdleSince, v))
+}
+
+// MigrateIdleSinceIsNil applies the IsNil predicate on the "migrate_idle_since" field.
+func MigrateIdleSinceIsNil() predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldIsNull(FieldMigrateIdleSince))
+}
+
+// MigrateIdleSinceNotNil applies the NotNil predicate on the "migrate_idle_since" field.
+func MigrateIdleSinceNotNil() predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldNotNull(FieldMigrateIdleSince))
 }
 
 // StepEQ applies the EQ predicate on the "step" field.

@@ -62,6 +62,7 @@ type node struct {
 	cpu      float64
 	memUsed  int64
 	offline  bool
+	unknown  bool
 	hang     *storageHang
 	usage    *pve.NodeUsage // replaces cpu and memory in /cluster/resources
 	storages map[string]*storage
@@ -720,6 +721,13 @@ func (s *Server) SetNodeOffline(name string, offline bool) {
 	if n, ok := s.nodes[name]; ok {
 		n.offline = offline
 	}
+}
+
+// SetNodeUnknown lists the node as "unknown", as Proxmox does while it gets no figures from it.
+func (s *Server) SetNodeUnknown(name string, unknown bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nodes[name].unknown = unknown
 }
 
 // SetTemplateListDelay makes /cluster/resources list a converted VM as a template only d after conversion.
@@ -1519,8 +1527,11 @@ func (s *Server) routes(mux *http.ServeMux) {
 		out := []map[string]any{}
 		for _, n := range s.nodes {
 			status := "online"
-			if n.offline {
+			switch {
+			case n.offline:
 				status = "offline"
+			case n.unknown:
+				status = "unknown"
 			}
 			out = append(out, map[string]any{"node": n.name, "status": status, "type": "node", "maxcpu": n.cpus,
 				"maxmem": strconv.FormatInt(n.memMB<<20, 10), "cpu": n.cpu, "mem": n.memUsed << 20})

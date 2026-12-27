@@ -43,7 +43,7 @@ const (
 	CodeUnsupportedOS = "unsupported_os"
 	// CodeMoveFailed means the server is still where it was.
 	CodeMoveFailed = "move_failed"
-	// CodeMoveFailedOff means the server is still where it was, but the move left it off.
+	// CodeMoveFailedOff means the server is still where it was, but it ran before and is off now.
 	CodeMoveFailedOff = "move_failed_off"
 	// CodeMoveNotStarted means the server moved, but is off.
 	CodeMoveNotStarted = "move_not_started"

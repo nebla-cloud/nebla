@@ -34954,42 +34954,43 @@ func (m *ServerDiskReadingMutation) ResetEdge(name string) error {
 // ServerMoveMutation represents an operation that mutates the ServerMove nodes in the graph.
 type ServerMoveMutation struct {
 	config
-	op               Op
-	typ              string
-	id               *int64
-	action_id        *int64
-	addaction_id     *int64
-	source           *string
-	target           *string
-	mode             *servermove.Mode
-	was_running      *bool
-	memory_mb        *int
-	addmemory_mb     *int
-	disk_gb          *int
-	adddisk_gb       *int
-	disk_storage     *string
-	iso_volid        *string
-	shutdown_sent_at *time.Time
-	lock_wait_since  *time.Time
-	step             *int
-	addstep          *int
-	upid             *string
-	asked_at         *time.Time
-	target_had       *[]string
-	appendtarget_had []string
-	failure          *string
-	note             *string
-	iso_pending      *bool
-	created_at       *time.Time
-	finished_at      *time.Time
-	clearedFields    map[string]struct{}
-	server           *int64
-	clearedserver    bool
-	location         *int64
-	clearedlocation  bool
-	done             bool
-	oldValue         func(context.Context) (*ServerMove, error)
-	predicates       []predicate.ServerMove
+	op                 Op
+	typ                string
+	id                 *int64
+	action_id          *int64
+	addaction_id       *int64
+	source             *string
+	target             *string
+	mode               *servermove.Mode
+	was_running        *bool
+	memory_mb          *int
+	addmemory_mb       *int
+	disk_gb            *int
+	adddisk_gb         *int
+	disk_storage       *string
+	iso_volid          *string
+	shutdown_sent_at   *time.Time
+	lock_wait_since    *time.Time
+	migrate_idle_since *time.Time
+	step               *int
+	addstep            *int
+	upid               *string
+	asked_at           *time.Time
+	target_had         *[]string
+	appendtarget_had   []string
+	failure            *string
+	note               *string
+	iso_pending        *bool
+	created_at         *time.Time
+	finished_at        *time.Time
+	clearedFields      map[string]struct{}
+	server             *int64
+	clearedserver      bool
+	location           *int64
+	clearedlocation    bool
+	done               bool
+	oldValue           func(context.Context) (*ServerMove, error)
+	predicates         []predicate.ServerMove
 }
 
 var _ ent.Mutation = (*ServerMoveMutation)(nil)
@@ -35663,6 +35664,55 @@ func (m *ServerMoveMutation) ResetLockWaitSince() {
 	delete(m.clearedFields, servermove.FieldLockWaitSince)
 }
 
+// SetMigrateIdleSince sets the "migrate_idle_since" field.
+func (m *ServerMoveMutation) SetMigrateIdleSince(t time.Time) {
+	m.migrate_idle_since = &t
+}
+
+// MigrateIdleSince returns the value of the "migrate_idle_since" field in the mutation.
+func (m *ServerMoveMutation) MigrateIdleSince() (r time.Time, exists bool) {
+	v := m.migrate_idle_since
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMigrateIdleSince returns the old "migrate_idle_since" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldMigrateIdleSince(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMigrateIdleSince is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMigrateIdleSince requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMigrateIdleSince: %w", err)
+	}
+	return oldValue.MigrateIdleSince, nil
+}
+
+// ClearMigrateIdleSince clears the value of the "migrate_idle_since" field.
+func (m *ServerMoveMutation) ClearMigrateIdleSince() {
+	m.migrate_idle_since = nil
+	m.clearedFields[servermove.FieldMigrateIdleSince] = struct{}{}
+}
+
+// MigrateIdleSinceCleared returns if the "migrate_idle_since" field was cleared in this mutation.
+func (m *ServerMoveMutation) MigrateIdleSinceCleared() bool {
+	_, ok := m.clearedFields[servermove.FieldMigrateIdleSince]
+	return ok
+}
+
+// ResetMigrateIdleSince resets all changes to the "migrate_idle_since" field.
+func (m *ServerMoveMutation) ResetMigrateIdleSince() {
+	m.migrate_idle_since = nil
+	delete(m.clearedFields, servermove.FieldMigrateIdleSince)
+}
+
 // SetStep sets the "step" field.
 func (m *ServerMoveMutation) SetStep(i int) {
 	m.step = &i
@@ -36149,7 +36199,7 @@ func (m *ServerMoveMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ServerMoveMutation) Fields() []string {
-	fields := make([]string, 0, 22)
+	fields := make([]string, 0, 23)
 	if m.server != nil {
 		fields = append(fields, servermove.FieldServerID)
 	}
@@ -36188,6 +36238,9 @@ func (m *ServerMoveMutation) Fields() []string {
 	}
 	if m.lock_wait_since != nil {
 		fields = append(fields, servermove.FieldLockWaitSince)
+	}
+	if m.migrate_idle_since != nil {
+		fields = append(fields, servermove.FieldMigrateIdleSince)
 	}
 	if m.step != nil {
 		fields = append(fields, servermove.FieldStep)
@@ -36250,6 +36303,8 @@ func (m *ServerMoveMutation) Field(name string) (ent.Value, bool) {
 		return m.ShutdownSentAt()
 	case servermove.FieldLockWaitSince:
 		return m.LockWaitSince()
+	case servermove.FieldMigrateIdleSince:
+		return m.MigrateIdleSince()
 	case servermove.FieldStep:
 		return m.Step()
 	case servermove.FieldUpid:
@@ -36303,6 +36358,8 @@ func (m *ServerMoveMutation) OldField(ctx context.Context, name string) (ent.Val
 		return m.OldShutdownSentAt(ctx)
 	case servermove.FieldLockWaitSince:
 		return m.OldLockWaitSince(ctx)
+	case servermove.FieldMigrateIdleSince:
+		return m.OldMigrateIdleSince(ctx)
 	case servermove.FieldStep:
 		return m.OldStep(ctx)
 	case servermove.FieldUpid:
@@ -36420,6 +36477,13 @@ func (m *ServerMoveMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetLockWaitSince(v)
+		return nil
+	case servermove.FieldMigrateIdleSince:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMigrateIdleSince(v)
 		return nil
 	case servermove.FieldStep:
 		v, ok := value.(int)
@@ -36574,6 +36638,9 @@ func (m *ServerMoveMutation) ClearedFields() []string {
 	if m.FieldCleared(servermove.FieldLockWaitSince) {
 		fields = append(fields, servermove.FieldLockWaitSince)
 	}
+	if m.FieldCleared(servermove.FieldMigrateIdleSince) {
+		fields = append(fields, servermove.FieldMigrateIdleSince)
+	}
 	if m.FieldCleared(servermove.FieldUpid) {
 		fields = append(fields, servermove.FieldUpid)
 	}
@@ -36605,6 +36672,9 @@ func (m *ServerMoveMutation) ClearField(name string) error {
 		return nil
 	case servermove.FieldLockWaitSince:
 		m.ClearLockWaitSince()
+		return nil
+	case servermove.FieldMigrateIdleSince:
+		m.ClearMigrateIdleSince()
 		return nil
 	case servermove.FieldUpid:
 		m.ClearUpid()
@@ -36661,6 +36731,9 @@ func (m *ServerMoveMutation) ResetField(name string) error {
 		return nil
 	case servermove.FieldLockWaitSince:
 		m.ResetLockWaitSince()
+		return nil
+	case servermove.FieldMigrateIdleSince:
+		m.ResetMigrateIdleSince()
 		return nil
 	case servermove.FieldStep:
 		m.ResetStep()

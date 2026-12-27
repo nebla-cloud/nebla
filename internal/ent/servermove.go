@@ -46,6 +46,8 @@ type ServerMove struct {
 	ShutdownSentAt *time.Time `json:"shutdown_sent_at,omitempty"`
 	// LockWaitSince holds the value of the "lock_wait_since" field.
 	LockWaitSince *time.Time `json:"lock_wait_since,omitempty"`
+	// MigrateIdleSince holds the value of the "migrate_idle_since" field.
+	MigrateIdleSince *time.Time `json:"migrate_idle_since,omitempty"`
 	// Step holds the value of the "step" field.
 	Step int `json:"step,omitempty"`
 	// Upid holds the value of the "upid" field.
@@ -116,7 +118,7 @@ func (*ServerMove) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case servermove.FieldSource, servermove.FieldTarget, servermove.FieldMode, servermove.FieldDiskStorage, servermove.FieldIsoVolid, servermove.FieldUpid, servermove.FieldFailure, servermove.FieldNote:
 			values[i] = new(sql.NullString)
-		case servermove.FieldShutdownSentAt, servermove.FieldLockWaitSince, servermove.FieldAskedAt, servermove.FieldCreatedAt, servermove.FieldFinishedAt:
+		case servermove.FieldShutdownSentAt, servermove.FieldLockWaitSince, servermove.FieldMigrateIdleSince, servermove.FieldAskedAt, servermove.FieldCreatedAt, servermove.FieldFinishedAt:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -219,6 +221,13 @@ func (_m *ServerMove) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.LockWaitSince = new(time.Time)
 				*_m.LockWaitSince = value.Time
+			}
+		case servermove.FieldMigrateIdleSince:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field migrate_idle_since", values[i])
+			} else if value.Valid {
+				_m.MigrateIdleSince = new(time.Time)
+				*_m.MigrateIdleSince = value.Time
 			}
 		case servermove.FieldStep:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -367,6 +376,11 @@ func (_m *ServerMove) String() string {
 	builder.WriteString(", ")
 	if v := _m.LockWaitSince; v != nil {
 		builder.WriteString("lock_wait_since=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.MigrateIdleSince; v != nil {
+		builder.WriteString("migrate_idle_since=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
 	builder.WriteString(", ")

@@ -63,8 +63,11 @@ const (
 	// moveISOLockLimit is how long locks may keep the CD drive waiting when no start is due: three times what Nebla gives a
 	// backup of its own, as one scheduled in Proxmox may take longer.
 	moveISOLockLimit = 6 * time.Hour
-	moveTries        = 3
-	moveLooks        = 5
+	// moveStuckAfter is how long a VM must have been locked for a migration without a task before that counts as left behind:
+	// Proxmox can list a new task late.
+	moveStuckAfter = 30 * time.Second
+	moveTries      = 3
+	moveLooks      = 5
 	// waitingNote starts a note that only says what a running move waits for.
 	waitingNote = "Waiting: "
 )
@@ -488,7 +491,7 @@ func (r *moveRun) bothAtLeast9(ctx context.Context) (bool, error) {
 func (r *moveRun) follow(ctx context.Context, up pve.UPID) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), moveSaveTimeout)
 	defer cancel()
-	if err := r.done(ctx, moveAsked, r.mv.Update().SetUpid(string(up)).SetFailure("")); err != nil {
+	if err := r.done(ctx, moveAsked, r.mv.Update().SetUpid(string(up)).SetFailure("").ClearMigrateIdleSince()); err != nil {
 		return err
 	}
 	return r.snoozePoll()
@@ -504,11 +507,15 @@ func (r *moveRun) snoozePoll() error {
 // recover finds out what became of a request whose answer was lost; it asks again only when nothing came of it.
 func (r *moveRun) recover(ctx context.Context) error {
 	adopted, err := r.adopt(ctx)
-	if err != nil && !snoozed(err) {
-		return r.orLanded(ctx, err)
-	}
-	if adopted || err != nil {
+	if adopted || snoozed(err) {
 		return err
+	}
+	if err != nil {
+		over, werr := r.sourceSilent(ctx, err)
+		if !over {
+			return werr
+		}
+		return r.failed(ctx, "It isn't known whether Proxmox began the move: "+err.Error())
 	}
 	err = r.look(ctx, false)
 	if errors.Is(err, errVMGone) {
@@ -578,10 +585,28 @@ func (r *moveRun) poll(ctx context.Context) error {
 
 // orLanded goes on without the source's answer when the VM is safely on another node, else it returns err.
 func (r *moveRun) orLanded(ctx context.Context, err error) error {
-	if r.look(ctx, false) != nil || r.vm.node == r.mv.Source || r.vm.lock() != "" {
+	if !r.away(ctx) {
 		return err
 	}
 	return r.landed(ctx, r.mv.Failure)
+}
+
+// away reports a VM that is known to be on another node than its source, with nothing going on.
+func (r *moveRun) away(ctx context.Context) bool {
+	return r.look(ctx, false) == nil && r.vm.node != r.mv.Source && r.vm.lock() == ""
+}
+
+// sourceSilent deals with a source that doesn't say what it runs. over means that this has taken too long and the move goes
+// on without knowing.
+func (r *moveRun) sourceSilent(ctx context.Context, silent error) (over bool, err error) {
+	if err := r.look(ctx, false); err != nil {
+		return false, silent
+	}
+	if r.vm.node != r.mv.Source && r.vm.lock() == "" {
+		return false, r.landed(ctx, r.mv.Failure)
+	}
+	err = r.unanswered(ctx, silent)
+	return err == nil, err
 }
 
 func snoozed(err error) bool {
@@ -617,7 +642,8 @@ func (r *moveRun) failed(ctx context.Context, why string) error {
 
 // left saves that the VM is on another node than its source, with the ISO to write there.
 func (r *moveRun) left(ctx context.Context, trouble string) error {
-	u := r.mv.Update().SetFailure("")
+	// A lock seen on the source says nothing about one here.
+	u := r.mv.Update().SetFailure("").ClearMigrateIdleSince()
 	if r.mv.IsoVolid == nil && r.row.IsoVolid != nil {
 		// It left before its drive was emptied.
 		shared, err := sharedVolume(ctx, r.pc, r.vm.node, *r.row.IsoVolid)

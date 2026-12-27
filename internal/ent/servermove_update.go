@@ -174,6 +174,26 @@ func (_u *ServerMoveUpdate) ClearLockWaitSince() *ServerMoveUpdate {
 	return _u
 }
 
+// SetMigrateIdleSince sets the "migrate_idle_since" field.
+func (_u *ServerMoveUpdate) SetMigrateIdleSince(v time.Time) *ServerMoveUpdate {
+	_u.mutation.SetMigrateIdleSince(v)
+	return _u
+}
+
+// SetNillableMigrateIdleSince sets the "migrate_idle_since" field if the given value is not nil.
+func (_u *ServerMoveUpdate) SetNillableMigrateIdleSince(v *time.Time) *ServerMoveUpdate {
+	if v != nil {
+		_u.SetMigrateIdleSince(*v)
+	}
+	return _u
+}
+
+// ClearMigrateIdleSince clears the value of the "migrate_idle_since" field.
+func (_u *ServerMoveUpdate) ClearMigrateIdleSince() *ServerMoveUpdate {
+	_u.mutation.ClearMigrateIdleSince()
+	return _u
+}
+
 // SetStep sets the "step" field.
 func (_u *ServerMoveUpdate) SetStep(v int) *ServerMoveUpdate {
 	_u.mutation.ResetStep()
@@ -414,6 +434,12 @@ func (_u *ServerMoveUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 	if _u.mutation.LockWaitSinceCleared() {
 		_spec.ClearField(servermove.FieldLockWaitSince, field.TypeTime)
 	}
+	if value, ok := _u.mutation.MigrateIdleSince(); ok {
+		_spec.SetField(servermove.FieldMigrateIdleSince, field.TypeTime, value)
+	}
+	if _u.mutation.MigrateIdleSinceCleared() {
+		_spec.ClearField(servermove.FieldMigrateIdleSince, field.TypeTime)
+	}
 	if value, ok := _u.mutation.Step(); ok {
 		_spec.SetField(servermove.FieldStep, field.TypeInt, value)
 	}
@@ -618,6 +644,26 @@ func (_u *ServerMoveUpdateOne) SetNillableLockWaitSince(v *time.Time) *ServerMov
 // ClearLockWaitSince clears the value of the "lock_wait_since" field.
 func (_u *ServerMoveUpdateOne) ClearLockWaitSince() *ServerMoveUpdateOne {
 	_u.mutation.ClearLockWaitSince()
+	return _u
+}
+
+// SetMigrateIdleSince sets the "migrate_idle_since" field.
+func (_u *ServerMoveUpdateOne) SetMigrateIdleSince(v time.Time) *ServerMoveUpdateOne {
+	_u.mutation.SetMigrateIdleSince(v)
+	return _u
+}
+
+// SetNillableMigrateIdleSince sets the "migrate_idle_since" field if the given value is not nil.
+func (_u *ServerMoveUpdateOne) SetNillableMigrateIdleSince(v *time.Time) *ServerMoveUpdateOne {
+	if v != nil {
+		_u.SetMigrateIdleSince(*v)
+	}
+	return _u
+}
+
+// ClearMigrateIdleSince clears the value of the "migrate_idle_since" field.
+func (_u *ServerMoveUpdateOne) ClearMigrateIdleSince() *ServerMoveUpdateOne {
+	_u.mutation.ClearMigrateIdleSince()
 	return _u
 }
 
@@ -890,6 +936,12 @@ func (_u *ServerMoveUpdateOne) sqlSave(ctx context.Context) (_node *ServerMove, 
 	}
 	if _u.mutation.LockWaitSinceCleared() {
 		_spec.ClearField(servermove.FieldLockWaitSince, field.TypeTime)
+	}
+	if value, ok := _u.mutation.MigrateIdleSince(); ok {
+		_spec.SetField(servermove.FieldMigrateIdleSince, field.TypeTime, value)
+	}
+	if _u.mutation.MigrateIdleSinceCleared() {
+		_spec.ClearField(servermove.FieldMigrateIdleSince, field.TypeTime)
 	}
 	if value, ok := _u.mutation.Step(); ok {
 		_spec.SetField(servermove.FieldStep, field.TypeInt, value)

@@ -199,8 +199,8 @@ func (r *moveRun) watchLateShutdown(ctx context.Context) error {
 // startHere starts the server where it is. While Proxmox holds the VM in a way that a start can't work, it waits, and tries
 // once more when the wait is over.
 func (r *moveRun) startHere(ctx context.Context) (why string, err error) {
-	if r.vm.stuck {
-		return "It is off, and can't be started while Proxmox has it locked: " + r.vm.lock(), nil
+	if r.vm.stuck || r.vm.blind != "" {
+		return join("It is off, and can't be started while Proxmox has it locked: "+r.vm.lock(), r.vm.blind), nil
 	}
 	if !r.vm.startable() {
 		if err := r.setStatus(ctx, server.StatusOff); err != nil {
@@ -237,7 +237,7 @@ func (r *moveRun) start(ctx context.Context) (why string, err error) {
 	if err := r.setStatus(ctx, server.StatusStarting); err != nil {
 		return "", err
 	}
-	var locked error
+	var held error
 	err = r.tries(ctx, func() error {
 		// An earlier try may have worked after all.
 		if err := r.readPower(ctx); err != nil || r.vm.running {
@@ -247,8 +247,8 @@ func (r *moveRun) start(ctx context.Context) (why string, err error) {
 		if err == nil {
 			err = r.pc.WaitTask(ctx, r.vm.node, up)
 		}
-		if foundLocked(err) {
-			locked = err
+		if foundLocked(err) || foundRunning(err) {
+			held = err
 			return transient("%s", err)
 		}
 		if err != nil {
@@ -263,15 +263,18 @@ func (r *moveRun) start(ctx context.Context) (why string, err error) {
 	if err == nil {
 		return "", nil
 	}
-	if locked != nil {
-		// Something locked it after it was read. That isn't a failed try.
+	if held != nil {
+		// Something locked it after it was read, or a backup ended and QEMU hasn't yet. That isn't a failed try.
+		if err := r.reread(ctx); err != nil || r.vm.running {
+			return "", err
+		}
 		if err := r.setStatus(ctx, server.StatusOff); err != nil {
 			return "", err
 		}
-		if _, err := r.heldUp(ctx, "Proxmox has locked its VM: "+locked.Error(), moveStartLockLimit); err != nil {
+		if _, err := r.heldUp(ctx, "Proxmox can't start its VM yet: "+held.Error(), moveStartLockLimit); err != nil {
 			return "", err
 		}
-		return "It couldn't be started: " + locked.Error(), nil
+		return "It couldn't be started: " + held.Error(), nil
 	}
 	if !refused(err) {
 		return "", &stepError{"start", err}
@@ -287,11 +290,13 @@ func (r *moveRun) undo(ctx context.Context) error {
 	asked := r.mv.AskedAt != nil
 	if asked {
 		adopted, err := r.adopt(ctx)
-		if err != nil && !snoozed(err) {
-			return r.orLanded(ctx, err)
-		}
-		if adopted || err != nil {
+		if adopted || snoozed(err) {
 			return err
+		}
+		if err != nil {
+			if over, err := r.sourceSilent(ctx, err); !over {
+				return err
+			}
 		}
 	}
 	err := r.look(ctx, false)
@@ -330,8 +335,12 @@ func (r *moveRun) undo(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if why != "" {
+	switch {
+	case why != "":
 		end.code, end.note = actions.CodeMoveFailedOff, join(end.note, why)
+	case r.mv.WasRunning && !r.vm.running:
+		// Not Nebla's doing, so it stays off. But its members can't be told that nothing has changed.
+		end.code, end.note = actions.CodeMoveFailedOff, join(end.note, "It was switched off during the move")
 	}
 	if asked {
 		end.note = join(end.note, r.leftNote(ctx, r.vm.stuck))
@@ -376,6 +385,13 @@ func foundLocked(err error) bool {
 	var task *pve.TaskError
 	var pe *pve.Error
 	return (errors.As(err, &task) || errors.As(err, &pe)) && strings.Contains(err.Error(), "is locked")
+}
+
+// foundRunning reports a start that failed because Proxmox still runs the VM, with or without its guest.
+func foundRunning(err error) bool {
+	var task *pve.TaskError
+	var pe *pve.Error
+	return (errors.As(err, &task) || errors.As(err, &pe)) && strings.Contains(err.Error(), "already running")
 }
 
 func (r *moveRun) lockedNote() string {

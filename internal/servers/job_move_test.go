@@ -56,6 +56,14 @@ type moveRig struct {
 
 func newMoveRig(t *testing.T) *moveRig {
 	t.Helper()
+	r := newParallelRig(t)
+	servers.SetSettleWait(t, func(_ context.Context, d time.Duration) error { r.waits = append(r.waits, d); return nil })
+	return r
+}
+
+// newParallelRig is newMoveRig without its hook for the firewall waits, which all tests share.
+func newParallelRig(t *testing.T) *moveRig {
+	t.Helper()
 	ctx := context.Background()
 	r := &moveRig{moveEnv: newMoveEnv(t)}
 	var err error
@@ -73,7 +81,6 @@ func newMoveRig(t *testing.T) *moveRig {
 	r.o = opts(r.ServerEnv)
 	r.o.ShutdownTimeout, r.o.ShutdownGrace = 60*time.Millisecond, 60*time.Millisecond
 	r.w = servers.NewMoveServerWorker(r.o)
-	servers.SetSettleWait(t, func(_ context.Context, d time.Duration) error { r.waits = append(r.waits, d); return nil })
 	return r
 }
 
@@ -121,11 +128,20 @@ func (r *moveRig) step(t *testing.T) time.Duration {
 func (r *moveRig) finish(t *testing.T) {
 	t.Helper()
 	for range 60 {
-		if r.step(t) == 0 {
+		d := r.step(t)
+		if d == 0 {
 			return
 		}
+		r.idleFor(d)
 	}
 	t.Fatalf("still running: %+v", r.row())
+}
+
+// idleFor lets d go by for a migration lock that no task holds.
+func (r *moveRig) idleFor(d time.Duration) {
+	if m := r.row(); m.MigrateIdleSince != nil {
+		m.Update().SetMigrateIdleSince(m.MigrateIdleSince.Add(-d)).ExecX(context.Background())
+	}
 }
 
 func (r *moveRig) row() *ent.ServerMove {
@@ -195,7 +211,11 @@ func (r *moveRig) stayed(t *testing.T, status string, detail ...string) {
 	t.Helper()
 	r.at(t, "pve1", status)
 	require.True(t, r.hasISO(t, "pve1"))
-	r.failed(t, actions.CodeMoveFailed, detail...)
+	code := actions.CodeMoveFailed
+	if status == "off" && r.row().WasRunning {
+		code = actions.CodeMoveFailedOff
+	}
+	r.failed(t, code, detail...)
 }
 
 func (r *moveRig) failed(t *testing.T, code string, detail ...string) {
@@ -1735,7 +1755,7 @@ func TestMoveWaitsForAnAdminsMigration(t *testing.T) {
 		r.migrateByHand(t, "pve1", "pve3")
 		waits(t, r)
 		r.App.PVE.ForgetTasks()
-		require.Zero(t, r.step(t), "nothing left to wait for")
+		r.finish(t)
 		r.failed(t, actions.CodeMoveFailedOff, "qm unlock", "is off")
 		require.Zero(t, r.powerCalls("pve1", "start"))
 	})
@@ -1826,8 +1846,9 @@ func TestMoveEndsFromEveryState(t *testing.T) {
 				for _, lock := range []string{free, backup, moving, deserted} {
 					end := map[bool]string{true: "land", false: "undo"}[landing]
 					t.Run(end+"/shut down by nebla "+strconv.FormatBool(sent)+"/"+power+"/"+lock, func(t *testing.T) {
+						t.Parallel()
 						ctx := context.Background()
-						r := newMoveRig(t)
+						r := newParallelRig(t)
 						r.addPVE3()
 						r.needsRestart()
 						r.move(t, servers.MoveInput{Node: "pve2", Running: "restart"})
@@ -1894,6 +1915,9 @@ func TestMoveEndsFromEveryState(t *testing.T) {
 							return r.powerCalls("pve1", "start") + r.powerCalls("pve2", "start") + r.powerCalls("pve3", "start")
 						}
 						if lock == deserted {
+							require.Equal(t, 5*time.Second, r.step(t))
+							require.NotContains(t, r.row().Note, "unlock", "Proxmox can list a task late")
+							r.idleFor(31 * time.Second)
 							require.Zero(t, r.step(t), "nothing to wait for")
 							require.Zero(t, starts())
 							require.Contains(t, r.row().Note, "qm unlock")
@@ -1911,6 +1935,8 @@ func TestMoveEndsFromEveryState(t *testing.T) {
 								require.Equal(t, actions.StatusSuccess, r.result(t).Status)
 							case off:
 								r.failed(t, actions.CodeMoveFailedOff, "given up", "is off")
+							case !up:
+								r.failed(t, actions.CodeMoveFailedOff, "given up", "switched off")
 							default:
 								r.failed(t, actions.CodeMoveFailed, "given up")
 							}
@@ -1951,6 +1977,8 @@ func TestMoveEndsFromEveryState(t *testing.T) {
 						require.False(t, r.row().IsoPending)
 						if landing || lock == moving {
 							require.Equal(t, actions.StatusSuccess, r.result(t).Status)
+						} else if status == server.StatusOff {
+							r.failed(t, actions.CodeMoveFailedOff, "given up", "switched off")
 						} else {
 							r.failed(t, actions.CodeMoveFailed, "given up")
 						}

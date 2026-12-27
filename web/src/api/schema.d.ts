@@ -3763,7 +3763,7 @@ export interface components {
                 type: string;
             }[];
             error: {
-                /** @description Stable kind: failed, timed_out, unreachable, server_missing, server_gone, orphaned, firewall_unenforced, power_off_required, release_pending, shutdown_timeout, move_failed (the server is still where it was), move_failed_off (the same, but the move left it off) or move_not_started (it moved but is off) */
+                /** @description Stable kind: failed, timed_out, unreachable, server_missing, server_gone, orphaned, firewall_unenforced, power_off_required, release_pending, shutdown_timeout, move_failed (the server is still where it was), move_failed_off (the same, but it is off now) or move_not_started (it moved but is off) */
                 code: string;
                 /** @description Plain text safe to show members */
                 message: string;

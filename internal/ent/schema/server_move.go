@@ -49,6 +49,8 @@ func (ServerMove) Fields() []ent.Field {
 		field.Time("shutdown_sent_at").Optional().Nillable(),
 		// lock_wait_since is when a lock in Proxmox first kept the move from starting the server or changing its CD drive.
 		field.Time("lock_wait_since").Optional().Nillable(),
+		// migrate_idle_since is since when Proxmox has had the VM locked for a migration without running one.
+		field.Time("migrate_idle_since").Optional().Nillable(),
 		// step is the last finished job step, so retries resume.
 		field.Int("step").Default(0),
 		// asked_at is saved before Proxmox is asked to migrate, upid once it answered.
