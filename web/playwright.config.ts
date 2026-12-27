@@ -65,7 +65,7 @@ export default defineConfig({
       testMatch: /placement-groups\.spec\.ts/,
       dependencies: ['networks'],
     },
-    // Moves a server of its own to the other node, then deletes it.
+    // Moves a server of its own to the other node, then empties a node, which moves what others left there.
     { name: 'moves', testMatch: /moves\.spec\.ts/, dependencies: ['placement-groups'] },
     // Reserves a primary IP and moves it between two servers it creates itself.
     {

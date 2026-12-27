@@ -237,6 +237,14 @@ const events = {
     'Moved server[ {server}] to another node',
     'moving server[ {server}] to another node',
   ],
+  'node.empty': [
+    'Finished emptying node[ {node}][ in {location}]',
+    'emptying node[ {node}][ in {location}]',
+  ],
+  'node.empty_stop': [
+    'Stopped emptying node[ {node}][ in {location}]',
+    'stopping emptying node[ {node}][ in {location}]',
+  ],
   'location_enrollment.create': [
     'Started a location setup[: {location_enrollment}]',
     'starting a location setup[: {location_enrollment}]',

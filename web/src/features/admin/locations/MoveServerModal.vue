@@ -32,6 +32,7 @@ import {
   type MoveTarget,
   type NodeServer,
 } from './moveQueries'
+import { sentence } from './moveText'
 
 const props = defineProps<{ server: NodeServer | null; node: string }>()
 const open = defineModel<boolean>('open', { default: false })
@@ -101,11 +102,6 @@ watch(check, (c) => {
   if (c && name && (name === c.node || !c.targets.some((t) => t.name === name && usable(t))))
     selected.value = ''
 })
-
-function sentence(s: string): string {
-  const up = s.charAt(0).toUpperCase() + s.slice(1)
-  return up.endsWith('.') ? up : `${up}.`
-}
 
 function cardNote(t: MoveTarget): string {
   const restart = t.how === 'restart'

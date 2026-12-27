@@ -34,6 +34,8 @@ const (
 	CodeEnrollmentInvalid          ErrorCode = "enrollment_invalid"
 	CodeEnrollmentState            ErrorCode = "enrollment_state"
 	CodeEnrollmentUsed             ErrorCode = "enrollment_used"
+	CodeEmptyBlocked               ErrorCode = "empty_blocked"
+	CodeEmptyRunning               ErrorCode = "empty_running"
 	CodeFingerprintMismatch        ErrorCode = "fingerprint_mismatch"
 	CodeFloatingIPsAttached        ErrorCode = "floating_ips_attached"
 	CodeForbidden                  ErrorCode = "forbidden"
@@ -190,6 +192,8 @@ var (
 	ErrEnrollmentInvalid          = &Error{Code: CodeEnrollmentInvalid}
 	ErrEnrollmentState            = &Error{Code: CodeEnrollmentState}
 	ErrEnrollmentUsed             = &Error{Code: CodeEnrollmentUsed}
+	ErrEmptyBlocked               = &Error{Code: CodeEmptyBlocked}
+	ErrEmptyRunning               = &Error{Code: CodeEmptyRunning}
 	ErrFingerprintMismatch        = &Error{Code: CodeFingerprintMismatch}
 	ErrFloatingIPsAttached        = &Error{Code: CodeFloatingIPsAttached}
 	ErrForbidden                  = &Error{Code: CodeForbidden}
@@ -339,6 +343,8 @@ func KnownCodes() []ErrorCode {
 		CodeEnrollmentInvalid,
 		CodeEnrollmentState,
 		CodeEnrollmentUsed,
+		CodeEmptyBlocked,
+		CodeEmptyRunning,
 		CodeFingerprintMismatch,
 		CodeFloatingIPsAttached,
 		CodeForbidden,

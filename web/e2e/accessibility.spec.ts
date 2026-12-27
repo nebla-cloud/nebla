@@ -221,6 +221,93 @@ test('move dialog is accessible on desktop and mobile', async ({ browser }) => {
   }
 })
 
+test('emptying a node is accessible on desktop and mobile', async ({ browser }) => {
+  const server = (name: string, how: string, o = {}) => ({
+    id: 1,
+    name,
+    project: { id: 1, name: 'Home lab' },
+    memory_mb: 2048,
+    how,
+    firewall: false,
+    wait: false,
+    node: how === 'blocked' ? '' : 'pve2',
+    reason: '',
+    notes: [],
+    ...o,
+  })
+  const item = (name: string, state: string, reason = '') => ({
+    server_id: 1,
+    name,
+    project: 'Home lab',
+    state,
+    reason,
+    since: '2026-12-27T08:00:00Z',
+    to: state === 'moving' ? 'pve2' : '',
+  })
+  for (const colorScheme of ['light', 'dark'] as const) {
+    const context = await browser.newContext({ colorScheme, storageState: adminState() })
+    try {
+      const page = await context.newPage()
+      let run: object | null = null
+      await page.route('**/nodes/*/empty', (r) =>
+        r.fulfill({
+          json: {
+            servers: [
+              server('web-1', 'live', { notes: ['Its snapshot stays on pve1.'] }),
+              server('web-2', 'live', { firewall: true }),
+              server('db-1', 'restart', { reason: 'different CPU model' }),
+              server('busy-1', 'blocked', { wait: true, reason: 'Another action is running' }),
+              server('files-1', 'blocked', { reason: 'It is in rescue mode' }),
+            ],
+            targets: ['pve2'],
+            snapshots: 2,
+            volumes: 0,
+            templates: 1,
+            other_guests: 1,
+            reason: '',
+          },
+        }),
+      )
+      await page.route('**/nodes/*/empty/run', (r) => r.fulfill({ json: { run } }))
+      await page.goto('/admin/locations')
+      await page.getByRole('main').getByRole('link', { name: /^home/ }).first().click()
+      await page.getByRole('link', { name: 'pve1', exact: true }).click()
+      await page.getByRole('button', { name: 'Empty node' }).click()
+      const dialog = page.getByRole('dialog')
+      await expect(dialog.getByText('busy-1: Another action is running.')).toBeVisible()
+      await dialog.evaluate((d) => Promise.all(d.getAnimations().map((a) => a.finished)))
+      for (const width of [1440, 360]) {
+        await page.setViewportSize({ width, height: 844 })
+        await checkAccessibility(page)
+      }
+      run = {
+        id: 1,
+        node: 'pve1',
+        status: 'running',
+        reason: 'pve1 is not online',
+        restart: true,
+        firewall: '',
+        started_by: 'admin@example.test',
+        started: '2026-12-27T08:00:00Z',
+        finished: null,
+        items: [
+          item('web-1', 'moving'),
+          item('busy-1', 'waiting', 'Another action is running'),
+          item('db-1', 'failed', 'The copy failed'),
+        ],
+      }
+      await page.reload()
+      await expect(page.getByTestId('empty-run')).toContainText('0 of 3 moved')
+      for (const width of [1440, 360]) {
+        await page.setViewportSize({ width, height: 844 })
+        await checkAccessibility(page)
+      }
+    } finally {
+      await context.close()
+    }
+  }
+})
+
 test('alert form is accessible on desktop and mobile', async ({ browser }) => {
   for (const colorScheme of ['light', 'dark'] as const) {
     const context = await browser.newContext({ colorScheme, storageState: adminState() })

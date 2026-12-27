@@ -83,6 +83,8 @@ type harnessOut struct {
 	// HoldMoves keeps new migration tasks running until ReleaseMoves: POST each.
 	HoldMoves    string `json:"hold_moves"`
 	ReleaseMoves string `json:"release_moves"`
+	// ManageHA has Proxmox HA manage a server's VM or not, so that it can't move: POST {server_id, managed}.
+	ManageHA string `json:"manage_ha"`
 	// CheckAlerts sets a server's CPU, then checks alerts once a minute for some minutes ahead: POST {server_id, cpu, minutes}.
 	CheckAlerts string `json:"check_alerts"`
 	// SSO is a fake identity provider; SSOUser sets who it signs in next: POST {sub, email, name, email_verified}.
@@ -185,6 +187,22 @@ func TestUIHarness(t *testing.T) {
 		case r.URL.Path == "/_harness/release-moves" && r.Method == http.MethodPost:
 			app.PVE.ReleaseTasks("qmigrate")
 			w.WriteHeader(http.StatusNoContent)
+		case r.URL.Path == "/_harness/manage-ha" && r.Method == http.MethodPost:
+			var in struct {
+				ServerID int64 `json:"server_id"`
+				Managed  bool
+			}
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+				http.Error(w, "bad body", http.StatusBadRequest)
+				return
+			}
+			s, err := app.Ent.Server.Get(r.Context(), in.ServerID)
+			if err != nil || s.Vmid == nil {
+				http.Error(w, "no such server", http.StatusNotFound)
+				return
+			}
+			app.PVE.SetHAManaged(*s.Vmid, in.Managed)
+			w.WriteHeader(http.StatusNoContent)
 		case r.URL.Path == "/debian/SHA512SUMS":
 			if n := failNext.Load(); n > 0 && failNext.CompareAndSwap(n, n-1) {
 				http.NotFound(w, r)
@@ -260,6 +278,7 @@ func TestUIHarness(t *testing.T) {
 		FailNext: up.URL + "/_harness/pve-fail-next", EnableBackups: up.URL + "/_harness/enable-backups",
 		HoldBackups: up.URL + "/_harness/hold-backups", ReleaseBackups: up.URL + "/_harness/release-backups",
 		HoldMoves: up.URL + "/_harness/hold-moves", ReleaseMoves: up.URL + "/_harness/release-moves",
+		ManageHA:    up.URL + "/_harness/manage-ha",
 		CheckAlerts: up.URL + "/_harness/check-alerts",
 		SSO:         ssoOut{Issuer: idp.URL, ClientID: idp.ClientID, Secret: idp.Secret}, SSOUser: up.URL + "/_harness/sso-user",
 		PVE: pveOut{URL: conn.BaseURL, TokenID: conn.TokenID, TokenSecret: conn.Secret, CAFingerprint: conn.CAFingerprint}})

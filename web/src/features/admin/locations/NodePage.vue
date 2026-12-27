@@ -30,9 +30,17 @@ import { useAdminLocations } from '@/lib/adminQueries'
 import { useCrumbs } from '@/lib/crumbs'
 import { formatMemory } from '@/lib/format'
 import { usePageClamp } from '@/lib/usePageClamp'
+import EmptyNodeModal from './EmptyNodeModal.vue'
+import EmptyRunCard from './EmptyRunCard.vue'
 import MoveGrantAlert from './MoveGrantAlert.vue'
 import MoveServerModal from './MoveServerModal.vue'
-import { NODE_SERVERS_PER_PAGE, useNodeServers, type NodeServer } from './moveQueries'
+import {
+  isOpen,
+  NODE_SERVERS_PER_PAGE,
+  useEmptyRun,
+  useNodeServers,
+  type NodeServer,
+} from './moveQueries'
 import { useMoveResults } from './moveResults'
 
 const route = useRoute()
@@ -47,7 +55,17 @@ const node = computed(() => location.value?.nodes.find((n) => n.id === nodeId.va
 const { data, isPending, error } = useNodeServers(locationId, nodeId, page)
 const servers = computed(() => data.value?.servers ?? [])
 const total = computed(() => data.value?.meta.pagination.total_entries ?? 0)
-useMoveResults(servers, locationId, locations)
+const { data: emptyRun } = useEmptyRun(locationId, nodeId)
+const emptying = computed(() => isOpen(emptyRun.value))
+// Once the node takes servers again, how it was emptied is history.
+const showRun = computed(() => emptying.value || node.value?.enabled === false)
+const emptyOpen = ref(false)
+// A run shows its own results.
+useMoveResults(
+  computed(() => (emptying.value ? [] : servers.value)),
+  locationId,
+  locations,
+)
 usePageClamp(
   page,
   computed(() => data.value?.servers.length),
@@ -96,8 +114,27 @@ const running = (s: NodeServer) => s.move?.status === 'running'
     />
 
     <template v-else>
-      <PageHeader :title="node.name" :description="`A node in ${location.name}.`" stack />
+      <PageHeader :title="node.name" :description="`A node in ${location.name}.`" stack>
+        <template #actions>
+          <UButton
+            color="neutral"
+            variant="outline"
+            :disabled="!location.move_ok || location.nodes.length < 2 || emptying"
+            @click="emptyOpen = true"
+          >
+            Empty node
+          </UButton>
+        </template>
+      </PageHeader>
       <MoveGrantAlert v-if="!location.move_ok && location.nodes.length >= 2" />
+      <EmptyRunCard
+        v-if="emptyRun && showRun"
+        :run="emptyRun"
+        :location-id="locationId"
+        :node-id="nodeId"
+        :enabled="node.enabled"
+        @again="emptyOpen = true"
+      />
 
       <section class="flex flex-col gap-3">
         <h2 class="nb-h2 text-highlighted">Servers</h2>
@@ -154,6 +191,12 @@ const running = (s: NodeServer) => s.move?.status === 'running'
         />
       </section>
 
+      <EmptyNodeModal
+        v-model:open="emptyOpen"
+        :location-id="locationId"
+        :node-id="nodeId"
+        :node="node.name"
+      />
       <MoveServerModal v-model:open="moving" :server="picked" :node="node.name" />
     </template>
   </div>

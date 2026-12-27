@@ -148,6 +148,7 @@ beforeEach(() => {
         meta: { pagination: { page: p, per_page: 50, total_entries: all.length } },
       })
     }),
+    http.get('*/v1/admin/locations/1/nodes/:node/empty/run', () => json(200, { run: null })),
     http.get('*/v1/admin/actions/9', () => json(200, ended)),
     http.get('*/v1/admin/servers/3/move', () => {
       const next = checks[Math.min(checked++, checks.length - 1)]!
