@@ -114,6 +114,20 @@ func (_c *ServerMoveCreate) SetNillableIsoVolid(v *string) *ServerMoveCreate {
 	return _c
 }
 
+// SetShutdownSentAt sets the "shutdown_sent_at" field.
+func (_c *ServerMoveCreate) SetShutdownSentAt(v time.Time) *ServerMoveCreate {
+	_c.mutation.SetShutdownSentAt(v)
+	return _c
+}
+
+// SetNillableShutdownSentAt sets the "shutdown_sent_at" field if the given value is not nil.
+func (_c *ServerMoveCreate) SetNillableShutdownSentAt(v *time.Time) *ServerMoveCreate {
+	if v != nil {
+		_c.SetShutdownSentAt(*v)
+	}
+	return _c
+}
+
 // SetStep sets the "step" field.
 func (_c *ServerMoveCreate) SetStep(v int) *ServerMoveCreate {
 	_c.mutation.SetStep(v)
@@ -444,6 +458,10 @@ func (_c *ServerMoveCreate) createSpec() (*ServerMove, *sqlgraph.CreateSpec) {
 		_spec.SetField(servermove.FieldIsoVolid, field.TypeString, value)
 		_node.IsoVolid = &value
 	}
+	if value, ok := _c.mutation.ShutdownSentAt(); ok {
+		_spec.SetField(servermove.FieldShutdownSentAt, field.TypeTime, value)
+		_node.ShutdownSentAt = &value
+	}
 	if value, ok := _c.mutation.Step(); ok {
 		_spec.SetField(servermove.FieldStep, field.TypeInt, value)
 		_node.Step = value
@@ -653,6 +671,24 @@ func (u *ServerMoveUpsert) UpdateIsoVolid() *ServerMoveUpsert {
 // ClearIsoVolid clears the value of the "iso_volid" field.
 func (u *ServerMoveUpsert) ClearIsoVolid() *ServerMoveUpsert {
 	u.SetNull(servermove.FieldIsoVolid)
+	return u
+}
+
+// SetShutdownSentAt sets the "shutdown_sent_at" field.
+func (u *ServerMoveUpsert) SetShutdownSentAt(v time.Time) *ServerMoveUpsert {
+	u.Set(servermove.FieldShutdownSentAt, v)
+	return u
+}
+
+// UpdateShutdownSentAt sets the "shutdown_sent_at" field to the value that was provided on create.
+func (u *ServerMoveUpsert) UpdateShutdownSentAt() *ServerMoveUpsert {
+	u.SetExcluded(servermove.FieldShutdownSentAt)
+	return u
+}
+
+// ClearShutdownSentAt clears the value of the "shutdown_sent_at" field.
+func (u *ServerMoveUpsert) ClearShutdownSentAt() *ServerMoveUpsert {
+	u.SetNull(servermove.FieldShutdownSentAt)
 	return u
 }
 
@@ -944,6 +980,27 @@ func (u *ServerMoveUpsertOne) UpdateIsoVolid() *ServerMoveUpsertOne {
 func (u *ServerMoveUpsertOne) ClearIsoVolid() *ServerMoveUpsertOne {
 	return u.Update(func(s *ServerMoveUpsert) {
 		s.ClearIsoVolid()
+	})
+}
+
+// SetShutdownSentAt sets the "shutdown_sent_at" field.
+func (u *ServerMoveUpsertOne) SetShutdownSentAt(v time.Time) *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.SetShutdownSentAt(v)
+	})
+}
+
+// UpdateShutdownSentAt sets the "shutdown_sent_at" field to the value that was provided on create.
+func (u *ServerMoveUpsertOne) UpdateShutdownSentAt() *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.UpdateShutdownSentAt()
+	})
+}
+
+// ClearShutdownSentAt clears the value of the "shutdown_sent_at" field.
+func (u *ServerMoveUpsertOne) ClearShutdownSentAt() *ServerMoveUpsertOne {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.ClearShutdownSentAt()
 	})
 }
 
@@ -1421,6 +1478,27 @@ func (u *ServerMoveUpsertBulk) UpdateIsoVolid() *ServerMoveUpsertBulk {
 func (u *ServerMoveUpsertBulk) ClearIsoVolid() *ServerMoveUpsertBulk {
 	return u.Update(func(s *ServerMoveUpsert) {
 		s.ClearIsoVolid()
+	})
+}
+
+// SetShutdownSentAt sets the "shutdown_sent_at" field.
+func (u *ServerMoveUpsertBulk) SetShutdownSentAt(v time.Time) *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.SetShutdownSentAt(v)
+	})
+}
+
+// UpdateShutdownSentAt sets the "shutdown_sent_at" field to the value that was provided on create.
+func (u *ServerMoveUpsertBulk) UpdateShutdownSentAt() *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.UpdateShutdownSentAt()
+	})
+}
+
+// ClearShutdownSentAt clears the value of the "shutdown_sent_at" field.
+func (u *ServerMoveUpsertBulk) ClearShutdownSentAt() *ServerMoveUpsertBulk {
+	return u.Update(func(s *ServerMoveUpsert) {
+		s.ClearShutdownSentAt()
 	})
 }
 

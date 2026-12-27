@@ -37,6 +37,8 @@ const (
 	FieldDiskStorage = "disk_storage"
 	// FieldIsoVolid holds the string denoting the iso_volid field in the database.
 	FieldIsoVolid = "iso_volid"
+	// FieldShutdownSentAt holds the string denoting the shutdown_sent_at field in the database.
+	FieldShutdownSentAt = "shutdown_sent_at"
 	// FieldStep holds the string denoting the step field in the database.
 	FieldStep = "step"
 	// FieldUpid holds the string denoting the upid field in the database.
@@ -91,6 +93,7 @@ var Columns = []string{
 	FieldDiskGB,
 	FieldDiskStorage,
 	FieldIsoVolid,
+	FieldShutdownSentAt,
 	FieldStep,
 	FieldUpid,
 	FieldAskedAt,
@@ -216,6 +219,11 @@ func ByDiskStorage(opts ...sql.OrderTermOption) OrderOption {
 // ByIsoVolid orders the results by the iso_volid field.
 func ByIsoVolid(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldIsoVolid, opts...).ToFunc()
+}
+
+// ByShutdownSentAt orders the results by the shutdown_sent_at field.
+func ByShutdownSentAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldShutdownSentAt, opts...).ToFunc()
 }
 
 // ByStep orders the results by the step field.

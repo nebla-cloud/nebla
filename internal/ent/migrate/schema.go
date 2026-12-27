@@ -1474,6 +1474,7 @@ var (
 		{Name: "disk_gb", Type: field.TypeInt},
 		{Name: "disk_storage", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "iso_volid", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "shutdown_sent_at", Type: field.TypeTime, Nullable: true},
 		{Name: "step", Type: field.TypeInt, Default: 0},
 		{Name: "upid", Type: field.TypeString, Nullable: true, Size: 2147483647},
 		{Name: "asked_at", Type: field.TypeTime, Nullable: true},
@@ -1494,13 +1495,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "server_moves_servers_server",
-				Columns:    []*schema.Column{ServerMovesColumns[19]},
+				Columns:    []*schema.Column{ServerMovesColumns[20]},
 				RefColumns: []*schema.Column{ServersColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "server_moves_locations_location",
-				Columns:    []*schema.Column{ServerMovesColumns[20]},
+				Columns:    []*schema.Column{ServerMovesColumns[21]},
 				RefColumns: []*schema.Column{LocationsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -1509,7 +1510,7 @@ var (
 			{
 				Name:    "server_moves_server_open_key",
 				Unique:  true,
-				Columns: []*schema.Column{ServerMovesColumns[19]},
+				Columns: []*schema.Column{ServerMovesColumns[20]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "finished_at IS NULL",
 				},
@@ -1522,7 +1523,7 @@ var (
 			{
 				Name:    "server_moves_location_id_idx",
 				Unique:  false,
-				Columns: []*schema.Column{ServerMovesColumns[20]},
+				Columns: []*schema.Column{ServerMovesColumns[21]},
 			},
 		},
 	}

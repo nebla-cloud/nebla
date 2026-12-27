@@ -48,17 +48,26 @@ func (r *moveRun) land(ctx context.Context) error {
 	stuck := false
 	if r.vm.lock() == "migrate" {
 		// Proxmox unlocks it as the last thing, so only a lock without a running task stays.
-		_, busy, err := r.pc.ActiveMigration(ctx, r.mv.Source, *r.row.Vmid)
-		if err != nil {
-			return &stepError{"list tasks of " + r.mv.Source, err}
-		}
-		if busy {
-			return r.snoozePoll()
+		// An admin may be moving it on already, which runs on the node it is on now.
+		on := r.vm.node
+		for _, n := range []string{r.mv.Source, on} {
+			_, busy, err := r.pc.ActiveMigration(ctx, n, *r.row.Vmid)
+			if err != nil {
+				return &stepError{"list tasks of " + n, err}
+			}
+			if busy {
+				if err := r.setWaiting(ctx, "Proxmox is still moving its VM"); err != nil {
+					return err
+				}
+				return r.snoozePoll()
+			}
 		}
 		if err := r.look(ctx, false); err != nil {
 			return err
 		}
-		stuck = r.vm.lock() == "migrate"
+		if stuck = r.vm.lock() == "migrate"; stuck && r.vm.node != on {
+			return r.snoozePoll()
+		}
 	}
 	if r.mv.Step < moveISOIn {
 		if err := r.isoIn(ctx, stuck); err != nil {
@@ -66,7 +75,10 @@ func (r *moveRun) land(ctx context.Context) error {
 		}
 	}
 	if r.mv.Step < moveStarted {
-		if r.mv.Mode == servermove.ModeRestart && !r.vm.running {
+		if err := r.watchLateShutdown(ctx); err != nil {
+			return err
+		}
+		if r.stoppedByMove() {
 			why, err := r.startThere(ctx, stuck)
 			if err != nil {
 				return err
@@ -125,6 +137,26 @@ func (r *moveRun) tries(ctx context.Context, f func() error) error {
 			return err
 		}
 	}
+}
+
+// stoppedByMove reports a server that is off because Nebla shut it down. One its owner switched off stays off.
+func (r *moveRun) stoppedByMove() bool { return !r.vm.running && r.mv.ShutdownSentAt != nil }
+
+// watchLateShutdown watches a guest that hasn't obeyed the shutdown, as it still may long after it was sent. The deadline
+// counts from then, so an interrupted watch goes on.
+func (r *moveRun) watchLateShutdown(ctx context.Context) error {
+	// Off or starting means it did obey, and runs again since.
+	if r.mv.ShutdownSentAt == nil || !r.vm.running || r.row.Status == server.StatusOff || r.row.Status == server.StatusStarting {
+		return nil
+	}
+	if err := r.setStatus(ctx, server.StatusRunning); err != nil {
+		return err
+	}
+	off, err := r.waitPower(ctx, false, time.Until(r.mv.ShutdownSentAt.Add(r.o.ShutdownTimeout+r.o.ShutdownGrace)))
+	if err != nil || !off {
+		return err
+	}
+	return r.setStatus(ctx, server.StatusOff)
 }
 
 // startThere starts the server on its new node; why is set when it won't start.
@@ -236,7 +268,9 @@ func (r *moveRun) undo(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		end.note = join(end.note, why)
+		if why != "" {
+			end.code, end.note = actions.CodeMoveFailedOff, join(end.note, why)
+		}
 	}
 	if asked {
 		end.note = join(end.note, r.leftNote(ctx, stuck))
@@ -245,18 +279,13 @@ func (r *moveRun) undo(ctx context.Context) error {
 	return r.settle(ctx, end)
 }
 
-// runAgain leaves a restart move's server running on its source, also when the guest shuts down late.
+// runAgain leaves a server that Nebla shut down running on its source, also when the guest shuts down late.
 func (r *moveRun) runAgain(ctx context.Context, stuck bool) (why string, err error) {
-	if r.vm.running && r.row.Status == server.StatusStopping {
-		if err := r.setStatus(ctx, server.StatusRunning); err != nil {
-			return "", err
-		}
-		if _, err := r.waitPower(ctx, false, r.o.ShutdownGrace); err != nil {
-			return "", err
-		}
+	if err := r.watchLateShutdown(ctx); err != nil {
+		return "", err
 	}
 	switch {
-	case r.vm.running:
+	case !r.stoppedByMove():
 		return "", nil
 	case stuck:
 		return "It is off, and can't be started while it is locked", nil
@@ -291,7 +320,7 @@ func (r *moveRun) leftNote(ctx context.Context, stuck bool) string {
 
 func (r *moveRun) settleGone(ctx context.Context) error {
 	return r.settle(ctx, moveEnd{node: r.row.Node, status: server.StatusMissing, code: actions.CodeServerMissing,
-		note: join(r.mv.Failure, errVMGone.Error())})
+		note: join(r.mv.Failure, errVMGone.Error()), isoPending: r.mv.IsoVolid != nil})
 }
 
 // moveEnd is how a move ends; code is "" when it worked.

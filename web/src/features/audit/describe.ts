@@ -397,6 +397,7 @@ const errors: Record<string, string> = {
   release_pending: 'The address was still being released from its previous server.',
   shutdown_timeout: "The server didn't shut down in time.",
   move_failed: "The server couldn't be moved and is still where it was.",
+  move_failed_off: "The server couldn't be moved and is switched off now.",
   move_not_started: "The server was moved but didn't start.",
   agent_disabled: 'The guest agent was off.',
   agent_unavailable: "The guest agent didn't respond.",

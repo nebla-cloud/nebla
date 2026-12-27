@@ -464,9 +464,12 @@ func TestMoveResumesAfterEachStep(t *testing.T) {
 	}
 	crashes := map[string]func(r *moveRig, crash func()){
 		// Reserved is saved by the request; the run after it dies before doing anything.
-		"reserved":            func(_ *moveRig, crash func()) { crash() },
-		"iso out, not saved":  func(r *moveRig, crash func()) { servers.SetMoveAfterISO(r.w, crash) },
-		"answered, not saved": func(r *moveRig, crash func()) { servers.SetMoveAfterPost(r.w, crash) },
+		"reserved":           func(_ *moveRig, crash func()) { crash() },
+		"iso out, not saved": func(r *moveRig, crash func()) { servers.SetMoveAfterISO(r.w, crash) },
+		// Killed outright: a panel that is only stopping still saves the answer.
+		"answered, not saved": func(r *moveRig, crash func()) {
+			servers.SetMoveAfterPost(r.w, func() { crash(); panic("killed") })
+		},
 	}
 	for n, name := range map[int]string{servers.MoveShutdown: "shutdown", servers.MoveISOOut: "iso_out", servers.MoveAsked: "asked",
 		servers.MoveMoved: "moved", servers.MoveISOIn: "iso_in", servers.MoveStarted: "started"} {
@@ -490,7 +493,14 @@ func TestMoveResumesAfterEachStep(t *testing.T) {
 					if ctx.Err() != nil && name != "reserved" {
 						break
 					}
-					require.Error(t, r.w.Work(ctx, r.job))
+					require.Error(t, func() (err error) {
+						defer func() {
+							if recover() != nil {
+								err = errors.New("killed")
+							}
+						}()
+						return r.w.Work(ctx, r.job)
+					}())
 					if name == "reserved" {
 						break
 					}
@@ -524,6 +534,9 @@ func TestMoveResumesBeforeAsking(t *testing.T) {
 	r.w = servers.NewMoveServerWorker(r.o)
 	require.Equal(t, 5*time.Second, r.step(t))
 	require.Zero(t, r.migrations(), "too soon")
+	r.row().Update().SetAskedAt(time.Now().Add(-35 * time.Second)).ExecX(context.Background())
+	require.Equal(t, 5*time.Second, r.step(t))
+	require.Zero(t, r.migrations(), "the request itself may take 30 seconds")
 	r.row().Update().SetAskedAt(time.Now().Add(-time.Minute)).ExecX(context.Background())
 	r.finish(t)
 	r.landed(t, "pve2", "running")
@@ -833,6 +846,7 @@ func TestMoveVMDeleted(t *testing.T) {
 	r.failed(t, actions.CodeServerMissing)
 	require.Equal(t, server.StatusMissing, r.srv().Status)
 	require.NotNil(t, r.row().FinishedAt)
+	require.True(t, r.row().IsoPending, "its drive is still empty should it come back")
 }
 
 func TestMoveKilledCopy(t *testing.T) {
@@ -866,7 +880,7 @@ func TestMoveKilledRestart(t *testing.T) {
 	r.App.PVE.KillMigrate(r.vmid)
 	r.restart(t)
 	r.finish(t)
-	r.failed(t, actions.CodeMoveFailed, "qm unlock", "is off")
+	r.failed(t, actions.CodeMoveFailedOff, "qm unlock", "is off")
 	require.Equal(t, server.StatusOff, r.srv().Status)
 	require.Zero(t, r.powerCalls("pve1", "start"))
 }
@@ -1074,4 +1088,171 @@ func TestMoveNeverStartsDuringRescue(t *testing.T) {
 	r.server(func(u *ent.ServerUpdateOne) { u.SetRescueState("inactive") })
 	r.finish(t)
 	r.landed(t, "pve2", "running")
+}
+
+// A panel that is stopping still saves which task Proxmox answered with.
+func TestMoveSavesTheAnswerWhileStopping(t *testing.T) {
+	r := newMoveRig(t)
+	r.App.PVE.HoldTasks("qmigrate")
+	r.move(t, servers.MoveInput{})
+	ctx, cancel := context.WithCancel(context.Background())
+	servers.SetMoveAfterPost(r.w, cancel)
+	require.Error(t, r.w.Work(ctx, r.job))
+	require.NotNil(t, r.row().Upid)
+	require.Equal(t, servers.MoveAsked, r.row().Step)
+	r.w = servers.NewMoveServerWorker(r.o)
+	r.App.PVE.ReleaseTasks("qmigrate")
+	r.finish(t)
+	r.landed(t, "pve2", "running")
+	require.Equal(t, 1, r.migrations())
+}
+
+// watching runs the job of a move whose guest ignored the shutdown until it is watched for a late one.
+func (r *moveRig) watching(t *testing.T, ctx context.Context) <-chan error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- r.w.Work(ctx, r.job) }()
+	require.Eventually(t, func() bool { return r.row().Failure != "" && r.srv().Status == server.StatusRunning }, 10*time.Second, 5*time.Millisecond)
+	return done
+}
+
+func TestMoveLateShutdownAfterInterruption(t *testing.T) {
+	for name, interrupt := range map[string]func(r *moveRig, stop func()){
+		"panel restart": func(_ *moveRig, stop func()) { stop() },
+		"failed read":   func(r *moveRig, _ func()) { r.App.PVE.FailNext("/status/current", http.StatusServiceUnavailable) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newMoveRig(t)
+			r.o.ShutdownGrace = 20 * time.Second
+			r.w = servers.NewMoveServerWorker(r.o)
+			r.App.PVE.HangShutdown = map[int]bool{r.vmid: true}
+			r.restart(t)
+			ctx, stop := context.WithCancel(context.Background())
+			defer stop()
+			done := r.watching(t, ctx)
+			interrupt(r, stop)
+			require.Error(t, <-done)
+			require.Nil(t, r.row().FinishedAt)
+
+			r.w = servers.NewMoveServerWorker(r.o)
+			done = r.watching(t, context.Background())
+			select {
+			case err := <-done:
+				t.Fatalf("the watch ended early: %v", err)
+			case <-time.After(300 * time.Millisecond):
+			}
+			r.App.PVE.SetVMStatus(r.vmid, "stopped")
+			require.NoError(t, <-done)
+			r.stayed(t, "running", "did not shut down within")
+			require.Equal(t, 1, r.powerCalls("pve1", "start"))
+		})
+	}
+}
+
+// An admin moves it in Proxmox while its guest still hasn't obeyed the shutdown.
+func TestMoveLateShutdownOnAnotherNode(t *testing.T) {
+	r := newMoveRig(t)
+	r.o.ShutdownTimeout, r.o.ShutdownGrace = 10*time.Second, 10*time.Second
+	r.w = servers.NewMoveServerWorker(r.o)
+	r.App.PVE.HangShutdown = map[int]bool{r.vmid: true}
+	r.restart(t)
+	done := make(chan struct{})
+	go func() { defer close(done); r.finish(t) }()
+	require.Eventually(t, func() bool { return r.powerCalls("pve1", "shutdown") == 1 }, 10*time.Second, 5*time.Millisecond)
+	r.App.PVE.MoveVM(r.vmid, "pve2")
+	require.Eventually(t, func() bool { return r.row().Step >= servers.MoveISOIn && r.srv().Status == server.StatusRunning },
+		10*time.Second, 5*time.Millisecond)
+	r.App.PVE.SetVMStatus(r.vmid, "stopped")
+	<-done
+	r.at(t, "pve2", "running")
+	require.Equal(t, actions.StatusSuccess, r.result(t).Status)
+	require.Equal(t, 1, r.powerCalls("pve2", "start"))
+}
+
+// Only a server that Nebla shut down is started again.
+func TestMoveLeavesAServerOffThatItsOwnerSwitchedOff(t *testing.T) {
+	setup := func(t *testing.T) *moveRig {
+		r := newMoveRig(t)
+		r.restart(t)
+		return r
+	}
+	starts := func(r *moveRig) int { return r.powerCalls("pve1", "start") + r.powerCalls("pve2", "start") }
+	t.Run("before the first look", func(t *testing.T) {
+		r := setup(t)
+		r.App.PVE.SetVMStatus(r.vmid, "stopped")
+		r.finish(t)
+		r.landed(t, "pve2", "off")
+		require.Zero(t, r.powerCalls("pve1", "shutdown")+starts(r))
+	})
+	t.Run("the move fails", func(t *testing.T) {
+		r := setup(t)
+		r.App.PVE.SetVMStatus(r.vmid, "stopped")
+		r.App.PVE.FailMigrate(r.vmid, "copy failed")
+		r.finish(t)
+		r.stayed(t, "off", "copy failed")
+		require.Zero(t, starts(r))
+	})
+	t.Run("while Proxmox is unreachable", func(t *testing.T) {
+		r := setup(t)
+		r.App.PVE.SetDown(true)
+		for r.job.Attempt = 1; r.job.Attempt < servers.MaxAttempts; r.job.Attempt++ {
+			require.Error(t, r.w.Work(context.Background(), r.job))
+		}
+		r.App.PVE.SetVMStatus(r.vmid, "stopped")
+		require.Equal(t, 5*time.Second, r.step(t))
+		r.App.PVE.SetDown(false)
+		r.finish(t)
+		r.stayed(t, "off", "proxmox down")
+		require.Zero(t, starts(r))
+	})
+	t.Run("the action ended early", func(t *testing.T) {
+		r := setup(t)
+		r.App.PVE.SetVMStatus(r.vmid, "stopped")
+		require.NoError(t, actions.Fail(context.Background(), r.App.Ent, r.act, actions.CodeOrphaned, "lost"))
+		r.finish(t)
+		r.at(t, "pve1", "off")
+		require.Zero(t, starts(r))
+	})
+	t.Run("moved in Proxmox", func(t *testing.T) {
+		r := setup(t)
+		r.App.PVE.SetVMStatus(r.vmid, "stopped")
+		r.App.PVE.MoveVM(r.vmid, "pve2")
+		r.finish(t)
+		r.at(t, "pve2", "off")
+		require.Equal(t, actions.StatusSuccess, r.result(t).Status)
+		require.Zero(t, starts(r))
+	})
+}
+
+func TestMoveWontStartOnItsSourceAgain(t *testing.T) {
+	r := newMoveRig(t)
+	r.App.PVE.FailMigrate(r.vmid, "copy failed")
+	r.restart(t)
+	for range 3 {
+		r.App.PVE.FailNext("/nodes/pve1/qemu/"+strconv.Itoa(r.vmid)+"/status/start", http.StatusInternalServerError)
+	}
+	r.finish(t)
+	r.at(t, "pve1", "off")
+	r.failed(t, actions.CodeMoveFailedOff, "copy failed", "couldn't be started")
+}
+
+// An admin moves the server on as soon as it landed: that lock isn't an abandoned one.
+func TestMoveWaitsForAnOnwardMigration(t *testing.T) {
+	r := newMoveRig(t)
+	r.addPVE3()
+	r.move(t, servers.MoveInput{Node: "pve2"})
+	r.step(t)
+	vm, _ := r.App.PVE.VM(r.vmid)
+	require.Equal(t, "pve2", vm.Node)
+	r.App.PVE.HoldTasks("qmigrate")
+	_, err := r.pc.Migrate(context.Background(), "pve2", r.vmid, pve.MigrateParams{Target: "pve3", Online: true, TargetStorage: "local-lvm"})
+	require.NoError(t, err)
+	for range 3 {
+		require.Equal(t, 2*time.Second, r.step(t))
+		require.NotContains(t, r.row().Note, "unlock")
+	}
+	r.App.PVE.ReleaseTasks("qmigrate")
+	r.finish(t)
+	r.landed(t, "pve3", "running")
+	require.NotContains(t, r.row().Note, "unlock")
 }

@@ -105,6 +105,11 @@ func IsoVolid(v string) predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldEQ(FieldIsoVolid, v))
 }
 
+// ShutdownSentAt applies equality check predicate on the "shutdown_sent_at" field. It's identical to ShutdownSentAtEQ.
+func ShutdownSentAt(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldEQ(FieldShutdownSentAt, v))
+}
+
 // Step applies equality check predicate on the "step" field. It's identical to StepEQ.
 func Step(v int) predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldEQ(FieldStep, v))
@@ -603,6 +608,56 @@ func IsoVolidEqualFold(v string) predicate.ServerMove {
 // IsoVolidContainsFold applies the ContainsFold predicate on the "iso_volid" field.
 func IsoVolidContainsFold(v string) predicate.ServerMove {
 	return predicate.ServerMove(sql.FieldContainsFold(FieldIsoVolid, v))
+}
+
+// ShutdownSentAtEQ applies the EQ predicate on the "shutdown_sent_at" field.
+func ShutdownSentAtEQ(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldEQ(FieldShutdownSentAt, v))
+}
+
+// ShutdownSentAtNEQ applies the NEQ predicate on the "shutdown_sent_at" field.
+func ShutdownSentAtNEQ(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldNEQ(FieldShutdownSentAt, v))
+}
+
+// ShutdownSentAtIn applies the In predicate on the "shutdown_sent_at" field.
+func ShutdownSentAtIn(vs ...time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldIn(FieldShutdownSentAt, vs...))
+}
+
+// ShutdownSentAtNotIn applies the NotIn predicate on the "shutdown_sent_at" field.
+func ShutdownSentAtNotIn(vs ...time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldNotIn(FieldShutdownSentAt, vs...))
+}
+
+// ShutdownSentAtGT applies the GT predicate on the "shutdown_sent_at" field.
+func ShutdownSentAtGT(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldGT(FieldShutdownSentAt, v))
+}
+
+// ShutdownSentAtGTE applies the GTE predicate on the "shutdown_sent_at" field.
+func ShutdownSentAtGTE(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldGTE(FieldShutdownSentAt, v))
+}
+
+// ShutdownSentAtLT applies the LT predicate on the "shutdown_sent_at" field.
+func ShutdownSentAtLT(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldLT(FieldShutdownSentAt, v))
+}
+
+// ShutdownSentAtLTE applies the LTE predicate on the "shutdown_sent_at" field.
+func ShutdownSentAtLTE(v time.Time) predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldLTE(FieldShutdownSentAt, v))
+}
+
+// ShutdownSentAtIsNil applies the IsNil predicate on the "shutdown_sent_at" field.
+func ShutdownSentAtIsNil() predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldIsNull(FieldShutdownSentAt))
+}
+
+// ShutdownSentAtNotNil applies the NotNil predicate on the "shutdown_sent_at" field.
+func ShutdownSentAtNotNil() predicate.ServerMove {
+	return predicate.ServerMove(sql.FieldNotNull(FieldShutdownSentAt))
 }
 
 // StepEQ applies the EQ predicate on the "step" field.

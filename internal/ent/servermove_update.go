@@ -134,6 +134,26 @@ func (_u *ServerMoveUpdate) ClearIsoVolid() *ServerMoveUpdate {
 	return _u
 }
 
+// SetShutdownSentAt sets the "shutdown_sent_at" field.
+func (_u *ServerMoveUpdate) SetShutdownSentAt(v time.Time) *ServerMoveUpdate {
+	_u.mutation.SetShutdownSentAt(v)
+	return _u
+}
+
+// SetNillableShutdownSentAt sets the "shutdown_sent_at" field if the given value is not nil.
+func (_u *ServerMoveUpdate) SetNillableShutdownSentAt(v *time.Time) *ServerMoveUpdate {
+	if v != nil {
+		_u.SetShutdownSentAt(*v)
+	}
+	return _u
+}
+
+// ClearShutdownSentAt clears the value of the "shutdown_sent_at" field.
+func (_u *ServerMoveUpdate) ClearShutdownSentAt() *ServerMoveUpdate {
+	_u.mutation.ClearShutdownSentAt()
+	return _u
+}
+
 // SetStep sets the "step" field.
 func (_u *ServerMoveUpdate) SetStep(v int) *ServerMoveUpdate {
 	_u.mutation.ResetStep()
@@ -362,6 +382,12 @@ func (_u *ServerMoveUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 	if _u.mutation.IsoVolidCleared() {
 		_spec.ClearField(servermove.FieldIsoVolid, field.TypeString)
 	}
+	if value, ok := _u.mutation.ShutdownSentAt(); ok {
+		_spec.SetField(servermove.FieldShutdownSentAt, field.TypeTime, value)
+	}
+	if _u.mutation.ShutdownSentAtCleared() {
+		_spec.ClearField(servermove.FieldShutdownSentAt, field.TypeTime)
+	}
 	if value, ok := _u.mutation.Step(); ok {
 		_spec.SetField(servermove.FieldStep, field.TypeInt, value)
 	}
@@ -526,6 +552,26 @@ func (_u *ServerMoveUpdateOne) SetNillableIsoVolid(v *string) *ServerMoveUpdateO
 // ClearIsoVolid clears the value of the "iso_volid" field.
 func (_u *ServerMoveUpdateOne) ClearIsoVolid() *ServerMoveUpdateOne {
 	_u.mutation.ClearIsoVolid()
+	return _u
+}
+
+// SetShutdownSentAt sets the "shutdown_sent_at" field.
+func (_u *ServerMoveUpdateOne) SetShutdownSentAt(v time.Time) *ServerMoveUpdateOne {
+	_u.mutation.SetShutdownSentAt(v)
+	return _u
+}
+
+// SetNillableShutdownSentAt sets the "shutdown_sent_at" field if the given value is not nil.
+func (_u *ServerMoveUpdateOne) SetNillableShutdownSentAt(v *time.Time) *ServerMoveUpdateOne {
+	if v != nil {
+		_u.SetShutdownSentAt(*v)
+	}
+	return _u
+}
+
+// ClearShutdownSentAt clears the value of the "shutdown_sent_at" field.
+func (_u *ServerMoveUpdateOne) ClearShutdownSentAt() *ServerMoveUpdateOne {
+	_u.mutation.ClearShutdownSentAt()
 	return _u
 }
 
@@ -786,6 +832,12 @@ func (_u *ServerMoveUpdateOne) sqlSave(ctx context.Context) (_node *ServerMove, 
 	}
 	if _u.mutation.IsoVolidCleared() {
 		_spec.ClearField(servermove.FieldIsoVolid, field.TypeString)
+	}
+	if value, ok := _u.mutation.ShutdownSentAt(); ok {
+		_spec.SetField(servermove.FieldShutdownSentAt, field.TypeTime, value)
+	}
+	if _u.mutation.ShutdownSentAtCleared() {
+		_spec.ClearField(servermove.FieldShutdownSentAt, field.TypeTime)
 	}
 	if value, ok := _u.mutation.Step(); ok {
 		_spec.SetField(servermove.FieldStep, field.TypeInt, value)

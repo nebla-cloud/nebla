@@ -50,8 +50,9 @@ const (
 	moveLockWait    = 10 * time.Second
 	movePollFast    = 2 * time.Second
 	movePollSlow    = 10 * time.Second
-	// moveAskAgain is how long a request without an answer gets to show up as a task.
-	moveAskAgain  = 10 * time.Second
+	moveSaveTimeout = 10 * time.Second
+	// moveAskAgain is how long a request without an answer gets to show up as a task, counted from before it was sent.
+	moveAskAgain  = moveSendTimeout + 15*time.Second
 	moveWarnEvery = time.Minute
 	moveTries     = 3
 	moveLooks     = 5
@@ -110,8 +111,8 @@ type moveRun struct {
 	row *ent.Server
 	mv  *ent.ServerMove
 	vm  moveSeen
-	// fresh is set when this attempt saved asked_at and hasn't asked yet.
-	fresh bool
+	// fresh is set when this attempt saved asked_at and hasn't asked yet; conntrack is whether to hand over connections.
+	fresh, conntrack bool
 }
 
 // moveSeen is the VM as last seen.
@@ -384,6 +385,10 @@ func (r *moveRun) before(ctx context.Context) error {
 func (r *moveRun) shutdown(ctx context.Context) error {
 	if r.mv.Mode == servermove.ModeRestart {
 		if r.vm.running {
+			// Saved first: from here on the server may go off because of Nebla, at any later moment.
+			if err := r.save(ctx, r.mv.Update().SetShutdownSentAt(time.Now())); err != nil {
+				return err
+			}
 			if err := r.setStatus(ctx, server.StatusStopping); err != nil {
 				return err
 			}
@@ -435,6 +440,12 @@ func (r *moveRun) prepare(ctx context.Context) error {
 	if r.vm.running && r.mv.Mode != servermove.ModeLive {
 		return permanent("vm %d was started in Proxmox during the move", *r.row.Vmid)
 	}
+	r.conntrack = false
+	if r.mv.Mode == servermove.ModeLive && r.vm.running {
+		if r.conntrack, err = r.bothAtLeast9(ctx); err != nil {
+			return err
+		}
+	}
 	had := []string{}
 	if r.mv.DiskStorage != "" {
 		if had, err = r.volumesThere(ctx); err != nil {
@@ -485,13 +496,8 @@ func (r *moveRun) send(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	p := pve.MigrateParams{Target: r.mv.Target, TargetStorage: r.mv.DiskStorage, Online: r.mv.Mode == servermove.ModeLive && r.vm.running}
-	if p.Online {
-		var err error
-		if p.ConntrackState, err = r.bothAtLeast9(ctx); err != nil {
-			return err
-		}
-	}
+	p := pve.MigrateParams{Target: r.mv.Target, TargetStorage: r.mv.DiskStorage, Online: r.mv.Mode == servermove.ModeLive && r.vm.running,
+		ConntrackState: r.conntrack}
 	// A panel that is stopping still waits for the answer.
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), moveSendTimeout)
 	defer cancel()
@@ -522,8 +528,10 @@ func (r *moveRun) bothAtLeast9(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-// follow saves the task and polls it from the next run on.
+// follow saves the task and polls it from the next run on. A panel that is stopping still saves it.
 func (r *moveRun) follow(ctx context.Context, up pve.UPID) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), moveSaveTimeout)
+	defer cancel()
 	if err := r.done(ctx, moveAsked, r.mv.Update().SetUpid(string(up)).SetFailure("")); err != nil {
 		return err
 	}
@@ -647,7 +655,9 @@ func (r *moveRun) ended(ctx context.Context, trouble string, ok bool) error {
 // failed saves why the move is undone and undoes it.
 func (r *moveRun) failed(ctx context.Context, why string) error {
 	r.log.Error("move failed", "err", why)
-	if err := r.giveUp(ctx, failure{detail: why}); err != nil {
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), moveSaveTimeout)
+	defer cancel()
+	if err := r.giveUp(sctx, failure{detail: why}); err != nil {
 		return err
 	}
 	return r.undo(ctx)

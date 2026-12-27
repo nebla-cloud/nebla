@@ -70,7 +70,7 @@ type WorkerOptions struct {
 	// PowerWait bounds a power task and the wait for its state; 2m when zero.
 	PowerWait time.Duration
 	// ShutdownTimeout is how long a guest gets to shut down for a move; 3m when zero. ShutdownGrace is how long one that
-	// didn't is watched in case it still does; 5m when zero.
+	// didn't is watched after that in case it still does; 5m when zero.
 	ShutdownTimeout, ShutdownGrace time.Duration
 	// Jobs returns the job runtime, built after the workers; the floating IP worker bumps firewalls with it.
 	Jobs func() *jobs.Jobs

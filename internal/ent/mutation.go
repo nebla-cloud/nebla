@@ -34969,6 +34969,7 @@ type ServerMoveMutation struct {
 	adddisk_gb       *int
 	disk_storage     *string
 	iso_volid        *string
+	shutdown_sent_at *time.Time
 	step             *int
 	addstep          *int
 	upid             *string
@@ -35563,6 +35564,55 @@ func (m *ServerMoveMutation) ResetIsoVolid() {
 	delete(m.clearedFields, servermove.FieldIsoVolid)
 }
 
+// SetShutdownSentAt sets the "shutdown_sent_at" field.
+func (m *ServerMoveMutation) SetShutdownSentAt(t time.Time) {
+	m.shutdown_sent_at = &t
+}
+
+// ShutdownSentAt returns the value of the "shutdown_sent_at" field in the mutation.
+func (m *ServerMoveMutation) ShutdownSentAt() (r time.Time, exists bool) {
+	v := m.shutdown_sent_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldShutdownSentAt returns the old "shutdown_sent_at" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldShutdownSentAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldShutdownSentAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldShutdownSentAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldShutdownSentAt: %w", err)
+	}
+	return oldValue.ShutdownSentAt, nil
+}
+
+// ClearShutdownSentAt clears the value of the "shutdown_sent_at" field.
+func (m *ServerMoveMutation) ClearShutdownSentAt() {
+	m.shutdown_sent_at = nil
+	m.clearedFields[servermove.FieldShutdownSentAt] = struct{}{}
+}
+
+// ShutdownSentAtCleared returns if the "shutdown_sent_at" field was cleared in this mutation.
+func (m *ServerMoveMutation) ShutdownSentAtCleared() bool {
+	_, ok := m.clearedFields[servermove.FieldShutdownSentAt]
+	return ok
+}
+
+// ResetShutdownSentAt resets all changes to the "shutdown_sent_at" field.
+func (m *ServerMoveMutation) ResetShutdownSentAt() {
+	m.shutdown_sent_at = nil
+	delete(m.clearedFields, servermove.FieldShutdownSentAt)
+}
+
 // SetStep sets the "step" field.
 func (m *ServerMoveMutation) SetStep(i int) {
 	m.step = &i
@@ -36049,7 +36099,7 @@ func (m *ServerMoveMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ServerMoveMutation) Fields() []string {
-	fields := make([]string, 0, 20)
+	fields := make([]string, 0, 21)
 	if m.server != nil {
 		fields = append(fields, servermove.FieldServerID)
 	}
@@ -36082,6 +36132,9 @@ func (m *ServerMoveMutation) Fields() []string {
 	}
 	if m.iso_volid != nil {
 		fields = append(fields, servermove.FieldIsoVolid)
+	}
+	if m.shutdown_sent_at != nil {
+		fields = append(fields, servermove.FieldShutdownSentAt)
 	}
 	if m.step != nil {
 		fields = append(fields, servermove.FieldStep)
@@ -36140,6 +36193,8 @@ func (m *ServerMoveMutation) Field(name string) (ent.Value, bool) {
 		return m.DiskStorage()
 	case servermove.FieldIsoVolid:
 		return m.IsoVolid()
+	case servermove.FieldShutdownSentAt:
+		return m.ShutdownSentAt()
 	case servermove.FieldStep:
 		return m.Step()
 	case servermove.FieldUpid:
@@ -36189,6 +36244,8 @@ func (m *ServerMoveMutation) OldField(ctx context.Context, name string) (ent.Val
 		return m.OldDiskStorage(ctx)
 	case servermove.FieldIsoVolid:
 		return m.OldIsoVolid(ctx)
+	case servermove.FieldShutdownSentAt:
+		return m.OldShutdownSentAt(ctx)
 	case servermove.FieldStep:
 		return m.OldStep(ctx)
 	case servermove.FieldUpid:
@@ -36292,6 +36349,13 @@ func (m *ServerMoveMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetIsoVolid(v)
+		return nil
+	case servermove.FieldShutdownSentAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetShutdownSentAt(v)
 		return nil
 	case servermove.FieldStep:
 		v, ok := value.(int)
@@ -36440,6 +36504,9 @@ func (m *ServerMoveMutation) ClearedFields() []string {
 	if m.FieldCleared(servermove.FieldIsoVolid) {
 		fields = append(fields, servermove.FieldIsoVolid)
 	}
+	if m.FieldCleared(servermove.FieldShutdownSentAt) {
+		fields = append(fields, servermove.FieldShutdownSentAt)
+	}
 	if m.FieldCleared(servermove.FieldUpid) {
 		fields = append(fields, servermove.FieldUpid)
 	}
@@ -36465,6 +36532,9 @@ func (m *ServerMoveMutation) ClearField(name string) error {
 	switch name {
 	case servermove.FieldIsoVolid:
 		m.ClearIsoVolid()
+		return nil
+	case servermove.FieldShutdownSentAt:
+		m.ClearShutdownSentAt()
 		return nil
 	case servermove.FieldUpid:
 		m.ClearUpid()
@@ -36515,6 +36585,9 @@ func (m *ServerMoveMutation) ResetField(name string) error {
 		return nil
 	case servermove.FieldIsoVolid:
 		m.ResetIsoVolid()
+		return nil
+	case servermove.FieldShutdownSentAt:
+		m.ResetShutdownSentAt()
 		return nil
 	case servermove.FieldStep:
 		m.ResetStep()

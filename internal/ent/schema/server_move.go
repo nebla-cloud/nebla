@@ -45,6 +45,8 @@ func (ServerMove) Fields() []ent.Field {
 		field.Text("disk_storage").Default(""),
 		// iso_volid is the ISO to put back, set just before the drive is emptied.
 		field.Text("iso_volid").Optional().Nillable(),
+		// shutdown_sent_at is saved before a restart move's shutdown is sent. Without it the server isn't started again.
+		field.Time("shutdown_sent_at").Optional().Nillable(),
 		// step is the last finished job step, so retries resume.
 		field.Int("step").Default(0),
 		// asked_at is saved before Proxmox is asked to migrate, upid once it answered.

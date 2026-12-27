@@ -61,6 +61,7 @@ const (
 	CodeMoveBlocked                ErrorCode = "move_blocked"
 	CodeMoveChoiceNeeded           ErrorCode = "move_choice_needed"
 	CodeMoveFailed                 ErrorCode = "move_failed"
+	CodeMoveFailedOff              ErrorCode = "move_failed_off"
 	CodeMoveNotStarted             ErrorCode = "move_not_started"
 	CodeMoveOverrideNeeded         ErrorCode = "move_override_needed"
 	CodeMoveTargetUnavailable      ErrorCode = "move_target_unavailable"
@@ -211,6 +212,7 @@ var (
 	ErrMoveBlocked                = &Error{Code: CodeMoveBlocked}
 	ErrMoveChoiceNeeded           = &Error{Code: CodeMoveChoiceNeeded}
 	ErrMoveFailed                 = &Error{Code: CodeMoveFailed}
+	ErrMoveFailedOff              = &Error{Code: CodeMoveFailedOff}
 	ErrMoveNotStarted             = &Error{Code: CodeMoveNotStarted}
 	ErrMoveOverrideNeeded         = &Error{Code: CodeMoveOverrideNeeded}
 	ErrMoveTargetUnavailable      = &Error{Code: CodeMoveTargetUnavailable}
@@ -364,6 +366,7 @@ func KnownCodes() []ErrorCode {
 		CodeMoveBlocked,
 		CodeMoveChoiceNeeded,
 		CodeMoveFailed,
+		CodeMoveFailedOff,
 		CodeMoveNotStarted,
 		CodeMoveOverrideNeeded,
 		CodeMoveTargetUnavailable,

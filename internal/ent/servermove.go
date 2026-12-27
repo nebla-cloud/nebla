@@ -42,6 +42,8 @@ type ServerMove struct {
 	DiskStorage string `json:"disk_storage,omitempty"`
 	// IsoVolid holds the value of the "iso_volid" field.
 	IsoVolid *string `json:"iso_volid,omitempty"`
+	// ShutdownSentAt holds the value of the "shutdown_sent_at" field.
+	ShutdownSentAt *time.Time `json:"shutdown_sent_at,omitempty"`
 	// Step holds the value of the "step" field.
 	Step int `json:"step,omitempty"`
 	// Upid holds the value of the "upid" field.
@@ -112,7 +114,7 @@ func (*ServerMove) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case servermove.FieldSource, servermove.FieldTarget, servermove.FieldMode, servermove.FieldDiskStorage, servermove.FieldIsoVolid, servermove.FieldUpid, servermove.FieldFailure, servermove.FieldNote:
 			values[i] = new(sql.NullString)
-		case servermove.FieldAskedAt, servermove.FieldCreatedAt, servermove.FieldFinishedAt:
+		case servermove.FieldShutdownSentAt, servermove.FieldAskedAt, servermove.FieldCreatedAt, servermove.FieldFinishedAt:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -201,6 +203,13 @@ func (_m *ServerMove) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.IsoVolid = new(string)
 				*_m.IsoVolid = value.String
+			}
+		case servermove.FieldShutdownSentAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field shutdown_sent_at", values[i])
+			} else if value.Valid {
+				_m.ShutdownSentAt = new(time.Time)
+				*_m.ShutdownSentAt = value.Time
 			}
 		case servermove.FieldStep:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -340,6 +349,11 @@ func (_m *ServerMove) String() string {
 	if v := _m.IsoVolid; v != nil {
 		builder.WriteString("iso_volid=")
 		builder.WriteString(*v)
+	}
+	builder.WriteString(", ")
+	if v := _m.ShutdownSentAt; v != nil {
+		builder.WriteString("shutdown_sent_at=")
+		builder.WriteString(v.Format(time.ANSIC))
 	}
 	builder.WriteString(", ")
 	builder.WriteString("step=")

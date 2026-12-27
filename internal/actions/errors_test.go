@@ -29,7 +29,8 @@ import (
 var codes = []string{actions.CodeFailed, actions.CodeTimedOut, actions.CodeUnreachable, actions.CodeServerMissing, actions.CodeServerGone, actions.CodeOrphaned, actions.CodeFirewallUnenforced, actions.CodePowerOffRequired, actions.CodeReleasePending,
 	actions.CodeAgentDisabled, actions.CodeAgentUnavailable, actions.CodeAgentForbidden, actions.CodeUnsupportedOS,
 	actions.CodeDownloadFailed, actions.CodeImageTooLarge, actions.CodeImageInvalid, actions.CodeChecksumMismatch, actions.CodeImportURLForbidden,
-	actions.CodeImportUnavailable, actions.CodeQuotaExceeded, actions.CodeMoveFailed, actions.CodeMoveNotStarted}
+	actions.CodeImportUnavailable, actions.CodeQuotaExceeded, actions.CodeMoveFailed, actions.CodeMoveFailedOff,
+	actions.CodeMoveNotStarted}
 
 func TestMessageTable(t *testing.T) {
 	commands := []string{"create_server", "delete_server", "rebuild_server", "change_server_type", "start_server",
@@ -71,6 +72,7 @@ func TestResetPasswordMessages(t *testing.T) {
 
 func TestMoveMessages(t *testing.T) {
 	require.Equal(t, "This server couldn't be moved. Nothing about it has changed.", actions.Message("move_server", actions.CodeMoveFailed))
+	require.Equal(t, "This server couldn't be moved, and it is switched off now. Try starting it.", actions.Message("move_server", actions.CodeMoveFailedOff))
 	require.Equal(t, "This server was moved but didn't start. Try starting it.", actions.Message("move_server", actions.CodeMoveNotStarted))
 	require.Equal(t, "Couldn't move the server because the server's machine is missing. Contact your admin.",
 		actions.Message("move_server", actions.CodeServerMissing))

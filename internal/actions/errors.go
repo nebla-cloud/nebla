@@ -43,6 +43,8 @@ const (
 	CodeUnsupportedOS = "unsupported_os"
 	// CodeMoveFailed means the server is still where it was.
 	CodeMoveFailed = "move_failed"
+	// CodeMoveFailedOff means the server is still where it was, but the move left it off.
+	CodeMoveFailedOff = "move_failed_off"
 	// CodeMoveNotStarted means the server moved, but is off.
 	CodeMoveNotStarted = "move_not_started"
 	// The image import kinds.
@@ -113,6 +115,7 @@ var templates = map[string]string{
 	CodeAgentForbidden:         "Couldn't %s because password reset isn't enabled at this server's location. Contact your admin.",
 	CodeUnsupportedOS:          "Password reset isn't supported for Windows servers.",
 	CodeMoveFailed:             "This server couldn't be moved. Nothing about it has changed.",
+	CodeMoveFailedOff:          "This server couldn't be moved, and it is switched off now. Try starting it.",
 	CodeMoveNotStarted:         "This server was moved but didn't start. Try starting it.",
 	CodeDownloadFailed:         "Couldn't download the image. Check the URL, then try again.",
 	CodeImageTooLarge:          "The image is too large for this project's snapshot space.",
