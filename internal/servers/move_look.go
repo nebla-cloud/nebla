@@ -181,10 +181,6 @@ func (r *moveRun) migrating(ctx context.Context) (stuck bool, err error) {
 	if r.vm.lock() != "migrate" {
 		return false, nil
 	}
-	if r.unread != "" && !r.vm.running {
-		r.vm.blind = r.unread
-		return false, nil
-	}
 	for i := range 2 {
 		busy, err := r.migrationRuns(ctx)
 		if err != nil {
@@ -207,6 +203,19 @@ func (r *moveRun) migrating(ctx context.Context) (stuck bool, err error) {
 		}
 		if r.vm.lock() != "migrate" || r.vm.node != node {
 			return false, river.JobSnooze(movePollFast)
+		}
+	}
+	if r.mv.Upid != nil {
+		// The panel may not be allowed to see the tasks, and then the lists are empty. Only the move's own task tells.
+		st, _, err := r.task(ctx)
+		if err != nil {
+			if cerr := r.migrateNotIdle(ctx); cerr != nil {
+				return false, cerr
+			}
+			return false, r.unanswered(ctx, err)
+		}
+		if st.Running {
+			return false, r.stillMoving(ctx)
 		}
 	}
 	if r.mv.MigrateIdleSince == nil {

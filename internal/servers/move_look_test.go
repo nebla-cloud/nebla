@@ -18,6 +18,7 @@ package servers_test
 import (
 	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -196,6 +197,19 @@ func TestMoveNodeNeverAnswersWhileOff(t *testing.T) {
 		r.step(t)
 		r.silentTasks("pve1")
 		waits(t, r)
+		require.Zero(t, r.step(t))
+		r.stayed(t, "running", "copy failed")
+		require.Equal(t, 1, r.powerCalls("pve1", "start"))
+	})
+	t.Run("the source, while undoing, long after asking", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.App.PVE.FailMigrate(r.vmid, "copy failed")
+		r.restart(t)
+		r.step(t)
+		r.silentTasks("pve1")
+		require.Equal(t, 5*time.Second, r.step(t), "Proxmox may not have locked it yet")
+		require.Zero(t, r.powerCalls("pve1", "start"))
+		r.askedAgo(time.Minute)
 		require.Zero(t, r.step(t))
 		r.stayed(t, "running", "copy failed")
 		require.Equal(t, 1, r.powerCalls("pve1", "start"))
@@ -409,11 +423,6 @@ func TestMoveTaskCantBeRead(t *testing.T) {
 			require.Equal(t, 5*time.Second, r.step(t))
 			require.Empty(t, r.row().Failure)
 			r.askedAgo(time.Minute)
-			if !listed {
-				require.Equal(t, 5*time.Second, r.step(t))
-				require.NotEmpty(t, r.row().Failure)
-				r.lockWaited(31 * time.Minute)
-			}
 			require.Zero(t, r.step(t))
 			r.stayed(t, "off", "read the task")
 			require.Zero(t, r.powerCalls("pve1", "start"))
@@ -458,6 +467,130 @@ func TestMoveTaskCantBeRead(t *testing.T) {
 		require.Equal(t, 2*time.Second, r.step(t))
 		require.Nil(t, r.row().LockWaitSince, "the next time gets its own 30 minutes")
 	})
+}
+
+// onLog calls fn once, at the first log line that says msg.
+type onLog struct {
+	slog.Handler
+	msg string
+	fn  *func()
+}
+
+func (h onLog) Handle(_ context.Context, rec slog.Record) error {
+	if fn := *h.fn; fn != nil && rec.Message == h.msg {
+		*h.fn = nil
+		fn()
+	}
+	return nil
+}
+
+func (h onLog) WithAttrs([]slog.Attr) slog.Handler { return h }
+
+// whenFailed calls fn once, just before the move saves why it failed.
+func (r *moveRig) whenFailed(fn func()) {
+	r.o.Logger = slog.New(onLog{slog.NewTextHandler(io.Discard, nil), "move failed", &fn})
+	r.w = servers.NewMoveServerWorker(r.o)
+}
+
+// That the task can't be read has to outlast the run that found it: an empty task list doesn't prove that the copy ended.
+func TestMoveUnreadTaskIsNeverCalledStuck(t *testing.T) {
+	// setup has the copy run on, with its task unreadable and unlisted for more than 30 minutes.
+	setup := func(t *testing.T) *moveRig {
+		r := newMoveRig(t)
+		r.App.PVE.HoldTasks("qmigrate")
+		r.restart(t)
+		r.step(t)
+		r.App.PVE.ForgetTasks()
+		r.hideTask(http.StatusForbidden, 200)
+		r.askedAgo(3 * time.Hour)
+		require.Equal(t, 5*time.Second, r.step(t))
+		r.lockWaited(31 * time.Minute)
+		return r
+	}
+	check := func(t *testing.T, r *moveRig) {
+		t.Helper()
+		require.NotEmpty(t, r.row().Failure)
+		require.Nil(t, r.row().FinishedAt)
+		r.finish(t)
+		r.failed(t, actions.CodeMoveFailedOff, "is off", "read the task")
+		require.NotContains(t, r.row().Note, "unlock")
+		require.True(t, r.row().IsoPending)
+		require.Zero(t, r.powerCalls("pve1", "start"))
+	}
+	t.Run("one failed read", func(t *testing.T) {
+		r := setup(t)
+		r.whenFailed(func() {
+			r.App.PVE.FailNext("GET /nodes/pve1/qemu/"+strconv.Itoa(r.vmid)+"/config", http.StatusServiceUnavailable)
+		})
+		require.Equal(t, 5*time.Second, r.step(t))
+		check(t, r)
+	})
+	t.Run("a restart", func(t *testing.T) {
+		r := setup(t)
+		ctx, crash := context.WithCancel(context.Background())
+		r.whenFailed(crash)
+		require.Error(t, r.w.Work(ctx, r.job))
+		r.w = servers.NewMoveServerWorker(r.o)
+		check(t, r)
+	})
+	t.Run("the copy is seen again after it", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.App.PVE.HoldTasks("qmigrate")
+		r.restart(t)
+		r.step(t)
+		r.row().Update().SetFailure("not known").SetLockWaitSince(time.Now().Add(-time.Hour)).ExecX(context.Background())
+		r.step(t)
+		require.Empty(t, r.row().Failure)
+		// One silence after that is a new one.
+		r.hideTask(http.StatusForbidden, 1)
+		r.App.PVE.FailNext("GET /nodes/pve1/tasks", http.StatusServiceUnavailable)
+		require.Equal(t, 5*time.Second, r.step(t))
+		require.Empty(t, r.row().Failure)
+		r.App.PVE.ReleaseTasks("qmigrate")
+		r.finish(t)
+		r.landed(t, "pve2", "running")
+	})
+	t.Run("only the list is empty", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.App.PVE.HoldTasks("qmigrate")
+		r.restart(t)
+		r.step(t)
+		r.row().Update().SetFailure("not known").ExecX(context.Background())
+		r.App.PVE.HideTasks(true)
+		for range 3 {
+			r.step(t)
+			r.idleFor(time.Minute)
+			require.Nil(t, r.row().FinishedAt)
+			require.Nil(t, r.row().MigrateIdleSince)
+			require.Contains(t, r.row().Note, "still moving")
+		}
+		r.App.PVE.ReleaseTasks("qmigrate")
+		r.finish(t)
+		r.landed(t, "pve2", "running")
+	})
+}
+
+// Another run settles the move while this one finds that it failed. The server is its owner's again.
+func TestMoveFailedStopsOnceSettled(t *testing.T) {
+	r := newMoveRig(t)
+	r.App.PVE.FailMigrate(r.vmid, "copy failed")
+	r.restart(t)
+	r.step(t)
+	config := "PUT /nodes/pve1/qemu/" + strconv.Itoa(r.vmid) + "/config"
+	before, writes := "", 0
+	r.whenFailed(func() {
+		first := r.w
+		r.w = r.loseLock(t)
+		r.finish(t)
+		r.w = first
+		before, writes = r.row().String(), countCalls(r.ServerEnv, config)
+	})
+	require.NotZero(t, r.step(t))
+	require.NotZero(t, writes)
+	require.Equal(t, writes, countCalls(r.ServerEnv, config))
+	require.Equal(t, before, r.row().String())
+	require.Equal(t, 1, r.powerCalls("pve1", "start"))
+	r.stayed(t, "running", "copy failed")
 }
 
 // The panel stopped before the request went out, and then the action ended: nobody wants the move any more.

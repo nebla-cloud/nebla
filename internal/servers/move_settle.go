@@ -288,7 +288,7 @@ func (r *moveRun) start(ctx context.Context) (why string, err error) {
 // undo puts back what the move changed and fails it. The VM is on the source, or turns out not to be.
 func (r *moveRun) undo(ctx context.Context) error {
 	asked := r.mv.AskedAt != nil
-	if asked && r.unread == "" {
+	if asked {
 		adopted, err := r.adopt(ctx)
 		if adopted || snoozed(err) {
 			return err

@@ -225,6 +225,7 @@ type Server struct {
 	migrateForm map[int]map[string]string
 	// shutdownTimeout is the timeout sent with each VMID's last shutdown or reboot.
 	shutdownTimeout map[int]string
+	hideTasks       bool // task lists are empty
 }
 
 // FakeDownload records one download-url request.
@@ -493,6 +494,13 @@ func (s *Server) ForgetTasks() {
 	defer s.mu.Unlock()
 	s.sweep()
 	clear(s.tasks)
+}
+
+// HideTasks makes every node's task list empty, as for a panel that may not see the tasks.
+func (s *Server) HideTasks(hide bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hideTasks = hide
 }
 
 // AddVM adds a stopped, non-template VM with a scsi0 disk.

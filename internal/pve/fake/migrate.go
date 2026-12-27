@@ -331,7 +331,7 @@ func (s *Server) routesMigrate(mux *http.ServeMux, form func(*http.Request) map[
 		for _, id := range slices.Sorted(maps.Keys(s.tasks)) {
 			tk := s.tasks[id]
 			running := tk.held || now.Before(tk.ready)
-			if tk.node != r.PathValue("node") || vmid != 0 && tk.vmid != vmid || r.URL.Query().Get("source") == "active" && !running {
+			if s.hideTasks || tk.node != r.PathValue("node") || vmid != 0 && tk.vmid != vmid || r.URL.Query().Get("source") == "active" && !running {
 				continue
 			}
 			out = append(out, map[string]any{"upid": id, "type": tk.kind, "node": tk.node, "id": strconv.Itoa(tk.vmid)})

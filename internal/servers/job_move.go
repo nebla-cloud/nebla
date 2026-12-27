@@ -125,8 +125,6 @@ type moveRun struct {
 	lockSince *time.Time
 	// silent is the node that kept the last look from finding the VM.
 	silent string
-	// unread is why the move's task can't be read, once nobody waits for that any longer.
-	unread string
 	// over is set when the move turns out to be finished: another run settled it, and this one may write nothing more.
 	over bool
 }
@@ -556,7 +554,7 @@ func (r *moveRun) bothAtLeast9(ctx context.Context) (bool, error) {
 func (r *moveRun) follow(ctx context.Context, up pve.UPID) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), moveSaveTimeout)
 	defer cancel()
-	if err := r.done(ctx, moveAsked, r.mv.Update().SetUpid(string(up)).SetFailure("").ClearMigrateIdleSince()); err != nil {
+	if err := r.done(ctx, moveAsked, r.mv.Update().SetUpid(string(up)).SetFailure("").ClearMigrateIdleSince().ClearLockWaitSince()); err != nil {
 		return err
 	}
 	return r.snoozePoll()
@@ -623,16 +621,27 @@ func (r *moveRun) adopt(ctx context.Context) (bool, error) {
 	return true, r.follow(ctx, up)
 }
 
+// task reads the move's own task. forgotten means that Proxmox no longer knows it, so it has ended.
+func (r *moveRun) task(ctx context.Context) (st pve.TaskState, forgotten bool, err error) {
+	st, err = r.pc.TaskState(ctx, upidNode(*r.mv.Upid), pve.UPID(*r.mv.Upid))
+	if err == nil {
+		return st, false, nil
+	}
+	var pe *pve.Error
+	if refused(err) && !(errors.As(err, &pe) && pe.Status == http.StatusForbidden) {
+		return st, true, nil
+	}
+	return st, false, &stepError{"read the task", err}
+}
+
 // poll looks once whether the task has ended.
 func (r *moveRun) poll(ctx context.Context) error {
 	if err := r.connect(ctx); err != nil {
 		return err
 	}
-	st, err := r.pc.TaskState(ctx, upidNode(*r.mv.Upid), pve.UPID(*r.mv.Upid))
-	var pe *pve.Error
-	forgotten := err != nil && refused(err) && !(errors.As(err, &pe) && pe.Status == http.StatusForbidden)
-	if err != nil && !forgotten {
-		return r.taskUnread(ctx, &stepError{"read the task", err})
+	st, forgotten, err := r.task(ctx)
+	if err != nil {
+		return r.taskUnread(ctx, err)
 	}
 	if r.mv.LockWaitSince != nil {
 		// Should it be unreadable again, that gets its own time.
@@ -683,7 +692,6 @@ func (r *moveRun) taskUnread(ctx context.Context, unread error) error {
 	if err := r.unanswered(ctx, unread); err != nil {
 		return err
 	}
-	r.unread = r.vm.blind
 	return r.failed(ctx, "It isn't known what became of the move: "+unread.Error())
 }
 
@@ -695,6 +703,10 @@ func (r *moveRun) sourceSilent(ctx context.Context, silent error) (over bool, er
 	}
 	if r.vm.node != r.mv.Source && r.vm.lock() == "" {
 		return false, r.landed(ctx, r.mv.Failure)
+	}
+	if r.mv.Failure != "" && r.vm.lock() != "migrate" && time.Since(*r.mv.AskedAt) >= moveAskAgain {
+		// Proxmox locks a VM for as long as it migrates it, so there is nothing to wait for.
+		return true, nil
 	}
 	err = r.unanswered(ctx, silent)
 	return err == nil, err
@@ -727,6 +739,9 @@ func (r *moveRun) failed(ctx context.Context, why string) error {
 	defer cancel()
 	if err := r.giveUp(sctx, failure{detail: why}); err != nil {
 		return err
+	}
+	if r.over {
+		return errMoveOver
 	}
 	return r.undo(ctx)
 }
