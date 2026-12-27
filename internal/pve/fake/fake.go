@@ -115,6 +115,7 @@ type lxcGuest struct {
 }
 
 type task struct {
+	node  string // where it runs; the only node that knows it
 	exit  string
 	ready time.Time
 	apply func() string // run once when due; returns the exitstatus
@@ -158,6 +159,7 @@ type Server struct {
 
 	mu      sync.Mutex
 	nodes   map[string]*node
+	entry   string // the first node added: the one requests reach, where uploads run
 	vms     map[int]*vm
 	cts     map[int]string // LXC containers: vmid to node
 	lxc     map[int]*lxcGuest
@@ -246,6 +248,9 @@ func (s *Server) AddNode(name string, cpus int, memMB int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.nodes[name] = &node{name: name, cpus: cpus, memMB: memMB, storages: map[string]*storage{}}
+	if s.entry == "" {
+		s.entry = name
+	}
 }
 
 func (s *Server) AddStorage(nodeName, id string, content []string, shared bool) {
@@ -965,7 +970,7 @@ func (s *Server) newTask(nodeName, kind string, vmid int, fail *failure, apply f
 	if fail != nil {
 		exit, apply = fmt.Sprintf("ERROR: injected failure (status %d)", fail.status), nil
 	}
-	s.tasks[upid] = &task{exit: exit, ready: time.Now().Add(s.delay), apply: apply, kind: kind, held: s.holds[kind]}
+	s.tasks[upid] = &task{node: nodeName, exit: exit, ready: time.Now().Add(s.delay), apply: apply, kind: kind, held: s.holds[kind]}
 	return upid
 }
 
@@ -1683,8 +1688,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 		now := time.Now()
 		s.sweepAt(now)
 		tk, ok := s.tasks[r.PathValue("upid")]
-		if !ok {
-			return nil, &apiErr{500, "no such task"}
+		if !ok || tk.node != r.PathValue("node") {
+			return nil, &apiErr{400, "Parameter verification failed."}
 		}
 		if tk.held || now.Before(tk.ready) {
 			return map[string]any{"status": "running"}, nil
@@ -2237,7 +2242,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 				s.uploadedImports = map[string]bool{}
 			}
 			s.uploadedImports[id] = true
-			return s.newTask(n.name, "imgcopy", 0, nil, nil), nil
+			return s.newTask(s.entry, "imgcopy", 0, nil, nil), nil
 		}
 		s.volumes[st+":iso/"+fname] = data
 		if stor.vols == nil {
@@ -2245,7 +2250,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 		}
 		stor.vols[st+":iso/"+fname] = &volume{size: int64(len(data)), ctime: time.Now()}
 		s.uploads = append(s.uploads, st+":iso/"+fname)
-		return s.newTask(n.name, "imgcopy", 0, nil, nil), nil
+		return s.newTask(s.entry, "imgcopy", 0, nil, nil), nil
 	})
 	s.handle(mux, "POST /nodes/{node}/storage/{storage}/content", false, func(r *http.Request, _ bool) (any, *apiErr) {
 		f := form(r)

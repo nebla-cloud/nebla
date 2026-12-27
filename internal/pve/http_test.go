@@ -102,6 +102,32 @@ func TestWaitTaskReportsFailure(t *testing.T) {
 	}
 }
 
+// Proxmox runs an upload's task on the node it is reached through, not the one the file goes to.
+func TestUploadToAnotherNode(t *testing.T) {
+	f, c := setup(t)
+	f.AddNode("pve2", 8, 32768)
+	f.AddStorage("pve2", "local", []string{"iso", "import"}, false)
+	if err := c.UploadISO(ctx(t), "pve2", "local", "ci-1.iso", strings.NewReader("data")); err != nil {
+		t.Fatalf("iso: %v", err)
+	}
+	if err := c.UploadImport(ctx(t), "pve2", "local", "a.qcow2", strings.NewReader("data"), 4); err != nil {
+		t.Fatalf("import: %v", err)
+	}
+}
+
+func TestWaitTaskAsksTheTasksOwnNode(t *testing.T) {
+	f, c := setup(t)
+	f.AddNode("pve2", 8, 32768)
+	f.AddVM("pve2", 101, "a")
+	up, err := c.Power(ctx(t), "pve2", 101, pve.PowerStart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.WaitTask(ctx(t), "pve1", up); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSetFirewallIPSet(t *testing.T) {
 	f, c := setup(t)
 	f.AddVM("pve1", 101, "a")
