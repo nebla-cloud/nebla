@@ -3917,6 +3917,8 @@ export interface components {
             backup_storage_ok: boolean;
             /** @description Read-only: whether the token may set guest passwords through the agent */
             password_reset_ok: boolean;
+            /** @description Read-only: whether the token may move servers between nodes */
+            move_ok: boolean;
             backup_window: components["schemas"]["BackupWindow"];
             /** @description Read-only: backups of this location kept on a storage other than backup_storage */
             backups_on_other_storage: number;

@@ -83,6 +83,8 @@ const backupStorages = computed(() => [
   ),
 ])
 const grantCopy = useCopy()
+const moveGrant = 'pveum role modify Nebla --privs VM.Migrate --append 1'
+const moveCopy = useCopy()
 const cleanup = ref<string[]>(readCleanup())
 const editing = ref(false)
 const confirmOpen = ref(false)
@@ -231,6 +233,28 @@ const gb = (bytes: number) => `${Math.round(bytes / 1024 ** 3)} GB`
             @click="grantCopy.copy(volumeGrants.join('\n'))"
           >
             {{ grantCopy.copied.value ? 'Copied' : 'Copy' }}
+          </UButton>
+        </template>
+      </UAlert>
+
+      <UAlert
+        v-if="!location.move_ok"
+        data-testid="move-grant"
+        color="warning"
+        variant="subtle"
+        title="Moving servers needs one more permission"
+      >
+        <template #description>
+          <p>Re-run the setup command, or run:</p>
+          <TerminalBlock as="pre" class="mt-2">{{ moveGrant }}</TerminalBlock>
+          <UButton
+            class="mt-2"
+            color="neutral"
+            variant="outline"
+            size="xs"
+            @click="moveCopy.copy(moveGrant)"
+          >
+            {{ moveCopy.copied.value ? 'Copied' : 'Copy' }}
           </UButton>
         </template>
       </UAlert>

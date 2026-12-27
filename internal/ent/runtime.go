@@ -288,36 +288,40 @@ func init() {
 	locationDescPasswordResetOk := locationFields[16].Descriptor()
 	// location.DefaultPasswordResetOk holds the default value on creation for the password_reset_ok field.
 	location.DefaultPasswordResetOk = locationDescPasswordResetOk.Default.(bool)
+	// locationDescMoveOk is the schema descriptor for move_ok field.
+	locationDescMoveOk := locationFields[17].Descriptor()
+	// location.DefaultMoveOk holds the default value on creation for the move_ok field.
+	location.DefaultMoveOk = locationDescMoveOk.Default.(bool)
 	// locationDescBackupWindowStart is the schema descriptor for backup_window_start field.
-	locationDescBackupWindowStart := locationFields[17].Descriptor()
+	locationDescBackupWindowStart := locationFields[18].Descriptor()
 	// location.DefaultBackupWindowStart holds the default value on creation for the backup_window_start field.
 	location.DefaultBackupWindowStart = locationDescBackupWindowStart.Default.(int)
 	// locationDescBackupWindowEnd is the schema descriptor for backup_window_end field.
-	locationDescBackupWindowEnd := locationFields[18].Descriptor()
+	locationDescBackupWindowEnd := locationFields[19].Descriptor()
 	// location.DefaultBackupWindowEnd holds the default value on creation for the backup_window_end field.
 	location.DefaultBackupWindowEnd = locationDescBackupWindowEnd.Default.(int)
 	// locationDescVnetPrefix is the schema descriptor for vnet_prefix field.
-	locationDescVnetPrefix := locationFields[20].Descriptor()
+	locationDescVnetPrefix := locationFields[21].Descriptor()
 	// location.DefaultVnetPrefix holds the default value on creation for the vnet_prefix field.
 	location.DefaultVnetPrefix = locationDescVnetPrefix.Default.(string)
 	// locationDescSdnAuditOk is the schema descriptor for sdn_audit_ok field.
-	locationDescSdnAuditOk := locationFields[21].Descriptor()
+	locationDescSdnAuditOk := locationFields[22].Descriptor()
 	// location.DefaultSdnAuditOk holds the default value on creation for the sdn_audit_ok field.
 	location.DefaultSdnAuditOk = locationDescSdnAuditOk.Default.(bool)
 	// locationDescSnapshotStorage is the schema descriptor for snapshot_storage field.
-	locationDescSnapshotStorage := locationFields[22].Descriptor()
+	locationDescSnapshotStorage := locationFields[23].Descriptor()
 	// location.DefaultSnapshotStorage holds the default value on creation for the snapshot_storage field.
 	location.DefaultSnapshotStorage = locationDescSnapshotStorage.Default.(string)
 	// locationDescPlacementStrategy is the schema descriptor for placement_strategy field.
-	locationDescPlacementStrategy := locationFields[23].Descriptor()
+	locationDescPlacementStrategy := locationFields[24].Descriptor()
 	// location.DefaultPlacementStrategy holds the default value on creation for the placement_strategy field.
 	location.DefaultPlacementStrategy = locationDescPlacementStrategy.Default.(string)
 	// locationDescCreatedAt is the schema descriptor for created_at field.
-	locationDescCreatedAt := locationFields[24].Descriptor()
+	locationDescCreatedAt := locationFields[25].Descriptor()
 	// location.DefaultCreatedAt holds the default value on creation for the created_at field.
 	location.DefaultCreatedAt = locationDescCreatedAt.Default.(func() time.Time)
 	// locationDescUpdatedAt is the schema descriptor for updated_at field.
-	locationDescUpdatedAt := locationFields[25].Descriptor()
+	locationDescUpdatedAt := locationFields[26].Descriptor()
 	// location.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	location.DefaultUpdatedAt = locationDescUpdatedAt.Default.(func() time.Time)
 	// location.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.

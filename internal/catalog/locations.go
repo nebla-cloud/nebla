@@ -69,6 +69,8 @@ type Location struct {
 	BackupWindowEnd   int
 	// PasswordResetOK is whether the token may set guest passwords through the agent.
 	PasswordResetOK bool
+	// MoveOK is whether the token may move servers between nodes.
+	MoveOK bool
 	// SnapshotStorage "" means each node's disk storage.
 	SnapshotStorage string
 	// PlacementStrategy is "spread" or "fill".
@@ -161,7 +163,7 @@ func toLocation(l *ent.Location) Location {
 		HasSecret: len(l.TokenSecret) > 0, CAFingerprint: l.CaFingerprint, InsecureTLS: l.InsecureTLS,
 		DiskStorage: l.DiskStorage, ISOStorage: l.IsoStorage, ImportStorage: l.ImportStorage,
 		FirewallEnabled: l.FirewallEnabled, VolumeStorage: l.VolumeStorage, VolumeStorageOK: l.VolumeStorageOk,
-		BackupStorage: l.BackupStorage, BackupStorageOK: l.BackupStorageOk, PasswordResetOK: l.PasswordResetOk, BackupWindowStart: l.BackupWindowStart, BackupWindowEnd: l.BackupWindowEnd,
+		BackupStorage: l.BackupStorage, BackupStorageOK: l.BackupStorageOk, PasswordResetOK: l.PasswordResetOk, MoveOK: l.MoveOk, BackupWindowStart: l.BackupWindowStart, BackupWindowEnd: l.BackupWindowEnd,
 		SnapshotStorage: l.SnapshotStorage, PlacementStrategy: l.PlacementStrategy,
 		Nodes: []Node{}, CreatedAt: l.CreatedAt, UpdatedAt: l.UpdatedAt}
 	for _, n := range l.Edges.Nodes {
@@ -442,7 +444,7 @@ func (s *Service) UpdateLocation(ctx context.Context, id int64, in LocationInput
 			u.SetBackupStorageOk(false)
 		}
 		if newSecret || conn.BaseURL != cur.PveURL || conn.TokenID != cur.TokenID {
-			u.SetPasswordResetOk(false)
+			u.SetPasswordResetOk(false).SetMoveOk(false)
 		}
 		if vol != cur.VolumeStorage || (vol == "" && in.DiskStorage != cur.DiskStorage) ||
 			newSecret || conn.BaseURL != cur.PveURL || conn.TokenID != cur.TokenID {
@@ -616,7 +618,7 @@ func (s *Service) syncLocation(ctx context.Context, id int64, after func(tx *ent
 	return s.refreshStorages(ctx, c, id)
 }
 
-// refreshStorages re-checks the volume storage, backup storage and password reset flags.
+// refreshStorages re-checks the volume storage, backup storage, password reset and move flags.
 func (s *Service) refreshStorages(ctx context.Context, c pve.Client, id int64) (Location, error) {
 	if _, err := s.refreshVolumeStorage(ctx, c, id); err != nil {
 		return Location{}, err
@@ -624,7 +626,10 @@ func (s *Service) refreshStorages(ctx context.Context, c pve.Client, id int64) (
 	if _, err := s.refreshBackupStorage(ctx, c, id); err != nil {
 		return Location{}, err
 	}
-	return s.refreshPasswordReset(ctx, c, id)
+	if _, err := s.refreshPasswordReset(ctx, c, id); err != nil {
+		return Location{}, err
+	}
+	return s.refreshMove(ctx, c, id)
 }
 
 // refreshVolumeStorage re-checks and stores volume_storage_ok; a failed check keeps the stored value.
@@ -781,6 +786,37 @@ func passwordResetCheck(ctx context.Context, c pve.Client) (bool, error) {
 		return false, fmt.Errorf("permissions on /vms: %w", err)
 	}
 	return perms["/vms"][priv] != 0 || perms["/"][priv] != 0, nil
+}
+
+// refreshMove re-checks and stores move_ok; a failed check keeps the stored value.
+func (s *Service) refreshMove(ctx context.Context, c pve.Client, id int64) (Location, error) {
+	loc, err := s.GetLocation(ctx, id)
+	if err != nil {
+		return Location{}, err
+	}
+	tctx, cancel := context.WithTimeout(ctx, pveTimeout)
+	defer cancel()
+	ok, err := moveCheck(tctx, c)
+	if err != nil {
+		slog.WarnContext(ctx, "catalog: move check", "location_id", id, "err", err)
+		return loc, nil
+	}
+	if ok == loc.MoveOK {
+		return loc, nil
+	}
+	if err := s.db.Location.UpdateOneID(id).SetMoveOk(ok).Exec(ctx); err != nil {
+		return Location{}, err
+	}
+	return s.GetLocation(ctx, id)
+}
+
+// moveCheck reports whether the token holds VM.Migrate on /vms or "/".
+func moveCheck(ctx context.Context, c pve.Client) (bool, error) {
+	perms, err := c.Permissions(ctx, "/vms")
+	if err != nil {
+		return false, fmt.Errorf("permissions on /vms: %w", err)
+	}
+	return perms["/vms"]["VM.Migrate"] != 0 || perms["/"]["VM.Migrate"] != 0, nil
 }
 
 // BackupsAvailable reports whether members may use backups at loc.

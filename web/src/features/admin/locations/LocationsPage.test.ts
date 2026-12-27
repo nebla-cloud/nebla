@@ -49,6 +49,7 @@ function loc(nodes: AdminLocation['nodes'] = []): AdminLocation {
     backup_storage: '',
     backup_storage_ok: false,
     password_reset_ok: false,
+    move_ok: false,
     backup_window: { start: '02:00', end: '06:00' },
     backups_on_other_storage: 0,
     sdn_zone: null,
@@ -252,6 +253,32 @@ describe('admin locations', () => {
         'Grant VM.GuestAgent.Unrestricted (PVE 9) or VM.Monitor (PVE 8) to enable root password reset.',
       )
       expect(await text(true)).not.toContain('Grant')
+    })
+
+    it('shows how to grant moving servers until the token has it', async () => {
+      const command = 'pveum role modify Nebla --privs VM.Migrate --append 1'
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+      const page = async (ok: boolean) => {
+        document.body.innerHTML = ''
+        const router = detailRouter()
+        server.use(list([{ ...loc([node(2, 'pve1', 'online', true)]), move_ok: ok }]))
+        await router.push('/admin/locations/1')
+        const { wrapper } = mountApp(LocationDetailPage, { router })
+        await vi.waitFor(() => expect(wrapper.text()).toContain('pve1'))
+        return wrapper
+      }
+      const box = (await page(false)).find('[data-testid="move-grant"]')
+      expect(box.text()).toContain('Moving servers needs one more permission')
+      expect(box.text()).toContain('Re-run the setup command')
+      expect(box.find('pre').text()).toBe(command)
+      await box
+        .findAll('button')
+        .find((b) => b.text() === 'Copy')!
+        .trigger('click')
+      expect(writeText).toHaveBeenCalledWith(command)
+      vi.unstubAllGlobals()
+      expect((await page(true)).find('[data-testid="move-grant"]').exists()).toBe(false)
     })
 
     it('uses the singular for one backup on an earlier storage', async () => {

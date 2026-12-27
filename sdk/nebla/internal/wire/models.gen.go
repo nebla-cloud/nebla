@@ -1728,8 +1728,11 @@ type AdminLocation struct {
 	ID              int64  `json:"id"`
 	ImportStorage   string `json:"import_storage"`
 	IsoStorage      string `json:"iso_storage"`
-	Name            string `json:"name"`
-	Nodes           []Node `json:"nodes"`
+
+	// MoveOk Read-only: whether the token may move servers between nodes
+	MoveOk bool   `json:"move_ok"`
+	Name   string `json:"name"`
+	Nodes  []Node `json:"nodes"`
 
 	// PasswordResetOk Read-only: whether the token may set guest passwords through the agent
 	PasswordResetOk bool `json:"password_reset_ok"`

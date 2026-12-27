@@ -928,6 +928,43 @@ func TestLocationRefreshSetsPasswordResetOK(t *testing.T) {
 	require.True(t, got.PasswordResetOK)
 }
 
+func TestMoveOK(t *testing.T) {
+	ctx := context.Background()
+	svc, pv, _ := setup(t)
+	loc, err := svc.CreateLocation(ctx, testutil.LocationInput(pv, "eu-1"))
+	require.NoError(t, err)
+	require.True(t, loc.MoveOK, "the fake grants everything by default")
+	cases := []struct {
+		name  string
+		perms map[string]map[string]int
+		want  bool
+	}{
+		{"on vms", map[string]map[string]int{"/vms": {"VM.Migrate": 1}, "/": {}}, true},
+		{"neither", map[string]map[string]int{"/vms": {"VM.Audit": 1}, "/": {"VM.Audit": 1}}, false},
+		{"on root only", map[string]map[string]int{"/vms": {}, "/": {"VM.Migrate": 1}}, true},
+		{"flag zero", map[string]map[string]int{"/vms": {"VM.Migrate": 0}, "/": {}}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			for path, p := range tc.perms {
+				pv.SetPermissions(path, p)
+			}
+			got, err := svc.SyncNodes(ctx, loc.ID)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got.MoveOK)
+		})
+	}
+
+	// Stored false, check would say true, but every permission read fails: the flag stays false.
+	pv.SetPermissions("/vms", map[string]int{"VM.Migrate": 1})
+	for range 10 {
+		pv.FailNext("GET /access/permissions", 500)
+	}
+	got, err := svc.SyncNodes(ctx, loc.ID)
+	require.NoError(t, err)
+	require.False(t, got.MoveOK, "an errored check keeps the stored value")
+}
+
 // lastEntry is the newest audit entry for event.
 func lastEntry(t *testing.T, client *ent.Client, event string) *ent.AuditEntry {
 	t.Helper()

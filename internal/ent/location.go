@@ -49,6 +49,8 @@ type Location struct {
 	BackupStorageOk bool `json:"backup_storage_ok,omitempty"`
 	// PasswordResetOk holds the value of the "password_reset_ok" field.
 	PasswordResetOk bool `json:"password_reset_ok,omitempty"`
+	// MoveOk holds the value of the "move_ok" field.
+	MoveOk bool `json:"move_ok,omitempty"`
 	// BackupWindowStart holds the value of the "backup_window_start" field.
 	BackupWindowStart int `json:"backup_window_start,omitempty"`
 	// BackupWindowEnd holds the value of the "backup_window_end" field.
@@ -131,7 +133,7 @@ func (*Location) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case location.FieldTokenSecret:
 			values[i] = new([]byte)
-		case location.FieldInsecureTLS, location.FieldFirewallEnabled, location.FieldVolumeStorageOk, location.FieldBackupStorageOk, location.FieldPasswordResetOk, location.FieldSdnAuditOk:
+		case location.FieldInsecureTLS, location.FieldFirewallEnabled, location.FieldVolumeStorageOk, location.FieldBackupStorageOk, location.FieldPasswordResetOk, location.FieldMoveOk, location.FieldSdnAuditOk:
 			values[i] = new(sql.NullBool)
 		case location.FieldID, location.FieldBackupWindowStart, location.FieldBackupWindowEnd:
 			values[i] = new(sql.NullInt64)
@@ -256,6 +258,12 @@ func (_m *Location) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field password_reset_ok", values[i])
 			} else if value.Valid {
 				_m.PasswordResetOk = value.Bool
+			}
+		case location.FieldMoveOk:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field move_ok", values[i])
+			} else if value.Valid {
+				_m.MoveOk = value.Bool
 			}
 		case location.FieldBackupWindowStart:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -416,6 +424,9 @@ func (_m *Location) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("password_reset_ok=")
 	builder.WriteString(fmt.Sprintf("%v", _m.PasswordResetOk))
+	builder.WriteString(", ")
+	builder.WriteString("move_ok=")
+	builder.WriteString(fmt.Sprintf("%v", _m.MoveOk))
 	builder.WriteString(", ")
 	builder.WriteString("backup_window_start=")
 	builder.WriteString(fmt.Sprintf("%v", _m.BackupWindowStart))

@@ -255,6 +255,20 @@ func (_u *LocationUpdate) SetNillablePasswordResetOk(v *bool) *LocationUpdate {
 	return _u
 }
 
+// SetMoveOk sets the "move_ok" field.
+func (_u *LocationUpdate) SetMoveOk(v bool) *LocationUpdate {
+	_u.mutation.SetMoveOk(v)
+	return _u
+}
+
+// SetNillableMoveOk sets the "move_ok" field if the given value is not nil.
+func (_u *LocationUpdate) SetNillableMoveOk(v *bool) *LocationUpdate {
+	if v != nil {
+		_u.SetMoveOk(*v)
+	}
+	return _u
+}
+
 // SetBackupWindowStart sets the "backup_window_start" field.
 func (_u *LocationUpdate) SetBackupWindowStart(v int) *LocationUpdate {
 	_u.mutation.ResetBackupWindowStart()
@@ -629,6 +643,9 @@ func (_u *LocationUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.PasswordResetOk(); ok {
 		_spec.SetField(location.FieldPasswordResetOk, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.MoveOk(); ok {
+		_spec.SetField(location.FieldMoveOk, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.BackupWindowStart(); ok {
 		_spec.SetField(location.FieldBackupWindowStart, field.TypeInt, value)
@@ -1087,6 +1104,20 @@ func (_u *LocationUpdateOne) SetNillablePasswordResetOk(v *bool) *LocationUpdate
 	return _u
 }
 
+// SetMoveOk sets the "move_ok" field.
+func (_u *LocationUpdateOne) SetMoveOk(v bool) *LocationUpdateOne {
+	_u.mutation.SetMoveOk(v)
+	return _u
+}
+
+// SetNillableMoveOk sets the "move_ok" field if the given value is not nil.
+func (_u *LocationUpdateOne) SetNillableMoveOk(v *bool) *LocationUpdateOne {
+	if v != nil {
+		_u.SetMoveOk(*v)
+	}
+	return _u
+}
+
 // SetBackupWindowStart sets the "backup_window_start" field.
 func (_u *LocationUpdateOne) SetBackupWindowStart(v int) *LocationUpdateOne {
 	_u.mutation.ResetBackupWindowStart()
@@ -1491,6 +1522,9 @@ func (_u *LocationUpdateOne) sqlSave(ctx context.Context) (_node *Location, err 
 	}
 	if value, ok := _u.mutation.PasswordResetOk(); ok {
 		_spec.SetField(location.FieldPasswordResetOk, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.MoveOk(); ok {
+		_spec.SetField(location.FieldMoveOk, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.BackupWindowStart(); ok {
 		_spec.SetField(location.FieldBackupWindowStart, field.TypeInt, value)
