@@ -964,7 +964,8 @@ func (r *Reconciler) recoverBootJobs(ctx context.Context, locationID int64) erro
 		)
 		update river_job j set state = 'available', scheduled_at = now(), max_attempts = greatest(max_attempts, attempt + 1)
 		from fenced where j.id = fenced.job_id`, locationID)
-	// A move needs no fence: its worker holds the same lock, and a second attempt goes on from the saved steps.
+	// A move and a run that empties a node need no fence: the worker holds the same lock, and a second attempt goes on
+	// from the saved steps.
 	_, moveErr := r.o.SQL.ExecContext(ctx, `
 		with candidates as materialized (
 			select j.id, s.id server_id from river_job j
@@ -978,5 +979,17 @@ func (r *Reconciler) recoverBootJobs(ctx context.Context, locationID int64) erro
 		)
 		update river_job j set state = 'available', scheduled_at = now(), max_attempts = greatest(max_attempts, attempt + 1)
 		from dead where j.id = dead.id`, locationID, servers.KindMoveServer)
-	return errors.Join(rescueErr, moveErr)
+	_, emptyErr := r.o.SQL.ExecContext(ctx, `
+		with candidates as materialized (
+			select j.id, e.id empty_id from river_job j
+			join node_empties e on e.id = (j.args->>'empty_id')::bigint and e.river_job_id = j.id
+			where j.kind = $2 and j.state = 'running'
+			  and j.attempted_at < now() - interval '1 minute' and ($1::bigint = 0 or e.location_id = $1)
+			for update of j skip locked
+		), dead as materialized (
+			select id from candidates where pg_try_advisory_xact_lock(hashtext('empty-node'), hashtext(empty_id::text))
+		)
+		update river_job j set state = 'available', scheduled_at = now(), max_attempts = greatest(max_attempts, attempt + 1)
+		from dead where j.id = dead.id`, locationID, servers.KindEmptyNode)
+	return errors.Join(rescueErr, moveErr, emptyErr)
 }

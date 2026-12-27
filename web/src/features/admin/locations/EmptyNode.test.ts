@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { http } from 'msw'
 import { useToast } from '@nuxt/ui/composables/useToast'
 import { button, settle } from '@/features/volumes/testkit'
@@ -33,6 +33,7 @@ let answers: (() => Response)[]
 let stops: number
 let nodeBodies: unknown[]
 let moving: boolean
+let gone: boolean
 
 const srv = (name: string, o: Partial<EmptyServer> = {}): EmptyServer => ({
   id: 3,
@@ -110,6 +111,7 @@ beforeEach(() => {
   stops = 0
   nodeBodies = []
   moving = false
+  gone = false
   const nodes = () =>
     ['pve1', 'pve2'].map((name, i) => ({
       id: i + 1,
@@ -148,8 +150,8 @@ beforeEach(() => {
                 }
               : null,
           },
-        ],
-        meta: { pagination: { page: 1, per_page: 25, total_entries: 1 } },
+        ].slice(gone ? 1 : 0),
+        meta: { pagination: { page: 1, per_page: 25, total_entries: gone ? 0 : 1 } },
       }),
     ),
     http.get(`${one}/empty`, () => {
@@ -340,6 +342,29 @@ describe('EmptyNodeModal', () => {
   })
 })
 
+describe('servers that have to wait', () => {
+  const waits = (o: Partial<EmptyServer> = {}) =>
+    srv('busy', { how: 'blocked', wait: true, node: '', reason: 'Another action is running', ...o })
+
+  it('asks about their firewall', async () => {
+    await openDialog(waits({ firewall: true }))
+    expect(inDialog()).toContain('1 has a firewall')
+    await click(radio('live'))
+    await click(submit()!)
+    expect(sent).toEqual([{ firewall: 'live' }])
+  })
+
+  it('asks whether they may restart', async () => {
+    await openDialog(live, waits())
+    expect(inDialog()).toContain(
+      "Shut it down, move and start again if it can't move while running",
+    )
+    await click(box()!)
+    await click(submit()!)
+    expect(sent).toEqual([{ restart: true }])
+  })
+})
+
 describe('EmptyRunCard', () => {
   it('shows progress, the move and who waits, and can be stopped', async () => {
     enabled = false
@@ -358,6 +383,32 @@ describe('EmptyRunCard', () => {
     await click(button('Stop'))
     expect(stops).toBe(1)
     expect(inCard()).toContain('It stops when b has moved.')
+    expect(card()!.textContent).not.toContain('Try again')
+  })
+
+  it('takes servers that have left off the list', async () => {
+    enabled = false
+    run = aRun('running', [item('web-1', 'queued')])
+    await open()
+    const move = () => document.body.querySelector('[aria-label="Move web-1"]')
+    expect(move()).not.toBeNull()
+    gone = true
+    run = aRun('done', [item('web-1', 'moved')])
+    await vi.waitFor(() => expect(inCard()).toContain('All servers have left pve1'), 4000)
+    await settle()
+    expect(move()).toBeNull()
+  })
+
+  it('says that a server moved but is off', async () => {
+    enabled = false
+    run = aRun('done', [
+      item('a', 'moved', { to: 'pve2' }),
+      item('b', 'not_started', { to: 'pve2', reason: 'start: no memory' }),
+    ])
+    await open()
+    expect(inCard()).toContain('All servers have left pve1')
+    expect(inCard()).toContain('2 of 2 moved')
+    expect(inCard()).toContain("b moved to pve2 but didn't start: start: no memory.")
     expect(card()!.textContent).not.toContain('Try again')
   })
 

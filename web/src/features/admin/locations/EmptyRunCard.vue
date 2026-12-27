@@ -40,7 +40,9 @@ const stop = useStopEmpty(toRef(props, 'locationId'), toRef(props, 'nodeId'))
 const updateNode = useUpdateNode(props.locationId)
 
 const open = computed(() => isOpen(props.run))
-const moved = computed(() => props.run.items.filter((i) => i.state === 'moved').length)
+const moved = computed(
+  () => props.run.items.filter((i) => i.state === 'moved' || i.state === 'not_started').length,
+)
 const moving = computed(() => props.run.items.find((i) => i.state === 'moving'))
 const stayed = computed(
   () =>
@@ -77,6 +79,8 @@ function line(i: EmptyItem): string {
       return `${i.name}: ${period(i.reason)}`
     case 'failed':
       return `${i.name} failed${i.reason ? `: ${period(i.reason)}` : '.'}`
+    case 'not_started':
+      return `${i.name} moved to ${i.to} but didn't start${i.reason ? `: ${period(i.reason)}` : '.'}`
     case 'queued':
       return open.value ? '' : `${i.name}: Not tried.`
     case 'moved':
@@ -86,7 +90,11 @@ function line(i: EmptyItem): string {
 }
 const lines = computed(() =>
   props.run.items
-    .map((i, n) => ({ key: n, text: line(i), bad: i.state === 'failed' }))
+    .map((i, n) => ({
+      key: n,
+      text: line(i),
+      bad: i.state === 'failed' || i.state === 'not_started',
+    }))
     .filter((l) => l.text),
 )
 

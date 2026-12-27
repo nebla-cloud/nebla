@@ -4089,7 +4089,7 @@ export interface components {
             };
             memory_mb: number;
             how: components["schemas"]["MoveHow"];
-            /** @description It can move while running and has a firewall, so firewall in the request decides how it goes */
+            /** @description It has a firewall and can move while running, or has to wait, so firewall in the request decides how it goes */
             firewall: boolean;
             /** @description It is blocked only for now. The run waits for it, up to an hour */
             wait: boolean;
@@ -4140,10 +4140,10 @@ export interface components {
             /** @description Empty once the server is deleted */
             project: string;
             /**
-             * @description waiting is tried again, up to an hour; gone was deleted or left the node some other way
+             * @description waiting is tried again, up to an hour; not_started is on its new node but off; gone was deleted or left the node some other way
              * @enum {string}
              */
-            state: "queued" | "waiting" | "moving" | "moved" | "skipped" | "failed" | "gone";
+            state: "queued" | "waiting" | "moving" | "moved" | "not_started" | "skipped" | "failed" | "gone";
             /** @description Why it waits, was skipped or failed, or what is left to do after its move */
             reason: string;
             /**

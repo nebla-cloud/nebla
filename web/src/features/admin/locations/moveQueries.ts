@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { computed, type Ref } from 'vue'
+import { computed, watch, type Ref } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { api } from '@/api/client'
 import { unwrap } from '@/api/errors'
@@ -105,9 +105,10 @@ const runKey = ['admin', 'empty-run']
 
 export const isOpen = (r?: EmptyRun | null) => r?.status === 'running' || r?.status === 'stopping'
 
-// The node's open run or its last one.
+// The node's open run or its last one. Its servers are read again whenever one of them gets on.
 export function useEmptyRun(locationId: Ref<number>, nodeId: Ref<number>) {
-  return useQuery({
+  const qc = useQueryClient()
+  const query = useQuery({
     queryKey: [...runKey, locationId, nodeId],
     queryFn: async () =>
       unwrap(
@@ -118,6 +119,14 @@ export function useEmptyRun(locationId: Ref<number>, nodeId: Ref<number>) {
     enabled: computed(() => locationId.value > 0 && nodeId.value > 0),
     refetchInterval: (q) => (isOpen(q.state.data) ? 2000 : false),
   })
+  watch(
+    () => query.data.value?.items.map((i) => i.state).join(),
+    (now, before) => {
+      if (before !== undefined && now !== before)
+        void qc.invalidateQueries({ queryKey: serversKey })
+    },
+  )
+  return query
 }
 
 export function useStartEmpty(locationId: Ref<number>, nodeId: Ref<number>) {

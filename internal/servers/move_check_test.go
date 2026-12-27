@@ -111,7 +111,8 @@ func (m *moveEnv) check(t *testing.T) servers.MoveCheck {
 
 func (m *moveEnv) blocked(t *testing.T, reason string) {
 	t.Helper()
-	require.Equal(t, servers.MoveCheck{How: servers.MoveBlocked, Reason: reason}, m.check(t))
+	passes := reason == "Another action is running" || strings.HasPrefix(reason, "Proxmox has locked its VM")
+	require.Equal(t, servers.MoveCheck{How: servers.MoveBlocked, Reason: reason, Passes: passes}, m.check(t))
 }
 
 var liveTarget = servers.MoveTarget{Name: "pve2", OK: true, How: servers.MoveLive, Pause: "seconds"}
@@ -309,7 +310,8 @@ func TestCheckMoveTargets(t *testing.T) {
 			if tc.target.How == "" {
 				tc.target.How = servers.MoveBlocked
 			}
-			require.Equal(t, servers.MoveCheck{How: servers.MoveBlocked, Reason: tc.reason, Targets: []servers.MoveTarget{tc.target}}, m.check(t))
+			passes := tc.reason == "No other node is online" || tc.reason == "No other node could be checked"
+			require.Equal(t, servers.MoveCheck{How: servers.MoveBlocked, Reason: tc.reason, Passes: passes, Targets: []servers.MoveTarget{tc.target}}, m.check(t))
 		})
 	}
 

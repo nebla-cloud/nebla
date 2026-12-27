@@ -18,14 +18,17 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 
+	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/imagetemplate"
 	"github.com/nebla-cloud/nebla/internal/ent/location"
 	"github.com/nebla-cloud/nebla/internal/ent/node"
+	"github.com/nebla-cloud/nebla/internal/ent/nodeempty"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
 )
 
@@ -144,6 +147,16 @@ func (s *Service) updateNode(ctx context.Context, locationID, nodeID int64, set 
 		}
 		u := tx.Node.UpdateOneID(nodeID)
 		set(u)
+		if on, ok := u.Mutation().Enabled(); ok && on {
+			// New servers would come as fast as the others leave. A run that starts now waits for the node's lock and switches it off.
+			emptying, err := tx.NodeEmpty.Query().Where(nodeempty.LocationID(locationID), nodeempty.Node(old.Name), nodeempty.FinishedAtIsNil()).Exist(ctx)
+			if err != nil {
+				return err
+			}
+			if emptying {
+				return apierr.New(http.StatusConflict, "empty_running", "Nebla is emptying "+old.Name+". Stop that first.")
+			}
+		}
 		if n, err = u.Save(ctx); err != nil {
 			return notFound(err)
 		}

@@ -69,6 +69,8 @@ const pick = (f: (s: EmptyServer) => boolean) =>
   computed(() => check.value?.servers.filter(f) ?? [])
 const live = pick((s) => s.how === 'live' && !s.firewall)
 const firewalled = pick((s) => s.how === 'live' && s.firewall)
+// Servers that have to wait may have one too.
+const asked = pick((s) => s.firewall)
 const off = pick((s) => s.how === 'off')
 const restarts = pick((s) => s.how === 'restart')
 const waiting = pick((s) => s.how === 'blocked' && s.wait)
@@ -121,8 +123,8 @@ async function submit() {
   if (!open.value || !ready.value || isFetching.value || pending.value) return
   failure.value = null
   const body: EmptyInput = {}
-  if (ticked.value && restarts.value.length) body.restart = true
-  if (firewalled.value.length) body.firewall = firewall.value
+  if (ticked.value && (restarts.value.length || waiting.value.length)) body.restart = true
+  if (asked.value.length) body.firewall = firewall.value
   try {
     await start.mutateAsync(body)
     open.value = false
@@ -215,11 +217,11 @@ async function submit() {
                 <strong class="text-highlighted">{{ off.length }}</strong>
                 {{ off.length === 1 ? 'moves' : 'move' }} while off
               </li>
-              <li v-if="firewalled.length">
+              <li v-if="asked.length">
                 <fieldset class="flex flex-col gap-2.5">
                   <legend class="mb-2.5">
-                    <strong class="text-highlighted">{{ firewalled.length }}</strong>
-                    {{ firewalled.length === 1 ? 'has a firewall' : 'have a firewall' }}
+                    <strong class="text-highlighted">{{ asked.length }}</strong>
+                    {{ asked.length === 1 ? 'has a firewall' : 'have a firewall' }}
                   </legend>
                   <ChoiceCard v-model="firewall" type="radio" name="firewall" value="restart">
                     Shut down, move and start
@@ -264,6 +266,14 @@ async function submit() {
                 >
                   {{ g.names }}: {{ period(g.reason) }}
                 </span>
+                <label
+                  v-if="!restarts.length"
+                  class="flex min-h-8 items-center gap-2.5 font-medium text-highlighted pointer-coarse:min-h-11"
+                >
+                  <input v-model="ticked" type="checkbox" :class="checkboxClass" />
+                  Shut {{ waiting.length === 1 ? 'it' : 'them' }} down, move and start again if
+                  {{ waiting.length === 1 ? 'it' : 'they' }} can't move while running
+                </label>
               </li>
               <li v-if="blocked.length" class="flex flex-col gap-1">
                 <span>

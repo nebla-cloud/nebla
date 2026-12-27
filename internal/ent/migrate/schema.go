@@ -1144,7 +1144,7 @@ var (
 		{Name: "id", Type: field.TypeInt64, Increment: true},
 		{Name: "server_name", Type: field.TypeString, Size: 2147483647},
 		{Name: "position", Type: field.TypeInt},
-		{Name: "state", Type: field.TypeEnum, Enums: []string{"queued", "waiting", "moving", "moved", "skipped", "failed", "gone"}, Default: "queued"},
+		{Name: "state", Type: field.TypeEnum, Enums: []string{"queued", "waiting", "moving", "moved", "not_started", "skipped", "failed", "gone"}, Default: "queued"},
 		{Name: "reason", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "waiting_since", Type: field.TypeTime, Nullable: true},
 		{Name: "empty_id", Type: field.TypeInt64},

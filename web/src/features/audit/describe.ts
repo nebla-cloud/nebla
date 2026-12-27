@@ -238,7 +238,7 @@ const events = {
     'moving server[ {server}] to another node',
   ],
   'node.empty': [
-    'Finished emptying node[ {node}][ in {location}]',
+    'Ended emptying node[ {node}][ in {location}]',
     'emptying node[ {node}][ in {location}]',
   ],
   'node.empty_stop': [

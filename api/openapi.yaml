@@ -6135,7 +6135,7 @@ components:
             name: { type: string }
         memory_mb: { type: integer }
         how: { $ref: "#/components/schemas/MoveHow" }
-        firewall: { type: boolean, description: "It can move while running and has a firewall, so firewall in the request decides how it goes" }
+        firewall: { type: boolean, description: "It has a firewall and can move while running, or has to wait, so firewall in the request decides how it goes" }
         wait: { type: boolean, description: "It is blocked only for now. The run waits for it, up to an hour" }
         node: { type: string, description: The node it would go to; empty when blocked }
         reason: { type: string, description: Why it has to restart or can't move; empty otherwise }
@@ -6181,8 +6181,8 @@ components:
         project: { type: string, description: Empty once the server is deleted }
         state:
           type: string
-          enum: [queued, waiting, moving, moved, skipped, failed, gone]
-          description: "waiting is tried again, up to an hour; gone was deleted or left the node some other way"
+          enum: [queued, waiting, moving, moved, not_started, skipped, failed, gone]
+          description: "waiting is tried again, up to an hour; not_started is on its new node but off; gone was deleted or left the node some other way"
         reason: { type: string, description: "Why it waits, was skipped or failed, or what is left to do after its move" }
         since: { type: string, format: date-time, nullable: true, description: Since when it is moving or waiting }
         to: { type: string, description: The node of its move; empty when none started }

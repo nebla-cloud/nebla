@@ -73,11 +73,11 @@ func (p *MovePolicy) running(to MoveTarget, firewall bool) string {
 var errMoveChanged = apierr.New(http.StatusConflict, errLocked.Code, "The server changed while its move was being checked. Try again.")
 
 // moveRefusal is "locked" when trying again later can help.
-func moveRefusal(why string) error {
+func moveRefusal(why string, passes bool) error {
 	if why == moveBusy {
 		return errLocked
 	}
-	if movePasses(why) {
+	if passes {
 		return apierr.New(http.StatusConflict, errLocked.Code, why)
 	}
 	return apierr.New(http.StatusConflict, "move_blocked", why)
@@ -101,7 +101,7 @@ func (s *Service) Move(ctx context.Context, serverID int64, in MoveInput) (actio
 		return act, err
 	}
 	if why, err := moveRefused(ctx, s.o.Ent, loc, before); err != nil || why != "" {
-		return act, cmp.Or(err, moveRefusal(why))
+		return act, cmp.Or(err, moveRefusal(why, movePasses(why)))
 	}
 	site, err := s.readMoveSite(ctx, loc)
 	if err != nil {
@@ -187,7 +187,7 @@ func samePtr[T comparable](a, b *T) bool { return a == b || a != nil && b != nil
 // pickTarget is the node the admin named, or Nebla's choice.
 func pickTarget(check MoveCheck, source string, in MoveInput) (MoveTarget, error) {
 	if len(check.Targets) == 0 || in.Node == "" && check.Node == "" {
-		return MoveTarget{}, moveRefusal(check.Reason)
+		return MoveTarget{}, moveRefusal(check.Reason, check.Passes)
 	}
 	want := cmp.Or(in.Node, check.Node)
 	no := func(code, why string) (MoveTarget, error) {

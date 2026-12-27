@@ -30,6 +30,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/snapshot"
 	"github.com/nebla-cloud/nebla/internal/ent/volume"
+	"github.com/nebla-cloud/nebla/internal/firewalls"
 	"github.com/nebla-cloud/nebla/internal/pve"
 )
 
@@ -51,7 +52,7 @@ type EmptyServer struct {
 	Name, Project string
 	MemoryMB      int
 	How           MoveHow
-	// Firewall is as MoveCheck's.
+	// Firewall is as MoveCheck's. A running server that has to wait counts as well.
 	Firewall bool
 	// Wait is set when it is only blocked for now.
 	Wait bool
@@ -193,6 +194,9 @@ func (s *Service) planEmpty(ctx context.Context, tx *ent.Client, site *moveSite,
 		es := EmptyServer{ID: row.ID, ProjectID: row.ProjectID, Name: row.Name, Project: v.row.Edges.Project.Name, MemoryMB: row.MemoryMB, How: MoveBlocked}
 		if v.err != nil {
 			es.Reason, es.Wait = "Proxmox couldn't "+v.err.Error(), true
+			if es.Firewall, err = asksFirewall(ctx, tx, row, row.Status == server.StatusRunning); err != nil {
+				return nil, err
+			}
 			out = append(out, es)
 			continue
 		}
@@ -203,7 +207,11 @@ func (s *Service) planEmpty(ctx context.Context, tx *ent.Client, site *moveSite,
 		es.How, es.Node, es.Notes = check.How, check.Node, check.Notes
 		es.Firewall = check.Firewall && check.How == MoveLive
 		es.Reason = cmp.Or(check.RestartReason, check.Reason)
-		es.Wait = check.How == MoveBlocked && movePasses(check.Reason)
+		if es.Wait = check.How == MoveBlocked && check.Passes; es.Wait {
+			if es.Firewall, err = asksFirewall(ctx, tx, row, v.vm.running || row.Status == server.StatusRunning); err != nil {
+				return nil, err
+			}
+		}
 		out = append(out, es)
 		if i := slices.IndexFunc(loads, func(n NodeLoad) bool { return n.Name == check.Node }); i >= 0 {
 			loads[i].take(row.MemoryMB, v.vm.diskGB(row))
@@ -214,6 +222,15 @@ func (s *Service) planEmpty(ctx context.Context, tx *ent.Client, site *moveSite,
 	}
 	slices.SortStableFunc(out, func(a, b EmptyServer) int { return cmp.Compare(howRank[a.How], howRank[b.How]) })
 	return out, nil
+}
+
+// asksFirewall reports whether a server that has to wait may need the choice about firewalls once it can move.
+func asksFirewall(ctx context.Context, tx *ent.Client, row *ent.Server, running bool) (bool, error) {
+	if !running {
+		return false, nil
+	}
+	fws, err := firewalls.Effective(ctx, tx, row.ID)
+	return len(fws) > 0, err
 }
 
 // howRank is the order servers leave a node in: off ones can't be disturbed, and restarts wait until the room is known.

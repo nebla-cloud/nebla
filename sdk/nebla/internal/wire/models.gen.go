@@ -995,13 +995,14 @@ func (e EmptyInputFirewall) Valid() bool {
 
 // Defines values for EmptyItemState.
 const (
-	EmptyItemStateFailed  EmptyItemState = "failed"
-	EmptyItemStateGone    EmptyItemState = "gone"
-	EmptyItemStateMoved   EmptyItemState = "moved"
-	EmptyItemStateMoving  EmptyItemState = "moving"
-	EmptyItemStateQueued  EmptyItemState = "queued"
-	EmptyItemStateSkipped EmptyItemState = "skipped"
-	EmptyItemStateWaiting EmptyItemState = "waiting"
+	EmptyItemStateFailed     EmptyItemState = "failed"
+	EmptyItemStateGone       EmptyItemState = "gone"
+	EmptyItemStateMoved      EmptyItemState = "moved"
+	EmptyItemStateMoving     EmptyItemState = "moving"
+	EmptyItemStateNotStarted EmptyItemState = "not_started"
+	EmptyItemStateQueued     EmptyItemState = "queued"
+	EmptyItemStateSkipped    EmptyItemState = "skipped"
+	EmptyItemStateWaiting    EmptyItemState = "waiting"
 )
 
 // Valid indicates whether the value is a known member of the EmptyItemState enum.
@@ -1014,6 +1015,8 @@ func (e EmptyItemState) Valid() bool {
 	case EmptyItemStateMoved:
 		return true
 	case EmptyItemStateMoving:
+		return true
+	case EmptyItemStateNotStarted:
 		return true
 	case EmptyItemStateQueued:
 		return true
@@ -2552,14 +2555,14 @@ type EmptyItem struct {
 	// Since Since when it is moving or waiting
 	Since *time.Time `json:"since"`
 
-	// State waiting is tried again, up to an hour; gone was deleted or left the node some other way
+	// State waiting is tried again, up to an hour; not_started is on its new node but off; gone was deleted or left the node some other way
 	State EmptyItemState `json:"state"`
 
 	// To The node of its move; empty when none started
 	To string `json:"to"`
 }
 
-// EmptyItemState waiting is tried again, up to an hour; gone was deleted or left the node some other way
+// EmptyItemState waiting is tried again, up to an hour; not_started is on its new node but off; gone was deleted or left the node some other way
 type EmptyItemState string
 
 // EmptyRun defines model for EmptyRun.
@@ -2588,7 +2591,7 @@ type EmptyRunStatus string
 
 // EmptyServer defines model for EmptyServer.
 type EmptyServer struct {
-	// Firewall It can move while running and has a firewall, so firewall in the request decides how it goes
+	// Firewall It has a firewall and can move while running, or has to wait, so firewall in the request decides how it goes
 	Firewall bool `json:"firewall"`
 
 	// How live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move, or, for a whole check, that Nebla chooses no node

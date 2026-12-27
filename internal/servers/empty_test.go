@@ -17,6 +17,7 @@ package servers_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"slices"
@@ -27,6 +28,7 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/audit"
+	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/auditentry"
 	"github.com/nebla-cloud/nebla/internal/ent/nodeempty"
@@ -503,6 +505,125 @@ func TestEmptyNodeLostJob(t *testing.T) {
 	require.NoError(t, r.App.SQL.QueryRowContext(ctx, `select count(*) from river_job where kind = 'empty_node'`).Scan(&n))
 	require.Equal(t, 1, n)
 	require.Equal(t, "done", r.drive(t, nil).Status)
+	runs := r.entries(audit.NodeEmpty)
+	require.Equal(t, audit.Diff("status", "running", "done"), runs[len(runs)-1].Changes)
 	require.NoError(t, servers.RepairEmpties(ctx, &r.eo, r.Location))
 	require.Equal(t, actions.StatusSuccess, r.result(t).Status)
+}
+
+// The database learns of a node's return later than Proxmox does.
+func TestEmptyNodeWaitsForTheSync(t *testing.T) {
+	r := newEmptyRig(t)
+	r.add(t, "other", 4096)
+	r.start(t, servers.EmptyInput{})
+	r.node("pve1", func(u *ent.NodeUpdate) { u.SetStatus("offline") })
+	require.Equal(t, 15*time.Second, r.stepRun(t))
+	require.Equal(t, []string{"web queued", "other queued"}, states(r.last(t)))
+	require.Contains(t, r.last(t).Reason, "pve1 is not online")
+	r.node("pve1", func(u *ent.NodeUpdate) { u.SetStatus("online") })
+	require.Equal(t, []string{"web moved", "other moved"}, states(r.drive(t, nil)))
+}
+
+func TestEmptyNodeWhileTheTargetIsAway(t *testing.T) {
+	for name, away := range map[string]func(r *emptyRig){
+		"offline": func(r *emptyRig) { r.node("pve2", func(u *ent.NodeUpdate) { u.SetStatus("offline") }) },
+		"unchecked": func(r *emptyRig) {
+			// A step tries a server twice: once as a new one, then with those that wait.
+			for range 2 {
+				r.App.PVE.FailNext("GET /nodes/pve2/network", http.StatusInternalServerError)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newEmptyRig(t)
+			r.start(t, servers.EmptyInput{})
+			away(r)
+			require.Equal(t, 15*time.Second, r.stepRun(t))
+			require.Equal(t, []string{"web waiting"}, states(r.last(t)))
+			require.Contains(t, r.reason("web"), "No other node")
+			r.node("pve2", func(u *ent.NodeUpdate) { u.SetStatus("online") })
+			require.Equal(t, []string{"web moved"}, states(r.drive(t, nil)))
+		})
+	}
+	t.Run("switched off", func(t *testing.T) {
+		r := newEmptyRig(t)
+		r.start(t, servers.EmptyInput{})
+		r.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(false) })
+		require.Equal(t, []string{"web skipped"}, states(r.drive(t, nil)))
+	})
+}
+
+// A server that has to wait is asked about like the others.
+func TestEmptyNodeAsksForWaitingServers(t *testing.T) {
+	r := newEmptyRig(t)
+	r.firewall(t)
+	r.vm("lock", "backup")
+	_, err := serverService(r.ServerEnv).StartEmpty(context.Background(), r.Location, r.nodeID("pve1"), servers.EmptyInput{})
+	isAPIErr(t, err, http.StatusConflict, "move_choice_needed")
+	r.start(t, servers.EmptyInput{Firewall: "restart"})
+	require.Equal(t, 15*time.Second, r.stepRun(t))
+	r.vm("lock", "")
+	require.Equal(t, []string{"web moved"}, states(r.drive(t, nil)))
+	require.Equal(t, servermove.ModeRestart, r.App.Ent.ServerMove.Query().OnlyX(context.Background()).Mode)
+}
+
+func TestEmptyNodeServerDoesNotStart(t *testing.T) {
+	r := newEmptyRig(t)
+	r.firewall(t)
+	r.start(t, servers.EmptyInput{Firewall: "restart"})
+	for range 3 {
+		r.App.PVE.FailNext("/nodes/pve2/qemu/"+strconv.Itoa(r.vmid)+"/status/start", http.StatusInternalServerError)
+	}
+	got := r.drive(t, nil)
+	r.at(t, "pve2", "off")
+	require.Equal(t, []string{"web not_started"}, states(got))
+	require.Equal(t, "pve2", got.Items[0].To)
+	require.Contains(t, got.Items[0].Reason, "injected failure")
+	require.Equal(t, 1, r.App.Ent.NodeEmpty.Query().OnlyX(context.Background()).FailedInRow)
+}
+
+// A server can't be tried while another one moves, so that time doesn't count.
+func TestEmptyNodeWaitingStartsAgainAfterAMove(t *testing.T) {
+	r := newEmptyRig(t)
+	r.add(t, "other", 4096)
+	r.vm("lock", "backup")
+	r.start(t, servers.EmptyInput{})
+	for r.openMoves() == 0 {
+		require.NotZero(t, r.stepRun(t))
+	}
+	r.item("web").Update().SetState(nodeemptyitem.StateWaiting).SetWaitingSince(time.Now().Add(-2 * time.Hour)).ExecX(context.Background())
+	r.workMove(t)
+	require.NotZero(t, r.stepRun(t))
+	require.Equal(t, "waiting", r.item("web").State.String())
+	require.WithinDuration(t, time.Now(), *r.item("web").WaitingSince, time.Minute)
+}
+
+// River would wait longer after every error, up to hours.
+func TestEmptyNodeDatabaseError(t *testing.T) {
+	r := newEmptyRig(t)
+	r.start(t, servers.EmptyInput{})
+	closed, err := sql.Open("pgx", "postgres://127.0.0.1:1/none")
+	require.NoError(t, err)
+	require.NoError(t, closed.Close())
+	good := r.eo.BootLocks
+	r.eo.BootLocks = closed
+	require.Equal(t, 15*time.Second, r.stepRun(t))
+	r.eo.BootLocks = good
+	require.Equal(t, "done", r.drive(t, nil).Status)
+}
+
+// New servers would keep coming to the node, and the run would never end.
+func TestEmptyNodeStaysSwitchedOff(t *testing.T) {
+	ctx := context.Background()
+	r := newEmptyRig(t)
+	r.start(t, servers.EmptyInput{})
+	on, limit := true, 80
+	_, err := r.App.Catalog.UpdateNode(ctx, r.Location, r.nodeID("pve1"), catalog.NodeUpdate{Enabled: &on})
+	isAPIErr(t, err, http.StatusConflict, "empty_running")
+	require.False(t, r.App.Ent.Node.GetX(ctx, r.nodeID("pve1")).Enabled)
+	_, err = r.App.Catalog.UpdateNode(ctx, r.Location, r.nodeID("pve1"), catalog.NodeUpdate{MemoryLimitPercent: &limit})
+	require.NoError(t, err)
+	r.drive(t, nil)
+	_, err = r.App.Catalog.UpdateNode(ctx, r.Location, r.nodeID("pve1"), catalog.NodeUpdate{Enabled: &on})
+	require.NoError(t, err)
 }

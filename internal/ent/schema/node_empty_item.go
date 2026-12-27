@@ -34,8 +34,9 @@ func (NodeEmptyItem) Fields() []ent.Field {
 		field.Int64("server_id").Optional().Nillable(),
 		field.Text("server_name").Immutable(),
 		field.Int("position").Immutable(),
-		// waiting servers are tried again. gone ones were deleted or left the node some other way.
-		field.Enum("state").Values("queued", "waiting", "moving", "moved", "skipped", "failed", "gone").Default("queued"),
+		// waiting servers are tried again. not_started ones moved but are off. gone ones were
+		// deleted or left the node some other way.
+		field.Enum("state").Values("queued", "waiting", "moving", "moved", "not_started", "skipped", "failed", "gone").Default("queued"),
 		// reason is for admins only.
 		field.Text("reason").Default(""),
 		field.Time("waiting_since").Optional().Nillable(),

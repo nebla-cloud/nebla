@@ -97,13 +97,14 @@ const DefaultState = StateQueued
 
 // State values.
 const (
-	StateQueued  State = "queued"
-	StateWaiting State = "waiting"
-	StateMoving  State = "moving"
-	StateMoved   State = "moved"
-	StateSkipped State = "skipped"
-	StateFailed  State = "failed"
-	StateGone    State = "gone"
+	StateQueued     State = "queued"
+	StateWaiting    State = "waiting"
+	StateMoving     State = "moving"
+	StateMoved      State = "moved"
+	StateNotStarted State = "not_started"
+	StateSkipped    State = "skipped"
+	StateFailed     State = "failed"
+	StateGone       State = "gone"
 )
 
 func (s State) String() string {
@@ -113,7 +114,7 @@ func (s State) String() string {
 // StateValidator is a validator for the "state" field enum values. It is called by the builders before save.
 func StateValidator(s State) error {
 	switch s {
-	case StateQueued, StateWaiting, StateMoving, StateMoved, StateSkipped, StateFailed, StateGone:
+	case StateQueued, StateWaiting, StateMoving, StateMoved, StateNotStarted, StateSkipped, StateFailed, StateGone:
 		return nil
 	default:
 		return fmt.Errorf("nodeemptyitem: invalid enum value for state field: %q", s)

@@ -29,6 +29,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
+	"github.com/nebla-cloud/nebla/internal/ent/node"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/servermove"
 	"github.com/nebla-cloud/nebla/internal/jobs"
@@ -511,6 +512,36 @@ func TestMoveJobOfAKilledPanelRunsAgain(t *testing.T) {
 	require.Equal(t, actions.StatusRunning, m.action(t).Status)
 	m.finish(t)
 	require.Equal(t, actions.StatusSuccess, m.action(t).Status)
+}
+
+func TestEmptyJobOfAKilledPanelRunsAgain(t *testing.T) {
+	ctx := context.Background()
+	m := newMoving(t)
+	svc := servers.New(servers.Options{SQL: m.App.SQL, Ent: m.App.Ent, Catalog: m.App.Catalog,
+		Projects: projects.New(m.App.Ent, projects.Options{}), Jobs: m.App.Jobs})
+	node := m.App.Ent.Node.Query().Where(node.Name("pve1")).OnlyX(ctx)
+	run, err := svc.StartEmpty(ctx, node.LocationID, node.ID, servers.EmptyInput{})
+	require.NoError(t, err)
+	state := func() (out string) {
+		require.NoError(t, m.App.SQL.QueryRow(`select state from river_job where kind = 'empty_node'`).Scan(&out))
+		return out
+	}
+	began := func(ago string) {
+		_, err := m.App.SQL.Exec(`update river_job set state = 'running', attempt = 1, attempted_at = now() - $1::interval where kind = 'empty_node'`, ago)
+		require.NoError(t, err)
+	}
+	began("10 seconds")
+	require.NoError(t, m.r.RescueAll(ctx))
+	require.Equal(t, "running", state(), "too soon to tell")
+	began("2 minutes")
+	release, ok, err := db.TryAdvisoryLock(ctx, m.App.SQL, "empty-node", strconv.FormatInt(run.ID, 10))
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NoError(t, m.r.RescueAll(ctx))
+	require.Equal(t, "running", state(), "its worker lives")
+	release()
+	require.NoError(t, m.r.RescueAll(ctx))
+	require.Equal(t, "available", state())
 }
 
 // Members read their project's log and actions, not Nebla's own.

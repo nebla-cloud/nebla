@@ -29,6 +29,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
+	"github.com/nebla-cloud/nebla/internal/ent/node"
 	"github.com/nebla-cloud/nebla/internal/ent/nodeempty"
 	"github.com/nebla-cloud/nebla/internal/ent/nodeemptyitem"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
@@ -72,7 +73,19 @@ func NewEmptyNodeWorker(o WorkerOptions) *EmptyNodeWorker {
 
 func (*EmptyNodeWorker) Timeout(*river.Job[EmptyNodeArgs]) time.Duration { return emptyTimeout }
 
+// Work tries again soon after an error; River would wait longer after each one, and a stop with it.
 func (w *EmptyNodeWorker) Work(ctx context.Context, job *river.Job[EmptyNodeArgs]) error {
+	err := w.work(ctx, job)
+	var snooze *river.JobSnoozeError
+	var cancel *river.JobCancelError
+	if err == nil || errors.As(err, &snooze) || errors.As(err, &cancel) || errors.Is(ctx.Err(), context.Canceled) {
+		return err
+	}
+	w.o.Logger.ErrorContext(ctx, "emptying a node: try again", "empty_id", job.Args.EmptyID, "err", err)
+	return river.JobSnooze(emptyWaitPoll)
+}
+
+func (w *EmptyNodeWorker) work(ctx context.Context, job *river.Job[EmptyNodeArgs]) error {
 	unlock, ok, err := db.TryAdvisoryLock(ctx, w.o.BootLocks, "empty-node", strconv.FormatInt(job.Args.EmptyID, 10))
 	if err != nil {
 		return err
@@ -124,6 +137,9 @@ func (e *emptyStep) work(ctx context.Context) error {
 	if e.run.StuckSince != nil || e.run.Reason != "" {
 		var err error
 		if e.run, err = e.run.Update().ClearStuckSince().SetReason("").Save(ctx); err != nil {
+			return err
+		}
+		if err := e.waitAnew(ctx, e.o.Ent); err != nil {
 			return err
 		}
 	}
@@ -201,10 +217,16 @@ func (e *emptyStep) settleMoving(ctx context.Context) (moving bool, err error) {
 		state, failed := nodeemptyitem.StateMoved, 0
 		if act == nil || string(act.Status) != actions.StatusSuccess {
 			state, failed = nodeemptyitem.StateFailed, e.run.FailedInRow+1
+			if act != nil && act.ErrorCode != nil && *act.ErrorCode == actions.CodeMoveNotStarted {
+				state = nodeemptyitem.StateNotStarted
+			}
 		}
 		// Both at once, or a crash in between would count it twice or never.
 		err = db.WithTx(ctx, e.o.SQL, func(_ *sql.Tx, etx *ent.Client) error {
 			if err := etx.NodeEmptyItem.UpdateOneID(it.ID).SetState(state).SetReason(m.Note).Exec(ctx); err != nil {
+				return err
+			}
+			if err := e.waitAnew(ctx, etx); err != nil {
 				return err
 			}
 			return etx.NodeEmpty.UpdateOneID(e.run.ID).SetFailedInRow(failed).Exec(ctx)
@@ -217,11 +239,17 @@ func (e *emptyStep) settleMoving(ctx context.Context) (moving bool, err error) {
 	return moving, nil
 }
 
+// waitAnew restarts the hour of the waiting servers, which couldn't be tried until now.
+func (e *emptyStep) waitAnew(ctx context.Context, c *ent.Client) error {
+	return c.NodeEmptyItem.Update().Where(nodeemptyitem.EmptyID(e.run.ID), nodeemptyitem.StateEQ(nodeemptyitem.StateWaiting)).
+		ClearWaitingSince().Exec(ctx)
+}
+
 const (
 	emptyDeleted = "It was deleted"
 	emptyLeft    = "It is on another node already"
-	// Nobody was asked, as there was none in the preview.
-	emptyFirewall = "It has had a firewall since this started, and it wasn't chosen how such servers move"
+	// Nobody was asked, as no server had one in the preview.
+	emptyFirewall = "It has a firewall, and it wasn't chosen how such servers move"
 )
 
 func (e *emptyStep) save(ctx context.Context, it *ent.NodeEmptyItem, state nodeemptyitem.State, reason string) error {
@@ -241,6 +269,16 @@ func (e *emptyStep) stuck(ctx context.Context) string {
 	case nodes[e.run.Node] == "":
 		return e.run.Node + " is not in the cluster"
 	case nodes[e.run.Node] != "online":
+		return e.run.Node + " is not online"
+	}
+	// A move goes by what the last sync saved, which can be older.
+	saved, err := e.o.Ent.Node.Query().Where(node.LocationID(e.run.LocationID), node.Name(e.run.Node)).Only(ctx)
+	switch {
+	case ent.IsNotFound(err):
+		return e.run.Node + " is not in the cluster"
+	case err != nil:
+		return "Nebla's database couldn't be read"
+	case saved.Status != "online":
 		return e.run.Node + " is not online"
 	}
 	return ""
@@ -394,7 +432,7 @@ func (e *emptyStep) finish(ctx context.Context, status nodeempty.Status, reason 
 		if err := run.Update().SetStatus(status).SetReason(reason).SetFinishedAt(time.Now()).ClearStuckSince().Exec(ctx); err != nil {
 			return err
 		}
-		out := audit.Entry{Event: audit.NodeEmpty}
+		out := audit.Entry{Event: audit.NodeEmpty, Changes: audit.Diff("status", string(run.Status), string(status))}
 		if status == nodeempty.StatusFailed {
 			out.Outcome = audit.Failed
 		}

@@ -60,6 +60,8 @@ type MoveCheck struct {
 	Reason string
 	// RestartReason is why it has to restart; "" unless How is restart. For admins only.
 	RestartReason string
+	// Passes is set when Reason goes away by itself.
+	Passes bool
 	// Firewall is set when a live move is possible and a firewall blocks something, so the admin has to choose.
 	Firewall bool
 	// Pause is "short" with a shared disk and "seconds" with a local one; "" unless live.
@@ -536,7 +538,7 @@ func (s *Service) CheckMove(ctx context.Context, serverID int64) (MoveCheck, err
 		return MoveCheck{}, err
 	}
 	if why, err := moveRefused(ctx, s.o.Ent, loc, row); err != nil || why != "" {
-		return MoveCheck{How: MoveBlocked, Reason: why}, err
+		return MoveCheck{How: MoveBlocked, Reason: why, Passes: movePasses(why)}, err
 	}
 	site, err := s.readMoveSite(ctx, loc)
 	if err != nil {
@@ -645,6 +647,7 @@ func (s *Service) checkMove(ctx context.Context, tx *ent.Client, site *moveSite,
 	out := MoveCheck{How: MoveBlocked}
 	var err error
 	if out.Reason, err = moveBlocked(ctx, tx, site, vm, row); err != nil || out.Reason != "" {
+		out.Passes = movePasses(out.Reason)
 		return out, err
 	}
 	req, err := site.request(ctx, tx, vm, row)
@@ -682,7 +685,7 @@ func (s *Service) checkMove(ctx context.Context, tx *ent.Client, site *moveSite,
 		fits = live
 	}
 	if len(fits) == 0 {
-		out.Reason = noTarget(out.Targets)
+		out.Reason, out.Passes = noTarget(out.Targets), targetsPass(out.Targets)
 	} else {
 		place, _, err := Place(fits, req)
 		if err != nil {
@@ -738,6 +741,22 @@ func noTarget(targets []MoveTarget) string {
 		return everyTarget(targets[0].Reason)
 	}
 	return "No node can take it: " + strings.Join(each, ", ")
+}
+
+// targetsPass reports whether a target may be fine again soon: one couldn't be checked, or every node in use is offline.
+func targetsPass(targets []MoveTarget) bool {
+	offline := false
+	for _, t := range targets {
+		switch t.Reason {
+		case targetUnchecked:
+			return true
+		case targetReasons["offline"]:
+			offline = true
+		}
+	}
+	return offline && !slices.ContainsFunc(targets, func(t MoveTarget) bool {
+		return t.Reason != targetReasons["offline"] && t.Reason != targetReasons["disabled"]
+	})
 }
 
 // everyTarget is a reason all targets share, as a sentence.
