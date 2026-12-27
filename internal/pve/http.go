@@ -1246,15 +1246,18 @@ func refusal(why map[string]any) string {
 
 func (c *httpClient) ActiveMigration(ctx context.Context, node string, vmid int) (UPID, bool, error) {
 	var raw []struct {
-		UPID string `json:"upid"`
-		Type string `json:"type"`
+		UPID    string `json:"upid"`
+		Type    string `json:"type"`
+		Status  string `json:"status"`
+		EndTime int64  `json:"endtime"`
 	}
 	f := url.Values{"source": {"active"}, "vmid": {strconv.Itoa(vmid)}}
 	if err := c.do(ctx, http.MethodGet, "/nodes/"+url.PathEscape(node)+"/tasks", f, &raw); err != nil {
 		return "", false, err
 	}
 	for _, r := range raw {
-		if r.Type == "qmigrate" {
+		// The active list can still hold a task that has just ended.
+		if r.Type == "qmigrate" && r.EndTime == 0 && (r.Status == "" || r.Status == "RUNNING") {
 			return UPID(r.UPID), true, nil
 		}
 	}

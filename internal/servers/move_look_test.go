@@ -388,6 +388,20 @@ func TestMoveTaskCantBeRead(t *testing.T) {
 			r.finish(t)
 			r.landed(t, "pve2", "running")
 		})
+		t.Run(name+", running and unlocked on the source", func(t *testing.T) {
+			r := asked(t, false)
+			r.App.PVE.FailMigrate(r.vmid, "copy cancelled")
+			r.hideTask(status, 200)
+			r.App.PVE.ReleaseTasks("qmigrate")
+			for range 3 {
+				require.Equal(t, 5*time.Second, r.step(t))
+				require.Empty(t, r.row().Failure, "Proxmox may not have locked it yet")
+			}
+			r.askedAgo(time.Minute)
+			r.finish(t)
+			r.stayed(t, "running", "read the task")
+			require.Equal(t, 1, r.migrations())
+		})
 		t.Run(name+", running", func(t *testing.T) {
 			r := asked(t, false)
 			r.hideTask(status, 200)

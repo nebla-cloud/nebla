@@ -279,6 +279,18 @@ func TestActiveMigrationFindsRunningTask(t *testing.T) {
 	}
 }
 
+// Proxmox's active list can hold a finished task for a moment, with its end time and result.
+func TestActiveMigrationSkipsEndedTask(t *testing.T) {
+	f, c := migrateSetup(t)
+	f.ListEndedTasks(true)
+	if exit := migrate(t, c, online); exit != "OK" {
+		t.Fatalf("exit = %q", exit)
+	}
+	if up, ok, err := c.ActiveMigration(ctx(t), "pve1", 801); err != nil || ok {
+		t.Fatalf("ended: %q %v %v", up, ok, err)
+	}
+}
+
 func TestMigrateCheckListsLocalDisks(t *testing.T) {
 	f, c := migrateSetup(t)
 	f.SetVMConfig(801, "scsi1", "nfs:vm-801-disk-1,size=1G")

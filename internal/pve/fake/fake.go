@@ -225,7 +225,8 @@ type Server struct {
 	migrateForm map[int]map[string]string
 	// shutdownTimeout is the timeout sent with each VMID's last shutdown or reboot.
 	shutdownTimeout map[int]string
-	hideTasks       bool // task lists are empty
+	hideTasks       bool
+	listEnded       bool // active task lists hold finished tasks too
 }
 
 // FakeDownload records one download-url request.
@@ -501,6 +502,13 @@ func (s *Server) HideTasks(hide bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.hideTasks = hide
+}
+
+// ListEndedTasks has the active task list still hold finished tasks, as Proxmox does for a moment.
+func (s *Server) ListEndedTasks(list bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.listEnded = list
 }
 
 // AddVM adds a stopped, non-template VM with a scsi0 disk.

@@ -666,8 +666,9 @@ func (r *moveRun) poll(ctx context.Context) error {
 }
 
 // taskUnread looks at the VM when its task can't be read. Proxmox keeps a VM locked for as long as it migrates it, so one
-// without that lock isn't being moved. With it, a task in the list still proves that it is. A server that runs can wait, but
-// one that is off can't be started until the move ends, so that takes at most moveStartLockLimit once nothing tells.
+// without that lock isn't being moved, running or not. With it, a task in the list still proves that it is. A server that
+// runs can wait, but one that is off can't be started until the move ends, so that takes at most moveStartLockLimit once
+// nothing tells.
 func (r *moveRun) taskUnread(ctx context.Context, unread error) error {
 	if err := r.look(ctx, false); err != nil {
 		return unread
@@ -675,7 +676,8 @@ func (r *moveRun) taskUnread(ctx context.Context, unread error) error {
 	if r.vm.node != r.mv.Source && r.vm.lock() == "" {
 		return r.landed(ctx, r.mv.Failure)
 	}
-	if r.vm.running {
+	// Off its source, a running server's move has happened and only a lock delays it.
+	if r.vm.running && (r.vm.node != r.mv.Source || r.vm.lock() == "migrate") {
 		return unread
 	}
 	if r.vm.lock() != "migrate" {
