@@ -123,6 +123,8 @@ test('empty a node: a running and an off server leave it, one that is blocked st
           timeout: 60_000,
         })
       }
+      // A server's page has a second link to the list.
+      await page.goto(`/p/${project}/servers`)
     }
     const [running, off, blocked] = names as [string, string, string]
 

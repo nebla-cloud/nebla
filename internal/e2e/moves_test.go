@@ -52,7 +52,7 @@ import (
 //	E2E_NODE, E2E_PVE_SSH                  the node with the template, which servers are created on
 //	E2E_MOVE_NODE, E2E_MOVE_SSH            the node they move to
 //	E2E_SSH_KEY                            an identity file for both; optional
-//	E2E_SHARED_STORAGE                     storage with images content that both nodes share; only for TestMoveShared
+//	E2E_SHARED_STORAGE                     storage with images content that both nodes share; only for TestMoveShared and TestEmptyNode
 //	E2E_SDN_ZONE, E2E_VNET_PREFIX          a VXLAN zone and its VNets, for the connection over a private network
 //	E2E_MOVE_NET                           that network's range, a /24
 //	E2E_MOVE_OTHER_CPU                     1 when the two nodes have different CPU models; only for TestMoveOtherCPU
@@ -967,4 +967,232 @@ date +%%T; vzdump %[1]d --storage %[2]s --bwlimit %[3]d --compress 0 2>&1; echo 
 	e.waitGuest(t, s)
 	e.checkAt(t, s, e.to, e.from, "running")
 	e.checkGuest(t, s)
+}
+
+type emptyRun struct {
+	Status   string  `json:"status"`
+	Reason   string  `json:"reason"`
+	Finished *string `json:"finished"`
+	Items    []struct {
+		ServerID int64  `json:"server_id"`
+		State    string `json:"state"`
+		Reason   string `json:"reason"`
+		To       string `json:"to"`
+	} `json:"items"`
+}
+
+// states lists the run's servers by state.
+func (r emptyRun) states() map[string][]int64 {
+	out := map[string][]int64{}
+	for _, it := range r.Items {
+		out[it.State] = append(out[it.State], it.ServerID)
+	}
+	return out
+}
+
+func (e *moveEnv) nodePath(t *testing.T, n moveNode) string {
+	t.Helper()
+	loc, err := e.app.Catalog.GetLocation(context.Background(), e.loc)
+	require.NoError(t, err)
+	for _, row := range loc.Nodes {
+		if row.Name == n.name {
+			return fmt.Sprintf("/v1/admin/locations/%d/nodes/%d", e.loc, row.ID)
+		}
+	}
+	t.Fatalf("Nebla doesn't know node %s", n.name)
+	return ""
+}
+
+func (e *moveEnv) enable(t *testing.T, n moveNode, on bool) {
+	t.Helper()
+	call(t, e.app, e.admin, http.MethodPut, e.nodePath(t, n), map[string]any{"enabled": on}, http.StatusOK, nil)
+}
+
+func (e *moveEnv) emptyRun(t *testing.T, n moveNode) emptyRun {
+	t.Helper()
+	var out struct {
+		Run *emptyRun `json:"run"`
+	}
+	call(t, e.app, e.admin, http.MethodGet, e.nodePath(t, n)+"/empty/run", nil, http.StatusOK, &out)
+	require.NotNil(t, out.Run)
+	return *out.Run
+}
+
+// waitEmpty waits until the node's run ends.
+func (e *moveEnv) waitEmpty(t *testing.T, n moveNode) emptyRun {
+	t.Helper()
+	began, last := time.Now(), ""
+	for {
+		r := e.emptyRun(t, n)
+		if now := fmt.Sprintf("%s %q %+v", r.Status, r.Reason, r.Items); now != last {
+			t.Logf("%4.0f s: %s", time.Since(began).Seconds(), now)
+			last = now
+		}
+		if r.Finished != nil {
+			return r
+		}
+		require.Less(t, time.Since(began), 15*time.Minute, "the run still goes on: %+v", r)
+		time.Sleep(time.Second)
+	}
+}
+
+// openMove waits for the copy of the server that the run moves now, and returns its move's action.
+func (e *moveEnv) openMove(t *testing.T, source moveNode) (server, action int64) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		m, err := e.app.Ent.ServerMove.Query().Where(servermove.FinishedAtIsNil(), servermove.DiskStorageNEQ("")).Only(context.Background())
+		if err != nil {
+			return false
+		}
+		server, action = m.ServerID, m.ActionID
+		return true
+	}, 3*time.Minute, time.Second, "no server with a local disk began to move")
+	e.waitCopy(t, action, source)
+	return server, action
+}
+
+// TestEmptyNode empties a node while the panel restarts, then the other one, with a stop on the way.
+func TestEmptyNode(t *testing.T) {
+	shared := os.Getenv("E2E_SHARED_STORAGE")
+	if shared == "" {
+		t.Skip("E2E_SHARED_STORAGE is unset")
+	}
+	e := newMoveEnv(t)
+	ctx := context.Background()
+	storage := func(id string) {
+		require.NoError(t, e.app.Ent.Location.UpdateOneID(e.loc).SetDiskStorage(id).Exec(ctx))
+	}
+	e.enable(t, e.to, false)
+	local := e.tg.diskStorage
+	storage(shared)
+	onShared := e.create(t, "")
+	storage(local)
+	live, off, walled, pinned := e.create(t, ""), e.create(t, ""), e.create(t, ""), e.create(t, "")
+	e.power(t, off, "shutdown", "off")
+	e.firewall(t, walled)
+	var vc struct {
+		Volume volumeOut `json:"volume"`
+		Action action    `json:"action"`
+	}
+	call(t, e.app, e.c, http.MethodPost, "/v1/volumes", map[string]any{"name": "e2e-pinned", "size": 10, "location": "e2e",
+		"server": fmt.Sprint(pinned.id)}, http.StatusCreated, &vc)
+	t.Cleanup(func() { cleanupVolume(t, e.app, e.c, vc.Volume.ID) })
+	waitAction(t, e.app, e.c, vc.Action.ID)
+	e.enable(t, e.to, true)
+	require.NoError(t, e.rec.Run(ctx, e.loc))
+
+	bootID := "cat /proc/sys/kernel/random/boot_id"
+	running := []*moveServer{live, onShared, walled, pinned}
+	boots := map[int64]string{}
+	for _, s := range running {
+		boots[s.id] = e.guest(t, s, bootID)
+	}
+	check := func(here, there moveNode) {
+		t.Helper()
+		for _, s := range []*moveServer{live, off, walled} {
+			status := "running"
+			if s == off {
+				status = "off"
+			}
+			e.checkAt(t, s, here, there, status)
+			require.Empty(t, there.volumesOf(t, local, s.vmid), "disks left on %s", there.name)
+		}
+		e.tg.diskStorage = shared
+		e.checkAt(t, onShared, here, there, "running")
+		e.tg.diskStorage = local
+		e.checkAt(t, pinned, e.from, e.to, "running")
+	}
+
+	var plan struct {
+		Targets []string `json:"targets"`
+		Reason  string   `json:"reason"`
+		Servers []struct {
+			ID       int64  `json:"id"`
+			How      string `json:"how"`
+			Firewall bool   `json:"firewall"`
+			Reason   string `json:"reason"`
+		} `json:"servers"`
+	}
+	call(t, e.app, e.admin, http.MethodGet, e.nodePath(t, e.from)+"/empty", nil, http.StatusOK, &plan)
+	t.Logf("preview: %+v", plan)
+	require.Empty(t, plan.Reason)
+	require.Equal(t, []string{e.to.name}, plan.Targets)
+	how := map[int64]string{}
+	for _, s := range plan.Servers {
+		how[s.ID] = s.How
+		require.Equal(t, s.ID == walled.id, s.Firewall)
+	}
+	require.Equal(t, map[int64]string{live.id: "live", onShared.id: "live", walled.id: "live", off.id: "off", pinned.id: "blocked"}, how)
+	require.Contains(t, plan.Servers[len(plan.Servers)-1].Reason, "e2e-pinned")
+	var refused struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	call(t, e.app, e.admin, http.MethodPost, e.nodePath(t, e.from)+"/empty", map[string]any{}, http.StatusConflict, &refused)
+	require.Equal(t, "move_choice_needed", refused.Error.Code)
+
+	// There, with a restart of the panel in the middle of a copy.
+	probes := []*probe{e.probe(t, "", "hold", live.ip, movePort), e.probe(t, "", "hold", onShared.ip, movePort)}
+	fast := e.slowCopies(t)
+	call(t, e.app, e.admin, http.MethodPost, e.nodePath(t, e.from)+"/empty", map[string]any{"firewall": "live"}, http.StatusCreated, nil)
+	_, id := e.openMove(t, e.from)
+	upid := *e.moveRow(t, id).Upid
+	e.restartPanel(t)
+	require.Nil(t, e.moveRow(t, id).FinishedAt, "the move ended before the panel was back")
+	r := e.waitEmpty(t, e.from)
+	require.Equal(t, "done", r.Status)
+	require.ElementsMatch(t, []int64{live.id, onShared.id, walled.id, off.id}, r.states()["moved"])
+	require.Equal(t, []int64{pinned.id}, r.states()["skipped"])
+	require.Contains(t, r.Items[len(r.Items)-1].Reason, "e2e-pinned")
+	require.Equal(t, upid, *e.moveRow(t, id).Upid)
+	for _, s := range []*moveServer{live, onShared, walled, off} {
+		require.Equal(t, 1, e.migrations(t, s), "migration tasks of server %d", s.id)
+	}
+	check(e.to, e.from)
+	for _, p := range probes {
+		var h held
+		p.end(t, &h)
+		t.Logf("longest silence %.2f s", h.Gap)
+		require.True(t, h.Alive, "%+v", h)
+	}
+	for _, s := range running {
+		require.Equal(t, boots[s.id], e.guest(t, s, bootID), "server %d restarted", s.id)
+	}
+	loc, err := e.app.Catalog.GetLocation(ctx, e.loc)
+	require.NoError(t, err)
+	for _, n := range loc.Nodes {
+		require.Equal(t, n.Name == e.to.name, n.Enabled, "%s is switched on", n.Name)
+	}
+
+	// Back, and stopped during the first copy: that move ends, and no other starts.
+	e.enable(t, e.from, true)
+	call(t, e.app, e.admin, http.MethodPost, e.nodePath(t, e.to)+"/empty", map[string]any{"firewall": "restart"}, http.StatusCreated, nil)
+	first, _ := e.openMove(t, e.to)
+	before := e.emptyRun(t, e.to).states()["moved"]
+	call(t, e.app, e.admin, http.MethodPost, e.nodePath(t, e.to)+"/empty/stop", nil, http.StatusOK, nil)
+	require.Equal(t, "stopping", e.emptyRun(t, e.to).Status)
+	r = e.waitEmpty(t, e.to)
+	require.Equal(t, "stopped", r.Status)
+	require.ElementsMatch(t, append(before, first), r.states()["moved"])
+	require.Empty(t, r.states()["moving"])
+
+	// The rest, the one with a firewall by a restart.
+	fast()
+	call(t, e.app, e.admin, http.MethodPost, e.nodePath(t, e.to)+"/empty", map[string]any{"firewall": "restart"}, http.StatusCreated, nil)
+	r = e.waitEmpty(t, e.to)
+	require.Equal(t, "done", r.Status)
+	require.Len(t, r.states()["moved"], 4-len(before)-1)
+	require.Len(t, r.Items, 4-len(before)-1)
+	check(e.from, e.to)
+	require.Empty(t, e.to.must(t, "qm list | awk 'NR>1'"), "VMs left on the emptied node")
+	for _, s := range running {
+		e.waitGuest(t, s)
+		e.checkGuest(t, s)
+		if boot := e.guest(t, s, bootID); s == walled {
+			require.NotEqual(t, boots[s.id], boot)
+		} else {
+			require.Equal(t, boots[s.id], boot, "server %d restarted", s.id)
+		}
+	}
 }

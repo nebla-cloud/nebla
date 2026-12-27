@@ -144,7 +144,7 @@ const (
 	LocationSyncNodes Event = "location.sync_nodes"
 	NodeUpdate        Event = "node.update"
 	NodeMoveServer    Event = "node.move_server" // the panel's side of server.move, with both nodes
-	NodeEmpty         Event = "node.empty" // started, and again when it ends
+	NodeEmpty         Event = "node.empty"       // started, and again when it ends
 	NodeEmptyStop     Event = "node.empty_stop"
 
 	LocationEnrollmentCreate      Event = "location_enrollment.create"
