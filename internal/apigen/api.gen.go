@@ -1167,19 +1167,19 @@ func (e LocationEnrollmentState) Valid() bool {
 
 // Defines values for MoveCheckPause.
 const (
-	Empty   MoveCheckPause = ""
-	Seconds MoveCheckPause = "seconds"
-	Short   MoveCheckPause = "short"
+	MoveCheckPauseEmpty   MoveCheckPause = ""
+	MoveCheckPauseSeconds MoveCheckPause = "seconds"
+	MoveCheckPauseShort   MoveCheckPause = "short"
 )
 
 // Valid indicates whether the value is a known member of the MoveCheckPause enum.
 func (e MoveCheckPause) Valid() bool {
 	switch e {
-	case Empty:
+	case MoveCheckPauseEmpty:
 		return true
-	case Seconds:
+	case MoveCheckPauseSeconds:
 		return true
-	case Short:
+	case MoveCheckPauseShort:
 		return true
 	default:
 		return false
@@ -1222,6 +1222,27 @@ func (e MoveInputRunning) Valid() bool {
 	case MoveInputRunningLive:
 		return true
 	case MoveInputRunningRestart:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MoveTargetPause.
+const (
+	MoveTargetPauseEmpty   MoveTargetPause = ""
+	MoveTargetPauseSeconds MoveTargetPause = "seconds"
+	MoveTargetPauseShort   MoveTargetPause = "short"
+)
+
+// Valid indicates whether the value is a known member of the MoveTargetPause enum.
+func (e MoveTargetPause) Valid() bool {
+	switch e {
+	case MoveTargetPauseEmpty:
+		return true
+	case MoveTargetPauseSeconds:
+		return true
+	case MoveTargetPauseShort:
 		return true
 	default:
 		return false
@@ -2847,34 +2868,34 @@ type Metrics struct {
 	TimeSeries map[string][][]*float64 `json:"time_series"`
 }
 
-// MoveCheck How a server can move, on the node Nebla itself would choose
+// MoveCheck How a server can move, on the node Nebla itself would choose. how is blocked and node empty when Nebla chooses none. The server may still be movable then: a target with needs_override can be named in a move with override.
 type MoveCheck struct {
 	// Firewall The server can move while running and has a firewall, which can be a few seconds late on the new node. The admin has to choose live or restart
 	Firewall bool `json:"firewall"`
 
-	// How live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move
+	// How live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move, or, for a whole check, that Nebla chooses no node
 	How MoveHow `json:"how"`
 
 	// Node The node Nebla would move it to; empty when it chooses none
 	Node string `json:"node"`
 
-	// Notes What won't follow the server to another node
+	// Notes What won't follow the server to node, or to any other node when node is empty
 	Notes []string `json:"notes"`
 
-	// Pause How long a live move pauses the server: short with a shared disk, seconds when disks are copied; empty unless how is live
+	// Pause How long a live move to node pauses the server: short with a shared disk, seconds when disks are copied; empty unless how is live
 	Pause MoveCheckPause `json:"pause"`
 
-	// Reason Why it has to restart or can't move; empty otherwise
+	// Reason Why it has to restart, or why Nebla chooses no node; empty otherwise
 	Reason string `json:"reason"`
 
 	// Targets Every other node of the location; empty when no node was judged
 	Targets []MoveTarget `json:"targets"`
 }
 
-// MoveCheckPause How long a live move pauses the server: short with a shared disk, seconds when disks are copied; empty unless how is live
+// MoveCheckPause How long a live move to node pauses the server: short with a shared disk, seconds when disks are copied; empty unless how is live
 type MoveCheckPause string
 
-// MoveHow live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move
+// MoveHow live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move, or, for a whole check, that Nebla chooses no node
 type MoveHow string
 
 // MoveInput defines model for MoveInput.
@@ -2894,19 +2915,28 @@ type MoveInputRunning string
 
 // MoveTarget defines model for MoveTarget.
 type MoveTarget struct {
-	// How live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move
+	// How live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move, or, for a whole check, that Nebla chooses no node
 	How  MoveHow `json:"how"`
 	Name string  `json:"name"`
 
 	// NeedsOverride Nebla won't choose this node, but an admin may with override
 	NeedsOverride bool `json:"needs_override"`
 
+	// Notes What won't follow the server to this node
+	Notes []string `json:"notes"`
+
 	// Ok The server can be moved to this node
 	Ok bool `json:"ok"`
+
+	// Pause As the check's pause, for a move to this node
+	Pause MoveTargetPause `json:"pause"`
 
 	// Reason Why the node can't be used, needs override or means a restart; empty otherwise
 	Reason string `json:"reason"`
 }
+
+// MoveTargetPause As the check's pause, for a move to this node
+type MoveTargetPause string
 
 // Network defines model for Network.
 type Network struct {
@@ -20232,6 +20262,20 @@ func (response GetAdminServerMove404JSONResponse) VisitGetAdminServerMoveRespons
 	return err
 }
 
+type GetAdminServerMove503JSONResponse Error
+
+func (response GetAdminServerMove503JSONResponse) VisitGetAdminServerMoveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAdminServerMovedefaultJSONResponse struct {
 	Body       Error
 	StatusCode int
@@ -20340,6 +20384,20 @@ func (response PostAdminServerMove422JSONResponse) VisitPostAdminServerMoveRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminServerMove503JSONResponse Error
+
+func (response PostAdminServerMove503JSONResponse) VisitPostAdminServerMoveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }

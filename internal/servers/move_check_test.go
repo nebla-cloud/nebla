@@ -114,14 +114,17 @@ func (m *moveEnv) blocked(t *testing.T, reason string) {
 	require.Equal(t, servers.MoveCheck{How: servers.MoveBlocked, Reason: reason}, m.check(t))
 }
 
-var liveTarget = servers.MoveTarget{Name: "pve2", OK: true, How: servers.MoveLive}
+var liveTarget = servers.MoveTarget{Name: "pve2", OK: true, How: servers.MoveLive, Pause: "seconds"}
+
+// sharedTarget is liveTarget with nothing to copy.
+var sharedTarget = servers.MoveTarget{Name: "pve2", OK: true, How: servers.MoveLive, Pause: "short"}
 
 func TestCheckMoveLive(t *testing.T) {
 	m := newMoveEnv(t)
 	require.Equal(t, servers.MoveCheck{How: servers.MoveLive, Pause: "seconds", Node: "pve2", Targets: []servers.MoveTarget{liveTarget}}, m.check(t))
 
 	m.sharedDisk()
-	require.Equal(t, servers.MoveCheck{How: servers.MoveLive, Pause: "short", Node: "pve2", Targets: []servers.MoveTarget{liveTarget}}, m.check(t))
+	require.Equal(t, servers.MoveCheck{How: servers.MoveLive, Pause: "short", Node: "pve2", Targets: []servers.MoveTarget{sharedTarget}}, m.check(t))
 	require.False(t, slices.ContainsFunc(m.App.PVE.Calls(), func(c string) bool {
 		return c == "POST /nodes/pve1/qemu/"+strconv.Itoa(m.vmid)+"/migrate"
 	}), "a check moves nothing")
@@ -253,9 +256,11 @@ func TestCheckMoveTargets(t *testing.T) {
 			m.vm("scsi0", "local-lvm:vm-1-disk-0,size=30G")
 		}, servers.MoveTarget{Reason: "not enough disk"}, noRoom},
 		{"disabled", func(_ *testing.T, m *moveEnv) { m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(false) }) },
-			servers.MoveTarget{NeedsOverride: true, How: servers.MoveLive, Reason: "switched off for new servers"}, "Every other node is switched off for new servers"},
+			servers.MoveTarget{NeedsOverride: true, How: servers.MoveLive, Pause: "seconds", Reason: "switched off for new servers"},
+			"Every other node is switched off for new servers. An admin can still name pve2 with override"},
 		{"memory limit", func(_ *testing.T, m *moveEnv) { m.node("pve2", func(u *ent.NodeUpdate) { u.SetMemoryLimitPercent(1) }) },
-			servers.MoveTarget{NeedsOverride: true, How: servers.MoveLive, Reason: "over its memory limit"}, "Every other node is over its memory limit"},
+			servers.MoveTarget{NeedsOverride: true, How: servers.MoveLive, Pause: "seconds", Reason: "over its memory limit"},
+			"Every other node is over its memory limit. An admin can still name pve2 with override"},
 		{"disabled and full", func(_ *testing.T, m *moveEnv) {
 			m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(false).SetMem(63 << 30) })
 		}, servers.MoveTarget{Reason: "not enough memory"}, noRoom},
@@ -315,7 +320,7 @@ func TestCheckMoveTargets(t *testing.T) {
 		localDisks(t, m.ServerEnv, 5, 5)
 		m.App.Ent.Server.UpdateOneID(b).SetStatus(server.StatusInitializing).ExecX(ctx)
 		m.sharedDisk()
-		require.Equal(t, []servers.MoveTarget{liveTarget}, m.check(t).Targets)
+		require.Equal(t, []servers.MoveTarget{sharedTarget}, m.check(t).Targets)
 	})
 	t.Run("only one node", func(t *testing.T) {
 		m := newMoveEnv(t)
@@ -367,7 +372,7 @@ func TestCheckMoveOtherCPU(t *testing.T) {
 
 	m.App.PVE.SetCPU("pve2", old)
 	got := m.check(t)
-	require.Equal(t, []servers.MoveTarget{restart("pve2", "different CPU model"), {Name: "pve3", OK: true, How: servers.MoveLive}}, got.Targets)
+	require.Equal(t, []servers.MoveTarget{restart("pve2", "different CPU model"), {Name: "pve3", OK: true, How: servers.MoveLive, Pause: "seconds"}}, got.Targets)
 	require.Equal(t, "pve3", got.Node, "a live move beats more room")
 	require.Equal(t, servers.MoveLive, got.How)
 	require.Empty(t, got.Reason)
@@ -587,6 +592,42 @@ func TestCheckMoveNotes(t *testing.T) {
 		"Its 2 backups stay on pve1. They can't be restored to it while it is on another node.",
 		"Its image has no template on pve2, so it can't be rebuilt there.",
 	}, m.check(t).Notes)
+}
+
+// An admin may pick another node than Nebla's, so each one says what the move to it would mean.
+func TestCheckMoveEveryTarget(t *testing.T) {
+	ctx := context.Background()
+	m := newMoveEnv(t)
+	m.addPVE3()
+	m.App.Ent.ImageTemplate.Update().SetNode("pve3").ExecX(ctx)
+	m.App.Ent.Snapshot.Create().SetProjectID(m.Project).SetLocationID(m.Location).SetName("one").SetLabels(map[string]string{}).
+		SetServerID(m.id).SetSizeGB(1).SetNode("pve1").SetStatus(snapshot.StatusAvailable).ExecX(ctx)
+	stays := "Its snapshot stays on pve1. It can't be restored to it while it is on another node."
+	noTemplate := "Its image has no template on pve2, so it can't be rebuilt there."
+
+	got := m.check(t)
+	require.Equal(t, "pve2", got.Node)
+	require.Equal(t, []string{stays, noTemplate}, got.Targets[0].Notes)
+	require.Equal(t, []string{stays}, got.Targets[1].Notes)
+	require.Equal(t, got.Targets[0].Notes, got.Notes)
+	require.Equal(t, []string{"seconds", "seconds"}, []string{got.Targets[0].Pause, got.Targets[1].Pause})
+	require.Equal(t, "seconds", got.Pause)
+
+	// Without a pick there is no template to speak of, but each target still has its own.
+	m.node("pve2", func(u *ent.NodeUpdate) { u.SetEnabled(false) })
+	m.node("pve3", func(u *ent.NodeUpdate) { u.SetStatus("offline") })
+	got = m.check(t)
+	require.Empty(t, got.Node)
+	require.Equal(t, []string{stays}, got.Notes)
+	require.Empty(t, got.Pause)
+	require.Equal(t, []string{stays, noTemplate}, got.Targets[0].Notes)
+	require.Equal(t, "seconds", got.Targets[0].Pause)
+	require.Empty(t, got.Targets[1].Pause, "not a live move")
+
+	// "No node can take it" would be untrue while one can with override.
+	require.Equal(t, "Nebla chooses none of the nodes: pve2 switched off for new servers, pve3 not online. An admin can still name pve2 with override", got.Reason)
+	m.node("pve3", func(u *ent.NodeUpdate) { u.SetStatus("online").SetEnabled(false) })
+	require.Equal(t, "Every other node is switched off for new servers. An admin can still name pve2 or pve3 with override", m.check(t).Reason)
 }
 
 func TestCheckMoveUnreadableServer(t *testing.T) {

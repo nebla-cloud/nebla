@@ -681,9 +681,19 @@ func (r *moveRun) taskUnread(ctx context.Context, unread error) error {
 		return unread
 	}
 	if r.vm.lock() != "migrate" {
-		if time.Since(*r.mv.AskedAt) < moveAskAgain {
-			// Proxmox may set the lock a moment after it accepted.
+		// One failed read mustn't lose how the move ended, so a later run reads the task again.
+		first := r.mv.LockWaitSince == nil
+		if first {
+			if err := r.save(ctx, r.mv.Update().SetLockWaitSince(time.Now())); err != nil {
+				return err
+			}
+		}
+		// Proxmox may also set the lock a moment after it accepted.
+		if first || time.Since(*r.mv.AskedAt) < moveAskAgain {
 			return unread
+		}
+		if err := r.save(ctx, r.mv.Update().ClearLockWaitSince()); err != nil {
+			return err
 		}
 		return r.failed(ctx, "Proxmox no longer moves its VM, and how the move ended isn't known: "+unread.Error())
 	}

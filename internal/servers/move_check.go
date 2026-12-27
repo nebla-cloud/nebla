@@ -28,6 +28,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
@@ -77,6 +78,9 @@ type MoveTarget struct {
 	// How is blocked when the node can't be used at all.
 	How    MoveHow
 	Reason string
+	// Pause and Notes are as MoveCheck's, for a move to this node.
+	Pause string
+	Notes []string
 }
 
 const (
@@ -202,8 +206,19 @@ type vmDisk struct {
 	size     int64 // bytes; 0 when unknown
 }
 
-// readMoveVM reads row's VM; an error means nothing can be said about it right now.
-func (s *Service) readMoveVM(ctx context.Context, site *moveSite, row *ent.Server) (*moveVM, error) {
+// moveUnreadable is the API error for a failed readMoveVM. Only admins get it, so it names the cause.
+func moveUnreadable(err error) error {
+	return apierr.New(http.StatusServiceUnavailable, "pve_unreachable", "Proxmox couldn't be read: "+err.Error())
+}
+
+// readMoveVM reads row's VM; an error is from Proxmox and means nothing can be said about it right now.
+func (s *Service) readMoveVM(ctx context.Context, site *moveSite, row *ent.Server) (_ *moveVM, err error) {
+	at := ""
+	defer func() {
+		if err != nil && at != "" {
+			err = fmt.Errorf("read its VM on %s: %w", at, err)
+		}
+	}()
 	if row.Vmid == nil {
 		return &moveVM{}, nil
 	}
@@ -230,6 +245,7 @@ func (s *Service) readMoveVM(ctx context.Context, site *moveSite, row *ent.Serve
 	if here.err != nil {
 		return nil, fmt.Errorf("read node %s: %w", v.Node, here.err)
 	}
+	at = v.Node
 	power, ha, err := site.pc.PowerAndHA(ctx, v.Node, vm.vmid)
 	if err != nil {
 		return nil, err
@@ -399,8 +415,17 @@ func (site *moveSite) request(ctx context.Context, tx *ent.Client, vm *moveVM, r
 }
 
 // target judges one node.
-func (site *moveSite) target(vm *moveVM, n NodeLoad, req PlaceRequest) MoveTarget {
-	out := MoveTarget{Name: n.Name, How: MoveBlocked}
+func (site *moveSite) target(vm *moveVM, n NodeLoad, req PlaceRequest) (out MoveTarget) {
+	out = MoveTarget{Name: n.Name, How: MoveBlocked}
+	defer func() {
+		if out.How != MoveLive {
+			return
+		}
+		out.Pause = "short"
+		if site.newStorage(vm, n.Name) != "" {
+			out.Pause = "seconds"
+		}
+	}()
 	wording := func(why string) string { return cmp.Or(targetReasons[why], why) }
 	override := req
 	override.AnyNode = true
@@ -504,7 +529,7 @@ func (s *Service) CheckMove(ctx context.Context, serverID int64) (MoveCheck, err
 	}
 	vm, err := s.readMoveVM(ctx, site, row)
 	if err != nil {
-		return MoveCheck{}, err
+		return MoveCheck{}, moveUnreadable(err)
 	}
 	var out MoveCheck
 	err = db.WithTx(ctx, s.o.SQL, func(_ *sql.Tx, etx *ent.Client) error {
@@ -649,16 +674,17 @@ func (s *Service) checkMove(ctx context.Context, tx *ent.Client, site *moveSite,
 			return MoveCheck{}, err
 		}
 		pick := out.Targets[slices.IndexFunc(out.Targets, func(t MoveTarget) bool { return t.Name == place.Node })]
-		out.Node, out.How, out.Reason = pick.Name, pick.How, pick.Reason
+		out.Node, out.How, out.Reason, out.Pause = pick.Name, pick.How, pick.Reason, pick.Pause
 	}
-	if out.How == MoveLive {
-		out.Pause = "short"
-		if site.newStorage(vm, out.Node) != "" {
-			out.Pause = "seconds"
-		}
+	notes, err := moveNotes(ctx, tx, site, row)
+	if err != nil {
+		return MoveCheck{}, err
 	}
-	out.Notes, err = moveNotes(ctx, tx, site, row, out.Node)
-	return out, err
+	for i := range out.Targets {
+		out.Targets[i].Notes = notes(out.Targets[i].Name)
+	}
+	out.Notes = notes(out.Node)
+	return out, nil
 }
 
 // noTarget sums up why none of the targets is OK.
@@ -668,7 +694,11 @@ func noTarget(targets []MoveTarget) string {
 	}
 	full, group, same := 0, 0, true
 	each := make([]string, len(targets))
+	var override []string
 	for i, t := range targets {
+		if t.NeedsOverride {
+			override = append(override, t.Name)
+		}
 		switch t.Reason {
 		case "not enough memory", "not enough disk":
 			full++
@@ -679,6 +709,12 @@ func noTarget(targets []MoveTarget) string {
 		each[i] = t.Name + " " + t.Reason
 	}
 	switch {
+	case len(override) > 0:
+		why := "Nebla chooses none of the nodes: " + strings.Join(each, ", ")
+		if same {
+			why = everyTarget(targets[0].Reason)
+		}
+		return why + ". An admin can still name " + strings.Join(override, " or ") + " with override"
 	case full == len(targets):
 		return moveNoRoom
 	case full+group == len(targets):
@@ -711,8 +747,8 @@ func everyTarget(reason string) string {
 	return "No node can take it: " + reason
 }
 
-// moveNotes say what stays behind; pick is "" when there is no target.
-func moveNotes(ctx context.Context, c *ent.Client, site *moveSite, row *ent.Server, pick string) ([]string, error) {
+// moveNotes returns what won't follow the server to a node; "" is for when none is picked.
+func moveNotes(ctx context.Context, c *ent.Client, site *moveSite, row *ent.Server) (func(node string) []string, error) {
 	var out []string
 	add := func(kind string, on map[string]int) {
 		for _, n := range site.loc.Nodes {
@@ -746,16 +782,19 @@ func moveNotes(ctx context.Context, c *ent.Client, site *moveSite, row *ent.Serv
 		}
 	}
 	add("backup", on)
-	if pick == "" || row.ImageID == nil {
-		return out, nil
+	var templates []string
+	if row.ImageID != nil {
+		templates, err = c.ImageTemplate.Query().Where(imagetemplate.ImageID(*row.ImageID), imagetemplate.LocationID(row.LocationID)).
+			Select(imagetemplate.FieldNode).Strings(ctx)
+		if err != nil {
+			return nil, err
+		}
 	}
-	has, err := c.ImageTemplate.Query().Where(imagetemplate.ImageID(*row.ImageID), imagetemplate.LocationID(row.LocationID),
-		imagetemplate.NodeIn("", pick)).Exist(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if !has {
-		out = append(out, fmt.Sprintf("Its image has no template on %s, so it can't be rebuilt there.", pick))
-	}
-	return out, nil
+	return func(node string) []string {
+		// A template on shared storage has no node.
+		if node == "" || row.ImageID == nil || slices.Contains(templates, "") || slices.Contains(templates, node) {
+			return out
+		}
+		return append(slices.Clip(out), fmt.Sprintf("Its image has no template on %s, so it can't be rebuilt there.", node))
+	}, nil
 }

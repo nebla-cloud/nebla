@@ -1236,13 +1236,13 @@ export interface paths {
         };
         /**
          * Preview how a server can move to another node of its location
-         * @description Changes nothing. The answer is an estimate; everything is checked again when the move starts.
+         * @description Changes nothing. The answer is an estimate; everything is checked again when the move starts. Refused with 503 pve_unreachable when Proxmox can't be read.
          */
         get: operations["getAdminServerMove"];
         put?: never;
         /**
          * Move a server to another node of its location
-         * @description The server is checked again first. Refused with 409 move_blocked when it can't move, 409 move_choice_needed when running has to say how a running server moves, 409 locked while another action runs on it, 422 move_override_needed when the named node needs override, and 422 move_target_unavailable when the named node can't take it.
+         * @description The server is checked again first. Refused with 409 move_blocked when it can't move, 409 move_choice_needed when running has to say how a running server moves, 409 locked while another action runs on it, 422 move_override_needed when the named node needs override, and 422 move_target_unavailable when the named node can't take it, and 503 pve_unreachable when Proxmox can't be read.
          */
         post: operations["postAdminServerMove"];
         delete?: never;
@@ -3936,19 +3936,19 @@ export interface components {
          */
         PlacementStrategy: "spread" | "fill";
         /**
-         * @description live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move
+         * @description live moves the server while it runs; off moves a server that is switched off; restart shuts it down, moves it and starts it again; blocked means it can't move, or, for a whole check, that Nebla chooses no node
          * @enum {string}
          */
         MoveHow: "live" | "off" | "restart" | "blocked";
-        /** @description How a server can move, on the node Nebla itself would choose */
+        /** @description How a server can move, on the node Nebla itself would choose. how is blocked and node empty when Nebla chooses none. The server may still be movable then: a target with needs_override can be named in a move with override. */
         MoveCheck: {
             how: components["schemas"]["MoveHow"];
-            /** @description Why it has to restart or can't move; empty otherwise */
+            /** @description Why it has to restart, or why Nebla chooses no node; empty otherwise */
             reason: string;
             /** @description The server can move while running and has a firewall, which can be a few seconds late on the new node. The admin has to choose live or restart */
             firewall: boolean;
             /**
-             * @description How long a live move pauses the server: short with a shared disk, seconds when disks are copied; empty unless how is live
+             * @description How long a live move to node pauses the server: short with a shared disk, seconds when disks are copied; empty unless how is live
              * @enum {string}
              */
             pause: "" | "short" | "seconds";
@@ -3956,7 +3956,7 @@ export interface components {
             node: string;
             /** @description Every other node of the location; empty when no node was judged */
             targets: components["schemas"]["MoveTarget"][];
-            /** @description What won't follow the server to another node */
+            /** @description What won't follow the server to node, or to any other node when node is empty */
             notes: string[];
         };
         MoveTarget: {
@@ -3968,6 +3968,13 @@ export interface components {
             how: components["schemas"]["MoveHow"];
             /** @description Why the node can't be used, needs override or means a restart; empty otherwise */
             reason: string;
+            /**
+             * @description As the check's pause, for a move to this node
+             * @enum {string}
+             */
+            pause: "" | "short" | "seconds";
+            /** @description What won't follow the server to this node */
+            notes: string[];
         };
         MoveInput: {
             /** @description Name of the node to move to; Nebla chooses when omitted */
@@ -7508,6 +7515,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };
@@ -7542,6 +7550,7 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

@@ -416,6 +416,21 @@ func TestMoveTaskCantBeRead(t *testing.T) {
 			r.landed(t, "pve2", "running")
 		})
 	}
+	// Right after a copy failed, one failed read mustn't lose what Proxmox says about it.
+	for _, status := range []int{http.StatusForbidden, http.StatusServiceUnavailable} {
+		t.Run(strconv.Itoa(status)+" for a moment after the copy failed", func(t *testing.T) {
+			r := asked(t, false)
+			r.App.PVE.FailMigrate(r.vmid, "copy cancelled")
+			r.App.PVE.ReleaseTasks("qmigrate")
+			r.askedAgo(time.Minute)
+			r.hideTask(status, 1)
+			require.Equal(t, 5*time.Second, r.step(t))
+			require.Empty(t, r.row().Failure)
+			r.w = servers.NewMoveServerWorker(r.o)
+			r.finish(t)
+			r.stayed(t, "running", "copy cancelled")
+		})
+	}
 	// It was off before, so its owner only wants it unlocked again.
 	off := func(t *testing.T) *moveRig {
 		r := newMoveRig(t)

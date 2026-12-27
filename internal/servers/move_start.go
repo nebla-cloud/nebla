@@ -79,7 +79,7 @@ func (s *Service) Move(ctx context.Context, serverID int64, in MoveInput) (actio
 	}
 	vm, err := s.readMoveVM(ctx, site, before)
 	if err != nil {
-		return act, err
+		return act, moveUnreadable(err)
 	}
 	actor := audit.ActorFrom(ctx)
 	actor.PanelAdmin = true

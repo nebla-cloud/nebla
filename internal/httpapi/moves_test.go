@@ -172,7 +172,7 @@ func TestAdminMoveAPI(t *testing.T) {
 	}
 
 	require.JSONEq(t, `{"how":"live","reason":"","firewall":false,"pause":"seconds","node":"pve2","notes":[],
-		"targets":[{"name":"pve2","ok":true,"needs_override":false,"how":"live","reason":""}]}`,
+		"targets":[{"name":"pve2","ok":true,"needs_override":false,"how":"live","reason":"","pause":"seconds","notes":[]}]}`,
 		admin(m.Admin.Get(movePath(id)), 200))
 
 	created := m.App.Ent.Server.GetX(t.Context(), id)
@@ -192,7 +192,7 @@ func TestAdminMoveAPI(t *testing.T) {
 	requireErr(t, m.App, m.Admin.Send("POST", movePath(id), map[string]any{"node": "pve9"}), 422, "move_target_unavailable")
 	m.App.Ent.Node.UpdateOneID(m.pve2).SetEnabled(false).ExecX(t.Context())
 	requireErr(t, m.App, m.Admin.Send("POST", movePath(id), map[string]any{"node": "pve2"}), 422, "move_override_needed")
-	require.JSONEq(t, `[{"name":"pve2","ok":false,"needs_override":true,"how":"live","reason":"switched off for new servers"}]`,
+	require.JSONEq(t, `[{"name":"pve2","ok":false,"needs_override":true,"how":"live","reason":"switched off for new servers","pause":"seconds","notes":[]}]`,
 		field(t, admin(m.Admin.Get(movePath(id)), 200), "targets"))
 	m.App.Ent.Node.UpdateOneID(m.pve2).SetEnabled(true).ExecX(t.Context())
 
@@ -281,6 +281,24 @@ func TestAdminMoveFirewallAfterPreview(t *testing.T) {
 	require.Equal(t, "pve1", vm.Node)
 	require.Equal(t, "true", field(t, m.App.Body(m.Admin.Get(movePath(id))), "firewall"))
 	m.startMove(t, id, map[string]any{"running": "restart"})
+}
+
+// Proxmox not answering isn't a fault of the panel, and the admin is told which node didn't.
+func TestAdminMoveProxmoxUnreadable(t *testing.T) {
+	m := newMoveAPI(t)
+	id, vmid := m.server(t, "web")
+	vm := "/nodes/pve1/qemu/" + strconv.Itoa(vmid)
+	for _, path := range []string{"/nodes/pve1/storage", "/cluster/resources", vm + "/config", vm + "/snapshot"} {
+		for _, method := range []string{"GET", "POST"} {
+			m.App.PVE.FailNext(path, http.StatusServiceUnavailable)
+			raw := m.App.Body(m.Admin.Send(method, movePath(id), map[string]any{}))
+			require.Contains(t, raw, `"pve_unreachable"`, "%s %s", method, path)
+			require.Contains(t, raw, "503", "%s %s", method, path)
+		}
+	}
+	require.Zero(t, m.App.Ent.ServerMove.Query().CountX(t.Context()))
+	m.App.PVE.FailNext(vm+"/config", http.StatusInternalServerError)
+	requireErr(t, m.App, m.Admin.Get(movePath(id)), 503, "pve_unreachable")
 }
 
 // Members see a move and its result, and never where the server was or went.
