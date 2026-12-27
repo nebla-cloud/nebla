@@ -57,11 +57,14 @@ const (
 	// moveOffLockLimit is how long a lock may delay the migration of a server that Nebla shut down. Snapshots are done
 	// by then; for anything longer it is better to have the server back.
 	moveOffLockLimit = 5 * time.Minute
-	// moveLockLimit is how long locks may keep the server's start or its CD drive waiting in all: three times what Nebla
-	// gives a backup of its own, as one scheduled in Proxmox may take longer.
-	moveLockLimit = 6 * time.Hour
-	moveTries     = 3
-	moveLooks     = 5
+	// moveStartLockLimit is how long locks may delay the start of a server that Nebla shut down. A backup doesn't delay it,
+	// so a longer one was most likely left behind, and somebody has to know that the server is off.
+	moveStartLockLimit = 30 * time.Minute
+	// moveISOLockLimit is how long locks may keep the CD drive waiting when no start is due: three times what Nebla gives a
+	// backup of its own, as one scheduled in Proxmox may take longer.
+	moveISOLockLimit = 6 * time.Hour
+	moveTries        = 3
+	moveLooks        = 5
 	// waitingNote starts a note that only says what a running move waits for.
 	waitingNote = "Waiting: "
 )
@@ -119,6 +122,8 @@ type moveRun struct {
 	vm  moveSeen
 	// fresh is set when this attempt saved asked_at and hasn't asked yet; conntrack is whether to hand over connections.
 	fresh, conntrack bool
+	// lockSince is the wait for a lock that ended in this attempt. It goes on if the attempt finds the next lock.
+	lockSince *time.Time
 }
 
 func (w *MoveServerWorker) Work(ctx context.Context, job *river.Job[MoveServerArgs]) error {
@@ -294,6 +299,15 @@ func (r *moveRun) before(ctx context.Context) error {
 		if err := r.shutdown(ctx); err != nil {
 			return err
 		}
+		if r.mv.ShutdownSentAt != nil {
+			// That took a while, and a backup may have begun.
+			if err := r.reread(ctx); err != nil {
+				return err
+			}
+			if err := r.unlocked(ctx); err != nil {
+				return err
+			}
+		}
 	}
 	if r.mv.Step < moveISOOut {
 		if err := r.isoOut(ctx); err != nil {
@@ -303,16 +317,20 @@ func (r *moveRun) before(ctx context.Context) error {
 	return r.prepare(ctx)
 }
 
-// unlocked snoozes while the VM is locked, as for a running action. A server that Nebla shut down doesn't wait long.
+// unlocked snoozes while the VM can't be moved, as for a running action. A server that Nebla shut down doesn't wait long,
+// except for a migration, which may take it to another node.
 func (r *moveRun) unlocked(ctx context.Context) error {
-	l := r.vm.lock()
-	if l == "" {
-		if r.mv.LockWaitSince == nil {
-			return nil
-		}
-		return r.save(ctx, r.mv.Update().ClearLockWaitSince())
+	why := r.vm.held()
+	if why == "" {
+		return r.lockGone(ctx)
 	}
-	why := "Proxmox has locked its VM: " + l
+	stuck, err := r.migrating(ctx)
+	if err != nil {
+		return err
+	}
+	if stuck {
+		return permanent("A migration of its VM stopped in Proxmox without finishing")
+	}
 	if r.mv.ShutdownSentAt == nil {
 		if err := r.setWaiting(ctx, why); err != nil {
 			return err
@@ -322,7 +340,7 @@ func (r *moveRun) unlocked(ctx context.Context) error {
 	if _, err := r.heldUp(ctx, why, moveOffLockLimit); err != nil {
 		return err
 	}
-	return permanent("Proxmox kept its VM locked for over %s while the server was shut down: %s", moveOffLockLimit, l)
+	return permanent("It couldn't be moved within %s of its shutdown. %s", moveOffLockLimit, why)
 }
 
 // shutdown asks the guest of a restart move to shut down; it never pulls the plug.
@@ -338,7 +356,7 @@ func (r *moveRun) shutdown(ctx context.Context) error {
 				return err
 			}
 			if _, err := r.pc.Shutdown(ctx, r.vm.node, *r.row.Vmid, r.o.ShutdownTimeout); err != nil {
-				if first && refused(err) {
+				if first && (refused(err) || foundLocked(err)) {
 					// No shutdown is under way, so Nebla isn't why the server goes off later.
 					if err := r.setStatus(ctx, server.StatusRunning); err != nil {
 						return err
@@ -373,6 +391,10 @@ func (r *moveRun) prepare(ctx context.Context) error {
 	}
 	if r.vm.running && r.mv.Mode != servermove.ModeLive {
 		return permanent("vm %d was started in Proxmox during the move", *r.row.Vmid)
+	}
+	if r.vm.idle {
+		// Proxmox takes it for running and would refuse.
+		return r.unlocked(ctx)
 	}
 	r.conntrack = false
 	if r.mv.Mode == servermove.ModeLive && r.vm.running {
@@ -488,7 +510,6 @@ func (r *moveRun) recover(ctx context.Context) error {
 	if adopted || err != nil {
 		return err
 	}
-	// The VM is read after its tasks, so a lock seen now belongs to no running move.
 	err = r.look(ctx, false)
 	if errors.Is(err, errVMGone) {
 		return r.settleGone(ctx)
@@ -496,12 +517,10 @@ func (r *moveRun) recover(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	switch l := r.vm.lock(); {
+	switch {
 	case r.vm.node != r.mv.Source:
 		return r.landed(ctx, "")
-	case l == "migrate":
-		return r.failed(ctx, "The move stopped in Proxmox without an answer")
-	case l == "" && time.Since(*r.mv.AskedAt) < moveAskAgain:
+	case r.vm.held() == "" && time.Since(*r.mv.AskedAt) < moveAskAgain:
 		return river.JobSnooze(moveRetry)
 	}
 	err = r.unlocked(ctx)

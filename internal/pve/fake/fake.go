@@ -99,8 +99,11 @@ type vm struct {
 	listAt time.Time
 	node   string
 	status string
-	// prelaunch is set while a backup runs the stopped VM without its guest.
-	prelaunch bool
+	// idle is the qmpstatus while QEMU runs without the guest: "prelaunch" when a backup of a stopped VM started it,
+	// "shutdown" when the guest powered off during a backup. status is "stopped" then.
+	idle string
+	// backingUp is set while a backup runs, unlike for a lock that one left behind.
+	backingUp bool
 	config    map[string]string
 	firewall  map[string]string
 	ipsets    map[string][]string
@@ -473,7 +476,7 @@ func (s *Server) HoldConfig(vmid int, key string) {
 	v.held[key] = true
 }
 
-// RefuseShutdown answers the next shutdown of vmid with 403, after calling then.
+// RefuseShutdown answers the next shutdown of vmid with 403, or as locked if then, called first, locked it.
 func (s *Server) RefuseShutdown(vmid int, then func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -578,21 +581,32 @@ func (s *Server) SetHAManaged(vmid int, managed bool) {
 }
 
 func (v *vm) qmpStatus() string {
-	if v.prelaunch {
-		return "prelaunch"
+	return cmp.Or(v.idle, v.status)
+}
+
+// process reports whether QEMU runs, with or without the guest.
+func (v *vm) process() bool { return v.status == "running" || v.idle != "" }
+
+// powerOff has the guest end. A backup keeps QEMU running. Caller holds s.mu.
+func (v *vm) powerOff() {
+	if v.status == "running" && v.backingUp {
+		v.idle = "shutdown"
 	}
-	return v.status
+	v.status = "stopped"
 }
 
 // beginBackup locks v as vzdump does; a stopped VM is run without its guest meanwhile. Caller holds s.mu.
 func (v *vm) beginBackup() {
-	v.config["lock"], v.prelaunch = "backup", v.status != "running"
+	v.config["lock"], v.backingUp = "backup", true
+	if v.status != "running" {
+		v.idle = "prelaunch"
+	}
 }
 
 // endBackup unlocks v and stops it again, unless it was started meanwhile. Caller holds s.mu.
 func (v *vm) endBackup() {
 	delete(v.config, "lock")
-	v.prelaunch = false
+	v.idle, v.backingUp = "", false
 }
 
 // BeginBackup has something other than Nebla back up vmid until EndBackup.
@@ -614,9 +628,22 @@ func (s *Server) SetVMStatus(vmid int, status string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sweep()
-	if v, ok := s.vms[vmid]; ok {
-		v.status, v.prelaunch = status, false
+	v, ok := s.vms[vmid]
+	switch {
+	case !ok:
+	case status == "stopped":
+		v.powerOff()
+	default:
+		v.status, v.idle = status, ""
 	}
+}
+
+// SetIdle has QEMU run without the guest, with qmp as its qmpstatus; "" ends it.
+func (s *Server) SetIdle(vmid int, qmp string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sweep()
+	s.vms[vmid].status, s.vms[vmid].idle = "stopped", qmp
 }
 
 func (s *Server) SetNodeLoad(name string, cpu float64, memUsedMB int64) {
@@ -1895,7 +1922,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 			return nil, e
 		}
 		status := v.status
-		if v.prelaunch {
+		if v.process() {
 			status = "running"
 		}
 		return map[string]any{"status": status, "qmpstatus": v.qmpStatus(), "ha": map[string]int{"managed": v.managed}}, nil
@@ -2276,6 +2303,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 				s.mu.Unlock()
 				then()
 				s.mu.Lock()
+				if e := locked(v, id); e != nil {
+					return nil, e
+				}
 				return nil, &apiErr{403, "Permission check failed (/vms/" + strconv.Itoa(id) + ", VM.PowerMgmt)"}
 			}
 			timeout := ""
@@ -2288,19 +2318,19 @@ func (s *Server) routes(mux *http.ServeMux) {
 			}
 			return s.newTask(v.node, "qm"+op, id, failPtr(failed), func() string {
 				switch l := v.config["lock"]; {
-				case op == "start" && v.prelaunch:
+				case op == "start" && v.idle != "" && l == "backup":
 					// The backup goes on and leaves it running.
-					v.status, v.prelaunch = "running", false
+					v.status, v.idle = "running", ""
 				case op == "start" && l != "":
 					return "VM is locked (" + l + ")"
-				case op == "start" && v.status == "running":
+				case op == "start" && v.process():
 					return fmt.Sprintf("ERROR: VM %d already running", id)
 				case op != "start" && v.status != "running":
 					return fmt.Sprintf("ERROR: VM %d not running", id)
 				case op == "shutdown" && s.HangShutdown[id] && timeout != "":
 					return "ERROR: VM quit/powerdown failed - got timeout"
 				case op == "reboot" && s.LatePoweroff[id]:
-					v.status = "stopped"
+					v.powerOff()
 					return "ERROR: VM quit/powerdown failed - got timeout"
 				case op == "reboot" && s.RebootExit[id] != "":
 					return s.RebootExit[id]
@@ -2308,7 +2338,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 					return "ERROR: VM quit/powerdown failed - got timeout"
 				case op == "shutdown" && s.HangShutdown[id]:
 				case op == "stop" || op == "shutdown":
-					v.status = "stopped"
+					v.powerOff()
 				default:
 					v.applyPending()
 					v.status = "running"
@@ -2327,7 +2357,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 		if e := locked(v, id); e != nil {
 			return nil, e
 		}
-		if v.status == "running" {
+		if v.process() {
 			return nil, &apiErr{500, fmt.Sprintf("VM %d is running - destroy failed", id)}
 		}
 		return s.newTask(v.node, "qmdestroy", id, failPtr(failed), func() string {

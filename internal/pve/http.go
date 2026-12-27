@@ -516,7 +516,7 @@ func (c *httpClient) PowerState(ctx context.Context, node string, vmid int) (str
 	if status.Power == "" {
 		return "", fmt.Errorf("missing power status")
 	}
-	if status.QMP == "prelaunch" {
+	if status.QMP == "prelaunch" || status.QMP == "shutdown" {
 		return status.QMP, nil
 	}
 	return status.Power, nil

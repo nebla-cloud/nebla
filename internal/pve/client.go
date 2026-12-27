@@ -230,8 +230,9 @@ type Client interface {
 	// Usage reads every VM, node and storage in one request; templates and containers are left out.
 	Usage(ctx context.Context) (Usage, error)
 	PowerAndHA(ctx context.Context, node string, vmid int) (string, bool, error)
-	// PowerState is "running", "stopped" or "prelaunch": a stopped VM that Proxmox runs without its guest to back it up, and
-	// stops again after unless it is started. PowerAndHA calls that running.
+	// PowerState is "running", "stopped", "prelaunch" or "shutdown". In the last two the VM runs without its guest, for a
+	// backup: it was stopped before, or its guest powered off meanwhile. Proxmox stops it after the backup unless it is
+	// started. PowerAndHA calls both running.
 	PowerState(ctx context.Context, node string, vmid int) (string, error)
 	VMIDFree(ctx context.Context, vmid int) (bool, error)
 	// GuestExists reports whether any guest, QEMU or LXC, holds vmid in the cluster.

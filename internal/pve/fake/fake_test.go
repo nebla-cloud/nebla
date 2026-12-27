@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -942,43 +943,48 @@ func TestFakeImportUploadNeedsImportStorage(t *testing.T) {
 	}
 }
 
-// Measured on Proxmox VE 9.3.1: a stopped VM is in prelaunch during its backup, and stays up if it is started then.
-func TestFakeBackupOfAStoppedVM(t *testing.T) {
+// Measured on Proxmox VE 9.3.1: during its backup a stopped VM is in prelaunch, and one whose guest powers off meanwhile in
+// shutdown. Either stays up if it is started then, and is stopped after the backup if not.
+func TestFakeBackupOfAnOffVM(t *testing.T) {
 	ctx := context.Background()
-	for _, start := range []bool{false, true} {
-		s, c := backupEnv(t)
-		s.SetVMStatus(101, "stopped")
-		state := func() (listed, power, lock string) {
-			vms, err := c.VMs(ctx)
-			require.NoError(t, err)
-			i := slices.IndexFunc(vms, func(v pve.VM) bool { return v.VMID == 101 })
-			power, err = c.PowerState(ctx, "pve1", 101)
-			require.NoError(t, err)
-			cfg, err := c.CurrentConfig(ctx, "pve1", 101)
-			require.NoError(t, err)
-			return vms[i].Status, power, cfg["lock"]
+	for _, qmp := range []string{"prelaunch", "shutdown"} {
+		for _, start := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, started %v", qmp, start), func(t *testing.T) {
+				s, c := backupEnv(t)
+				want := func(status, wantLock string) {
+					t.Helper()
+					vms, err := c.VMs(ctx)
+					require.NoError(t, err)
+					i := slices.IndexFunc(vms, func(v pve.VM) bool { return v.VMID == 101 })
+					power, err := c.PowerState(ctx, "pve1", 101)
+					require.NoError(t, err)
+					cfg, err := c.CurrentConfig(ctx, "pve1", 101)
+					require.NoError(t, err)
+					require.Equal(t, []string{status, status, wantLock}, []string{vms[i].Status, power, cfg["lock"]})
+				}
+				s.SetVMStatus(101, map[string]string{"prelaunch": "stopped", "shutdown": "running"}[qmp])
+				s.HoldTasks("vzdump")
+				_, err := c.Vzdump(ctx, "pve1", 101, "nebla-pbs", "")
+				require.NoError(t, err)
+				if qmp == "shutdown" {
+					want("running", "backup")
+					s.SetVMStatus(101, "stopped")
+				}
+				want(qmp, "backup")
+				raw, _, err := c.PowerAndHA(ctx, "pve1", 101)
+				require.NoError(t, err)
+				require.Equal(t, "running", raw)
+				after := "stopped"
+				if start {
+					up, err := c.Power(ctx, "pve1", 101, pve.PowerStart)
+					require.NoError(t, err)
+					require.NoError(t, c.WaitTask(ctx, "pve1", up))
+					want("running", "backup")
+					after = "running"
+				}
+				s.ReleaseTasks("vzdump")
+				want(after, "")
+			})
 		}
-		want := func(status, wantLock string) {
-			t.Helper()
-			listed, power, lock := state()
-			require.Equal(t, []string{status, status, wantLock}, []string{listed, power, lock})
-		}
-		s.HoldTasks("vzdump")
-		_, err := c.Vzdump(ctx, "pve1", 101, "nebla-pbs", "")
-		require.NoError(t, err)
-		want("prelaunch", "backup")
-		raw, _, err := c.PowerAndHA(ctx, "pve1", 101)
-		require.NoError(t, err)
-		require.Equal(t, "running", raw)
-		after := "stopped"
-		if start {
-			up, err := c.Power(ctx, "pve1", 101, pve.PowerStart)
-			require.NoError(t, err)
-			require.NoError(t, c.WaitTask(ctx, "pve1", up))
-			want("running", "backup")
-			after = "running"
-		}
-		s.ReleaseTasks("vzdump")
-		want(after, "")
 	}
 }

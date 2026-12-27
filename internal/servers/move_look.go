@@ -22,17 +22,35 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/pve"
+	"github.com/riverqueue/river"
 )
 
 // moveSeen is the VM as last seen.
 type moveSeen struct {
 	node string
-	// running is whether the guest runs. prelaunch is a stopped VM during its backup, which can be started.
-	running, prelaunch bool
-	cfg                map[string]string
+	// running is whether the guest runs. idle is a VM that Proxmox still runs without its guest, mostly for a backup.
+	running, idle bool
+	// stuck is set by migrating: a migration left its lock and no longer runs.
+	stuck bool
+	cfg   map[string]string
 }
 
 func (v moveSeen) lock() string { return v.cfg["lock"] }
+
+// held is why Proxmox won't change or migrate the VM now, or "".
+func (v moveSeen) held() string {
+	switch l := v.lock(); {
+	case l != "":
+		return "Proxmox has locked its VM: " + l
+	case v.idle:
+		// Proxmox takes it for running, so it neither migrates nor starts it until it has ended.
+		return "Proxmox is still ending its VM"
+	}
+	return ""
+}
+
+// startable reports whether a start can work. During a backup it does, for a VM that Proxmox runs without its guest.
+func (v moveSeen) startable() bool { return v.held() == "" || v.idle && v.lock() == "backup" }
 
 // readPower reads the VM's power state where it was last seen.
 func (r *moveRun) readPower(ctx context.Context) error {
@@ -40,8 +58,18 @@ func (r *moveRun) readPower(ctx context.Context) error {
 	if err != nil {
 		return &stepError{"read vm power state", err}
 	}
-	r.vm.running, r.vm.prelaunch = p == "running", p == "prelaunch"
+	r.vm.running, r.vm.idle = p == "running", p == "prelaunch" || p == "shutdown"
 	return nil
+}
+
+// reread reads the VM's lock and power state again where it was last seen.
+func (r *moveRun) reread(ctx context.Context) error {
+	cfg, err := r.pc.CurrentConfig(ctx, r.vm.node, *r.row.Vmid)
+	if err != nil {
+		return &stepError{"read vm config", err}
+	}
+	r.vm.cfg = cfg
+	return r.readPower(ctx)
 }
 
 // errVMGone means no node has the VM any more.
@@ -115,6 +143,71 @@ func (r *moveRun) confirmGone(ctx context.Context) error {
 		}
 	}
 	return errVMGone
+}
+
+// migrating snoozes while Proxmox migrates the VM, whoever asked for it. stuck means a migration left its lock behind: only
+// then may anyone be told to remove it.
+func (r *moveRun) migrating(ctx context.Context) (stuck bool, err error) {
+	if r.vm.lock() != "migrate" {
+		return false, nil
+	}
+	for i := range 2 {
+		busy, err := r.migrationRuns(ctx)
+		if err != nil {
+			return false, err
+		}
+		if busy {
+			// This lock ends by itself, so it isn't counted as waiting for one.
+			if r.mv.LockWaitSince != nil {
+				if err := r.save(ctx, r.mv.Update().ClearLockWaitSince()); err != nil {
+					return false, err
+				}
+			}
+			if err := r.setWaiting(ctx, "Proxmox is still moving its VM"); err != nil {
+				return false, err
+			}
+			return false, r.snoozePoll()
+		}
+		if i > 0 {
+			break
+		}
+		// Proxmox unlocks the VM as the last thing, so the migration may just have ended. The second look at the tasks is
+		// for one that began since the first.
+		node := r.vm.node
+		if err := r.look(ctx, false); err != nil {
+			return false, err
+		}
+		if r.vm.lock() != "migrate" || r.vm.node != node {
+			return false, river.JobSnooze(movePollFast)
+		}
+	}
+	r.vm.stuck = true
+	return true, nil
+}
+
+// migrationRuns asks every node for a migration of the VM. It runs on the node the VM leaves, which an admin may have
+// chosen. The source has to answer even when it is offline, as the move's own ran there.
+func (r *moveRun) migrationRuns(ctx context.Context) (bool, error) {
+	nodes, err := r.pc.Nodes(ctx)
+	if err != nil {
+		return false, &stepError{"list nodes", err}
+	}
+	ask := []string{r.mv.Source}
+	for _, n := range nodes {
+		if n.Status == "online" && n.Name != r.mv.Source {
+			ask = append(ask, n.Name)
+		}
+	}
+	for _, n := range ask {
+		_, busy, err := r.pc.ActiveMigration(ctx, n, *r.row.Vmid)
+		if err != nil {
+			return false, &stepError{"list tasks of " + n, err}
+		}
+		if busy {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // waitPower waits up to limit for the VM to run or to be off, and reports whether it is.

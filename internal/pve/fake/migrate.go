@@ -223,7 +223,7 @@ func (s *Server) runMigrate(v *vm, vmid int, f map[string]string) string {
 	if killed {
 		return "unexpected status"
 	}
-	v.node = f["target"]
+	v.node, v.idle = f["target"], ""
 	v.rev++
 	delete(v.config, "lock")
 	return "OK"
@@ -276,7 +276,7 @@ func (s *Server) routesMigrate(mux *http.ServeMux, form func(*http.Request) map[
 			why["unavailable_storages"] = missing
 		}
 		running := 0
-		if v.status == "running" {
+		if v.process() {
 			running = 1
 		}
 		allowedNodes := []string{}
@@ -303,7 +303,7 @@ func (s *Server) routesMigrate(mux *http.ServeMux, form func(*http.Request) map[
 		if _, ok := s.nodes[f["target"]]; !ok || f["target"] == v.node {
 			return nil, &apiErr{400, "parameter verification failed: target"}
 		}
-		if v.status == "running" && f["online"] != "1" {
+		if v.process() && f["online"] != "1" {
 			return nil, &apiErr{500, "can't migrate running VM without --online"}
 		}
 		if failed {
