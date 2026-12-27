@@ -144,6 +144,8 @@ const (
 	LocationSyncNodes Event = "location.sync_nodes"
 	NodeUpdate        Event = "node.update"
 	NodeMoveServer    Event = "node.move_server" // the panel's side of server.move, with both nodes
+	NodeEmpty         Event = "node.empty" // started, and again when it ends
+	NodeEmptyStop     Event = "node.empty_stop"
 
 	LocationEnrollmentCreate      Event = "location_enrollment.create"
 	LocationEnrollmentDelete      Event = "location_enrollment.delete"
@@ -191,7 +193,7 @@ var events = []Event{
 	UserCreate, UserUpdate, UserDelete, UserPasswordChange, UserPasswordReset, UserTOTPEnable, UserTOTPDisable, UserEmailVerify, UserSSOConnect, UserSSODisconnect,
 	PasskeyCreate, PasskeyUpdate, PasskeyDelete,
 	SettingsUpdate, EmailSettingsUpdate, EmailSettingsDelete, SSOSettingsUpdate, SSOSettingsDelete,
-	LocationCreate, LocationUpdate, LocationDelete, LocationSyncNodes, NodeUpdate, NodeMoveServer,
+	LocationCreate, LocationUpdate, LocationDelete, LocationSyncNodes, NodeUpdate, NodeMoveServer, NodeEmpty, NodeEmptyStop,
 	LocationEnrollmentCreate, LocationEnrollmentDelete, LocationEnrollmentTokenCreate, LocationEnrollmentFinish,
 	ServerTypeCreate, ServerTypeUpdate, ServerTypeDelete,
 	ImageCreate, ImageUpdate, ImageDelete,

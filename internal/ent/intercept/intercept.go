@@ -33,6 +33,8 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/locationenrollment"
 	"github.com/nebla-cloud/nebla/internal/ent/network"
 	"github.com/nebla-cloud/nebla/internal/ent/node"
+	"github.com/nebla-cloud/nebla/internal/ent/nodeempty"
+	"github.com/nebla-cloud/nebla/internal/ent/nodeemptyitem"
 	"github.com/nebla-cloud/nebla/internal/ent/passwordreset"
 	"github.com/nebla-cloud/nebla/internal/ent/placementgroup"
 	"github.com/nebla-cloud/nebla/internal/ent/predicate"
@@ -788,6 +790,60 @@ func (f TraverseNode) Traverse(ctx context.Context, q ent.Query) error {
 	return fmt.Errorf("unexpected query type %T. expect *ent.NodeQuery", q)
 }
 
+// The NodeEmptyFunc type is an adapter to allow the use of ordinary function as a Querier.
+type NodeEmptyFunc func(context.Context, *ent.NodeEmptyQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f NodeEmptyFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.NodeEmptyQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.NodeEmptyQuery", q)
+}
+
+// The TraverseNodeEmpty type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseNodeEmpty func(context.Context, *ent.NodeEmptyQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseNodeEmpty) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseNodeEmpty) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.NodeEmptyQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.NodeEmptyQuery", q)
+}
+
+// The NodeEmptyItemFunc type is an adapter to allow the use of ordinary function as a Querier.
+type NodeEmptyItemFunc func(context.Context, *ent.NodeEmptyItemQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f NodeEmptyItemFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.NodeEmptyItemQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.NodeEmptyItemQuery", q)
+}
+
+// The TraverseNodeEmptyItem type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseNodeEmptyItem func(context.Context, *ent.NodeEmptyItemQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseNodeEmptyItem) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseNodeEmptyItem) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.NodeEmptyItemQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.NodeEmptyItemQuery", q)
+}
+
 // The PasswordResetFunc type is an adapter to allow the use of ordinary function as a Querier.
 type PasswordResetFunc func(context.Context, *ent.PasswordResetQuery) (ent.Value, error)
 
@@ -1408,6 +1464,10 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.NetworkQuery, predicate.Network, network.OrderOption]{typ: ent.TypeNetwork, tq: q}, nil
 	case *ent.NodeQuery:
 		return &query[*ent.NodeQuery, predicate.Node, node.OrderOption]{typ: ent.TypeNode, tq: q}, nil
+	case *ent.NodeEmptyQuery:
+		return &query[*ent.NodeEmptyQuery, predicate.NodeEmpty, nodeempty.OrderOption]{typ: ent.TypeNodeEmpty, tq: q}, nil
+	case *ent.NodeEmptyItemQuery:
+		return &query[*ent.NodeEmptyItemQuery, predicate.NodeEmptyItem, nodeemptyitem.OrderOption]{typ: ent.TypeNodeEmptyItem, tq: q}, nil
 	case *ent.PasswordResetQuery:
 		return &query[*ent.PasswordResetQuery, predicate.PasswordReset, passwordreset.OrderOption]{typ: ent.TypePasswordReset, tq: q}, nil
 	case *ent.PlacementGroupQuery:

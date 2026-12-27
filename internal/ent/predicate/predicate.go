@@ -81,6 +81,12 @@ type Network func(*sql.Selector)
 // Node is the predicate function for node builders.
 type Node func(*sql.Selector)
 
+// NodeEmpty is the predicate function for nodeempty builders.
+type NodeEmpty func(*sql.Selector)
+
+// NodeEmptyItem is the predicate function for nodeemptyitem builders.
+type NodeEmptyItem func(*sql.Selector)
+
 // PasswordReset is the predicate function for passwordreset builders.
 type PasswordReset func(*sql.Selector)
 

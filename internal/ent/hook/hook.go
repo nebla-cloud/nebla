@@ -309,6 +309,30 @@ func (f NodeFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error)
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.NodeMutation", m)
 }
 
+// The NodeEmptyFunc type is an adapter to allow the use of ordinary
+// function as NodeEmpty mutator.
+type NodeEmptyFunc func(context.Context, *ent.NodeEmptyMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f NodeEmptyFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.NodeEmptyMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.NodeEmptyMutation", m)
+}
+
+// The NodeEmptyItemFunc type is an adapter to allow the use of ordinary
+// function as NodeEmptyItem mutator.
+type NodeEmptyItemFunc func(context.Context, *ent.NodeEmptyItemMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f NodeEmptyItemFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.NodeEmptyItemMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.NodeEmptyItemMutation", m)
+}
+
 // The PasswordResetFunc type is an adapter to allow the use of ordinary
 // function as PasswordReset mutator.
 type PasswordResetFunc func(context.Context, *ent.PasswordResetMutation) (ent.Value, error)

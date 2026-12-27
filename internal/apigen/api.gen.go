@@ -391,6 +391,8 @@ const (
 	AuditEventNetworkCreate                 AuditEvent = "network.create"
 	AuditEventNetworkDelete                 AuditEvent = "network.delete"
 	AuditEventNetworkUpdate                 AuditEvent = "network.update"
+	AuditEventNodeEmpty                     AuditEvent = "node.empty"
+	AuditEventNodeEmptyStop                 AuditEvent = "node.empty_stop"
 	AuditEventNodeMoveServer                AuditEvent = "node.move_server"
 	AuditEventNodeUpdate                    AuditEvent = "node.update"
 	AuditEventOsTemplateDisable             AuditEvent = "os_template.disable"
@@ -562,6 +564,10 @@ func (e AuditEvent) Valid() bool {
 	case AuditEventNetworkDelete:
 		return true
 	case AuditEventNetworkUpdate:
+		return true
+	case AuditEventNodeEmpty:
+		return true
+	case AuditEventNodeEmptyStop:
 		return true
 	case AuditEventNodeMoveServer:
 		return true

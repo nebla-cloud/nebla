@@ -95,6 +95,7 @@ func RegisterWorkers(w *river.Workers, o WorkerOptions) {
 	river.AddWorker(w, nw.Detach())
 	river.AddWorker(w, NewSyncISOWorker(o))
 	river.AddWorker(w, NewMoveServerWorker(o))
+	river.AddWorker(w, NewEmptyNodeWorker(o))
 }
 
 func (o *WorkerOptions) defaults() {

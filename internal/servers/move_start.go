@@ -42,13 +42,43 @@ type MoveInput struct {
 	Running string
 	// Override allows a node that Nebla itself wouldn't choose.
 	Override bool
+	// Policy decides instead of Running when the server is moved as one of many.
+	Policy *MovePolicy
+}
+
+// MovePolicy is what an admin allowed for all servers of a node. It is held against what is found when the move starts, so
+// a change since the preview can't cause a restart that nobody agreed to.
+type MovePolicy struct {
+	// From is the node to empty; a server that is no longer there isn't moved.
+	From string
+	// Restart allows restarting a server that can't move while running.
+	Restart bool
+	// Firewall is live or restart, for running servers with a firewall; "" when nobody was asked.
+	Firewall MoveHow
+	// Started saves more in the transaction that starts the move. It runs under all of the move's locks.
+	Started func(context.Context, *ent.Client, *ent.ServerMove) error
+}
+
+// running is what the policy says about a move to to, as MoveInput.Running does for a single one.
+func (p *MovePolicy) running(to MoveTarget, firewall bool) string {
+	switch {
+	case to.How == MoveRestart && p.Restart:
+		return string(MoveRestart)
+	case to.How == MoveRestart || !firewall:
+		return ""
+	}
+	return string(p.Firewall)
 }
 
 var errMoveChanged = apierr.New(http.StatusConflict, errLocked.Code, "The server changed while its move was being checked. Try again.")
 
+// moveRefusal is "locked" when trying again later can help.
 func moveRefusal(why string) error {
 	if why == moveBusy {
 		return errLocked
+	}
+	if movePasses(why) {
+		return apierr.New(http.StatusConflict, errLocked.Code, why)
 	}
 	return apierr.New(http.StatusConflict, "move_blocked", why)
 }
@@ -80,6 +110,10 @@ func (s *Service) Move(ctx context.Context, serverID int64, in MoveInput) (actio
 	vm, err := s.readMoveVM(ctx, site, before)
 	if err != nil {
 		return act, moveUnreadable(err)
+	}
+	if p := in.Policy; p != nil && vm.node != "" && vm.node != p.From {
+		// The reconciler has yet to notice.
+		return act, errMoveChanged
 	}
 	actor := audit.ActorFrom(ctx)
 	actor.PanelAdmin = true
@@ -115,7 +149,11 @@ func (s *Service) Move(ctx context.Context, serverID int64, in MoveInput) (actio
 		if err != nil {
 			return err
 		}
-		mode, err := moveMode(vm.running, to, check.Firewall, in.Running)
+		running := in.Running
+		if in.Policy != nil {
+			running = in.Policy.running(to, check.Firewall)
+		}
+		mode, err := moveMode(vm.running, to, check.Firewall, running)
 		if err != nil {
 			return err
 		}
@@ -130,7 +168,13 @@ func (s *Service) Move(ctx context.Context, serverID int64, in MoveInput) (actio
 		if err != nil {
 			return err
 		}
-		return recordMove(ctx, etx, m, row, audit.Entry{Outcome: audit.Started})
+		if err := recordMove(ctx, etx, m, row, audit.Entry{Outcome: audit.Started}); err != nil {
+			return err
+		}
+		if in.Policy != nil {
+			return in.Policy.Started(ctx, etx, m)
+		}
+		return nil
 	})
 	if err != nil {
 		return actions.Action{}, err
@@ -166,6 +210,8 @@ func pickTarget(check MoveCheck, source string, in MoveInput) (MoveTarget, error
 	return t, nil
 }
 
+const moveFirewallChoice = "The server's firewall can be late after a live move. Choose live or restart."
+
 // moveMode is how the server goes to its target. A restart always needs the admin's word, and is done whenever they ask for it.
 func moveMode(running bool, to MoveTarget, firewall bool, choice string) (servermove.Mode, error) {
 	needed := func(why string) error { return apierr.New(http.StatusConflict, "move_choice_needed", why) }
@@ -177,7 +223,7 @@ func moveMode(running bool, to MoveTarget, firewall bool, choice string) (server
 	case to.How == MoveRestart:
 		return "", needed("The server has to restart to move to " + to.Name + ": " + to.RestartReason)
 	case firewall && choice == "":
-		return "", needed("The server's firewall can be late after a live move. Choose live or restart.")
+		return "", needed(moveFirewallChoice)
 	}
 	return servermove.ModeLive, nil
 }

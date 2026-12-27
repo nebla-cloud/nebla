@@ -40,6 +40,8 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/locationenrollment"
 	"github.com/nebla-cloud/nebla/internal/ent/network"
 	"github.com/nebla-cloud/nebla/internal/ent/node"
+	"github.com/nebla-cloud/nebla/internal/ent/nodeempty"
+	"github.com/nebla-cloud/nebla/internal/ent/nodeemptyitem"
 	"github.com/nebla-cloud/nebla/internal/ent/passwordreset"
 	"github.com/nebla-cloud/nebla/internal/ent/placementgroup"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
@@ -120,6 +122,10 @@ type Client struct {
 	Network *NetworkClient
 	// Node is the client for interacting with the Node builders.
 	Node *NodeClient
+	// NodeEmpty is the client for interacting with the NodeEmpty builders.
+	NodeEmpty *NodeEmptyClient
+	// NodeEmptyItem is the client for interacting with the NodeEmptyItem builders.
+	NodeEmptyItem *NodeEmptyItemClient
 	// PasswordReset is the client for interacting with the PasswordReset builders.
 	PasswordReset *PasswordResetClient
 	// PlacementGroup is the client for interacting with the PlacementGroup builders.
@@ -198,6 +204,8 @@ func (c *Client) init() {
 	c.LocationEnrollment = NewLocationEnrollmentClient(c.config)
 	c.Network = NewNetworkClient(c.config)
 	c.Node = NewNodeClient(c.config)
+	c.NodeEmpty = NewNodeEmptyClient(c.config)
+	c.NodeEmptyItem = NewNodeEmptyItemClient(c.config)
 	c.PasswordReset = NewPasswordResetClient(c.config)
 	c.PlacementGroup = NewPlacementGroupClient(c.config)
 	c.Project = NewProjectClient(c.config)
@@ -336,6 +344,8 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		LocationEnrollment: NewLocationEnrollmentClient(cfg),
 		Network:            NewNetworkClient(cfg),
 		Node:               NewNodeClient(cfg),
+		NodeEmpty:          NewNodeEmptyClient(cfg),
+		NodeEmptyItem:      NewNodeEmptyItemClient(cfg),
 		PasswordReset:      NewPasswordResetClient(cfg),
 		PlacementGroup:     NewPlacementGroupClient(cfg),
 		Project:            NewProjectClient(cfg),
@@ -401,6 +411,8 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		LocationEnrollment: NewLocationEnrollmentClient(cfg),
 		Network:            NewNetworkClient(cfg),
 		Node:               NewNodeClient(cfg),
+		NodeEmpty:          NewNodeEmptyClient(cfg),
+		NodeEmptyItem:      NewNodeEmptyItemClient(cfg),
 		PasswordReset:      NewPasswordResetClient(cfg),
 		PlacementGroup:     NewPlacementGroupClient(cfg),
 		Project:            NewProjectClient(cfg),
@@ -455,11 +467,12 @@ func (c *Client) Use(hooks ...Hook) {
 		c.AuditEntry, c.Backup, c.BackupTombstone, c.CatalogBuild, c.ConsoleToken,
 		c.EmailVerification, c.Firewall, c.FirewallResource, c.FirewallRule,
 		c.IPAddress, c.IPAllocation, c.IPPool, c.Image, c.ImageTemplate, c.Invite,
-		c.Location, c.LocationEnrollment, c.Network, c.Node, c.PasswordReset,
-		c.PlacementGroup, c.Project, c.ProjectMember, c.RescueMedia, c.SSHKey,
-		c.Server, c.ServerDiskReading, c.ServerMove, c.ServerNetwork, c.ServerType,
-		c.Session, c.Setting, c.Snapshot, c.User, c.VNetSlot, c.Volume,
-		c.WebauthnChallenge, c.WebauthnCredential, c.Webhook, c.WebhookDelivery,
+		c.Location, c.LocationEnrollment, c.Network, c.Node, c.NodeEmpty,
+		c.NodeEmptyItem, c.PasswordReset, c.PlacementGroup, c.Project, c.ProjectMember,
+		c.RescueMedia, c.SSHKey, c.Server, c.ServerDiskReading, c.ServerMove,
+		c.ServerNetwork, c.ServerType, c.Session, c.Setting, c.Snapshot, c.User,
+		c.VNetSlot, c.Volume, c.WebauthnChallenge, c.WebauthnCredential, c.Webhook,
+		c.WebhookDelivery,
 	} {
 		n.Use(hooks...)
 	}
@@ -473,11 +486,12 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.AuditEntry, c.Backup, c.BackupTombstone, c.CatalogBuild, c.ConsoleToken,
 		c.EmailVerification, c.Firewall, c.FirewallResource, c.FirewallRule,
 		c.IPAddress, c.IPAllocation, c.IPPool, c.Image, c.ImageTemplate, c.Invite,
-		c.Location, c.LocationEnrollment, c.Network, c.Node, c.PasswordReset,
-		c.PlacementGroup, c.Project, c.ProjectMember, c.RescueMedia, c.SSHKey,
-		c.Server, c.ServerDiskReading, c.ServerMove, c.ServerNetwork, c.ServerType,
-		c.Session, c.Setting, c.Snapshot, c.User, c.VNetSlot, c.Volume,
-		c.WebauthnChallenge, c.WebauthnCredential, c.Webhook, c.WebhookDelivery,
+		c.Location, c.LocationEnrollment, c.Network, c.Node, c.NodeEmpty,
+		c.NodeEmptyItem, c.PasswordReset, c.PlacementGroup, c.Project, c.ProjectMember,
+		c.RescueMedia, c.SSHKey, c.Server, c.ServerDiskReading, c.ServerMove,
+		c.ServerNetwork, c.ServerType, c.Session, c.Setting, c.Snapshot, c.User,
+		c.VNetSlot, c.Volume, c.WebauthnChallenge, c.WebauthnCredential, c.Webhook,
+		c.WebhookDelivery,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -536,6 +550,10 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Network.mutate(ctx, m)
 	case *NodeMutation:
 		return c.Node.mutate(ctx, m)
+	case *NodeEmptyMutation:
+		return c.NodeEmpty.mutate(ctx, m)
+	case *NodeEmptyItemMutation:
+		return c.NodeEmptyItem.mutate(ctx, m)
 	case *PasswordResetMutation:
 		return c.PasswordReset.mutate(ctx, m)
 	case *PlacementGroupMutation:
@@ -4644,6 +4662,352 @@ func (c *NodeClient) mutate(ctx context.Context, m *NodeMutation) (Value, error)
 	}
 }
 
+// NodeEmptyClient is a client for the NodeEmpty schema.
+type NodeEmptyClient struct {
+	config
+}
+
+// NewNodeEmptyClient returns a client for the NodeEmpty from the given config.
+func NewNodeEmptyClient(c config) *NodeEmptyClient {
+	return &NodeEmptyClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `nodeempty.Hooks(f(g(h())))`.
+func (c *NodeEmptyClient) Use(hooks ...Hook) {
+	c.hooks.NodeEmpty = append(c.hooks.NodeEmpty, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `nodeempty.Intercept(f(g(h())))`.
+func (c *NodeEmptyClient) Intercept(interceptors ...Interceptor) {
+	c.inters.NodeEmpty = append(c.inters.NodeEmpty, interceptors...)
+}
+
+// Create returns a builder for creating a NodeEmpty entity.
+func (c *NodeEmptyClient) Create() *NodeEmptyCreate {
+	mutation := newNodeEmptyMutation(c.config, OpCreate)
+	return &NodeEmptyCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of NodeEmpty entities.
+func (c *NodeEmptyClient) CreateBulk(builders ...*NodeEmptyCreate) *NodeEmptyCreateBulk {
+	return &NodeEmptyCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *NodeEmptyClient) MapCreateBulk(slice any, setFunc func(*NodeEmptyCreate, int)) *NodeEmptyCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &NodeEmptyCreateBulk{err: fmt.Errorf("calling to NodeEmptyClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*NodeEmptyCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &NodeEmptyCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for NodeEmpty.
+func (c *NodeEmptyClient) Update() *NodeEmptyUpdate {
+	mutation := newNodeEmptyMutation(c.config, OpUpdate)
+	return &NodeEmptyUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *NodeEmptyClient) UpdateOne(_m *NodeEmpty) *NodeEmptyUpdateOne {
+	mutation := newNodeEmptyMutation(c.config, OpUpdateOne, withNodeEmpty(_m))
+	return &NodeEmptyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *NodeEmptyClient) UpdateOneID(id int64) *NodeEmptyUpdateOne {
+	mutation := newNodeEmptyMutation(c.config, OpUpdateOne, withNodeEmptyID(id))
+	return &NodeEmptyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for NodeEmpty.
+func (c *NodeEmptyClient) Delete() *NodeEmptyDelete {
+	mutation := newNodeEmptyMutation(c.config, OpDelete)
+	return &NodeEmptyDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *NodeEmptyClient) DeleteOne(_m *NodeEmpty) *NodeEmptyDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *NodeEmptyClient) DeleteOneID(id int64) *NodeEmptyDeleteOne {
+	builder := c.Delete().Where(nodeempty.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &NodeEmptyDeleteOne{builder}
+}
+
+// Query returns a query builder for NodeEmpty.
+func (c *NodeEmptyClient) Query() *NodeEmptyQuery {
+	return &NodeEmptyQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeNodeEmpty},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a NodeEmpty entity by its id.
+func (c *NodeEmptyClient) Get(ctx context.Context, id int64) (*NodeEmpty, error) {
+	return c.Query().Where(nodeempty.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *NodeEmptyClient) GetX(ctx context.Context, id int64) *NodeEmpty {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryLocation queries the location edge of a NodeEmpty.
+func (c *NodeEmptyClient) QueryLocation(_m *NodeEmpty) *LocationQuery {
+	query := (&LocationClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(nodeempty.Table, nodeempty.FieldID, id),
+			sqlgraph.To(location.Table, location.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, nodeempty.LocationTable, nodeempty.LocationColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryItems queries the items edge of a NodeEmpty.
+func (c *NodeEmptyClient) QueryItems(_m *NodeEmpty) *NodeEmptyItemQuery {
+	query := (&NodeEmptyItemClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(nodeempty.Table, nodeempty.FieldID, id),
+			sqlgraph.To(nodeemptyitem.Table, nodeemptyitem.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, nodeempty.ItemsTable, nodeempty.ItemsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *NodeEmptyClient) Hooks() []Hook {
+	return c.hooks.NodeEmpty
+}
+
+// Interceptors returns the client interceptors.
+func (c *NodeEmptyClient) Interceptors() []Interceptor {
+	return c.inters.NodeEmpty
+}
+
+func (c *NodeEmptyClient) mutate(ctx context.Context, m *NodeEmptyMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&NodeEmptyCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&NodeEmptyUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&NodeEmptyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&NodeEmptyDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown NodeEmpty mutation op: %q", m.Op())
+	}
+}
+
+// NodeEmptyItemClient is a client for the NodeEmptyItem schema.
+type NodeEmptyItemClient struct {
+	config
+}
+
+// NewNodeEmptyItemClient returns a client for the NodeEmptyItem from the given config.
+func NewNodeEmptyItemClient(c config) *NodeEmptyItemClient {
+	return &NodeEmptyItemClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `nodeemptyitem.Hooks(f(g(h())))`.
+func (c *NodeEmptyItemClient) Use(hooks ...Hook) {
+	c.hooks.NodeEmptyItem = append(c.hooks.NodeEmptyItem, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `nodeemptyitem.Intercept(f(g(h())))`.
+func (c *NodeEmptyItemClient) Intercept(interceptors ...Interceptor) {
+	c.inters.NodeEmptyItem = append(c.inters.NodeEmptyItem, interceptors...)
+}
+
+// Create returns a builder for creating a NodeEmptyItem entity.
+func (c *NodeEmptyItemClient) Create() *NodeEmptyItemCreate {
+	mutation := newNodeEmptyItemMutation(c.config, OpCreate)
+	return &NodeEmptyItemCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of NodeEmptyItem entities.
+func (c *NodeEmptyItemClient) CreateBulk(builders ...*NodeEmptyItemCreate) *NodeEmptyItemCreateBulk {
+	return &NodeEmptyItemCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *NodeEmptyItemClient) MapCreateBulk(slice any, setFunc func(*NodeEmptyItemCreate, int)) *NodeEmptyItemCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &NodeEmptyItemCreateBulk{err: fmt.Errorf("calling to NodeEmptyItemClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*NodeEmptyItemCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &NodeEmptyItemCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for NodeEmptyItem.
+func (c *NodeEmptyItemClient) Update() *NodeEmptyItemUpdate {
+	mutation := newNodeEmptyItemMutation(c.config, OpUpdate)
+	return &NodeEmptyItemUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *NodeEmptyItemClient) UpdateOne(_m *NodeEmptyItem) *NodeEmptyItemUpdateOne {
+	mutation := newNodeEmptyItemMutation(c.config, OpUpdateOne, withNodeEmptyItem(_m))
+	return &NodeEmptyItemUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *NodeEmptyItemClient) UpdateOneID(id int64) *NodeEmptyItemUpdateOne {
+	mutation := newNodeEmptyItemMutation(c.config, OpUpdateOne, withNodeEmptyItemID(id))
+	return &NodeEmptyItemUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for NodeEmptyItem.
+func (c *NodeEmptyItemClient) Delete() *NodeEmptyItemDelete {
+	mutation := newNodeEmptyItemMutation(c.config, OpDelete)
+	return &NodeEmptyItemDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *NodeEmptyItemClient) DeleteOne(_m *NodeEmptyItem) *NodeEmptyItemDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *NodeEmptyItemClient) DeleteOneID(id int64) *NodeEmptyItemDeleteOne {
+	builder := c.Delete().Where(nodeemptyitem.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &NodeEmptyItemDeleteOne{builder}
+}
+
+// Query returns a query builder for NodeEmptyItem.
+func (c *NodeEmptyItemClient) Query() *NodeEmptyItemQuery {
+	return &NodeEmptyItemQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeNodeEmptyItem},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a NodeEmptyItem entity by its id.
+func (c *NodeEmptyItemClient) Get(ctx context.Context, id int64) (*NodeEmptyItem, error) {
+	return c.Query().Where(nodeemptyitem.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *NodeEmptyItemClient) GetX(ctx context.Context, id int64) *NodeEmptyItem {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryEmpty queries the empty edge of a NodeEmptyItem.
+func (c *NodeEmptyItemClient) QueryEmpty(_m *NodeEmptyItem) *NodeEmptyQuery {
+	query := (&NodeEmptyClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(nodeemptyitem.Table, nodeemptyitem.FieldID, id),
+			sqlgraph.To(nodeempty.Table, nodeempty.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, nodeemptyitem.EmptyTable, nodeemptyitem.EmptyColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryServer queries the server edge of a NodeEmptyItem.
+func (c *NodeEmptyItemClient) QueryServer(_m *NodeEmptyItem) *ServerQuery {
+	query := (&ServerClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(nodeemptyitem.Table, nodeemptyitem.FieldID, id),
+			sqlgraph.To(server.Table, server.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, nodeemptyitem.ServerTable, nodeemptyitem.ServerColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryMove queries the move edge of a NodeEmptyItem.
+func (c *NodeEmptyItemClient) QueryMove(_m *NodeEmptyItem) *ServerMoveQuery {
+	query := (&ServerMoveClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(nodeemptyitem.Table, nodeemptyitem.FieldID, id),
+			sqlgraph.To(servermove.Table, servermove.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, nodeemptyitem.MoveTable, nodeemptyitem.MoveColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *NodeEmptyItemClient) Hooks() []Hook {
+	return c.hooks.NodeEmptyItem
+}
+
+// Interceptors returns the client interceptors.
+func (c *NodeEmptyItemClient) Interceptors() []Interceptor {
+	return c.inters.NodeEmptyItem
+}
+
+func (c *NodeEmptyItemClient) mutate(ctx context.Context, m *NodeEmptyItemMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&NodeEmptyItemCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&NodeEmptyItemUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&NodeEmptyItemUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&NodeEmptyItemDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown NodeEmptyItem mutation op: %q", m.Op())
+	}
+}
+
 // PasswordResetClient is a client for the PasswordReset schema.
 type PasswordResetClient struct {
 	config
@@ -7988,20 +8352,21 @@ type (
 		Backup, BackupTombstone, CatalogBuild, ConsoleToken, EmailVerification,
 		Firewall, FirewallResource, FirewallRule, IPAddress, IPAllocation, IPPool,
 		Image, ImageTemplate, Invite, Location, LocationEnrollment, Network, Node,
-		PasswordReset, PlacementGroup, Project, ProjectMember, RescueMedia, SSHKey,
-		Server, ServerDiskReading, ServerMove, ServerNetwork, ServerType, Session,
-		Setting, Snapshot, User, VNetSlot, Volume, WebauthnChallenge,
-		WebauthnCredential, Webhook, WebhookDelivery []ent.Hook
+		NodeEmpty, NodeEmptyItem, PasswordReset, PlacementGroup, Project,
+		ProjectMember, RescueMedia, SSHKey, Server, ServerDiskReading, ServerMove,
+		ServerNetwork, ServerType, Session, Setting, Snapshot, User, VNetSlot, Volume,
+		WebauthnChallenge, WebauthnCredential, Webhook, WebhookDelivery []ent.Hook
 	}
 	inters struct {
 		APIToken, Action, Alert, AlertIncident, AlertRecipient, AlertState, AuditEntry,
 		Backup, BackupTombstone, CatalogBuild, ConsoleToken, EmailVerification,
 		Firewall, FirewallResource, FirewallRule, IPAddress, IPAllocation, IPPool,
 		Image, ImageTemplate, Invite, Location, LocationEnrollment, Network, Node,
-		PasswordReset, PlacementGroup, Project, ProjectMember, RescueMedia, SSHKey,
-		Server, ServerDiskReading, ServerMove, ServerNetwork, ServerType, Session,
-		Setting, Snapshot, User, VNetSlot, Volume, WebauthnChallenge,
-		WebauthnCredential, Webhook, WebhookDelivery []ent.Interceptor
+		NodeEmpty, NodeEmptyItem, PasswordReset, PlacementGroup, Project,
+		ProjectMember, RescueMedia, SSHKey, Server, ServerDiskReading, ServerMove,
+		ServerNetwork, ServerType, Session, Setting, Snapshot, User, VNetSlot, Volume,
+		WebauthnChallenge, WebauthnCredential, Webhook,
+		WebhookDelivery []ent.Interceptor
 	}
 )
 

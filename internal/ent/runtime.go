@@ -27,6 +27,8 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/locationenrollment"
 	"github.com/nebla-cloud/nebla/internal/ent/network"
 	"github.com/nebla-cloud/nebla/internal/ent/node"
+	"github.com/nebla-cloud/nebla/internal/ent/nodeempty"
+	"github.com/nebla-cloud/nebla/internal/ent/nodeemptyitem"
 	"github.com/nebla-cloud/nebla/internal/ent/passwordreset"
 	"github.com/nebla-cloud/nebla/internal/ent/placementgroup"
 	"github.com/nebla-cloud/nebla/internal/ent/project"
@@ -391,6 +393,38 @@ func init() {
 	node.DefaultUpdatedAt = nodeDescUpdatedAt.Default.(func() time.Time)
 	// node.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
 	node.UpdateDefaultUpdatedAt = nodeDescUpdatedAt.UpdateDefault.(func() time.Time)
+	nodeemptyFields := schema.NodeEmpty{}.Fields()
+	_ = nodeemptyFields
+	// nodeemptyDescRestart is the schema descriptor for restart field.
+	nodeemptyDescRestart := nodeemptyFields[3].Descriptor()
+	// nodeempty.DefaultRestart holds the default value on creation for the restart field.
+	nodeempty.DefaultRestart = nodeemptyDescRestart.Default.(bool)
+	// nodeemptyDescReason is the schema descriptor for reason field.
+	nodeemptyDescReason := nodeemptyFields[6].Descriptor()
+	// nodeempty.DefaultReason holds the default value on creation for the reason field.
+	nodeempty.DefaultReason = nodeemptyDescReason.Default.(string)
+	// nodeemptyDescFailedInRow is the schema descriptor for failed_in_row field.
+	nodeemptyDescFailedInRow := nodeemptyFields[7].Descriptor()
+	// nodeempty.DefaultFailedInRow holds the default value on creation for the failed_in_row field.
+	nodeempty.DefaultFailedInRow = nodeemptyDescFailedInRow.Default.(int)
+	// nodeemptyDescActorID is the schema descriptor for actor_id field.
+	nodeemptyDescActorID := nodeemptyFields[10].Descriptor()
+	// nodeempty.DefaultActorID holds the default value on creation for the actor_id field.
+	nodeempty.DefaultActorID = nodeemptyDescActorID.Default.(int64)
+	// nodeemptyDescActorIP is the schema descriptor for actor_ip field.
+	nodeemptyDescActorIP := nodeemptyFields[12].Descriptor()
+	// nodeempty.DefaultActorIP holds the default value on creation for the actor_ip field.
+	nodeempty.DefaultActorIP = nodeemptyDescActorIP.Default.(string)
+	// nodeemptyDescCreatedAt is the schema descriptor for created_at field.
+	nodeemptyDescCreatedAt := nodeemptyFields[14].Descriptor()
+	// nodeempty.DefaultCreatedAt holds the default value on creation for the created_at field.
+	nodeempty.DefaultCreatedAt = nodeemptyDescCreatedAt.Default.(func() time.Time)
+	nodeemptyitemFields := schema.NodeEmptyItem{}.Fields()
+	_ = nodeemptyitemFields
+	// nodeemptyitemDescReason is the schema descriptor for reason field.
+	nodeemptyitemDescReason := nodeemptyitemFields[6].Descriptor()
+	// nodeemptyitem.DefaultReason holds the default value on creation for the reason field.
+	nodeemptyitem.DefaultReason = nodeemptyitemDescReason.Default.(string)
 	passwordresetFields := schema.PasswordReset{}.Fields()
 	_ = passwordresetFields
 	// passwordresetDescCreatedAt is the schema descriptor for created_at field.

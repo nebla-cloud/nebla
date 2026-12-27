@@ -64,6 +64,10 @@ type Tx struct {
 	Network *NetworkClient
 	// Node is the client for interacting with the Node builders.
 	Node *NodeClient
+	// NodeEmpty is the client for interacting with the NodeEmpty builders.
+	NodeEmpty *NodeEmptyClient
+	// NodeEmptyItem is the client for interacting with the NodeEmptyItem builders.
+	NodeEmptyItem *NodeEmptyItemClient
 	// PasswordReset is the client for interacting with the PasswordReset builders.
 	PasswordReset *PasswordResetClient
 	// PlacementGroup is the client for interacting with the PlacementGroup builders.
@@ -262,6 +266,8 @@ func (tx *Tx) init() {
 	tx.LocationEnrollment = NewLocationEnrollmentClient(tx.config)
 	tx.Network = NewNetworkClient(tx.config)
 	tx.Node = NewNodeClient(tx.config)
+	tx.NodeEmpty = NewNodeEmptyClient(tx.config)
+	tx.NodeEmptyItem = NewNodeEmptyItemClient(tx.config)
 	tx.PasswordReset = NewPasswordResetClient(tx.config)
 	tx.PlacementGroup = NewPlacementGroupClient(tx.config)
 	tx.Project = NewProjectClient(tx.config)

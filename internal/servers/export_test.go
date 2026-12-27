@@ -81,6 +81,13 @@ func SetSettleWait(t interface{ Cleanup(func()) }, f func(context.Context, time.
 	t.Cleanup(func() { settleWait = old })
 }
 
+// SetEmptyBeforeMove calls f right before a run starts a server's move, until the test ends.
+func SetEmptyBeforeMove(t interface{ Cleanup(func()) }, f func()) {
+	old := emptyBeforeMove
+	emptyBeforeMove = f
+	t.Cleanup(func() { emptyBeforeMove = old })
+}
+
 // ApplyFirewallsNow renders server id's firewalls and allow-set onto vmid, as an apply or build does.
 func ApplyFirewallsNow(ctx context.Context, o WorkerOptions, pc pve.Client, id int64, node string, vmid int) error {
 	_, _, err := o.applyFirewallsNow(ctx, pc, id, node, vmid)

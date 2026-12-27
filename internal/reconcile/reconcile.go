@@ -284,8 +284,9 @@ func (r *Reconciler) sync(ctx context.Context, log *slog.Logger, locationID int6
 func (r *Reconciler) repairMoves(ctx context.Context, pc pve.Client, locationID int64) error {
 	ctx, cancel := context.WithTimeout(ctx, movesTimeout)
 	defer cancel()
-	return servers.RepairMoves(ctx, &servers.WorkerOptions{SQL: r.o.SQL, BootLocks: r.o.BootLocks, Ent: r.o.Ent, Catalog: r.o.Catalog,
-		Logger: r.o.Logger, Jobs: r.jobs.Load, WaitLog: &r.moveWaits}, pc, locationID)
+	o := &servers.WorkerOptions{SQL: r.o.SQL, BootLocks: r.o.BootLocks, Ent: r.o.Ent, Catalog: r.o.Catalog,
+		Logger: r.o.Logger, Jobs: r.jobs.Load, WaitLog: &r.moveWaits}
+	return errors.Join(servers.RepairEmpties(ctx, o, locationID), servers.RepairMoves(ctx, o, pc, locationID))
 }
 
 // recordFirewall stores the datacenter firewall switch on the location; nil when it could not be read.

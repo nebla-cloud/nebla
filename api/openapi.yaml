@@ -5383,6 +5383,8 @@ components:
         - location.sync_nodes
         - node.update
         - node.move_server
+        - node.empty
+        - node.empty_stop
         - location_enrollment.create
         - location_enrollment.delete
         - location_enrollment.token_create

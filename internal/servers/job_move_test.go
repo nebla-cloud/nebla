@@ -64,8 +64,13 @@ func newMoveRig(t *testing.T) *moveRig {
 // newParallelRig is newMoveRig without its hook for the firewall waits, which all tests share.
 func newParallelRig(t *testing.T) *moveRig {
 	t.Helper()
+	return newMoveEnv(t).rig(t)
+}
+
+func (m *moveEnv) rig(t *testing.T) *moveRig {
+	t.Helper()
 	ctx := context.Background()
-	r := &moveRig{moveEnv: newMoveEnv(t)}
+	r := &moveRig{moveEnv: m}
 	var err error
 	r.pc, err = r.App.Catalog.ProxmoxFor(ctx, r.Location)
 	require.NoError(t, err)

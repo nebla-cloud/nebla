@@ -92,6 +92,13 @@ func (s *Service) CheckEmpty(ctx context.Context, locationID, nodeID int64) (Emp
 		return EmptyCheck{}, err
 	}
 	targets, why := emptyTargets(loc, n)
+	open, err := s.openEmpty(ctx, locationID)
+	if err != nil {
+		return EmptyCheck{}, err
+	}
+	if open != nil {
+		why = "Nebla is already emptying " + open.Node
+	}
 	if why == "" && len(rows) == 0 {
 		why = emptyNoServers
 	}

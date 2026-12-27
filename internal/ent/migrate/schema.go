@@ -1091,6 +1091,109 @@ var (
 			},
 		},
 	}
+	// NodeEmptiesColumns holds the columns for the "node_empties" table.
+	NodeEmptiesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "node", Type: field.TypeString, Size: 2147483647},
+		{Name: "restart", Type: field.TypeBool, Default: false},
+		{Name: "firewall", Type: field.TypeEnum, Enums: []string{"none", "live", "restart"}, Default: "none"},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"running", "stopping", "done", "stopped", "failed"}, Default: "running"},
+		{Name: "reason", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "failed_in_row", Type: field.TypeInt, Default: 0},
+		{Name: "stuck_since", Type: field.TypeTime, Nullable: true},
+		{Name: "actor_kind", Type: field.TypeEnum, Enums: []string{"user", "token", "system"}},
+		{Name: "actor_id", Type: field.TypeInt64, Default: 0},
+		{Name: "actor_name", Type: field.TypeString, Size: 2147483647},
+		{Name: "actor_ip", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "river_job_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime, Default: schema.Expr("now()")},
+		{Name: "finished_at", Type: field.TypeTime, Nullable: true},
+		{Name: "location_id", Type: field.TypeInt64},
+	}
+	// NodeEmptiesTable holds the schema information for the "node_empties" table.
+	NodeEmptiesTable = &schema.Table{
+		Name:       "node_empties",
+		Columns:    NodeEmptiesColumns,
+		PrimaryKey: []*schema.Column{NodeEmptiesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "node_empties_locations_location",
+				Columns:    []*schema.Column{NodeEmptiesColumns[15]},
+				RefColumns: []*schema.Column{LocationsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "node_empties_location_open_key",
+				Unique:  true,
+				Columns: []*schema.Column{NodeEmptiesColumns[15]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "finished_at IS NULL",
+				},
+			},
+			{
+				Name:    "node_empties_location_node_idx",
+				Unique:  false,
+				Columns: []*schema.Column{NodeEmptiesColumns[15], NodeEmptiesColumns[1]},
+			},
+		},
+	}
+	// NodeEmptyItemsColumns holds the columns for the "node_empty_items" table.
+	NodeEmptyItemsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "server_name", Type: field.TypeString, Size: 2147483647},
+		{Name: "position", Type: field.TypeInt},
+		{Name: "state", Type: field.TypeEnum, Enums: []string{"queued", "waiting", "moving", "moved", "skipped", "failed", "gone"}, Default: "queued"},
+		{Name: "reason", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "waiting_since", Type: field.TypeTime, Nullable: true},
+		{Name: "empty_id", Type: field.TypeInt64},
+		{Name: "server_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "move_id", Type: field.TypeInt64, Nullable: true},
+	}
+	// NodeEmptyItemsTable holds the schema information for the "node_empty_items" table.
+	NodeEmptyItemsTable = &schema.Table{
+		Name:       "node_empty_items",
+		Columns:    NodeEmptyItemsColumns,
+		PrimaryKey: []*schema.Column{NodeEmptyItemsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "node_empty_items_node_empties_empty",
+				Columns:    []*schema.Column{NodeEmptyItemsColumns[6]},
+				RefColumns: []*schema.Column{NodeEmptiesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "node_empty_items_servers_server",
+				Columns:    []*schema.Column{NodeEmptyItemsColumns[7]},
+				RefColumns: []*schema.Column{ServersColumns[0]},
+				OnDelete:   schema.SetNull,
+			},
+			{
+				Symbol:     "node_empty_items_server_moves_move",
+				Columns:    []*schema.Column{NodeEmptyItemsColumns[8]},
+				RefColumns: []*schema.Column{ServerMovesColumns[0]},
+				OnDelete:   schema.SetNull,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "node_empty_items_empty_server_key",
+				Unique:  true,
+				Columns: []*schema.Column{NodeEmptyItemsColumns[6], NodeEmptyItemsColumns[7]},
+			},
+			{
+				Name:    "node_empty_items_server_id_idx",
+				Unique:  false,
+				Columns: []*schema.Column{NodeEmptyItemsColumns[7]},
+			},
+			{
+				Name:    "node_empty_items_move_id_idx",
+				Unique:  false,
+				Columns: []*schema.Column{NodeEmptyItemsColumns[8]},
+			},
+		},
+	}
 	// PasswordResetsColumns holds the columns for the "password_resets" table.
 	PasswordResetsColumns = []*schema.Column{
 		{Name: "token_hash", Type: field.TypeBytes},
@@ -2084,6 +2187,8 @@ var (
 		LocationEnrollmentsTable,
 		NetworksTable,
 		NodesTable,
+		NodeEmptiesTable,
+		NodeEmptyItemsTable,
 		PasswordResetsTable,
 		PlacementGroupsTable,
 		ProjectsTable,
@@ -2153,6 +2258,13 @@ func init() {
 	NetworksTable.ForeignKeys[0].RefTable = ProjectsTable
 	NetworksTable.ForeignKeys[1].RefTable = LocationsTable
 	NodesTable.ForeignKeys[0].RefTable = LocationsTable
+	NodeEmptiesTable.ForeignKeys[0].RefTable = LocationsTable
+	NodeEmptiesTable.Annotation = &entsql.Annotation{
+		Table: "node_empties",
+	}
+	NodeEmptyItemsTable.ForeignKeys[0].RefTable = NodeEmptiesTable
+	NodeEmptyItemsTable.ForeignKeys[1].RefTable = ServersTable
+	NodeEmptyItemsTable.ForeignKeys[2].RefTable = ServerMovesTable
 	PasswordResetsTable.ForeignKeys[0].RefTable = UsersTable
 	PlacementGroupsTable.ForeignKeys[0].RefTable = ProjectsTable
 	ProjectsTable.ForeignKeys[0].RefTable = UsersTable
