@@ -1101,6 +1101,11 @@ func TestEmptyNode(t *testing.T) {
 
 	bootID := "cat /proc/sys/kernel/random/boot_id"
 	running := []*moveServer{live, onShared, walled, pinned}
+	// Proxmox keeps the tasks of older VMs with the same number.
+	tasks := map[int64]int{}
+	for _, s := range []*moveServer{live, onShared, walled, off} {
+		tasks[s.id] = e.migrations(t, s)
+	}
 	boots := map[int64]string{}
 	for _, s := range running {
 		boots[s.id] = e.guest(t, s, bootID)
@@ -1165,7 +1170,7 @@ func TestEmptyNode(t *testing.T) {
 	require.Contains(t, r.Items[len(r.Items)-1].Reason, "e2e-pinned")
 	require.Equal(t, upid, *e.moveRow(t, id).Upid)
 	for _, s := range []*moveServer{live, onShared, walled, off} {
-		require.Equal(t, 1, e.migrations(t, s), "migration tasks of server %d", s.id)
+		require.Equal(t, tasks[s.id]+1, e.migrations(t, s), "migration tasks of server %d", s.id)
 	}
 	check(e.to, e.from)
 	for _, p := range probes {
