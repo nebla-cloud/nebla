@@ -702,6 +702,9 @@ func mapStatus(s string) (server.Status, bool) {
 	return "", false
 }
 
+// listLag is how long Proxmox's list may still show a VM's old status; its nodes report about every ten seconds.
+const listLag = 30 * time.Second
+
 // apply re-reads the row under its lock and writes the change unless an action or a move ran since the list was read.
 func (r *Reconciler) apply(ctx context.Context, log *slog.Logger, id int64, vms view, listedAt time.Time) error {
 	return db.WithTx(ctx, r.o.SQL, func(_ *sql.Tx, etx *ent.Client) error {
@@ -719,8 +722,13 @@ func (r *Reconciler) apply(ctx context.Context, log *slog.Logger, id int64, vms 
 			return err
 		}
 		// A move saves both when it ends, also when its action has ended before it.
+		// It asks the node itself, so for a moment it knows better than the list.
+		ended := listedAt
+		if row.Status == server.StatusRunning || row.Status == server.StatusOff {
+			ended = ended.Add(-listLag)
+		}
 		moving, err := etx.ServerMove.Query().Where(servermove.ServerID(row.ID),
-			servermove.Or(servermove.FinishedAtIsNil(), servermove.FinishedAtGTE(listedAt))).Exist(ctx)
+			servermove.Or(servermove.FinishedAtIsNil(), servermove.FinishedAtGTE(ended))).Exist(ctx)
 		if err != nil || moving {
 			return err
 		}

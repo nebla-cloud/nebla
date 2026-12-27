@@ -197,6 +197,7 @@ func TestMoveISORepairFails(t *testing.T) {
 	second := m.App.Ent.ServerMove.Create().SetServerID(other).SetLocationID(m.Location).SetActionID(1_000_000).SetSource(row.Node).
 		SetTarget("pve2").SetMode(servermove.ModeLive).SetMemoryMB(1).SetDiskGB(1).SetIsoPending(true).SetFinishedAt(time.Now()).SaveX(ctx)
 	m.App.PVE.SetVMStatus(m.vmid, "stopped")
+	m.row().Update().SetFinishedAt(time.Now().Add(-time.Minute)).ExecX(ctx)
 
 	m.failUploads(1)
 	require.ErrorContains(t, m.r.Run(ctx, m.Location), "write iso")
@@ -474,6 +475,13 @@ func TestMoveKeepsNodeAndStatus(t *testing.T) {
 	m.run(t)
 	require.Equal(t, "pve3", get(t, m.ServerEnv, m.id).Node)
 	reconcile.SetAfterList(m.r, nil)
+
+	// Proxmox's list shows the status from before the move's end for some seconds.
+	m.row().Update().SetFinishedAt(time.Now().Add(-10 * time.Second)).ExecX(context.Background())
+	m.run(t)
+	require.Equal(t, server.StatusRunning, get(t, m.ServerEnv, m.id).Status)
+
+	m.row().Update().SetFinishedAt(time.Now().Add(-time.Minute)).ExecX(context.Background())
 	m.run(t)
 	require.Equal(t, "pve2", get(t, m.ServerEnv, m.id).Node)
 	require.Equal(t, server.StatusOff, get(t, m.ServerEnv, m.id).Status)
