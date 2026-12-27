@@ -344,6 +344,11 @@ func (r *moveRun) undo(ctx context.Context) error {
 	}
 	if asked {
 		end.note = join(end.note, r.leftNote(ctx, r.vm.stuck))
+		if r.vm.stuck && r.mv.Mode == servermove.ModeLive {
+			// Proxmox runs the VM on the target too while it moves live. Nebla can't see whether that is still there.
+			end.note = join(end.note, "A leftover copy of the VM may still be running on "+r.mv.Target+
+				". Before you stop it, check that no migration of the VM runs.")
+		}
 	}
 	end.status = r.powerStatus()
 	return r.settle(ctx, end)

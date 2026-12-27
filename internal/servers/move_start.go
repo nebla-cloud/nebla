@@ -166,20 +166,18 @@ func pickTarget(check MoveCheck, source string, in MoveInput) (MoveTarget, error
 	return t, nil
 }
 
-// moveMode is how the server goes to its target; a restart always needs the admin's word.
+// moveMode is how the server goes to its target. A restart always needs the admin's word, and is done whenever they ask for it.
 func moveMode(running bool, to MoveTarget, firewall bool, choice string) (servermove.Mode, error) {
 	needed := func(why string) error { return apierr.New(http.StatusConflict, "move_choice_needed", why) }
 	switch {
 	case !running:
 		return servermove.ModeOff, nil
-	case to.How == MoveRestart && choice != string(MoveRestart):
-		return "", needed("The server has to restart to move to " + to.Name + ": " + to.RestartReason)
-	case to.How == MoveRestart:
+	case choice == string(MoveRestart):
 		return servermove.ModeRestart, nil
+	case to.How == MoveRestart:
+		return "", needed("The server has to restart to move to " + to.Name + ": " + to.RestartReason)
 	case firewall && choice == "":
 		return "", needed("The server's firewall can be late after a live move. Choose live or restart.")
-	case firewall && choice == string(MoveRestart):
-		return servermove.ModeRestart, nil
 	}
 	return servermove.ModeLive, nil
 }

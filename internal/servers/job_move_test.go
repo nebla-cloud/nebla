@@ -411,10 +411,26 @@ func TestMoveChoices(t *testing.T) {
 		r.move(t, servers.MoveInput{Running: "live"})
 		require.Equal(t, servermove.ModeLive, r.row().Mode)
 	})
-	t.Run("a restart is only done when it helps", func(t *testing.T) {
+	for _, in := range []servers.MoveInput{{Running: "restart"}, {Node: "pve2", Running: "restart"}} {
+		t.Run("a restart is done although it could move live, node "+in.Node, func(t *testing.T) {
+			r := newMoveRig(t)
+			r.move(t, in)
+			require.Equal(t, servermove.ModeRestart, r.row().Mode)
+			r.finish(t)
+			r.landed(t, "pve2", "running")
+			require.Equal(t, 1, r.powerCalls("pve1", "shutdown"))
+			require.Equal(t, 1, r.powerCalls("pve2", "start"))
+			require.NotContains(t, r.App.PVE.MigrateForm(r.vmid), "online")
+		})
+	}
+	t.Run("a restart of a server that is off", func(t *testing.T) {
 		r := newMoveRig(t)
+		r.off()
 		r.move(t, servers.MoveInput{Running: "restart"})
-		require.Equal(t, servermove.ModeLive, r.row().Mode)
+		require.Equal(t, servermove.ModeOff, r.row().Mode)
+		r.finish(t)
+		r.landed(t, "pve2", "off")
+		require.Zero(t, r.powerCalls("pve2", "start"))
 	})
 }
 
@@ -881,7 +897,8 @@ func TestMoveKilledCopy(t *testing.T) {
 	r.move(t, servers.MoveInput{})
 	r.finish(t)
 	vmid := strconv.Itoa(r.vmid)
-	r.failed(t, actions.CodeMoveFailed, "locked", "qm unlock "+vmid, "pve2", "local-lvm:vm-"+vmid+"-disk-1", "stopped and started", "next live move")
+	r.failed(t, actions.CodeMoveFailed, "locked", "qm unlock "+vmid, "pve2", "local-lvm:vm-"+vmid+"-disk-1", "stopped and started", "next live move",
+		"A leftover copy of the VM may still be running on pve2. Before you stop it, check that no migration of the VM runs.")
 	require.NotContains(t, r.row().Note, "disk-0")
 	require.True(t, r.row().IsoPending)
 	vm, _ := r.App.PVE.VM(r.vmid)
@@ -906,8 +923,22 @@ func TestMoveKilledRestart(t *testing.T) {
 	r.restart(t)
 	r.finish(t)
 	r.failed(t, actions.CodeMoveFailedOff, "qm unlock", "is off")
+	require.NotContains(t, r.row().Note, "still be running", "a copy of a VM that is off runs nothing")
 	require.Equal(t, server.StatusOff, r.srv().Status)
 	require.Zero(t, r.powerCalls("pve1", "start"))
+}
+
+// With shared disks nothing is copied, but the target's process is there all the same.
+func TestMoveKilledSharedDisk(t *testing.T) {
+	r := newMoveRig(t)
+	r.App.PVE.HoldTasks("qmigrate")
+	r.move(t, servers.MoveInput{})
+	r.step(t)
+	r.row().Update().SetDiskStorage("").ExecX(context.Background())
+	r.App.PVE.ForgetTasks()
+	r.finish(t)
+	r.failed(t, actions.CodeMoveFailed, "qm unlock", "may still be running on pve2")
+	require.NotContains(t, r.row().Note, "disk")
 }
 
 func TestMoveISONotWritten(t *testing.T) {
