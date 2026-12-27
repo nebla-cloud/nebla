@@ -327,10 +327,27 @@ func TestMoveTaskCantBeRead(t *testing.T) {
 			require.Equal(t, 1, r.powerCalls("pve1", "start"))
 			require.Equal(t, 1, r.migrations())
 		})
+		t.Run(name+", but listed as running", func(t *testing.T) {
+			r := asked(t, true)
+			r.hideTask(status, 200)
+			r.askedAgo(3 * time.Hour)
+			for range 4 {
+				require.Equal(t, 10*time.Second, r.step(t))
+				require.Empty(t, r.row().Failure)
+				require.Nil(t, r.row().LockWaitSince)
+				r.lockWaited(5 * time.Hour)
+			}
+			r.App.PVE.ReleaseTasks("qmigrate")
+			r.finish(t)
+			r.landed(t, "pve2", "running")
+			require.Equal(t, 1, r.powerCalls("pve2", "start"))
+		})
 		for _, runs := range []bool{true, false} {
-			t.Run(name+", locked, really runs "+strconv.FormatBool(runs), func(t *testing.T) {
+			t.Run(name+", locked, list silent "+strconv.FormatBool(runs), func(t *testing.T) {
 				r := asked(t, true)
-				if !runs {
+				if runs {
+					r.silentTasks("pve1")
+				} else {
 					r.App.PVE.ForgetTasks()
 				}
 				r.hideTask(status, 200)
@@ -371,8 +388,70 @@ func TestMoveTaskCantBeRead(t *testing.T) {
 			r.landed(t, "pve2", "running")
 		})
 	}
+	// It was off before, so its owner only wants it unlocked again.
+	off := func(t *testing.T) *moveRig {
+		r := newMoveRig(t)
+		r.off()
+		r.App.PVE.HoldTasks("qmigrate")
+		r.move(t, servers.MoveInput{})
+		r.step(t)
+		r.hideTask(http.StatusForbidden, 200)
+		return r
+	}
+	for _, listed := range []bool{true, false} {
+		t.Run("already off, unlocked, list answers "+strconv.FormatBool(listed), func(t *testing.T) {
+			r := off(t)
+			r.App.PVE.FailMigrate(r.vmid, "copy cancelled")
+			r.App.PVE.ReleaseTasks("qmigrate")
+			if !listed {
+				r.silentTasks("pve1")
+			}
+			require.Equal(t, 5*time.Second, r.step(t))
+			require.Empty(t, r.row().Failure)
+			r.askedAgo(time.Minute)
+			if !listed {
+				require.Equal(t, 5*time.Second, r.step(t))
+				require.NotEmpty(t, r.row().Failure)
+				r.lockWaited(31 * time.Minute)
+			}
+			require.Zero(t, r.step(t))
+			r.stayed(t, "off", "read the task")
+			require.Zero(t, r.powerCalls("pve1", "start"))
+		})
+	}
+	t.Run("already off, locked", func(t *testing.T) {
+		r := off(t)
+		r.silentTasks("pve1")
+		for range 3 {
+			require.Equal(t, 5*time.Second, r.step(t))
+		}
+		r.lockWaited(29 * time.Minute)
+		require.Equal(t, 5*time.Second, r.step(t))
+		require.Empty(t, r.row().Failure)
+		r.lockWaited(31 * time.Minute)
+		require.Zero(t, r.step(t))
+		r.failed(t, actions.CodeMoveFailed, "read the task")
+		require.NotContains(t, r.row().Note, "unlock")
+		require.True(t, r.row().IsoPending)
+		require.Equal(t, server.StatusOff, r.srv().Status)
+		require.Zero(t, r.powerCalls("pve1", "start"))
+	})
+	t.Run("already off, a node never answers before asking", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.off()
+		r.move(t, servers.MoveInput{})
+		r.vm("lock", "migrate")
+		r.App.PVE.SetNodeUnknown("pve2", true)
+		require.Equal(t, 5*time.Second, r.step(t))
+		r.lockWaited(31 * time.Minute)
+		require.Zero(t, r.step(t))
+		r.failed(t, actions.CodeMoveFailed, "pve2")
+		require.NotContains(t, r.row().Note, "unlock")
+		require.Zero(t, r.migrations())
+	})
 	t.Run("only for a moment", func(t *testing.T) {
 		r := asked(t, true)
+		r.silentTasks("pve1")
 		r.hideTask(http.StatusForbidden, 1)
 		require.Equal(t, 5*time.Second, r.step(t))
 		require.NotNil(t, r.row().LockWaitSince)

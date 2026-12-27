@@ -101,7 +101,7 @@ func (r *moveRun) bringUp(ctx context.Context, needISO bool, iso func(skip bool)
 		return "", err
 	}
 	// If it won't start for good, somebody has to know now.
-	skip := r.vm.stuck || needISO && why != ""
+	skip := r.vm.stuck || r.vm.blind != "" || needISO && why != ""
 	if held := r.vm.held(); needISO && !skip && held != "" {
 		if err := r.setStatus(ctx, r.powerStatus()); err != nil {
 			return "", err

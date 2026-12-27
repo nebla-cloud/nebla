@@ -194,16 +194,7 @@ func (r *moveRun) migrating(ctx context.Context) (stuck bool, err error) {
 			return false, r.unanswered(ctx, err)
 		}
 		if busy {
-			// This lock ends by itself, so it isn't counted as waiting for one.
-			if r.mv.LockWaitSince != nil || r.mv.MigrateIdleSince != nil {
-				if err := r.save(ctx, r.mv.Update().ClearLockWaitSince().ClearMigrateIdleSince()); err != nil {
-					return false, err
-				}
-			}
-			if err := r.setWaiting(ctx, "Proxmox is still moving its VM"); err != nil {
-				return false, err
-			}
-			return false, r.snoozePoll()
+			return false, r.stillMoving(ctx)
 		}
 		if i > 0 {
 			break
@@ -233,11 +224,26 @@ func (r *moveRun) migrating(ctx context.Context) (stuck bool, err error) {
 	return true, nil
 }
 
-// unanswered returns err while a node doesn't say what it runs, although the VM itself can be read. That has no limit unless
-// Nebla has the server switched off: then nil means that it took too long, and blind is set. When the node of the VM is
-// away, look fails before this, and the move waits for it without a limit: it starts the server when the node is back.
+// stillMoving waits for a migration that is known to run.
+func (r *moveRun) stillMoving(ctx context.Context) error {
+	// Its lock ends by itself, so it isn't counted as waiting for one.
+	if r.mv.LockWaitSince != nil || r.mv.MigrateIdleSince != nil {
+		if err := r.save(ctx, r.mv.Update().ClearLockWaitSince().ClearMigrateIdleSince()); err != nil {
+			return err
+		}
+	}
+	if err := r.setWaiting(ctx, "Proxmox is still moving its VM"); err != nil {
+		return err
+	}
+	return r.snoozePoll()
+}
+
+// unanswered returns err while a node doesn't say what it runs, although the VM itself can be read. That has no limit while
+// the server runs. When it is off, nobody can start it until the move ends: then nil means that it took too long, and blind
+// is set. When the node of the VM is away, look fails before this, and the move waits for it without a limit: it starts the
+// server when the node is back.
 func (r *moveRun) unanswered(ctx context.Context, err error) error {
-	if r.mv.ShutdownSentAt == nil || r.vm.running {
+	if r.vm.running {
 		return err
 	}
 	if _, werr := r.heldUp(ctx, err.Error(), moveStartLockLimit); werr != nil {

@@ -374,6 +374,9 @@ func (r *moveRun) unlocked(ctx context.Context) error {
 	if stuck {
 		return permanent("A migration of its VM stopped in Proxmox without finishing")
 	}
+	if r.vm.blind != "" {
+		return permanent("%s", join(why, r.vm.blind))
+	}
 	if r.mv.ShutdownSentAt == nil {
 		if err := r.setWaiting(ctx, why); err != nil {
 			return err
@@ -654,7 +657,8 @@ func (r *moveRun) poll(ctx context.Context) error {
 }
 
 // taskUnread looks at the VM when its task can't be read. Proxmox keeps a VM locked for as long as it migrates it, so one
-// without that lock isn't being moved. That, and a limit on waiting, only matter while Nebla has the server switched off.
+// without that lock isn't being moved. With it, a task in the list still proves that it is. A server that runs can wait, but
+// one that is off can't be started until the move ends, so that takes at most moveStartLockLimit once nothing tells.
 func (r *moveRun) taskUnread(ctx context.Context, unread error) error {
 	if err := r.look(ctx, false); err != nil {
 		return unread
@@ -662,12 +666,19 @@ func (r *moveRun) taskUnread(ctx context.Context, unread error) error {
 	if r.vm.node != r.mv.Source && r.vm.lock() == "" {
 		return r.landed(ctx, r.mv.Failure)
 	}
-	if r.mv.ShutdownSentAt != nil && !r.vm.running && r.vm.lock() != "migrate" {
+	if r.vm.running {
+		return unread
+	}
+	if r.vm.lock() != "migrate" {
 		if time.Since(*r.mv.AskedAt) < moveAskAgain {
 			// Proxmox may set the lock a moment after it accepted.
 			return unread
 		}
 		return r.failed(ctx, "Proxmox no longer moves its VM, and how the move ended isn't known: "+unread.Error())
+	}
+	// An empty list proves nothing here: the panel may not be allowed to see the task.
+	if busy, _ := r.migrationRuns(ctx); busy {
+		return r.stillMoving(ctx)
 	}
 	if err := r.unanswered(ctx, unread); err != nil {
 		return err
