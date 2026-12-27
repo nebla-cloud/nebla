@@ -143,9 +143,8 @@ func (r *moveRun) look(ctx context.Context, gone bool) error {
 			return err
 		}
 		seen = true
-		if v.Node == r.mv.Source && r.mv.NodeGoneSince != nil {
-			// It answers, so it is there.
-			if err := r.save(ctx, r.mv.Update().ClearNodeGoneSince()); err != nil {
+		if v.Node == r.mv.Source {
+			if err := r.sourceAnswered(ctx); err != nil {
 				return err
 			}
 		}
@@ -173,6 +172,15 @@ func clusterNodes(ctx context.Context, pc pve.Client) (map[string]string, error)
 		out[n.Name] = n.Status
 	}
 	return out, nil
+}
+
+// sourceAnswered forgets that the cluster's list lacked a node: the source is there, so the list was wrong for a moment.
+// Only for when nothing is left to look for, or a target that is really gone would never count as gone.
+func (r *moveRun) sourceAnswered(ctx context.Context) error {
+	if r.mv.NodeGoneSince == nil {
+		return nil
+	}
+	return r.save(ctx, r.mv.Update().ClearNodeGoneSince())
 }
 
 // nodes reads the cluster's nodes, and saves since when it lacks one of the move's. gone means that this is no longer a

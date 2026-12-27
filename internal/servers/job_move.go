@@ -626,6 +626,9 @@ func (r *moveRun) adopt(ctx context.Context) (bool, error) {
 	if !ok {
 		return false, nil
 	}
+	if err := r.sourceAnswered(ctx); err != nil {
+		return false, err
+	}
 	return true, r.follow(ctx, up)
 }
 
@@ -665,6 +668,9 @@ func (r *moveRun) poll(ctx context.Context) error {
 	case forgotten:
 		return r.ended(ctx, "Proxmox no longer knows the task of this move", false)
 	case st.Running:
+		if err := r.sourceAnswered(ctx); err != nil {
+			return err
+		}
 		if r.note() != r.mv.Note {
 			if err := r.save(ctx, r.mv.Update().SetNote("")); err != nil {
 				return err

@@ -107,6 +107,14 @@ func TestMoveNodeRemovedFromTheCluster(t *testing.T) {
 		r.App.PVE.SetNodeRemoved("pve2", true)
 		ends(t, r)
 	})
+	t.Run("the target, with the task still there", func(t *testing.T) {
+		r := newMoveRig(t)
+		r.move(t, servers.MoveInput{})
+		r.step(t)
+		r.App.PVE.MoveVM(r.vmid, "pve2")
+		r.App.PVE.SetNodeRemoved("pve2", true)
+		ends(t, r)
+	})
 	t.Run("only offline", func(t *testing.T) {
 		r := copying(t, false)
 		r.App.PVE.ForgetTasks()
@@ -134,6 +142,23 @@ func TestMoveNodeRemovedFromTheCluster(t *testing.T) {
 		r.vm("lock", "")
 		r.finish(t)
 		r.at(t, "pve1", "running")
+	})
+	t.Run("two short glitches an hour apart", func(t *testing.T) {
+		glitch := func(r *moveRig) {
+			r.App.PVE.SetNodeRemoved("pve1", true)
+			r.step(t)
+			require.NotNil(t, r.row().NodeGoneSince)
+			require.Nil(t, r.row().FinishedAt, "the copy still runs")
+			r.App.PVE.SetNodeRemoved("pve1", false)
+		}
+		r := copying(t, false)
+		r.hideTask(http.StatusServiceUnavailable, 1)
+		glitch(r)
+		r.goneFor(time.Hour)
+		require.NotZero(t, r.step(t))
+		require.Nil(t, r.row().NodeGoneSince, "its task was read, so pve1 answered")
+		r.hideTask(http.StatusServiceUnavailable, 1)
+		glitch(r)
 	})
 	t.Run("the VM is on the target", func(t *testing.T) {
 		r := copying(t, true)
@@ -255,6 +280,34 @@ func TestMoveOldISOIsDeletedLater(t *testing.T) {
 		require.False(t, r.hasISO(t, "pve1"))
 		require.Len(t, r.App.PVE.Uploads(), uploads)
 	})
+}
+
+// Its owner can delete a server whatever is wrong with a node it once was on.
+func TestDeleteDespiteOldNodesStorage(t *testing.T) {
+	for _, left := range []bool{false, true} {
+		t.Run("iso left "+strconv.FormatBool(left), func(t *testing.T) {
+			r := newMoveRig(t)
+			if left {
+				r = leftISO(t)
+			} else {
+				r.move(t, servers.MoveInput{})
+				r.finish(t)
+			}
+			for range 10 {
+				r.App.PVE.FailNext("DELETE /nodes/pve1/storage/local/content/"+r.iso, http.StatusServiceUnavailable)
+			}
+			del, _ := expect[actionBody](t, r.C.Send(http.MethodDelete, spath(r.id), nil), http.StatusOK)
+			w, args := servers.NewDeleteServerWorker(r.o), queuedArgs[servers.DeleteServerArgs](t, r.ServerEnv, del.Action.ID)
+			err := w.Work(context.Background(), jobOf(args, 1))
+			if left {
+				require.Error(t, err, "it holds the owner's user data, so it is worth another try")
+				err = w.Work(context.Background(), jobOf(args, servers.MaxAttempts))
+			}
+			require.NoError(t, err)
+			require.False(t, r.App.Ent.Server.Query().Where(server.ID(r.id)).ExistX(context.Background()))
+			require.False(t, r.hasISO(t, "pve2"))
+		})
+	}
 }
 
 // A directory on an NFS mount is the same on every node, whether Proxmox was told so or not.

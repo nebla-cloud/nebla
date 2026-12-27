@@ -61,7 +61,7 @@ func (w *DeleteServerWorker) Work(ctx context.Context, job *river.Job[DeleteServ
 		if pc, err = w.o.Catalog.ProxmoxFor(ctx, row.LocationID); err != nil {
 			return &stepError{"connect to proxmox", err}
 		}
-		return w.run(ctx, pc, row, job.Args.ActionID)
+		return w.run(ctx, pc, row, job.Args.ActionID, job.Attempt >= MaxAttempts)
 	}
 	fail := func(ctx context.Context, f failure) error {
 		cur, err := w.o.Ent.Server.Get(ctx, row.ID)
@@ -82,7 +82,7 @@ func (w *DeleteServerWorker) Work(ctx context.Context, job *river.Job[DeleteServ
 }
 
 // run removes the server's VMs (unproven untagged ones are left alone) and ISOs, then its IPs and row.
-func (w *DeleteServerWorker) run(ctx context.Context, pc pve.Client, row *ent.Server, actionID int64) error {
+func (w *DeleteServerWorker) run(ctx context.Context, pc pve.Client, row *ent.Server, actionID int64, last bool) error {
 	loc, err := w.o.Catalog.GetLocation(ctx, row.LocationID)
 	if err != nil {
 		return &stepError{"load location", err}
@@ -125,7 +125,7 @@ func (w *DeleteServerWorker) run(ctx context.Context, pc pve.Client, row *ent.Se
 		for gen := max(cur.IsoGeneration-1, 1); gen <= cur.IsoGeneration+1; gen++ {
 			names = append(names, isoVolid(loc.ISOStorage, row, gen))
 		}
-		return w.deleteISOs(ctx, pc, row, names)
+		return w.deleteISOs(ctx, pc, row, names, last)
 	})
 	if err != nil {
 		return &stepError{"delete cloud-init iso", err}
@@ -158,15 +158,18 @@ func (w *DeleteServerWorker) run(ctx context.Context, pc pve.Client, row *ent.Se
 	return nil
 }
 
-// deleteISOs deletes the server's ISOs, volids, from its node, and what its moves left on others. A node that was removed
-// from the cluster took them with it. One that is offline only holds the delete up if the server is there.
-func (w *DeleteServerWorker) deleteISOs(ctx context.Context, pc pve.Client, row *ent.Server, volids []string) error {
+// deleteISOs deletes the server's ISOs, volids, from its node, and what its moves left on others. Only its own node can fail
+// the delete, unless it was removed from the cluster. A node the server moved away from only delays it when an ISO is known
+// to be there, and not on the last attempt.
+func (w *DeleteServerWorker) deleteISOs(ctx context.Context, pc pve.Client, row *ent.Server, volids []string, last bool) error {
 	moves, err := w.o.Ent.ServerMove.Query().Where(servermove.ServerID(row.ID), servermove.IsoVolidNotNil()).All(ctx)
 	if err != nil {
 		return err
 	}
 	on := map[string][]string{row.Node: volids}
+	left := map[string]bool{}
 	for _, m := range moves {
+		left[m.Source] = left[m.Source] || m.IsoLeft
 		if on[m.Source] == nil {
 			on[m.Source] = slices.Clone(volids)
 		}
@@ -182,10 +185,11 @@ func (w *DeleteServerWorker) deleteISOs(ctx context.Context, pc pve.Client, row 
 				continue
 			}
 			nodes, nerr := clusterNodes(ctx, pc)
-			if status := nodes[node]; nerr != nil || status == "online" || status != "" && node == row.Node {
+			if status := nodes[node]; node == row.Node && (nerr != nil || status != "") ||
+				node != row.Node && left[node] && status == "online" && !last && retryable(err) {
 				return err
 			}
-			w.o.Logger.Warn("delete: iso stays on a node that can't be reached", "server_id", row.ID, "node", node, "volid", volid, "err", err)
+			w.o.Logger.Warn("delete: iso stays behind on a node", "server_id", row.ID, "node", node, "volid", volid, "err", err)
 			break
 		}
 	}
