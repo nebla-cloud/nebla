@@ -97,6 +97,7 @@ const (
 	moveHA         = "Proxmox HA manages it"
 	moveSnapshot   = "It has a Proxmox snapshot and a local disk"
 	moveTPM        = "It has a TPM on this node's own storage"
+	moveLocked     = "Proxmox has locked its VM: "
 	moveNoRoom     = "No node has room"
 	moveGroupFull  = "Every node with room already has a server from its placement group"
 	moveNoOther    = "This location has no other node"
@@ -106,6 +107,9 @@ const (
 	targetNoBridge  = "no bridge "
 	targetLacksCPU  = "its CPU lacks "
 )
+
+// movePasses reports whether a reason not to move a server goes away by itself.
+func movePasses(why string) bool { return why == moveBusy || strings.HasPrefix(why, moveLocked) }
 
 // targetReasons are the placement rejects as the move preview words them; the others are used as they are.
 var targetReasons = map[string]string{
@@ -121,6 +125,8 @@ type moveSite struct {
 	disks diskRoom
 	// nodes has every node that was online.
 	nodes map[string]siteNode
+	// planned are the nodes that a preview of several moves has given to each placement group.
+	planned map[int64][]string
 }
 
 type siteNode struct {
@@ -415,8 +421,13 @@ func (site *moveSite) request(ctx context.Context, tx *ent.Client, vm *moveVM, r
 		return req, nil
 	}
 	var err error
-	req.Taken, err = takenNodes(ctx, tx, *row.PlacementGroupID, site.loc.ID)
-	return req, err
+	if req.Taken, err = takenNodes(ctx, tx, *row.PlacementGroupID, site.loc.ID); err != nil {
+		return req, err
+	}
+	for _, n := range site.planned[*row.PlacementGroupID] {
+		req.Taken[n] = true
+	}
+	return req, nil
 }
 
 // target judges one node.
@@ -590,7 +601,7 @@ func moveBlocked(ctx context.Context, tx *ent.Client, site *moveSite, vm *moveVM
 	case vm.ha:
 		return moveHA, nil
 	case vm.lock != "":
-		return "Proxmox has locked its VM: " + vm.lock, nil
+		return moveLocked + vm.lock, nil
 	}
 	vols, err := tx.Volume.Query().Where(volume.ServerID(row.ID)).Order(volume.ByID()).All(ctx)
 	if err != nil {

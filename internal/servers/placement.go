@@ -49,6 +49,16 @@ type NodeLoad struct {
 
 func (n NodeLoad) free() int64 { return n.MaxMem - n.Mem - n.Reserved }
 
+// take counts a server that is to come here.
+func (n *NodeLoad) take(memoryMB, diskGB int) {
+	n.Reserved += int64(memoryMB) << 20
+	n.Promised += int64(memoryMB) << 20
+	if n.DiskFree != nil {
+		left := *n.DiskFree - int64(diskGB)<<30
+		n.DiskFree = &left
+	}
+}
+
 // PlaceRequest is what a new server needs; an empty Strategy means StrategySpread.
 type PlaceRequest struct {
 	Strategy  string
