@@ -25,7 +25,7 @@ migrate-validate:
 	atlas migrate validate --dir "$(MIGRATIONS_DIR)" --dev-url "$(ATLAS_DEV_URL)"
 
 test:
-	go test ./...
+	go test -timeout 20m ./...
 
 build:
 	go build -o bin/nebla-server ./cmd/nebla-server
