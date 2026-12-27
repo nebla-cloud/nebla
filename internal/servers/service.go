@@ -715,16 +715,30 @@ func lockNodes(ctx context.Context, tx *ent.Client, locationID int64, disks disk
 	if err != nil {
 		return nil, err
 	}
-	// Running servers are already in the node's mem; missing and error ones hold nothing.
+	moves, err := openMoves(ctx, tx, locationID)
+	if err != nil {
+		return nil, err
+	}
+	// Missing and error servers hold nothing.
 	placed, err := tx.Server.Query().
-		Where(server.LocationID(locationID), server.NodeNEQ(""), server.StatusNotIn(StatusRunning, StatusMissing, StatusError)).
-		Select(server.FieldNode, server.FieldMemoryMB).All(ctx)
+		Where(server.LocationID(locationID), server.NodeNEQ(""), server.StatusNotIn(StatusMissing, StatusError)).
+		Select(server.FieldNode, server.FieldMemoryMB, server.FieldStatus).All(ctx)
 	if err != nil {
 		return nil, err
 	}
 	reserved := map[string]int64{}
+	on := make(map[int64]string, len(placed))
 	for _, p := range placed {
-		reserved[p.Node] += int64(p.MemoryMB) << 20
+		on[p.ID] = p.Node
+		// Running servers are already in the node's mem.
+		if p.Status != StatusRunning {
+			reserved[p.Node] += int64(p.MemoryMB) << 20
+		}
+	}
+	for _, m := range moves {
+		if on[m.ServerID] != m.Target {
+			reserved[m.Target] += int64(m.MemoryMB) << 20
+		}
 	}
 	promised, err := PromisedMemory(ctx, tx, locationID)
 	if err != nil {
@@ -745,8 +759,13 @@ func lockNodes(ctx context.Context, tx *ent.Client, locationID int64, disks disk
 	return out, nil
 }
 
-// takenNodes are the location's nodes that already hold a server of the group; the caller holds the node locks.
+// takenNodes are the location's nodes that already hold a server of the group, or will once it has moved; the caller holds
+// the node locks.
 func takenNodes(ctx context.Context, tx *ent.Client, groupID, locationID int64) (map[string]bool, error) {
+	moves, err := openMoves(ctx, tx, locationID)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := tx.Server.Query().Where(server.PlacementGroupID(groupID), server.LocationID(locationID), placementgroups.HoldsNode()).
 		Select(server.FieldNode).Strings(ctx)
 	if err != nil {
@@ -755,6 +774,9 @@ func takenNodes(ctx context.Context, tx *ent.Client, groupID, locationID int64) 
 	out := make(map[string]bool, len(rows))
 	for _, n := range rows {
 		out[n] = true
+	}
+	for _, m := range movesInGroup(moves, groupID) {
+		out[m.Source], out[m.Target] = true, true
 	}
 	return out, nil
 }
@@ -774,7 +796,8 @@ func lockGroupNodes(ctx context.Context, tx *ent.Client, projectID, serverID int
 	return g, err
 }
 
-// setGroup puts row in group, or in none when nil, unless one of the group's servers is on its node. Being in it already is fine.
+// setGroup puts row in group, or in none when nil, unless one of the group's servers holds its node. Being in it
+// already is fine.
 func setGroup(ctx context.Context, tx *ent.Client, row *ent.Server, group *ent.PlacementGroup, u *ent.ServerUpdateOne) ([]audit.Change, error) {
 	var from, to any
 	if row.PlacementGroupID != nil {
@@ -793,7 +816,12 @@ func setGroup(ctx context.Context, tx *ent.Client, row *ent.Server, group *ent.P
 		u.ClearPlacementGroupID()
 		return audit.Diff("placement_group", from, to), nil
 	}
-	other, err := tx.Server.Query().Where(server.PlacementGroupID(group.ID), server.LocationID(row.LocationID), server.Node(row.Node),
+	moves, err := openMoves(ctx, tx, row.LocationID)
+	if err != nil {
+		return nil, err
+	}
+	nodes := heldNodes(row, moves)
+	other, err := tx.Server.Query().Where(server.PlacementGroupID(group.ID), server.LocationID(row.LocationID), server.NodeIn(nodes...),
 		server.IDNEQ(row.ID), placementgroups.HoldsNode()).Order(server.ByID()).First(ctx)
 	if err == nil {
 		return nil, apierr.New(http.StatusConflict, "placement_group_conflict",
@@ -801,6 +829,12 @@ func setGroup(ctx context.Context, tx *ent.Client, row *ent.Server, group *ent.P
 	}
 	if !ent.IsNotFound(err) {
 		return nil, err
+	}
+	for _, m := range movesInGroup(moves, group.ID) {
+		if slices.Contains(nodes, m.Source) || slices.Contains(nodes, m.Target) {
+			return nil, apierr.New(http.StatusConflict, "placement_group_conflict",
+				fmt.Sprintf("%s from this placement group is moving to or from this server's host.", m.Edges.Server.Name))
+		}
 	}
 	u.SetPlacementGroupID(group.ID)
 	return audit.Diff("placement_group", from, group.Name), nil

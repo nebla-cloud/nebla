@@ -1462,6 +1462,68 @@ var (
 			},
 		},
 	}
+	// ServerMovesColumns holds the columns for the "server_moves" table.
+	ServerMovesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "action_id", Type: field.TypeInt64},
+		{Name: "source", Type: field.TypeString, Size: 2147483647},
+		{Name: "target", Type: field.TypeString, Size: 2147483647},
+		{Name: "mode", Type: field.TypeEnum, Enums: []string{"live", "off", "restart"}},
+		{Name: "was_running", Type: field.TypeBool, Default: false},
+		{Name: "memory_mb", Type: field.TypeInt},
+		{Name: "disk_gb", Type: field.TypeInt},
+		{Name: "disk_storage", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "iso_volid", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "step", Type: field.TypeInt, Default: 0},
+		{Name: "upid", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "asked_at", Type: field.TypeTime, Nullable: true},
+		{Name: "note", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "iso_pending", Type: field.TypeBool, Default: false},
+		{Name: "created_at", Type: field.TypeTime, Default: schema.Expr("now()")},
+		{Name: "finished_at", Type: field.TypeTime, Nullable: true},
+		{Name: "server_id", Type: field.TypeInt64},
+		{Name: "location_id", Type: field.TypeInt64},
+	}
+	// ServerMovesTable holds the schema information for the "server_moves" table.
+	ServerMovesTable = &schema.Table{
+		Name:       "server_moves",
+		Columns:    ServerMovesColumns,
+		PrimaryKey: []*schema.Column{ServerMovesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "server_moves_servers_server",
+				Columns:    []*schema.Column{ServerMovesColumns[17]},
+				RefColumns: []*schema.Column{ServersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "server_moves_locations_location",
+				Columns:    []*schema.Column{ServerMovesColumns[18]},
+				RefColumns: []*schema.Column{LocationsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "server_moves_server_open_key",
+				Unique:  true,
+				Columns: []*schema.Column{ServerMovesColumns[17]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "finished_at IS NULL",
+				},
+			},
+			{
+				Name:    "server_moves_action_id_key",
+				Unique:  true,
+				Columns: []*schema.Column{ServerMovesColumns[1]},
+			},
+			{
+				Name:    "server_moves_location_id_idx",
+				Unique:  false,
+				Columns: []*schema.Column{ServerMovesColumns[18]},
+			},
+		},
+	}
 	// ServerNetworksColumns holds the columns for the "server_networks" table.
 	ServerNetworksColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true},
@@ -2023,6 +2085,7 @@ var (
 		SSHKeysTable,
 		ServersTable,
 		ServerDiskReadingsTable,
+		ServerMovesTable,
 		ServerNetworksTable,
 		ServerTypesTable,
 		SessionsTable,
@@ -2100,6 +2163,8 @@ func init() {
 	ServersTable.ForeignKeys[5].RefTable = PlacementGroupsTable
 	ServersTable.ForeignKeys[6].RefTable = SnapshotsTable
 	ServerDiskReadingsTable.ForeignKeys[0].RefTable = ServersTable
+	ServerMovesTable.ForeignKeys[0].RefTable = ServersTable
+	ServerMovesTable.ForeignKeys[1].RefTable = LocationsTable
 	ServerNetworksTable.ForeignKeys[0].RefTable = ServersTable
 	ServerNetworksTable.ForeignKeys[1].RefTable = NetworksTable
 	SessionsTable.ForeignKeys[0].RefTable = UsersTable

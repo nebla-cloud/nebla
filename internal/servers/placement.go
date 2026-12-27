@@ -57,6 +57,12 @@ type PlaceRequest struct {
 	Templates []catalog.Template
 	// Taken are the nodes that already hold a server of the new server's placement group.
 	Taken map[string]bool
+	// Exclude is the node a moving server leaves.
+	Exclude string
+	// AnyNode is an admin's own pick: it may be disabled or over its memory limit.
+	AnyNode bool
+	// NoClone needs no template: a move brings its own disk.
+	NoClone bool
 }
 
 type Placement struct {
@@ -73,8 +79,11 @@ var errGroupFull = apierr.New(http.StatusUnprocessableEntity, "placement_group_f
 
 const rejectGroup = "placement group"
 
-// template is the VMID to clone on node, or 0; a node's own template beats a shared one.
+// template is the VMID to clone on node, or 0 when there is none or nothing to clone; a node's own template beats a shared one.
 func (r PlaceRequest) template(node string) int {
+	if r.NoClone {
+		return 0
+	}
 	shared := 0
 	for _, t := range r.Templates {
 		if t.Node == node {
@@ -91,15 +100,17 @@ func (r PlaceRequest) template(node string) int {
 func (r PlaceRequest) reject(n NodeLoad) string {
 	need := int64(r.MemoryMB) << 20
 	switch {
-	case !n.Enabled:
+	case r.Exclude != "" && n.Name == r.Exclude:
+		return "source"
+	case !n.Enabled && !r.AnyNode:
 		return "disabled"
 	case n.Status != "online":
 		return "offline"
-	case r.template(n.Name) == 0:
+	case !r.NoClone && r.template(n.Name) == 0:
 		return "no template"
 	case n.free() < need:
 		return "not enough memory"
-	case n.MemoryLimit > 0 && n.Promised+need > n.MaxMem*int64(n.MemoryLimit)/100:
+	case !r.AnyNode && n.MemoryLimit > 0 && n.Promised+need > n.MaxMem*int64(n.MemoryLimit)/100:
 		return "memory limit"
 	case n.DiskFree != nil && *n.DiskFree < int64(r.DiskGB)<<30:
 		return "not enough disk"

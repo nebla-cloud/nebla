@@ -21,7 +21,10 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
+	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
+	"github.com/nebla-cloud/nebla/internal/ent/servermove"
+	"github.com/nebla-cloud/nebla/internal/placementgroups"
 	"github.com/nebla-cloud/nebla/internal/pve"
 )
 
@@ -139,4 +142,73 @@ func SaveRescue(ctx context.Context, o WorkerOptions, row *ent.Server) error {
 }
 func RenewISO(ctx context.Context, conn *sql.DB, id int64, until time.Time) error {
 	return (&isoLeaseHeld{db: conn, id: id, until: until}).renew(ctx)
+}
+
+var (
+	OpenMoves  = openMoves
+	TakenNodes = takenNodes
+)
+
+// NodeLoads is what a placement in the location sees, by node; during runs between reading the disks and locking the nodes.
+func (s *Service) NodeLoads(ctx context.Context, locationID int64, during func()) (map[string]NodeLoad, error) {
+	loc, err := s.o.Catalog.GetLocation(ctx, locationID)
+	if err != nil {
+		return nil, err
+	}
+	disks, err := s.readDisks(ctx, loc)
+	if err != nil {
+		return nil, err
+	}
+	if during != nil {
+		during()
+	}
+	out := map[string]NodeLoad{}
+	err = db.WithTx(ctx, s.o.SQL, func(_ *sql.Tx, etx *ent.Client) error {
+		loads, err := lockNodes(ctx, etx, locationID, disks)
+		for _, l := range loads {
+			out[l.Name] = l
+		}
+		return err
+	})
+	return out, err
+}
+
+// ReserveMove opens a move of a server in a group, with the locks in the order a real one takes them.
+func (s *Service) ReserveMove(ctx context.Context, projectID, serverID, actionID int64, group string) error {
+	srv, err := s.o.Ent.Server.Get(ctx, serverID)
+	if err != nil {
+		return err
+	}
+	loc, err := s.o.Catalog.GetLocation(ctx, srv.LocationID)
+	if err != nil {
+		return err
+	}
+	disks, err := s.readDisks(ctx, loc)
+	if err != nil {
+		return err
+	}
+	return db.WithTx(ctx, s.o.SQL, func(_ *sql.Tx, etx *ent.Client) error {
+		g, err := placementgroups.Lock(ctx, etx, projectID, group)
+		if err != nil {
+			return err
+		}
+		loads, err := lockNodes(ctx, etx, loc.ID, disks)
+		if err != nil {
+			return err
+		}
+		row, err := LockServerRow(ctx, etx, projectID, serverID)
+		if err != nil {
+			return err
+		}
+		taken, err := takenNodes(ctx, etx, g.ID, loc.ID)
+		if err != nil {
+			return err
+		}
+		place, _, err := Place(loads, PlaceRequest{MemoryMB: row.MemoryMB, Taken: taken, Exclude: row.Node, NoClone: true})
+		if err != nil {
+			return err
+		}
+		return etx.ServerMove.Create().SetServerID(row.ID).SetLocationID(loc.ID).SetActionID(actionID).SetSource(row.Node).SetTarget(place.Node).
+			SetMode(servermove.ModeOff).SetMemoryMB(row.MemoryMB).SetDiskGB(row.DiskGB).Exec(ctx)
+	})
 }

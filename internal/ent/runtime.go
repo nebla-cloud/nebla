@@ -35,6 +35,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/schema"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/serverdiskreading"
+	"github.com/nebla-cloud/nebla/internal/ent/servermove"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
 	"github.com/nebla-cloud/nebla/internal/ent/session"
@@ -566,6 +567,32 @@ func init() {
 	serverdiskreadingDescMount := serverdiskreadingFields[3].Descriptor()
 	// serverdiskreading.DefaultMount holds the default value on creation for the mount field.
 	serverdiskreading.DefaultMount = serverdiskreadingDescMount.Default.(string)
+	servermoveFields := schema.ServerMove{}.Fields()
+	_ = servermoveFields
+	// servermoveDescWasRunning is the schema descriptor for was_running field.
+	servermoveDescWasRunning := servermoveFields[7].Descriptor()
+	// servermove.DefaultWasRunning holds the default value on creation for the was_running field.
+	servermove.DefaultWasRunning = servermoveDescWasRunning.Default.(bool)
+	// servermoveDescDiskStorage is the schema descriptor for disk_storage field.
+	servermoveDescDiskStorage := servermoveFields[10].Descriptor()
+	// servermove.DefaultDiskStorage holds the default value on creation for the disk_storage field.
+	servermove.DefaultDiskStorage = servermoveDescDiskStorage.Default.(string)
+	// servermoveDescStep is the schema descriptor for step field.
+	servermoveDescStep := servermoveFields[12].Descriptor()
+	// servermove.DefaultStep holds the default value on creation for the step field.
+	servermove.DefaultStep = servermoveDescStep.Default.(int)
+	// servermoveDescNote is the schema descriptor for note field.
+	servermoveDescNote := servermoveFields[15].Descriptor()
+	// servermove.DefaultNote holds the default value on creation for the note field.
+	servermove.DefaultNote = servermoveDescNote.Default.(string)
+	// servermoveDescIsoPending is the schema descriptor for iso_pending field.
+	servermoveDescIsoPending := servermoveFields[16].Descriptor()
+	// servermove.DefaultIsoPending holds the default value on creation for the iso_pending field.
+	servermove.DefaultIsoPending = servermoveDescIsoPending.Default.(bool)
+	// servermoveDescCreatedAt is the schema descriptor for created_at field.
+	servermoveDescCreatedAt := servermoveFields[17].Descriptor()
+	// servermove.DefaultCreatedAt holds the default value on creation for the created_at field.
+	servermove.DefaultCreatedAt = servermoveDescCreatedAt.Default.(func() time.Time)
 	servernetworkFields := schema.ServerNetwork{}.Fields()
 	_ = servernetworkFields
 	// servernetworkDescNic is the schema descriptor for nic field.

@@ -105,6 +105,9 @@ type Server func(*sql.Selector)
 // ServerDiskReading is the predicate function for serverdiskreading builders.
 type ServerDiskReading func(*sql.Selector)
 
+// ServerMove is the predicate function for servermove builders.
+type ServerMove func(*sql.Selector)
+
 // ServerNetwork is the predicate function for servernetwork builders.
 type ServerNetwork func(*sql.Selector)
 

@@ -44,6 +44,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/rescuemedia"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/serverdiskreading"
+	"github.com/nebla-cloud/nebla/internal/ent/servermove"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
 	"github.com/nebla-cloud/nebla/internal/ent/session"
@@ -150,6 +151,7 @@ func checkColumn(t, c string) error {
 			sshkey.Table:             sshkey.ValidColumn,
 			server.Table:             server.ValidColumn,
 			serverdiskreading.Table:  serverdiskreading.ValidColumn,
+			servermove.Table:         servermove.ValidColumn,
 			servernetwork.Table:      servernetwork.ValidColumn,
 			servertype.Table:         servertype.ValidColumn,
 			session.Table:            session.ValidColumn,

@@ -47,6 +47,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/rescuemedia"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/serverdiskreading"
+	"github.com/nebla-cloud/nebla/internal/ent/servermove"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
 	"github.com/nebla-cloud/nebla/internal/ent/session"
@@ -135,6 +136,8 @@ type Client struct {
 	Server *ServerClient
 	// ServerDiskReading is the client for interacting with the ServerDiskReading builders.
 	ServerDiskReading *ServerDiskReadingClient
+	// ServerMove is the client for interacting with the ServerMove builders.
+	ServerMove *ServerMoveClient
 	// ServerNetwork is the client for interacting with the ServerNetwork builders.
 	ServerNetwork *ServerNetworkClient
 	// ServerType is the client for interacting with the ServerType builders.
@@ -203,6 +206,7 @@ func (c *Client) init() {
 	c.SSHKey = NewSSHKeyClient(c.config)
 	c.Server = NewServerClient(c.config)
 	c.ServerDiskReading = NewServerDiskReadingClient(c.config)
+	c.ServerMove = NewServerMoveClient(c.config)
 	c.ServerNetwork = NewServerNetworkClient(c.config)
 	c.ServerType = NewServerTypeClient(c.config)
 	c.Session = NewSessionClient(c.config)
@@ -340,6 +344,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		SSHKey:             NewSSHKeyClient(cfg),
 		Server:             NewServerClient(cfg),
 		ServerDiskReading:  NewServerDiskReadingClient(cfg),
+		ServerMove:         NewServerMoveClient(cfg),
 		ServerNetwork:      NewServerNetworkClient(cfg),
 		ServerType:         NewServerTypeClient(cfg),
 		Session:            NewSessionClient(cfg),
@@ -404,6 +409,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		SSHKey:             NewSSHKeyClient(cfg),
 		Server:             NewServerClient(cfg),
 		ServerDiskReading:  NewServerDiskReadingClient(cfg),
+		ServerMove:         NewServerMoveClient(cfg),
 		ServerNetwork:      NewServerNetworkClient(cfg),
 		ServerType:         NewServerTypeClient(cfg),
 		Session:            NewSessionClient(cfg),
@@ -451,9 +457,9 @@ func (c *Client) Use(hooks ...Hook) {
 		c.IPAddress, c.IPAllocation, c.IPPool, c.Image, c.ImageTemplate, c.Invite,
 		c.Location, c.LocationEnrollment, c.Network, c.Node, c.PasswordReset,
 		c.PlacementGroup, c.Project, c.ProjectMember, c.RescueMedia, c.SSHKey,
-		c.Server, c.ServerDiskReading, c.ServerNetwork, c.ServerType, c.Session,
-		c.Setting, c.Snapshot, c.User, c.VNetSlot, c.Volume, c.WebauthnChallenge,
-		c.WebauthnCredential, c.Webhook, c.WebhookDelivery,
+		c.Server, c.ServerDiskReading, c.ServerMove, c.ServerNetwork, c.ServerType,
+		c.Session, c.Setting, c.Snapshot, c.User, c.VNetSlot, c.Volume,
+		c.WebauthnChallenge, c.WebauthnCredential, c.Webhook, c.WebhookDelivery,
 	} {
 		n.Use(hooks...)
 	}
@@ -469,9 +475,9 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.IPAddress, c.IPAllocation, c.IPPool, c.Image, c.ImageTemplate, c.Invite,
 		c.Location, c.LocationEnrollment, c.Network, c.Node, c.PasswordReset,
 		c.PlacementGroup, c.Project, c.ProjectMember, c.RescueMedia, c.SSHKey,
-		c.Server, c.ServerDiskReading, c.ServerNetwork, c.ServerType, c.Session,
-		c.Setting, c.Snapshot, c.User, c.VNetSlot, c.Volume, c.WebauthnChallenge,
-		c.WebauthnCredential, c.Webhook, c.WebhookDelivery,
+		c.Server, c.ServerDiskReading, c.ServerMove, c.ServerNetwork, c.ServerType,
+		c.Session, c.Setting, c.Snapshot, c.User, c.VNetSlot, c.Volume,
+		c.WebauthnChallenge, c.WebauthnCredential, c.Webhook, c.WebhookDelivery,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -546,6 +552,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Server.mutate(ctx, m)
 	case *ServerDiskReadingMutation:
 		return c.ServerDiskReading.mutate(ctx, m)
+	case *ServerMoveMutation:
+		return c.ServerMove.mutate(ctx, m)
 	case *ServerNetworkMutation:
 		return c.ServerNetwork.mutate(ctx, m)
 	case *ServerTypeMutation:
@@ -5940,6 +5948,171 @@ func (c *ServerDiskReadingClient) mutate(ctx context.Context, m *ServerDiskReadi
 	}
 }
 
+// ServerMoveClient is a client for the ServerMove schema.
+type ServerMoveClient struct {
+	config
+}
+
+// NewServerMoveClient returns a client for the ServerMove from the given config.
+func NewServerMoveClient(c config) *ServerMoveClient {
+	return &ServerMoveClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `servermove.Hooks(f(g(h())))`.
+func (c *ServerMoveClient) Use(hooks ...Hook) {
+	c.hooks.ServerMove = append(c.hooks.ServerMove, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `servermove.Intercept(f(g(h())))`.
+func (c *ServerMoveClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ServerMove = append(c.inters.ServerMove, interceptors...)
+}
+
+// Create returns a builder for creating a ServerMove entity.
+func (c *ServerMoveClient) Create() *ServerMoveCreate {
+	mutation := newServerMoveMutation(c.config, OpCreate)
+	return &ServerMoveCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ServerMove entities.
+func (c *ServerMoveClient) CreateBulk(builders ...*ServerMoveCreate) *ServerMoveCreateBulk {
+	return &ServerMoveCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ServerMoveClient) MapCreateBulk(slice any, setFunc func(*ServerMoveCreate, int)) *ServerMoveCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ServerMoveCreateBulk{err: fmt.Errorf("calling to ServerMoveClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ServerMoveCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ServerMoveCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ServerMove.
+func (c *ServerMoveClient) Update() *ServerMoveUpdate {
+	mutation := newServerMoveMutation(c.config, OpUpdate)
+	return &ServerMoveUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ServerMoveClient) UpdateOne(_m *ServerMove) *ServerMoveUpdateOne {
+	mutation := newServerMoveMutation(c.config, OpUpdateOne, withServerMove(_m))
+	return &ServerMoveUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ServerMoveClient) UpdateOneID(id int64) *ServerMoveUpdateOne {
+	mutation := newServerMoveMutation(c.config, OpUpdateOne, withServerMoveID(id))
+	return &ServerMoveUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ServerMove.
+func (c *ServerMoveClient) Delete() *ServerMoveDelete {
+	mutation := newServerMoveMutation(c.config, OpDelete)
+	return &ServerMoveDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ServerMoveClient) DeleteOne(_m *ServerMove) *ServerMoveDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ServerMoveClient) DeleteOneID(id int64) *ServerMoveDeleteOne {
+	builder := c.Delete().Where(servermove.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ServerMoveDeleteOne{builder}
+}
+
+// Query returns a query builder for ServerMove.
+func (c *ServerMoveClient) Query() *ServerMoveQuery {
+	return &ServerMoveQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeServerMove},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ServerMove entity by its id.
+func (c *ServerMoveClient) Get(ctx context.Context, id int64) (*ServerMove, error) {
+	return c.Query().Where(servermove.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ServerMoveClient) GetX(ctx context.Context, id int64) *ServerMove {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryServer queries the server edge of a ServerMove.
+func (c *ServerMoveClient) QueryServer(_m *ServerMove) *ServerQuery {
+	query := (&ServerClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(servermove.Table, servermove.FieldID, id),
+			sqlgraph.To(server.Table, server.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, servermove.ServerTable, servermove.ServerColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryLocation queries the location edge of a ServerMove.
+func (c *ServerMoveClient) QueryLocation(_m *ServerMove) *LocationQuery {
+	query := (&LocationClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(servermove.Table, servermove.FieldID, id),
+			sqlgraph.To(location.Table, location.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, servermove.LocationTable, servermove.LocationColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ServerMoveClient) Hooks() []Hook {
+	return c.hooks.ServerMove
+}
+
+// Interceptors returns the client interceptors.
+func (c *ServerMoveClient) Interceptors() []Interceptor {
+	return c.inters.ServerMove
+}
+
+func (c *ServerMoveClient) mutate(ctx context.Context, m *ServerMoveMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ServerMoveCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ServerMoveUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ServerMoveUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ServerMoveDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ServerMove mutation op: %q", m.Op())
+	}
+}
+
 // ServerNetworkClient is a client for the ServerNetwork schema.
 type ServerNetworkClient struct {
 	config
@@ -7816,9 +7989,9 @@ type (
 		Firewall, FirewallResource, FirewallRule, IPAddress, IPAllocation, IPPool,
 		Image, ImageTemplate, Invite, Location, LocationEnrollment, Network, Node,
 		PasswordReset, PlacementGroup, Project, ProjectMember, RescueMedia, SSHKey,
-		Server, ServerDiskReading, ServerNetwork, ServerType, Session, Setting,
-		Snapshot, User, VNetSlot, Volume, WebauthnChallenge, WebauthnCredential,
-		Webhook, WebhookDelivery []ent.Hook
+		Server, ServerDiskReading, ServerMove, ServerNetwork, ServerType, Session,
+		Setting, Snapshot, User, VNetSlot, Volume, WebauthnChallenge,
+		WebauthnCredential, Webhook, WebhookDelivery []ent.Hook
 	}
 	inters struct {
 		APIToken, Action, Alert, AlertIncident, AlertRecipient, AlertState, AuditEntry,
@@ -7826,9 +7999,9 @@ type (
 		Firewall, FirewallResource, FirewallRule, IPAddress, IPAllocation, IPPool,
 		Image, ImageTemplate, Invite, Location, LocationEnrollment, Network, Node,
 		PasswordReset, PlacementGroup, Project, ProjectMember, RescueMedia, SSHKey,
-		Server, ServerDiskReading, ServerNetwork, ServerType, Session, Setting,
-		Snapshot, User, VNetSlot, Volume, WebauthnChallenge, WebauthnCredential,
-		Webhook, WebhookDelivery []ent.Interceptor
+		Server, ServerDiskReading, ServerMove, ServerNetwork, ServerType, Session,
+		Setting, Snapshot, User, VNetSlot, Volume, WebauthnChallenge,
+		WebauthnCredential, Webhook, WebhookDelivery []ent.Interceptor
 	}
 )
 

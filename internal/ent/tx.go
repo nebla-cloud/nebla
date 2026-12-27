@@ -80,6 +80,8 @@ type Tx struct {
 	Server *ServerClient
 	// ServerDiskReading is the client for interacting with the ServerDiskReading builders.
 	ServerDiskReading *ServerDiskReadingClient
+	// ServerMove is the client for interacting with the ServerMove builders.
+	ServerMove *ServerMoveClient
 	// ServerNetwork is the client for interacting with the ServerNetwork builders.
 	ServerNetwork *ServerNetworkClient
 	// ServerType is the client for interacting with the ServerType builders.
@@ -268,6 +270,7 @@ func (tx *Tx) init() {
 	tx.SSHKey = NewSSHKeyClient(tx.config)
 	tx.Server = NewServerClient(tx.config)
 	tx.ServerDiskReading = NewServerDiskReadingClient(tx.config)
+	tx.ServerMove = NewServerMoveClient(tx.config)
 	tx.ServerNetwork = NewServerNetworkClient(tx.config)
 	tx.ServerType = NewServerTypeClient(tx.config)
 	tx.Session = NewSessionClient(tx.config)

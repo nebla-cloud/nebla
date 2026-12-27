@@ -46,6 +46,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/schema"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/serverdiskreading"
+	"github.com/nebla-cloud/nebla/internal/ent/servermove"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
 	"github.com/nebla-cloud/nebla/internal/ent/session"
@@ -104,6 +105,7 @@ const (
 	TypeSSHKey             = "SSHKey"
 	TypeServer             = "Server"
 	TypeServerDiskReading  = "ServerDiskReading"
+	TypeServerMove         = "ServerMove"
 	TypeServerNetwork      = "ServerNetwork"
 	TypeServerType         = "ServerType"
 	TypeSession            = "Session"
@@ -34947,6 +34949,1570 @@ func (m *ServerDiskReadingMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown ServerDiskReading edge %s", name)
+}
+
+// ServerMoveMutation represents an operation that mutates the ServerMove nodes in the graph.
+type ServerMoveMutation struct {
+	config
+	op              Op
+	typ             string
+	id              *int64
+	action_id       *int64
+	addaction_id    *int64
+	source          *string
+	target          *string
+	mode            *servermove.Mode
+	was_running     *bool
+	memory_mb       *int
+	addmemory_mb    *int
+	disk_gb         *int
+	adddisk_gb      *int
+	disk_storage    *string
+	iso_volid       *string
+	step            *int
+	addstep         *int
+	upid            *string
+	asked_at        *time.Time
+	note            *string
+	iso_pending     *bool
+	created_at      *time.Time
+	finished_at     *time.Time
+	clearedFields   map[string]struct{}
+	server          *int64
+	clearedserver   bool
+	location        *int64
+	clearedlocation bool
+	done            bool
+	oldValue        func(context.Context) (*ServerMove, error)
+	predicates      []predicate.ServerMove
+}
+
+var _ ent.Mutation = (*ServerMoveMutation)(nil)
+
+// servermoveOption allows management of the mutation configuration using functional options.
+type servermoveOption func(*ServerMoveMutation)
+
+// newServerMoveMutation creates new mutation for the ServerMove entity.
+func newServerMoveMutation(c config, op Op, opts ...servermoveOption) *ServerMoveMutation {
+	m := &ServerMoveMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeServerMove,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withServerMoveID sets the ID field of the mutation.
+func withServerMoveID(id int64) servermoveOption {
+	return func(m *ServerMoveMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *ServerMove
+		)
+		m.oldValue = func(ctx context.Context) (*ServerMove, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().ServerMove.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withServerMove sets the old ServerMove of the mutation.
+func withServerMove(node *ServerMove) servermoveOption {
+	return func(m *ServerMoveMutation) {
+		m.oldValue = func(context.Context) (*ServerMove, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m ServerMoveMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m ServerMoveMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of ServerMove entities.
+func (m *ServerMoveMutation) SetID(id int64) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *ServerMoveMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *ServerMoveMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().ServerMove.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetServerID sets the "server_id" field.
+func (m *ServerMoveMutation) SetServerID(i int64) {
+	m.server = &i
+}
+
+// ServerID returns the value of the "server_id" field in the mutation.
+func (m *ServerMoveMutation) ServerID() (r int64, exists bool) {
+	v := m.server
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldServerID returns the old "server_id" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldServerID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldServerID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldServerID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldServerID: %w", err)
+	}
+	return oldValue.ServerID, nil
+}
+
+// ResetServerID resets all changes to the "server_id" field.
+func (m *ServerMoveMutation) ResetServerID() {
+	m.server = nil
+}
+
+// SetLocationID sets the "location_id" field.
+func (m *ServerMoveMutation) SetLocationID(i int64) {
+	m.location = &i
+}
+
+// LocationID returns the value of the "location_id" field in the mutation.
+func (m *ServerMoveMutation) LocationID() (r int64, exists bool) {
+	v := m.location
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLocationID returns the old "location_id" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldLocationID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLocationID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLocationID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLocationID: %w", err)
+	}
+	return oldValue.LocationID, nil
+}
+
+// ResetLocationID resets all changes to the "location_id" field.
+func (m *ServerMoveMutation) ResetLocationID() {
+	m.location = nil
+}
+
+// SetActionID sets the "action_id" field.
+func (m *ServerMoveMutation) SetActionID(i int64) {
+	m.action_id = &i
+	m.addaction_id = nil
+}
+
+// ActionID returns the value of the "action_id" field in the mutation.
+func (m *ServerMoveMutation) ActionID() (r int64, exists bool) {
+	v := m.action_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldActionID returns the old "action_id" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldActionID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldActionID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldActionID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldActionID: %w", err)
+	}
+	return oldValue.ActionID, nil
+}
+
+// AddActionID adds i to the "action_id" field.
+func (m *ServerMoveMutation) AddActionID(i int64) {
+	if m.addaction_id != nil {
+		*m.addaction_id += i
+	} else {
+		m.addaction_id = &i
+	}
+}
+
+// AddedActionID returns the value that was added to the "action_id" field in this mutation.
+func (m *ServerMoveMutation) AddedActionID() (r int64, exists bool) {
+	v := m.addaction_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetActionID resets all changes to the "action_id" field.
+func (m *ServerMoveMutation) ResetActionID() {
+	m.action_id = nil
+	m.addaction_id = nil
+}
+
+// SetSource sets the "source" field.
+func (m *ServerMoveMutation) SetSource(s string) {
+	m.source = &s
+}
+
+// Source returns the value of the "source" field in the mutation.
+func (m *ServerMoveMutation) Source() (r string, exists bool) {
+	v := m.source
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSource returns the old "source" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldSource(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSource is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSource requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSource: %w", err)
+	}
+	return oldValue.Source, nil
+}
+
+// ResetSource resets all changes to the "source" field.
+func (m *ServerMoveMutation) ResetSource() {
+	m.source = nil
+}
+
+// SetTarget sets the "target" field.
+func (m *ServerMoveMutation) SetTarget(s string) {
+	m.target = &s
+}
+
+// Target returns the value of the "target" field in the mutation.
+func (m *ServerMoveMutation) Target() (r string, exists bool) {
+	v := m.target
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTarget returns the old "target" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldTarget(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTarget is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTarget requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTarget: %w", err)
+	}
+	return oldValue.Target, nil
+}
+
+// ResetTarget resets all changes to the "target" field.
+func (m *ServerMoveMutation) ResetTarget() {
+	m.target = nil
+}
+
+// SetMode sets the "mode" field.
+func (m *ServerMoveMutation) SetMode(s servermove.Mode) {
+	m.mode = &s
+}
+
+// Mode returns the value of the "mode" field in the mutation.
+func (m *ServerMoveMutation) Mode() (r servermove.Mode, exists bool) {
+	v := m.mode
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMode returns the old "mode" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldMode(ctx context.Context) (v servermove.Mode, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMode: %w", err)
+	}
+	return oldValue.Mode, nil
+}
+
+// ResetMode resets all changes to the "mode" field.
+func (m *ServerMoveMutation) ResetMode() {
+	m.mode = nil
+}
+
+// SetWasRunning sets the "was_running" field.
+func (m *ServerMoveMutation) SetWasRunning(b bool) {
+	m.was_running = &b
+}
+
+// WasRunning returns the value of the "was_running" field in the mutation.
+func (m *ServerMoveMutation) WasRunning() (r bool, exists bool) {
+	v := m.was_running
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWasRunning returns the old "was_running" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldWasRunning(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWasRunning is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWasRunning requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWasRunning: %w", err)
+	}
+	return oldValue.WasRunning, nil
+}
+
+// ResetWasRunning resets all changes to the "was_running" field.
+func (m *ServerMoveMutation) ResetWasRunning() {
+	m.was_running = nil
+}
+
+// SetMemoryMB sets the "memory_mb" field.
+func (m *ServerMoveMutation) SetMemoryMB(i int) {
+	m.memory_mb = &i
+	m.addmemory_mb = nil
+}
+
+// MemoryMB returns the value of the "memory_mb" field in the mutation.
+func (m *ServerMoveMutation) MemoryMB() (r int, exists bool) {
+	v := m.memory_mb
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMemoryMB returns the old "memory_mb" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldMemoryMB(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMemoryMB is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMemoryMB requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMemoryMB: %w", err)
+	}
+	return oldValue.MemoryMB, nil
+}
+
+// AddMemoryMB adds i to the "memory_mb" field.
+func (m *ServerMoveMutation) AddMemoryMB(i int) {
+	if m.addmemory_mb != nil {
+		*m.addmemory_mb += i
+	} else {
+		m.addmemory_mb = &i
+	}
+}
+
+// AddedMemoryMB returns the value that was added to the "memory_mb" field in this mutation.
+func (m *ServerMoveMutation) AddedMemoryMB() (r int, exists bool) {
+	v := m.addmemory_mb
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetMemoryMB resets all changes to the "memory_mb" field.
+func (m *ServerMoveMutation) ResetMemoryMB() {
+	m.memory_mb = nil
+	m.addmemory_mb = nil
+}
+
+// SetDiskGB sets the "disk_gb" field.
+func (m *ServerMoveMutation) SetDiskGB(i int) {
+	m.disk_gb = &i
+	m.adddisk_gb = nil
+}
+
+// DiskGB returns the value of the "disk_gb" field in the mutation.
+func (m *ServerMoveMutation) DiskGB() (r int, exists bool) {
+	v := m.disk_gb
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDiskGB returns the old "disk_gb" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldDiskGB(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDiskGB is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDiskGB requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDiskGB: %w", err)
+	}
+	return oldValue.DiskGB, nil
+}
+
+// AddDiskGB adds i to the "disk_gb" field.
+func (m *ServerMoveMutation) AddDiskGB(i int) {
+	if m.adddisk_gb != nil {
+		*m.adddisk_gb += i
+	} else {
+		m.adddisk_gb = &i
+	}
+}
+
+// AddedDiskGB returns the value that was added to the "disk_gb" field in this mutation.
+func (m *ServerMoveMutation) AddedDiskGB() (r int, exists bool) {
+	v := m.adddisk_gb
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDiskGB resets all changes to the "disk_gb" field.
+func (m *ServerMoveMutation) ResetDiskGB() {
+	m.disk_gb = nil
+	m.adddisk_gb = nil
+}
+
+// SetDiskStorage sets the "disk_storage" field.
+func (m *ServerMoveMutation) SetDiskStorage(s string) {
+	m.disk_storage = &s
+}
+
+// DiskStorage returns the value of the "disk_storage" field in the mutation.
+func (m *ServerMoveMutation) DiskStorage() (r string, exists bool) {
+	v := m.disk_storage
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDiskStorage returns the old "disk_storage" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldDiskStorage(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDiskStorage is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDiskStorage requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDiskStorage: %w", err)
+	}
+	return oldValue.DiskStorage, nil
+}
+
+// ResetDiskStorage resets all changes to the "disk_storage" field.
+func (m *ServerMoveMutation) ResetDiskStorage() {
+	m.disk_storage = nil
+}
+
+// SetIsoVolid sets the "iso_volid" field.
+func (m *ServerMoveMutation) SetIsoVolid(s string) {
+	m.iso_volid = &s
+}
+
+// IsoVolid returns the value of the "iso_volid" field in the mutation.
+func (m *ServerMoveMutation) IsoVolid() (r string, exists bool) {
+	v := m.iso_volid
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIsoVolid returns the old "iso_volid" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldIsoVolid(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIsoVolid is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIsoVolid requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIsoVolid: %w", err)
+	}
+	return oldValue.IsoVolid, nil
+}
+
+// ClearIsoVolid clears the value of the "iso_volid" field.
+func (m *ServerMoveMutation) ClearIsoVolid() {
+	m.iso_volid = nil
+	m.clearedFields[servermove.FieldIsoVolid] = struct{}{}
+}
+
+// IsoVolidCleared returns if the "iso_volid" field was cleared in this mutation.
+func (m *ServerMoveMutation) IsoVolidCleared() bool {
+	_, ok := m.clearedFields[servermove.FieldIsoVolid]
+	return ok
+}
+
+// ResetIsoVolid resets all changes to the "iso_volid" field.
+func (m *ServerMoveMutation) ResetIsoVolid() {
+	m.iso_volid = nil
+	delete(m.clearedFields, servermove.FieldIsoVolid)
+}
+
+// SetStep sets the "step" field.
+func (m *ServerMoveMutation) SetStep(i int) {
+	m.step = &i
+	m.addstep = nil
+}
+
+// Step returns the value of the "step" field in the mutation.
+func (m *ServerMoveMutation) Step() (r int, exists bool) {
+	v := m.step
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStep returns the old "step" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldStep(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStep is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStep requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStep: %w", err)
+	}
+	return oldValue.Step, nil
+}
+
+// AddStep adds i to the "step" field.
+func (m *ServerMoveMutation) AddStep(i int) {
+	if m.addstep != nil {
+		*m.addstep += i
+	} else {
+		m.addstep = &i
+	}
+}
+
+// AddedStep returns the value that was added to the "step" field in this mutation.
+func (m *ServerMoveMutation) AddedStep() (r int, exists bool) {
+	v := m.addstep
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetStep resets all changes to the "step" field.
+func (m *ServerMoveMutation) ResetStep() {
+	m.step = nil
+	m.addstep = nil
+}
+
+// SetUpid sets the "upid" field.
+func (m *ServerMoveMutation) SetUpid(s string) {
+	m.upid = &s
+}
+
+// Upid returns the value of the "upid" field in the mutation.
+func (m *ServerMoveMutation) Upid() (r string, exists bool) {
+	v := m.upid
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpid returns the old "upid" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldUpid(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpid is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpid requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpid: %w", err)
+	}
+	return oldValue.Upid, nil
+}
+
+// ClearUpid clears the value of the "upid" field.
+func (m *ServerMoveMutation) ClearUpid() {
+	m.upid = nil
+	m.clearedFields[servermove.FieldUpid] = struct{}{}
+}
+
+// UpidCleared returns if the "upid" field was cleared in this mutation.
+func (m *ServerMoveMutation) UpidCleared() bool {
+	_, ok := m.clearedFields[servermove.FieldUpid]
+	return ok
+}
+
+// ResetUpid resets all changes to the "upid" field.
+func (m *ServerMoveMutation) ResetUpid() {
+	m.upid = nil
+	delete(m.clearedFields, servermove.FieldUpid)
+}
+
+// SetAskedAt sets the "asked_at" field.
+func (m *ServerMoveMutation) SetAskedAt(t time.Time) {
+	m.asked_at = &t
+}
+
+// AskedAt returns the value of the "asked_at" field in the mutation.
+func (m *ServerMoveMutation) AskedAt() (r time.Time, exists bool) {
+	v := m.asked_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAskedAt returns the old "asked_at" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldAskedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAskedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAskedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAskedAt: %w", err)
+	}
+	return oldValue.AskedAt, nil
+}
+
+// ClearAskedAt clears the value of the "asked_at" field.
+func (m *ServerMoveMutation) ClearAskedAt() {
+	m.asked_at = nil
+	m.clearedFields[servermove.FieldAskedAt] = struct{}{}
+}
+
+// AskedAtCleared returns if the "asked_at" field was cleared in this mutation.
+func (m *ServerMoveMutation) AskedAtCleared() bool {
+	_, ok := m.clearedFields[servermove.FieldAskedAt]
+	return ok
+}
+
+// ResetAskedAt resets all changes to the "asked_at" field.
+func (m *ServerMoveMutation) ResetAskedAt() {
+	m.asked_at = nil
+	delete(m.clearedFields, servermove.FieldAskedAt)
+}
+
+// SetNote sets the "note" field.
+func (m *ServerMoveMutation) SetNote(s string) {
+	m.note = &s
+}
+
+// Note returns the value of the "note" field in the mutation.
+func (m *ServerMoveMutation) Note() (r string, exists bool) {
+	v := m.note
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldNote returns the old "note" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldNote(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldNote is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldNote requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldNote: %w", err)
+	}
+	return oldValue.Note, nil
+}
+
+// ResetNote resets all changes to the "note" field.
+func (m *ServerMoveMutation) ResetNote() {
+	m.note = nil
+}
+
+// SetIsoPending sets the "iso_pending" field.
+func (m *ServerMoveMutation) SetIsoPending(b bool) {
+	m.iso_pending = &b
+}
+
+// IsoPending returns the value of the "iso_pending" field in the mutation.
+func (m *ServerMoveMutation) IsoPending() (r bool, exists bool) {
+	v := m.iso_pending
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIsoPending returns the old "iso_pending" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldIsoPending(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIsoPending is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIsoPending requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIsoPending: %w", err)
+	}
+	return oldValue.IsoPending, nil
+}
+
+// ResetIsoPending resets all changes to the "iso_pending" field.
+func (m *ServerMoveMutation) ResetIsoPending() {
+	m.iso_pending = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *ServerMoveMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *ServerMoveMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *ServerMoveMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetFinishedAt sets the "finished_at" field.
+func (m *ServerMoveMutation) SetFinishedAt(t time.Time) {
+	m.finished_at = &t
+}
+
+// FinishedAt returns the value of the "finished_at" field in the mutation.
+func (m *ServerMoveMutation) FinishedAt() (r time.Time, exists bool) {
+	v := m.finished_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFinishedAt returns the old "finished_at" field's value of the ServerMove entity.
+// If the ServerMove object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMoveMutation) OldFinishedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFinishedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFinishedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFinishedAt: %w", err)
+	}
+	return oldValue.FinishedAt, nil
+}
+
+// ClearFinishedAt clears the value of the "finished_at" field.
+func (m *ServerMoveMutation) ClearFinishedAt() {
+	m.finished_at = nil
+	m.clearedFields[servermove.FieldFinishedAt] = struct{}{}
+}
+
+// FinishedAtCleared returns if the "finished_at" field was cleared in this mutation.
+func (m *ServerMoveMutation) FinishedAtCleared() bool {
+	_, ok := m.clearedFields[servermove.FieldFinishedAt]
+	return ok
+}
+
+// ResetFinishedAt resets all changes to the "finished_at" field.
+func (m *ServerMoveMutation) ResetFinishedAt() {
+	m.finished_at = nil
+	delete(m.clearedFields, servermove.FieldFinishedAt)
+}
+
+// ClearServer clears the "server" edge to the Server entity.
+func (m *ServerMoveMutation) ClearServer() {
+	m.clearedserver = true
+	m.clearedFields[servermove.FieldServerID] = struct{}{}
+}
+
+// ServerCleared reports if the "server" edge to the Server entity was cleared.
+func (m *ServerMoveMutation) ServerCleared() bool {
+	return m.clearedserver
+}
+
+// ServerIDs returns the "server" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ServerID instead. It exists only for internal usage by the builders.
+func (m *ServerMoveMutation) ServerIDs() (ids []int64) {
+	if id := m.server; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetServer resets all changes to the "server" edge.
+func (m *ServerMoveMutation) ResetServer() {
+	m.server = nil
+	m.clearedserver = false
+}
+
+// ClearLocation clears the "location" edge to the Location entity.
+func (m *ServerMoveMutation) ClearLocation() {
+	m.clearedlocation = true
+	m.clearedFields[servermove.FieldLocationID] = struct{}{}
+}
+
+// LocationCleared reports if the "location" edge to the Location entity was cleared.
+func (m *ServerMoveMutation) LocationCleared() bool {
+	return m.clearedlocation
+}
+
+// LocationIDs returns the "location" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// LocationID instead. It exists only for internal usage by the builders.
+func (m *ServerMoveMutation) LocationIDs() (ids []int64) {
+	if id := m.location; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetLocation resets all changes to the "location" edge.
+func (m *ServerMoveMutation) ResetLocation() {
+	m.location = nil
+	m.clearedlocation = false
+}
+
+// Where appends a list predicates to the ServerMoveMutation builder.
+func (m *ServerMoveMutation) Where(ps ...predicate.ServerMove) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the ServerMoveMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *ServerMoveMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.ServerMove, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *ServerMoveMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *ServerMoveMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (ServerMove).
+func (m *ServerMoveMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *ServerMoveMutation) Fields() []string {
+	fields := make([]string, 0, 18)
+	if m.server != nil {
+		fields = append(fields, servermove.FieldServerID)
+	}
+	if m.location != nil {
+		fields = append(fields, servermove.FieldLocationID)
+	}
+	if m.action_id != nil {
+		fields = append(fields, servermove.FieldActionID)
+	}
+	if m.source != nil {
+		fields = append(fields, servermove.FieldSource)
+	}
+	if m.target != nil {
+		fields = append(fields, servermove.FieldTarget)
+	}
+	if m.mode != nil {
+		fields = append(fields, servermove.FieldMode)
+	}
+	if m.was_running != nil {
+		fields = append(fields, servermove.FieldWasRunning)
+	}
+	if m.memory_mb != nil {
+		fields = append(fields, servermove.FieldMemoryMB)
+	}
+	if m.disk_gb != nil {
+		fields = append(fields, servermove.FieldDiskGB)
+	}
+	if m.disk_storage != nil {
+		fields = append(fields, servermove.FieldDiskStorage)
+	}
+	if m.iso_volid != nil {
+		fields = append(fields, servermove.FieldIsoVolid)
+	}
+	if m.step != nil {
+		fields = append(fields, servermove.FieldStep)
+	}
+	if m.upid != nil {
+		fields = append(fields, servermove.FieldUpid)
+	}
+	if m.asked_at != nil {
+		fields = append(fields, servermove.FieldAskedAt)
+	}
+	if m.note != nil {
+		fields = append(fields, servermove.FieldNote)
+	}
+	if m.iso_pending != nil {
+		fields = append(fields, servermove.FieldIsoPending)
+	}
+	if m.created_at != nil {
+		fields = append(fields, servermove.FieldCreatedAt)
+	}
+	if m.finished_at != nil {
+		fields = append(fields, servermove.FieldFinishedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *ServerMoveMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case servermove.FieldServerID:
+		return m.ServerID()
+	case servermove.FieldLocationID:
+		return m.LocationID()
+	case servermove.FieldActionID:
+		return m.ActionID()
+	case servermove.FieldSource:
+		return m.Source()
+	case servermove.FieldTarget:
+		return m.Target()
+	case servermove.FieldMode:
+		return m.Mode()
+	case servermove.FieldWasRunning:
+		return m.WasRunning()
+	case servermove.FieldMemoryMB:
+		return m.MemoryMB()
+	case servermove.FieldDiskGB:
+		return m.DiskGB()
+	case servermove.FieldDiskStorage:
+		return m.DiskStorage()
+	case servermove.FieldIsoVolid:
+		return m.IsoVolid()
+	case servermove.FieldStep:
+		return m.Step()
+	case servermove.FieldUpid:
+		return m.Upid()
+	case servermove.FieldAskedAt:
+		return m.AskedAt()
+	case servermove.FieldNote:
+		return m.Note()
+	case servermove.FieldIsoPending:
+		return m.IsoPending()
+	case servermove.FieldCreatedAt:
+		return m.CreatedAt()
+	case servermove.FieldFinishedAt:
+		return m.FinishedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *ServerMoveMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case servermove.FieldServerID:
+		return m.OldServerID(ctx)
+	case servermove.FieldLocationID:
+		return m.OldLocationID(ctx)
+	case servermove.FieldActionID:
+		return m.OldActionID(ctx)
+	case servermove.FieldSource:
+		return m.OldSource(ctx)
+	case servermove.FieldTarget:
+		return m.OldTarget(ctx)
+	case servermove.FieldMode:
+		return m.OldMode(ctx)
+	case servermove.FieldWasRunning:
+		return m.OldWasRunning(ctx)
+	case servermove.FieldMemoryMB:
+		return m.OldMemoryMB(ctx)
+	case servermove.FieldDiskGB:
+		return m.OldDiskGB(ctx)
+	case servermove.FieldDiskStorage:
+		return m.OldDiskStorage(ctx)
+	case servermove.FieldIsoVolid:
+		return m.OldIsoVolid(ctx)
+	case servermove.FieldStep:
+		return m.OldStep(ctx)
+	case servermove.FieldUpid:
+		return m.OldUpid(ctx)
+	case servermove.FieldAskedAt:
+		return m.OldAskedAt(ctx)
+	case servermove.FieldNote:
+		return m.OldNote(ctx)
+	case servermove.FieldIsoPending:
+		return m.OldIsoPending(ctx)
+	case servermove.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case servermove.FieldFinishedAt:
+		return m.OldFinishedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown ServerMove field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ServerMoveMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case servermove.FieldServerID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetServerID(v)
+		return nil
+	case servermove.FieldLocationID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLocationID(v)
+		return nil
+	case servermove.FieldActionID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetActionID(v)
+		return nil
+	case servermove.FieldSource:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSource(v)
+		return nil
+	case servermove.FieldTarget:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTarget(v)
+		return nil
+	case servermove.FieldMode:
+		v, ok := value.(servermove.Mode)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMode(v)
+		return nil
+	case servermove.FieldWasRunning:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWasRunning(v)
+		return nil
+	case servermove.FieldMemoryMB:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMemoryMB(v)
+		return nil
+	case servermove.FieldDiskGB:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDiskGB(v)
+		return nil
+	case servermove.FieldDiskStorage:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDiskStorage(v)
+		return nil
+	case servermove.FieldIsoVolid:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIsoVolid(v)
+		return nil
+	case servermove.FieldStep:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStep(v)
+		return nil
+	case servermove.FieldUpid:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpid(v)
+		return nil
+	case servermove.FieldAskedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAskedAt(v)
+		return nil
+	case servermove.FieldNote:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetNote(v)
+		return nil
+	case servermove.FieldIsoPending:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIsoPending(v)
+		return nil
+	case servermove.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case servermove.FieldFinishedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFinishedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ServerMove field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *ServerMoveMutation) AddedFields() []string {
+	var fields []string
+	if m.addaction_id != nil {
+		fields = append(fields, servermove.FieldActionID)
+	}
+	if m.addmemory_mb != nil {
+		fields = append(fields, servermove.FieldMemoryMB)
+	}
+	if m.adddisk_gb != nil {
+		fields = append(fields, servermove.FieldDiskGB)
+	}
+	if m.addstep != nil {
+		fields = append(fields, servermove.FieldStep)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *ServerMoveMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case servermove.FieldActionID:
+		return m.AddedActionID()
+	case servermove.FieldMemoryMB:
+		return m.AddedMemoryMB()
+	case servermove.FieldDiskGB:
+		return m.AddedDiskGB()
+	case servermove.FieldStep:
+		return m.AddedStep()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ServerMoveMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case servermove.FieldActionID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddActionID(v)
+		return nil
+	case servermove.FieldMemoryMB:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddMemoryMB(v)
+		return nil
+	case servermove.FieldDiskGB:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDiskGB(v)
+		return nil
+	case servermove.FieldStep:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddStep(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ServerMove numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *ServerMoveMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(servermove.FieldIsoVolid) {
+		fields = append(fields, servermove.FieldIsoVolid)
+	}
+	if m.FieldCleared(servermove.FieldUpid) {
+		fields = append(fields, servermove.FieldUpid)
+	}
+	if m.FieldCleared(servermove.FieldAskedAt) {
+		fields = append(fields, servermove.FieldAskedAt)
+	}
+	if m.FieldCleared(servermove.FieldFinishedAt) {
+		fields = append(fields, servermove.FieldFinishedAt)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *ServerMoveMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *ServerMoveMutation) ClearField(name string) error {
+	switch name {
+	case servermove.FieldIsoVolid:
+		m.ClearIsoVolid()
+		return nil
+	case servermove.FieldUpid:
+		m.ClearUpid()
+		return nil
+	case servermove.FieldAskedAt:
+		m.ClearAskedAt()
+		return nil
+	case servermove.FieldFinishedAt:
+		m.ClearFinishedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown ServerMove nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *ServerMoveMutation) ResetField(name string) error {
+	switch name {
+	case servermove.FieldServerID:
+		m.ResetServerID()
+		return nil
+	case servermove.FieldLocationID:
+		m.ResetLocationID()
+		return nil
+	case servermove.FieldActionID:
+		m.ResetActionID()
+		return nil
+	case servermove.FieldSource:
+		m.ResetSource()
+		return nil
+	case servermove.FieldTarget:
+		m.ResetTarget()
+		return nil
+	case servermove.FieldMode:
+		m.ResetMode()
+		return nil
+	case servermove.FieldWasRunning:
+		m.ResetWasRunning()
+		return nil
+	case servermove.FieldMemoryMB:
+		m.ResetMemoryMB()
+		return nil
+	case servermove.FieldDiskGB:
+		m.ResetDiskGB()
+		return nil
+	case servermove.FieldDiskStorage:
+		m.ResetDiskStorage()
+		return nil
+	case servermove.FieldIsoVolid:
+		m.ResetIsoVolid()
+		return nil
+	case servermove.FieldStep:
+		m.ResetStep()
+		return nil
+	case servermove.FieldUpid:
+		m.ResetUpid()
+		return nil
+	case servermove.FieldAskedAt:
+		m.ResetAskedAt()
+		return nil
+	case servermove.FieldNote:
+		m.ResetNote()
+		return nil
+	case servermove.FieldIsoPending:
+		m.ResetIsoPending()
+		return nil
+	case servermove.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case servermove.FieldFinishedAt:
+		m.ResetFinishedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown ServerMove field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *ServerMoveMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.server != nil {
+		edges = append(edges, servermove.EdgeServer)
+	}
+	if m.location != nil {
+		edges = append(edges, servermove.EdgeLocation)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *ServerMoveMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case servermove.EdgeServer:
+		if id := m.server; id != nil {
+			return []ent.Value{*id}
+		}
+	case servermove.EdgeLocation:
+		if id := m.location; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *ServerMoveMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *ServerMoveMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *ServerMoveMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.clearedserver {
+		edges = append(edges, servermove.EdgeServer)
+	}
+	if m.clearedlocation {
+		edges = append(edges, servermove.EdgeLocation)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *ServerMoveMutation) EdgeCleared(name string) bool {
+	switch name {
+	case servermove.EdgeServer:
+		return m.clearedserver
+	case servermove.EdgeLocation:
+		return m.clearedlocation
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *ServerMoveMutation) ClearEdge(name string) error {
+	switch name {
+	case servermove.EdgeServer:
+		m.ClearServer()
+		return nil
+	case servermove.EdgeLocation:
+		m.ClearLocation()
+		return nil
+	}
+	return fmt.Errorf("unknown ServerMove unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *ServerMoveMutation) ResetEdge(name string) error {
+	switch name {
+	case servermove.EdgeServer:
+		m.ResetServer()
+		return nil
+	case servermove.EdgeLocation:
+		m.ResetLocation()
+		return nil
+	}
+	return fmt.Errorf("unknown ServerMove edge %s", name)
 }
 
 // ServerNetworkMutation represents an operation that mutates the ServerNetwork nodes in the graph.

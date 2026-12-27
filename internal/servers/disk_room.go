@@ -25,20 +25,35 @@ import (
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
+	"github.com/nebla-cloud/nebla/internal/ent/servermove"
 	"github.com/nebla-cloud/nebla/internal/placementgroups"
 	"github.com/nebla-cloud/nebla/internal/pve"
 )
 
-// PromisedMemory is the full memory of the location's servers by node, in bytes; error servers without a VM don't count.
+// PromisedMemory is the full memory of the location's servers by node, in bytes. A moving server counts once on each of its
+// two nodes; error servers without a VM don't count.
 func PromisedMemory(ctx context.Context, c *ent.Client, locationID int64) (map[string]int64, error) {
+	moves, err := openMoves(ctx, c, locationID)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := c.Server.Query().Where(server.LocationID(locationID), placementgroups.HoldsNode()).
 		Select(server.FieldNode, server.FieldMemoryMB).All(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]int64{}
+	on := make(map[int64]string, len(rows))
 	for _, r := range rows {
 		out[r.Node] += int64(r.MemoryMB) << 20
+		on[r.ID] = r.Node
+	}
+	for _, m := range moves {
+		for _, n := range []string{m.Source, m.Target} {
+			if on[m.ServerID] != n {
+				out[n] += int64(m.MemoryMB) << 20
+			}
+		}
 	}
 	return out, nil
 }
@@ -62,6 +77,9 @@ type diskRoom struct {
 	// during the read may be missing from the space it reported.
 	building []int64
 	lastID   int64
+	// moving and lastMoveID are the same for moves.
+	moving     []int64
+	lastMoveID int64
 }
 
 // readDisks asks every enabled, online node of loc about its disk storage.
@@ -76,6 +94,12 @@ func (s *Service) readDisks(ctx context.Context, loc catalog.Location) (diskRoom
 		return out, err
 	}
 	if out.lastID, err = s.o.Ent.Server.Query().Order(server.ByID(entsql.OrderDesc())).FirstID(ctx); err != nil && !ent.IsNotFound(err) {
+		return out, err
+	}
+	if out.lastMoveID, err = s.o.Ent.ServerMove.Query().Order(servermove.ByID(entsql.OrderDesc())).FirstID(ctx); err != nil && !ent.IsNotFound(err) {
+		return out, err
+	}
+	if out.moving, err = s.o.Ent.ServerMove.Query().Where(servermove.LocationID(loc.ID), servermove.FinishedAtIsNil()).IDs(ctx); err != nil {
 		return out, err
 	}
 	pc, err := s.o.Catalog.ProxmoxFor(ctx, loc.ID)
@@ -110,6 +134,11 @@ func (s *Service) readDisks(ctx context.Context, loc catalog.Location) (diskRoom
 
 // diskFree is each answering node's room for a new disk: what its storage reported minus the disks it may not show yet.
 func diskFree(ctx context.Context, c *ent.Client, locationID int64, room diskRoom) (map[string]int64, error) {
+	moves, err := c.ServerMove.Query().Where(servermove.LocationID(locationID), servermove.DiskStorageNEQ(""),
+		servermove.Or(servermove.FinishedAtIsNil(), servermove.IDIn(room.moving...), servermove.IDGT(room.lastMoveID))).All(ctx)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := c.Server.Query().Where(server.LocationID(locationID),
 		server.Or(server.StatusIn(StatusInitializing, StatusRebuilding), server.IDIn(room.building...), server.IDGT(room.lastID))).
 		Select(server.FieldNode, server.FieldDiskGB).All(ctx)
@@ -119,9 +148,17 @@ func diskFree(ctx context.Context, c *ent.Client, locationID int64, room diskRoo
 	out := map[string]int64{}
 	for name, d := range room.read {
 		free := d.Avail
+		counted := map[int64]bool{}
 		for _, r := range rows {
 			if r.Node == name || d.Shared && room.storage[r.Node] == room.storage[name] {
 				free -= int64(r.DiskGB) << 30
+				counted[r.ID] = true
+			}
+		}
+		for _, m := range moves {
+			if !counted[m.ServerID] && m.DiskStorage == room.storage[name] && (m.Target == name || d.Shared) {
+				free -= int64(m.DiskGB) << 30
+				counted[m.ServerID] = true
 			}
 		}
 		out[name] = free
