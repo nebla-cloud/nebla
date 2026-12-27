@@ -120,65 +120,68 @@ func (r *moveRun) isoBack(ctx context.Context) error {
 // placeISO writes server id's ISO on the node its VM is on and attaches it. The name and the instance-id stay, so
 // cloud-init doesn't run again. The file on source, where the VM was, is deleted last.
 func (o *WorkerOptions) placeISO(ctx context.Context, pc pve.Client, serverID int64, source string) error {
-	return o.underISOLease(ctx, serverID, func(l *isoLeaseHeld) error {
-		cur, err := o.Ent.Server.Get(ctx, serverID)
-		if err != nil {
-			return err
-		}
-		if cur.Vmid == nil {
-			return missing("server %d has no vm", serverID)
-		}
-		loc, err := o.Catalog.GetLocation(ctx, cur.LocationID)
-		if err != nil {
-			return err
-		}
-		v, err := OwnedVM(ctx, pc, serverID, *cur.Vmid)
-		if errors.Is(err, ErrMissing) {
-			return transient("vm %d isn't listed", *cur.Vmid)
-		}
-		if err != nil {
-			return err
-		}
-		in, err := renderISO(ctx, o.Ent, cur, InstanceGeneration(cur), cur.NetRefresh)
-		if err != nil {
-			return err
-		}
-		iso, err := cloudinit.Build(in)
-		if err != nil {
-			return permanent("%s", err)
-		}
-		name, old := isoName(cur, cur.IsoGeneration), ""
-		if cur.IsoVolid != nil {
-			old = *cur.IsoVolid
-			name = path.Base(old[strings.Index(old, ":")+1:])
-		}
-		volid := loc.ISOStorage + ":iso/" + name
-		// An upload replaces a file of that name, so there is always one.
-		if err := pc.UploadISO(ctx, v.Node, loc.ISOStorage, name, iso); err != nil {
-			return &stepError{"write iso", err}
-		}
-		if err := l.renew(ctx); err != nil {
-			return err
-		}
-		if err := pc.SetConfig(ctx, v.Node, *cur.Vmid, map[string]string{isoDrive: volid + cdrom}); err != nil {
-			return &stepError{"attach iso", err}
-		}
-		n, err := o.Ent.Server.Update().Where(server.ID(cur.ID), server.IsoGeneration(cur.IsoGeneration), server.IsoLeaseUntil(l.until)).
-			SetIsoVolid(volid).SetIsoNetHash(cloudinit.NetHash(in)).Save(ctx)
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return transient("server %d changed while its iso was written", cur.ID)
-		}
-		if old == "" || source == "" || old == volid && source == v.Node {
-			return nil
-		}
-		if err := o.dropOldISO(ctx, pc, source, old, volid); err != nil {
-			o.Logger.Warn("move: delete old iso", "server_id", cur.ID, "node", source, "volid", old, "err", err)
-		}
+	return o.underISOLease(ctx, serverID, func(l *isoLeaseHeld) error { return o.writeISO(ctx, pc, l, serverID, source) })
+}
+
+// writeISO is placeISO for a caller that holds the lease.
+func (o *WorkerOptions) writeISO(ctx context.Context, pc pve.Client, l *isoLeaseHeld, serverID int64, source string) error {
+	cur, err := o.Ent.Server.Get(ctx, serverID)
+	if err != nil {
+		return err
+	}
+	if cur.Vmid == nil {
+		return missing("server %d has no vm", serverID)
+	}
+	loc, err := o.Catalog.GetLocation(ctx, cur.LocationID)
+	if err != nil {
+		return err
+	}
+	v, err := OwnedVM(ctx, pc, serverID, *cur.Vmid)
+	if errors.Is(err, ErrMissing) {
+		return transient("vm %d isn't listed", *cur.Vmid)
+	}
+	if err != nil {
+		return err
+	}
+	in, err := renderISO(ctx, o.Ent, cur, InstanceGeneration(cur), cur.NetRefresh)
+	if err != nil {
+		return err
+	}
+	iso, err := cloudinit.Build(in)
+	if err != nil {
+		return permanent("%s", err)
+	}
+	name, old := isoName(cur, cur.IsoGeneration), ""
+	if cur.IsoVolid != nil {
+		old = *cur.IsoVolid
+		name = path.Base(old[strings.Index(old, ":")+1:])
+	}
+	volid := loc.ISOStorage + ":iso/" + name
+	// An upload replaces a file of that name, so there is always one.
+	if err := pc.UploadISO(ctx, v.Node, loc.ISOStorage, name, iso); err != nil {
+		return &stepError{"write iso", err}
+	}
+	if err := l.renew(ctx); err != nil {
+		return err
+	}
+	if err := pc.SetConfig(ctx, v.Node, *cur.Vmid, map[string]string{isoDrive: volid + cdrom}); err != nil {
+		return &stepError{"attach iso", err}
+	}
+	n, err := o.Ent.Server.Update().Where(server.ID(cur.ID), server.IsoGeneration(cur.IsoGeneration), server.IsoLeaseUntil(l.until)).
+		SetIsoVolid(volid).SetIsoNetHash(cloudinit.NetHash(in)).Save(ctx)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return transient("server %d changed while its iso was written", cur.ID)
+	}
+	if old == "" || source == "" || old == volid && source == v.Node {
 		return nil
-	})
+	}
+	if err := o.dropOldISO(ctx, pc, source, old, volid); err != nil {
+		o.Logger.Warn("move: delete old iso", "server_id", cur.ID, "node", source, "volid", old, "err", err)
+	}
+	return nil
 }
 
 // dropOldISO deletes the ISO left on source, unless it is the one just written, on shared storage.

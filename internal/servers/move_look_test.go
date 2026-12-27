@@ -86,6 +86,21 @@ func TestMoveMigrateLockStartsOver(t *testing.T) {
 	r.vm("lock", "migrate")
 	require.Equal(t, 5*time.Second, r.step(t))
 	require.NotContains(t, r.row().Note, "unlock")
+
+	// The one it arrives with on another node.
+	r.addPVE3()
+	r.idleFor(time.Minute)
+	r.App.PVE.MoveVM(r.vmid, "pve2")
+	require.Equal(t, 5*time.Second, r.step(t))
+	require.NotContains(t, r.row().Note, "unlock")
+
+	// An admin moves it on from there.
+	r.vm("lock", "")
+	r.vm("ide2", "none,media=cdrom")
+	r.migrateByHand(t, "pve2", "pve3")
+	r.row().Update().SetMigrateIdleSince(time.Now().Add(-time.Minute)).ExecX(context.Background())
+	require.Equal(t, 2*time.Second, r.step(t))
+	require.Nil(t, r.row().MigrateIdleSince)
 }
 
 func TestMoveAsksEveryNodeForTheMigration(t *testing.T) {
@@ -97,6 +112,7 @@ func TestMoveAsksEveryNodeForTheMigration(t *testing.T) {
 			r.idleFor(time.Minute)
 			require.Equal(t, 5*time.Second, r.step(t))
 			require.Contains(t, r.row().Note, "pve2")
+			require.Nil(t, r.row().MigrateIdleSince)
 			require.NotContains(t, r.row().Note, "unlock")
 		}
 		// It runs, so there is no hurry.

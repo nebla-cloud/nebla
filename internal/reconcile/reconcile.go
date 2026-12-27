@@ -40,6 +40,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/action"
 	"github.com/nebla-cloud/nebla/internal/ent/location"
 	"github.com/nebla-cloud/nebla/internal/ent/server"
+	"github.com/nebla-cloud/nebla/internal/ent/servermove"
 	"github.com/nebla-cloud/nebla/internal/firewalls"
 	"github.com/nebla-cloud/nebla/internal/floatingips"
 	"github.com/nebla-cloud/nebla/internal/ipam"
@@ -61,6 +62,9 @@ const pveTimeout = 30 * time.Second
 // networkPoolTimeout bounds the pool pass, which reads every guest config on the cluster.
 const networkPoolTimeout = 5 * time.Minute
 
+// movesTimeout bounds the repair of moves, so that the rest of the pass gets its time too.
+const movesTimeout = time.Minute
+
 type Options struct {
 	SQL     *sql.DB
 	Ent     *ent.Client
@@ -68,6 +72,8 @@ type Options struct {
 	// Jobs starts drift repair applies; without it drift is not repaired.
 	Jobs   *jobs.Jobs
 	Logger *slog.Logger
+	// BootLocks supplies the advisory lock sessions for settling moves. Defaults to SQL for tests.
+	BootLocks *sql.DB
 	// VolumeRescue repairs orphaned volume actions; it runs at the end of every pass.
 	VolumeRescue func(ctx context.Context) error
 	// FloatingIPResume restarts floating and primary IP changes left without an action; it runs once per pass.
@@ -207,9 +213,13 @@ func (r *Reconciler) sync(ctx context.Context, log *slog.Logger, locationID int6
 	vms := view{vms: tagged(all), online: online}
 	r.restore(ctx, log, pc, reverts, vms)
 	restored = true
+	var errs []error
+	if err := r.repairMoves(ctx, pc, locationID); err != nil {
+		errs = append(errs, fmt.Errorf("repair moves: %w", err))
+	}
 	if err := tooManyMissing(rows, vms); err != nil {
 		log.Error("reconcile: refusing to mark servers missing", "err", err)
-		return err
+		return errors.Join(append(errs, err)...)
 	}
 	r.logOrphans(log, locationID, vms.vms, rows)
 	if err := servers.CleanupRescueSeeds(ctx, r.o.Ent, pc, locationID); err != nil {
@@ -222,7 +232,6 @@ func (r *Reconciler) sync(ctx context.Context, log *slog.Logger, locationID int6
 			}
 		}
 	}
-	var errs []error
 	for _, row := range rows {
 		if _, _, ok := desired(row, vms); !ok {
 			continue
@@ -268,6 +277,14 @@ func (r *Reconciler) sync(ctx context.Context, log *slog.Logger, locationID int6
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// repairMoves finishes what moves have left; it logs each failure itself.
+func (r *Reconciler) repairMoves(ctx context.Context, pc pve.Client, locationID int64) error {
+	ctx, cancel := context.WithTimeout(ctx, movesTimeout)
+	defer cancel()
+	return servers.RepairMoves(ctx, &servers.WorkerOptions{SQL: r.o.SQL, BootLocks: r.o.BootLocks, Ent: r.o.Ent, Catalog: r.o.Catalog,
+		Logger: r.o.Logger, Jobs: r.jobs.Load}, pc, locationID)
 }
 
 // recordFirewall stores the datacenter firewall switch on the location; nil when it could not be read.
@@ -683,7 +700,7 @@ func mapStatus(s string) (server.Status, bool) {
 	return "", false
 }
 
-// apply re-reads the row under its lock and writes the change unless an action ran since the list was read.
+// apply re-reads the row under its lock and writes the change unless an action or a move ran since the list was read.
 func (r *Reconciler) apply(ctx context.Context, log *slog.Logger, id int64, vms view, listedAt time.Time) error {
 	return db.WithTx(ctx, r.o.SQL, func(_ *sql.Tx, etx *ent.Client) error {
 		row, err := etx.Server.Query().Where(server.ID(id)).ForUpdate().Only(ctx)
@@ -697,6 +714,12 @@ func (r *Reconciler) apply(ctx context.Context, log *slog.Logger, id int64, vms 
 		busy, err := etx.Action.Query().Where(servers.ActionsOf(row.ProjectID, row.ID), action.CommandNEQ(firewalls.KindApply),
 			action.Or(action.StatusEQ(action.StatusRunning), action.FinishedGTE(listedAt))).Exist(ctx)
 		if err != nil || busy {
+			return err
+		}
+		// A move saves both when it ends, also when its action has ended before it.
+		moving, err := etx.ServerMove.Query().Where(servermove.ServerID(row.ID),
+			servermove.Or(servermove.FinishedAtIsNil(), servermove.FinishedAtGTE(listedAt))).Exist(ctx)
+		if err != nil || moving {
 			return err
 		}
 		st, node, ok := desired(row, vms)
@@ -717,6 +740,7 @@ type revert struct {
 
 // rescue fails orphaned actions on this location's servers from the DB alone; err is set only if they cannot be listed.
 // Volume and snapshot commands are skipped: volumes.RescueOrphaned and snapshots.RescueOrphaned settle them and their rows.
+// So is the action of an open move, which RepairMoves gives a new job: only that knows where the server is.
 func (r *Reconciler) rescue(ctx context.Context, log *slog.Logger, locationID int64) (reverts []revert, rowErrs []error, err error) {
 	if err = r.recoverBootJobs(ctx, locationID); err != nil {
 		return nil, nil, err
@@ -724,7 +748,8 @@ func (r *Reconciler) rescue(ctx context.Context, log *slog.Logger, locationID in
 	q, err := r.o.SQL.QueryContext(ctx, `
 		select a.id, s.id from actions a join servers s
 		on s.location_id = $1 and a.resources @> jsonb_build_array(jsonb_build_object('id', s.id, 'type', $2::text))
-		where a.command <> all($3) and `+jobs.Orphaned+` order by a.id`, locationID, servers.ResourceType, slices.Concat(volumes.Commands, snapshots.Commands))
+		where a.command <> all($3) and not exists (select 1 from server_moves m where m.action_id = a.id and m.finished_at is null)
+		and `+jobs.Orphaned+` order by a.id`, locationID, servers.ResourceType, slices.Concat(volumes.Commands, snapshots.Commands))
 	if err != nil {
 		return nil, nil, fmt.Errorf("find orphaned actions: %w", err)
 	}
@@ -919,7 +944,7 @@ func (r *Reconciler) recoverBootJobs(ctx context.Context, locationID int64) erro
 	// River's general abandoned-job timeout exceeds the longest worker timeout.
 	// For rescue the advisory lock proves liveness. Fence the old attempt in
 	// the same transaction that releases its job for another worker.
-	_, err := r.o.SQL.ExecContext(ctx, `
+	_, rescueErr := r.o.SQL.ExecContext(ctx, `
 		with candidates as materialized (
 			select s.id, j.id job_id, j.attempt from river_job j
 			join actions a on a.river_job_id = j.id and a.status = 'running'
@@ -937,5 +962,19 @@ func (r *Reconciler) recoverBootJobs(ctx context.Context, locationID int64) erro
 		)
 		update river_job j set state = 'available', scheduled_at = now(), max_attempts = greatest(max_attempts, attempt + 1)
 		from fenced where j.id = fenced.job_id`, locationID)
-	return err
+	// A move needs no fence: its worker holds the same lock, and a second attempt goes on from the saved steps.
+	_, moveErr := r.o.SQL.ExecContext(ctx, `
+		with candidates as materialized (
+			select j.id, s.id server_id from river_job j
+			join actions a on a.river_job_id = j.id
+			join servers s on s.id = (j.args->>'server_id')::bigint
+			where j.kind = $2 and j.state = 'running'
+			  and j.attempted_at < now() - interval '1 minute' and ($1::bigint = 0 or s.location_id = $1)
+			for update of j skip locked
+		), dead as materialized (
+			select id from candidates where pg_try_advisory_xact_lock(hashtext('rescue-server'), hashtext(server_id::text))
+		)
+		update river_job j set state = 'available', scheduled_at = now(), max_attempts = greatest(max_attempts, attempt + 1)
+		from dead where j.id = dead.id`, locationID, servers.KindMoveServer)
+	return errors.Join(rescueErr, moveErr)
 }
