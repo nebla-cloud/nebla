@@ -1068,6 +1068,20 @@ func (e *moveEnv) sync(t *testing.T) {
 	}()
 }
 
+// explain logs why s can't move now, with the numbers Nebla and Proxmox have.
+func (e *moveEnv) explain(t *testing.T, s *moveServer) {
+	t.Helper()
+	var check json.RawMessage
+	call(t, e.app, e.admin, http.MethodGet, fmt.Sprintf("/v1/admin/servers/%d/move", s.id), nil, http.StatusOK, &check)
+	t.Logf("move check: %s", check)
+	for _, n := range e.app.Ent.Node.Query().AllX(context.Background()) {
+		t.Logf("%s: %d of %d MB used, synced %s ago", n.Name, n.Mem>>20, n.Maxmem>>20, time.Since(n.UpdatedAt).Round(time.Second))
+	}
+	for _, n := range []moveNode{e.from, e.to} {
+		t.Logf("%s: %s", n.name, n.must(t, "free -m; pvesm status; pvesm list "+e.tg.diskStorage+"; lvs"))
+	}
+}
+
 // openMove waits until the run copies the disk of a running server, and returns its move's action.
 func (e *moveEnv) openMove(t *testing.T, source moveNode) (server, action int64) {
 	t.Helper()
@@ -1228,6 +1242,9 @@ func TestEmptyNode(t *testing.T) {
 	call(t, e.app, e.admin, http.MethodPost, e.nodePath(t, e.to)+"/empty", map[string]any{"firewall": "restart"}, http.StatusCreated, nil)
 	r = e.waitEmpty(t, e.to)
 	require.Equal(t, "done", r.Status)
+	if len(r.states()["skipped"]) > 0 {
+		e.explain(t, walled)
+	}
 	require.Len(t, r.states()["moved"], 4-len(before)-1)
 	require.Len(t, r.Items, 4-len(before)-1)
 	check(e.from, e.to)

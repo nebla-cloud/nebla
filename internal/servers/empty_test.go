@@ -627,3 +627,38 @@ func TestEmptyNodeStaysSwitchedOff(t *testing.T) {
 	_, err = r.App.Catalog.UpdateNode(ctx, r.Location, r.nodeID("pve1"), catalog.NodeUpdate{Enabled: &on})
 	require.NoError(t, err)
 }
+
+// Proxmox counts more memory than a node really uses for a while after a copy.
+func TestEmptyNodeShortOfMemory(t *testing.T) {
+	setup := func(t *testing.T) *emptyRig {
+		r := newEmptyRig(t)
+		r.start(t, servers.EmptyInput{})
+		r.node("pve2", func(u *ent.NodeUpdate) { u.SetMem(r.App.Ent.Node.GetX(context.Background(), r.nodeID("pve2")).Maxmem) })
+		require.Equal(t, 15*time.Second, r.stepRun(t))
+		require.Equal(t, []string{"web waiting"}, states(r.last(t)))
+		require.Equal(t, "No node has room", r.reason("web"))
+		return r
+	}
+	t.Run("for a moment", func(t *testing.T) {
+		r := setup(t)
+		r.node("pve2", func(u *ent.NodeUpdate) { u.SetMem(0) })
+		require.Equal(t, []string{"web moved"}, states(r.drive(t, nil)))
+	})
+	t.Run("after a wait for something else", func(t *testing.T) {
+		r := setup(t)
+		r.waited("web", 20*time.Minute)
+		r.item("web").Update().SetReason("A backup is running").ExecX(context.Background())
+		require.Equal(t, 15*time.Second, r.stepRun(t))
+		require.Equal(t, []string{"web waiting"}, states(r.last(t)))
+		r.waited("web", 6*time.Minute)
+		require.Equal(t, []string{"web skipped"}, states(r.drive(t, nil)))
+	})
+	t.Run("for longer", func(t *testing.T) {
+		r := setup(t)
+		r.waited("web", 4*time.Minute)
+		require.Equal(t, 15*time.Second, r.stepRun(t))
+		r.waited("web", 6*time.Minute)
+		require.Equal(t, []string{"web skipped"}, states(r.drive(t, nil)))
+		require.Equal(t, "No node has room", r.reason("web"))
+	})
+}

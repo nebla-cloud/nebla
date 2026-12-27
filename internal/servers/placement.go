@@ -89,6 +89,9 @@ var errGroupFull = apierr.New(http.StatusUnprocessableEntity, "placement_group_f
 
 const rejectGroup = "placement group"
 
+// rejectMemory is the reason a node with too little free memory is turned down for.
+const rejectMemory = "not enough memory"
+
 // template is the VMID to clone on node, or 0 when there is none or nothing to clone; a node's own template beats a shared one.
 func (r PlaceRequest) template(node string) int {
 	if r.NoClone {
@@ -119,7 +122,7 @@ func (r PlaceRequest) reject(n NodeLoad) string {
 	case !r.NoClone && r.template(n.Name) == 0:
 		return "no template"
 	case n.free() < need:
-		return "not enough memory"
+		return rejectMemory
 	case !r.AnyNode && n.MemoryLimit > 0 && n.Promised+need > n.MaxMem*int64(n.MemoryLimit)/100:
 		return "memory limit"
 	case n.DiskFree != nil && *n.DiskFree < int64(r.DiskGB)<<30:

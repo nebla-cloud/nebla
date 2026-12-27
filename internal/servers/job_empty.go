@@ -44,6 +44,8 @@ const (
 	emptyWaitPoll = 15 * time.Second
 	// emptyPatience is how long a run waits for a busy server, and for a node or Proxmox that doesn't answer.
 	emptyPatience = time.Hour
+	// emptyMemoryPatience is how long a server waits for free memory: Proxmox counts too much for a while after a copy.
+	emptyMemoryPatience = 5 * time.Minute
 	// emptyMaxFailed moves that fail one after the other probably have the same cause.
 	emptyMaxFailed = 3
 	// emptyTimeout bounds one attempt, which may try every waiting server.
@@ -398,6 +400,15 @@ func (e *emptyStep) try(ctx context.Context, it *ent.NodeEmptyItem) (started boo
 		return false, errEmptyStuck
 	case ae.Msg == moveFirewallChoice:
 		return false, e.save(ctx, it, nodeemptyitem.StateSkipped, emptyFirewall)
+	case errors.As(err, &moveShort{}):
+		if it.Reason != ae.Msg {
+			// It waited for something else until now.
+			it.WaitingSince = nil
+		}
+		if it.WaitingSince != nil && time.Since(*it.WaitingSince) >= emptyMemoryPatience {
+			break
+		}
+		return false, e.busy(ctx, it, ae.Msg)
 	}
 	return false, e.save(ctx, it, nodeemptyitem.StateSkipped, ae.Msg)
 }

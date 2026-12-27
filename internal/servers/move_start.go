@@ -83,6 +83,11 @@ func moveRefusal(why string, passes bool) error {
 	return apierr.New(http.StatusConflict, "move_blocked", why)
 }
 
+// moveShort is the refusal of a move that a node had too little free memory for. That changes with what runs there.
+type moveShort struct{ error }
+
+func (e moveShort) Unwrap() error { return e.error }
+
 // Move starts moving a server to another node of its location. For admins only: the errors name nodes.
 func (s *Service) Move(ctx context.Context, serverID int64, in MoveInput) (actions.Action, error) {
 	var act actions.Action
@@ -187,7 +192,11 @@ func samePtr[T comparable](a, b *T) bool { return a == b || a != nil && b != nil
 // pickTarget is the node the admin named, or Nebla's choice.
 func pickTarget(check MoveCheck, source string, in MoveInput) (MoveTarget, error) {
 	if len(check.Targets) == 0 || in.Node == "" && check.Node == "" {
-		return MoveTarget{}, moveRefusal(check.Reason, check.Passes)
+		err := moveRefusal(check.Reason, check.Passes)
+		if slices.ContainsFunc(check.Targets, func(t MoveTarget) bool { return t.Reason == rejectMemory }) {
+			err = moveShort{err}
+		}
+		return MoveTarget{}, err
 	}
 	want := cmp.Or(in.Node, check.Node)
 	no := func(code, why string) (MoveTarget, error) {

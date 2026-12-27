@@ -718,7 +718,7 @@ func noTarget(targets []MoveTarget) string {
 			override = append(override, t.Name)
 		}
 		switch t.Reason {
-		case "not enough memory", "not enough disk":
+		case rejectMemory, "not enough disk":
 			full++
 		case rejectGroup:
 			group++
