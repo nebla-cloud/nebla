@@ -443,6 +443,26 @@ describe('ServerDetailShell', () => {
     expect(header.classList.contains('max-sm:items-stretch')).toBe(true)
   })
 
+  // A panel admin starts a move, so the page didn't start it itself.
+  it('follows a move that is already running, without naming a node', async () => {
+    const s = makeServer()
+    serve(s)
+    const moving = action({ command: 'move_server', progress: 50 })
+    runningActions = [moving]
+    let polled = 0
+    server.use(
+      http.get('*/v1/actions/7', () =>
+        json(200, polled++ ? { ...moving, status: 'success', progress: 100 } : moving),
+      ),
+    )
+    const { wrapper } = await mountDetail()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Moving to another host'))
+    expect(byText('Reboot')!.disabled).toBe(true)
+    await vi.waitFor(() => expect(toastText()).toContain(`${s.name} moved to another host`), {
+      timeout: 5000,
+    })
+  })
+
   it('action progress sits in a panel', async () => {
     serve(makeServer())
     server.use(

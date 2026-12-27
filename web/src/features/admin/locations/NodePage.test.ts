@@ -1,0 +1,434 @@
+// Copyright (C) 2026 The Nebla contributors
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { http } from 'msw'
+import type { AdminLocation } from '@/api/types'
+import { button, settle } from '@/features/volumes/testkit'
+import { mountApp, testRouter } from '@/test/mount'
+import { json, server } from '@/test/server'
+import LocationDetailPage from './LocationDetailPage.vue'
+import NodePage from './NodePage.vue'
+import type { MoveCheck, MoveTarget, NodeServer } from './moveQueries'
+
+let unmount: () => void
+let moveOk: boolean
+let servers: NodeServer[]
+let checks: MoveCheck[]
+let checked: number
+let sent: unknown[]
+let answers: (() => Response)[]
+let listed: number
+
+const target = (o: Partial<MoveTarget> = {}): MoveTarget => ({
+  name: 'pve2',
+  ok: true,
+  needs_override: false,
+  how: 'live',
+  reason: '',
+  pause: 'short',
+  notes: [],
+  ...o,
+})
+const check = (o: Partial<MoveCheck> = {}): MoveCheck => ({
+  how: 'live',
+  reason: '',
+  firewall: false,
+  pause: 'short',
+  node: 'pve2',
+  targets: [target()],
+  notes: [],
+  ...o,
+})
+const row = (o: Partial<NodeServer> = {}): NodeServer => ({
+  id: 3,
+  name: 'web-3',
+  project: { id: 7, name: 'Shop' },
+  status: 'running',
+  memory_mb: 2048,
+  disk_gb: 20,
+  placement_group: null,
+  move: null,
+  ...o,
+})
+const move = (
+  o: Partial<NonNullable<NodeServer['move']>> = {},
+): NonNullable<NodeServer['move']> => ({
+  id: 1,
+  action_id: 9,
+  status: 'running',
+  from: 'pve1',
+  to: 'pve2',
+  started: '2026-12-27T08:00:00Z',
+  finished: null,
+  note: '',
+  ...o,
+})
+
+const location = () =>
+  ({
+    id: 1,
+    name: 'home',
+    move_ok: moveOk,
+    password_reset_ok: true,
+    volume_storage_ok: true,
+    volume_storage: '',
+    disk_storage: 'local-lvm',
+    backup_storage: '',
+    backups_on_other_storage: 0,
+    backup_window: { start: '01:00', end: '05:00' },
+    sdn_zone: null,
+    vnet_prefix: 'nb',
+    private_networks: { state: 'not_set_up', zone: null, unusable: [], degraded: [] },
+    placement_strategy: 'spread',
+    pve: { url: 'https://pve:8006' },
+    nodes: [1, 2].map((n) => ({
+      id: n,
+      name: `pve${n}`,
+      enabled: true,
+      status: 'online',
+      max_cpu: 8,
+      mem: 1024 ** 3,
+      max_mem: 8 * 1024 ** 3,
+      disk_storage_override: '',
+      memory_limit_percent: 100,
+    })),
+  }) as unknown as AdminLocation
+
+const accepted = () => json(201, { action: { id: 9, command: 'move_server', status: 'running' } })
+const refused = (status: number, code: string, message: string) => () =>
+  json(status, { error: { code, message } })
+
+beforeEach(() => {
+  moveOk = true
+  servers = [row()]
+  checks = [check()]
+  checked = 0
+  sent = []
+  answers = []
+  listed = 0
+  server.use(
+    http.get('*/v1/admin/locations', () => json(200, { locations: [location()] })),
+    http.get('*/v1/admin/location_enrollments', () => json(200, { enrollments: [] })),
+    http.get('*/v1/admin/locations/1/nodes/1/servers', () => {
+      listed++
+      return json(200, {
+        servers,
+        meta: { pagination: { page: 1, per_page: 25, total_entries: servers.length } },
+      })
+    }),
+    http.get('*/v1/admin/servers/3/move', () => {
+      const next = checks[Math.min(checked++, checks.length - 1)]!
+      return json(200, next)
+    }),
+    http.post('*/v1/admin/servers/3/move', async ({ request }) => {
+      sent.push(await request.json())
+      return (answers.shift() ?? accepted)()
+    }),
+  )
+})
+
+afterEach(() => {
+  unmount()
+  document.body.innerHTML = ''
+})
+
+async function open(path = '/admin/locations/1/nodes/1', page = NodePage) {
+  const router = testRouter([
+    { path: '/admin/locations/:locationId', name: 'admin-location', component: LocationDetailPage },
+    { path: '/admin/locations/:locationId/nodes/:nodeId', name: 'admin-node', component: NodePage },
+    { path: '/admin/locations', name: 'admin-locations', component: NodePage },
+  ])
+  await router.push(path)
+  const m = mountApp(page, { router })
+  unmount = () => m.wrapper.unmount()
+  await settle()
+}
+
+const text = () => document.body.textContent!
+const dialog = () => document.body.querySelector('[role="dialog"]') as HTMLElement
+const inDialog = () => dialog().textContent!
+const moveButton = () =>
+  document.body.querySelector<HTMLButtonElement>('button[aria-label="Move web-3"]')!
+const radio = (name: string, value: string) =>
+  dialog().querySelector<HTMLInputElement>(`input[type="radio"][name="${name}"][value="${value}"]`)!
+const box = () => dialog().querySelector<HTMLInputElement>('input[type="checkbox"]')!
+const submit = () => dialog().querySelector<HTMLButtonElement>('button[data-testid="move-submit"]')
+const click = async (el: HTMLElement) => {
+  el.click()
+  await settle()
+}
+const openDialog = async () => {
+  await open()
+  await click(moveButton())
+}
+
+describe('NodePage', () => {
+  it('lists the servers on the node with their project, status and memory', async () => {
+    await open()
+    expect(document.body.querySelector('h1')!.textContent).toContain('pve1')
+    expect(text()).toContain('web-3')
+    expect(text()).toContain('Shop')
+    expect(text()).toContain('Running')
+    expect(text()).toContain('2 GB')
+    expect(moveButton().disabled).toBe(false)
+  })
+
+  it('says when the node has no servers, or does not exist', async () => {
+    servers = []
+    await open()
+    expect(text()).toContain('No servers on this node.')
+    unmount()
+    document.body.innerHTML = ''
+    await open('/admin/locations/1/nodes/9')
+    expect(text()).toContain("This node doesn't exist.")
+  })
+
+  it('shows the command and disables Move without the permission', async () => {
+    moveOk = false
+    await open()
+    expect(text()).toContain('Moving servers needs one more permission')
+    expect(text()).toContain('pveum role modify Nebla --privs VM.Migrate --append 1')
+    expect(moveButton().disabled).toBe(true)
+  })
+
+  it('shows a running move on its row, disables Move and updates by itself', async () => {
+    servers = [row({ move: move() })]
+    await open()
+    expect(text()).toContain('Moving to pve2')
+    expect(moveButton().disabled).toBe(true)
+    const before = listed
+    servers = [
+      row({ move: move({ status: 'error', note: 'The move ended in Proxmox with: copy failed' }) }),
+    ]
+    await vi.waitFor(() => expect(text()).toContain('copy failed'), { timeout: 5000 })
+    expect(listed).toBeGreaterThan(before)
+    expect(text()).toContain('The last move failed')
+    expect(text()).not.toContain('Moving to pve2')
+    expect(moveButton().disabled).toBe(false)
+  })
+
+  it('is linked from the location page by the node name', async () => {
+    await open('/admin/locations/1', LocationDetailPage)
+    const link = [...document.body.querySelectorAll('a')].find((a) => a.textContent === 'pve1')!
+    expect(link.getAttribute('href')).toBe('/admin/locations/1/nodes/1')
+  })
+})
+
+describe('MoveServerModal', () => {
+  it('moves a running server without a firewall, with Nebla choosing', async () => {
+    checks = [check({ targets: [target(), target({ name: 'pve3' })] })]
+    await openDialog()
+    expect(inDialog()).toContain('Move web-3')
+    expect(inDialog()).toContain('Now on pve1')
+    expect(radio('target', '').checked).toBe(true)
+    expect(inDialog()).toContain('Choose for me: pve2')
+    expect(radio('target', 'pve3').closest('label')!.classList).toContain('nb-choice')
+    expect(radio('target', 'pve2')).toBeNull()
+    expect(inDialog()).toContain('It moves while it runs, with a short pause.')
+    expect(submit()!.textContent!.trim()).toBe('Move server')
+    await click(submit()!)
+    expect(sent).toEqual([{}])
+    await vi.waitFor(() => expect(dialog()).toBeNull())
+    expect(text()).toContain('Moving web-3')
+  })
+
+  it('names the node the admin picks', async () => {
+    checks = [check({ targets: [target(), target({ name: 'pve3', pause: 'seconds' })] })]
+    await openDialog()
+    await click(radio('target', 'pve3'))
+    expect(inDialog()).toContain('with a pause of a few seconds.')
+    await click(submit()!)
+    expect(sent).toEqual([{ node: 'pve3' }])
+  })
+
+  it('says an off server has no downtime', async () => {
+    checks = [check({ how: 'off', pause: '', targets: [target({ how: 'off', pause: '' })] })]
+    await openDialog()
+    expect(inDialog()).toContain('It is off, so there is no downtime.')
+    await click(submit()!)
+    expect(sent).toEqual([{}])
+  })
+
+  it('has a server with a firewall restarted unless the admin picks otherwise', async () => {
+    checks = [check({ firewall: true })]
+    await openDialog()
+    expect(inDialog()).toContain('This server has a firewall.')
+    expect(radio('running', 'restart').checked).toBe(true)
+    expect(inDialog()).toContain('Ports the firewall blocks can be reached for up to 10 seconds')
+    expect(submit()!.textContent!.trim()).toBe('Shut down and move')
+    await click(radio('running', 'live'))
+    expect(submit()!.textContent!.trim()).toBe('Move server')
+    await click(submit()!)
+    expect(sent).toEqual([{ running: 'live' }])
+  })
+
+  it('sends the restart of a server with a firewall', async () => {
+    checks = [check({ firewall: true })]
+    await openDialog()
+    await click(submit()!)
+    expect(sent).toEqual([{ running: 'restart' }])
+  })
+
+  it('wants a tick before a restart, and takes it back when the target changes', async () => {
+    const restart = (name: string) =>
+      target({ name, how: 'restart', reason: 'different CPU model', pause: '' })
+    checks = [
+      check({
+        how: 'restart',
+        reason: 'different CPU model',
+        pause: '',
+        firewall: true,
+        targets: [restart('pve2'), restart('pve3'), target({ name: 'pve4' })],
+      }),
+    ]
+    await openDialog()
+    expect(inDialog()).toContain("It can't move while it runs. Different CPU model.")
+    expect(inDialog()).toContain('Shut it down, move it and start it again')
+    expect(box().checked).toBe(false)
+    expect(submit()!.disabled).toBe(true)
+    await click(box())
+    expect(submit()!.disabled).toBe(false)
+    expect(submit()!.textContent!.trim()).toBe('Shut down and move')
+    await click(radio('target', 'pve3'))
+    expect(box().checked).toBe(false)
+    expect(submit()!.disabled).toBe(true)
+    // Another node takes it while it runs, so only the firewall choice is left.
+    await click(radio('target', 'pve4'))
+    expect(box()).toBeNull()
+    expect(radio('running', 'restart').checked).toBe(true)
+    await click(radio('target', ''))
+    await click(box())
+    await click(submit()!)
+    expect(sent).toEqual([{ running: 'restart' }])
+  })
+
+  it('lists what each node lacks, and what stays behind', async () => {
+    checks = [
+      check({
+        notes: ['Its backup stays on pve1.'],
+        targets: [
+          target({ notes: ['Its backup stays on pve1.'] }),
+          target({ name: 'pve4', ok: false, how: 'blocked', reason: 'not enough disk' }),
+          target({ name: 'pve5', notes: ['Its image has no template on pve5.'] }),
+        ],
+      }),
+    ]
+    await openDialog()
+    expect(radio('target', 'pve4').disabled).toBe(true)
+    expect(inDialog()).toContain('Not enough disk')
+    expect(inDialog()).toContain('Its backup stays on pve1.')
+    await click(radio('target', 'pve5'))
+    expect(inDialog()).toContain('Its image has no template on pve5.')
+    expect(inDialog()).not.toContain('Its backup stays on pve1.')
+  })
+
+  it('shows why a server cannot move, with no Move button', async () => {
+    checks = [
+      check({
+        how: 'blocked',
+        reason: 'It has a volume on this node’s own storage: data',
+        node: '',
+        pause: '',
+        targets: [],
+      }),
+    ]
+    await openDialog()
+    expect(inDialog()).toContain('It has a volume on this node’s own storage: data')
+    expect(submit()).toBeNull()
+  })
+
+  it('has the admin choose a node that needs an override, with the warning first', async () => {
+    const reason =
+      'Every other node is switched off for new servers. An admin can still choose pve2'
+    checks = [
+      check({
+        how: 'blocked',
+        reason,
+        node: '',
+        pause: '',
+        targets: [
+          target({ ok: false, needs_override: true, reason: 'switched off for new servers' }),
+        ],
+      }),
+    ]
+    await openDialog()
+    expect(inDialog()).toContain(reason)
+    expect(inDialog()).not.toContain('Choose for me')
+    expect(submit()!.disabled).toBe(true)
+    await click(radio('target', 'pve2'))
+    expect(inDialog()).toContain('pve2 is switched off for new servers')
+    expect(inDialog()).toContain('Moving there overrides that.')
+    expect(inDialog().indexOf('overrides that')).toBeLessThan(inDialog().indexOf('Move to'))
+    await click(submit()!)
+    expect(sent).toEqual([{ node: 'pve2', override: true }])
+  })
+
+  it('reloads the check and says what changed', async () => {
+    checks = [check(), check({ firewall: true })]
+    answers = [refused(409, 'move_choice_needed', 'Choose live or restart.')]
+    await openDialog()
+    await click(submit()!)
+    expect(checked).toBe(2)
+    expect(inDialog()).toContain('It now has a firewall.')
+    expect(radio('running', 'restart').checked).toBe(true)
+  })
+
+  it('says when a move now needs a restart', async () => {
+    const restart = target({ how: 'restart', reason: 'different CPU model', pause: '' })
+    checks = [check(), check({ how: 'restart', pause: '', targets: [restart] })]
+    answers = [refused(409, 'move_choice_needed', 'The server has to restart to move to pve2')]
+    await openDialog()
+    await click(submit()!)
+    expect(inDialog()).toContain('It now has to restart to move.')
+    expect(box().checked).toBe(false)
+  })
+
+  it.each([
+    [409, 'move_blocked', 'It is in rescue mode'],
+    [409, 'locked', 'Another action is running'],
+  ])('shows the message of %i %s and reloads', async (status, code, message) => {
+    answers = [refused(status, code, message)]
+    await openDialog()
+    await click(submit()!)
+    expect(inDialog()).toContain(message)
+    expect(checked).toBe(2)
+  })
+
+  it('offers a retry when Proxmox cannot be reached', async () => {
+    answers = [refused(503, 'pve_unreachable', 'Proxmox couldn’t be read')]
+    await openDialog()
+    await click(submit()!)
+    expect(inDialog()).toContain("Proxmox didn't respond")
+    await click(button('Try again'))
+    expect(checked).toBe(2)
+    expect(inDialog()).not.toContain("Proxmox didn't respond")
+  })
+
+  it('offers a retry when the check itself fails', async () => {
+    server.use(
+      http.get(
+        '*/v1/admin/servers/3/move',
+        refused(503, 'pve_unreachable', 'Proxmox couldn’t be read'),
+        { once: true },
+      ),
+    )
+    await openDialog()
+    expect(inDialog()).toContain("Proxmox didn't respond")
+    expect(submit()).toBeNull()
+    await click(button('Try again'))
+    expect(inDialog()).toContain('Choose for me: pve2')
+  })
+})

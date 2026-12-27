@@ -32,6 +32,7 @@ import TerminalBlock from '@/components/TerminalBlock.vue'
 import { useCopy } from '@/lib/useCopy'
 import { useAdminLocations } from '@/lib/adminQueries'
 import LocationForm from './LocationForm.vue'
+import MoveGrantAlert from './MoveGrantAlert.vue'
 import NodeMemoryLimit from './NodeMemoryLimit.vue'
 import PlacementCard from './PlacementCard.vue'
 import PrivateNetworksCard from './PrivateNetworksCard.vue'
@@ -83,8 +84,6 @@ const backupStorages = computed(() => [
   ),
 ])
 const grantCopy = useCopy()
-const moveGrant = 'pveum role modify Nebla --privs VM.Migrate --append 1'
-const moveCopy = useCopy()
 const cleanup = ref<string[]>(readCleanup())
 const editing = ref(false)
 const confirmOpen = ref(false)
@@ -237,27 +236,7 @@ const gb = (bytes: number) => `${Math.round(bytes / 1024 ** 3)} GB`
         </template>
       </UAlert>
 
-      <UAlert
-        v-if="!location.move_ok && location.nodes.length >= 2"
-        data-testid="move-grant"
-        color="warning"
-        variant="subtle"
-        title="Moving servers needs one more permission"
-      >
-        <template #description>
-          <p>Re-run the setup command, or run:</p>
-          <TerminalBlock as="pre" class="mt-2">{{ moveGrant }}</TerminalBlock>
-          <UButton
-            class="mt-2"
-            color="neutral"
-            variant="outline"
-            size="xs"
-            @click="moveCopy.copy(moveGrant)"
-          >
-            {{ moveCopy.copied.value ? 'Copied' : 'Copy' }}
-          </UButton>
-        </template>
-      </UAlert>
+      <MoveGrantAlert v-if="!location.move_ok && location.nodes.length >= 2" />
 
       <section data-testid="password-reset" class="flex flex-col gap-2">
         <h2 class="nb-h2 text-highlighted">Root password reset</h2>
@@ -368,7 +347,11 @@ const gb = (bytes: number) => `${Math.round(bytes / 1024 ** 3)} GB`
           <li v-for="n in location.nodes" :key="n.id" class="flex flex-col gap-3 p-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-col">
-                <span class="font-bold text-highlighted">{{ n.name }}</span>
+                <RouterLink
+                  :to="{ name: 'admin-node', params: { locationId: location.id, nodeId: n.id } }"
+                  class="inline-flex min-h-8 items-center self-start font-bold text-highlighted underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--nb-focus)"
+                  >{{ n.name }}</RouterLink
+                >
                 <span class="text-sm text-muted">
                   {{ n.status }}, {{ n.max_cpu }} cores, {{ gb(n.mem) }} of
                   {{ gb(n.max_mem) }} memory used

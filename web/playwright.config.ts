@@ -65,11 +65,13 @@ export default defineConfig({
       testMatch: /placement-groups\.spec\.ts/,
       dependencies: ['networks'],
     },
+    // Moves a server of its own to the other node, then deletes it.
+    { name: 'moves', testMatch: /moves\.spec\.ts/, dependencies: ['placement-groups'] },
     // Reserves a primary IP and moves it between two servers it creates itself.
     {
       name: 'primary-ips',
       testMatch: /primary-ips\.spec\.ts/,
-      dependencies: ['placement-groups'],
+      dependencies: ['moves'],
     },
     // Needs the Home lab project that first-run creates; runs last so it can't disturb server specs.
     { name: 'people', testMatch: /people\.spec\.ts/, dependencies: ['primary-ips'] },

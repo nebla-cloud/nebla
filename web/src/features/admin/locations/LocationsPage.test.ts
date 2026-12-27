@@ -138,6 +138,11 @@ describe('admin locations', () => {
         name: 'admin-location',
         component: LocationDetailPage,
       },
+      {
+        path: '/admin/locations/:locationId/nodes/:nodeId',
+        name: 'admin-node',
+        component: LocationsPage,
+      },
     ])
     await router.push('/admin/locations/1')
     const { wrapper } = mountApp(LocationDetailPage, { router })
@@ -162,6 +167,11 @@ describe('admin locations', () => {
         path: '/admin/locations/:locationId',
         name: 'admin-location',
         component: LocationDetailPage,
+      },
+      {
+        path: '/admin/locations/:locationId/nodes/:nodeId',
+        name: 'admin-node',
+        component: LocationsPage,
       },
     ])
 
@@ -322,6 +332,11 @@ describe('admin locations', () => {
         path: '/admin/locations/:locationId',
         name: 'admin-location',
         component: LocationDetailPage,
+      },
+      {
+        path: '/admin/locations/:locationId/nodes/:nodeId',
+        name: 'admin-node',
+        component: LocationsPage,
       },
     ])
     await router.push('/admin/locations/1')
@@ -509,6 +524,11 @@ describe('admin locations', () => {
         path: '/admin/locations/:locationId',
         name: 'admin-location',
         component: LocationDetailPage,
+      },
+      {
+        path: '/admin/locations/:locationId/nodes/:nodeId',
+        name: 'admin-node',
+        component: LocationsPage,
       },
     ])
     await router.push('/admin/locations/1')

@@ -27,6 +27,23 @@ async function checkAccessibility(page: Page) {
   expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true)
 }
 
+// The page of the node a server is on.
+async function nodeOf(admin: Page, serverId: number) {
+  const { locations } = (await (await admin.request.get('/v1/admin/locations')).json()) as {
+    locations: { id: number; nodes: { id: number; name: string }[] }[]
+  }
+  for (const location of locations) {
+    for (const node of location.nodes) {
+      const path = `/admin/locations/${location.id}/nodes/${node.id}`
+      const list = (await (await admin.request.get(`/v1${path}/servers`)).json()) as {
+        servers: { id: number }[]
+      }
+      if (list.servers.some((s) => s.id === serverId)) return { path, name: node.name }
+    }
+  }
+  throw new Error('the server is on no node')
+}
+
 test('sign-in and password reset pages are accessible on desktop and mobile', async ({
   browser,
 }) => {
@@ -72,6 +89,7 @@ test('core pages have no serious or critical accessibility violations', async ({
   let serverName: string
   let detail: string
   let groupId: number
+  let node: { path: string; name: string }
   try {
     await seed.goto('/projects')
     await seed.getByRole('link', { name: /^Home lab/ }).click()
@@ -102,6 +120,7 @@ test('core pages have no serious or critical accessibility violations', async ({
     })
     expect(group.status()).toBe(201)
     groupId = ((await group.json()) as { placement_group: { id: number } }).placement_group.id
+    node = await nodeOf(seed, Number(server))
     const { check_alerts } = JSON.parse(process.env.NEBLA_E2E_HARNESS!) as { check_alerts: string }
     const check = { server_id: Number(server), cpu: 0.97, minutes: 7 }
     expect((await seed.request.post(check_alerts, { data: check })).status()).toBe(204)
@@ -135,6 +154,7 @@ test('core pages have no serious or critical accessibility violations', async ({
       ready: 'Servers in this group never share a host.',
     },
     { path: '/admin/webhooks', heading: 'Webhooks', ready: 'Local tool' },
+    { path: node.path, heading: node.name, ready: serverName },
     { path: '/admin/settings/general', heading: 'Settings', ready: 'Keep entries for' },
     { path: '/admin/settings/email', heading: 'Settings', ready: 'Host' },
     { path: '/admin/settings/sign-in', heading: 'Settings', ready: 'Allowed email domains' },
@@ -162,6 +182,38 @@ test('core pages have no serious or critical accessibility violations', async ({
             await checkAccessibility(page)
           })
         }
+      }
+    } finally {
+      await context.close()
+    }
+  }
+})
+
+test('move dialog is accessible on desktop and mobile', async ({ browser }) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    const context = await browser.newContext({ colorScheme, storageState: adminState() })
+    try {
+      const page = await context.newPage()
+      await page.goto('/admin/locations')
+      await page.getByRole('main').getByRole('link', { name: /^home/ }).first().click()
+      await page.getByRole('link', { name: 'pve1', exact: true }).click()
+      await expect(page.getByRole('heading', { level: 1, name: 'pve1' })).toBeVisible()
+      let move = page.getByRole('button', { name: /^Move / }).first()
+      const empty = page.getByText('No servers on this node.')
+      await expect(move.or(empty)).toBeVisible()
+      if (await empty.isVisible()) {
+        await page.goBack()
+        await page.getByRole('link', { name: 'pve2', exact: true }).click()
+        move = page.getByRole('button', { name: /^Move / }).first()
+      }
+      await move.click()
+      const dialog = page.getByRole('dialog')
+      await expect(dialog.getByText('Move to', { exact: true })).toBeVisible()
+      // Contrast is wrong while the dialog still fades in.
+      await dialog.evaluate((d) => Promise.all(d.getAnimations().map((a) => a.finished)))
+      for (const width of [1440, 360]) {
+        await page.setViewportSize({ width, height: 844 })
+        await checkAccessibility(page)
       }
     } finally {
       await context.close()

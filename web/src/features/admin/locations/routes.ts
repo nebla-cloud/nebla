@@ -34,4 +34,9 @@ export default [
     name: 'admin-location',
     component: () => import('./LocationDetailPage.vue'),
   },
+  {
+    path: 'locations/:locationId/nodes/:nodeId',
+    name: 'admin-node',
+    component: () => import('./NodePage.vue'),
+  },
 ] satisfies RouteRecordRaw[]

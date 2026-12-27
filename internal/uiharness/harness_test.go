@@ -80,6 +80,9 @@ type harnessOut struct {
 	// HoldBackups keeps new backup tasks running until ReleaseBackups: POST each.
 	HoldBackups    string `json:"hold_backups"`
 	ReleaseBackups string `json:"release_backups"`
+	// HoldMoves keeps new migration tasks running until ReleaseMoves: POST each.
+	HoldMoves    string `json:"hold_moves"`
+	ReleaseMoves string `json:"release_moves"`
 	// CheckAlerts sets a server's CPU, then checks alerts once a minute for some minutes ahead: POST {server_id, cpu, minutes}.
 	CheckAlerts string `json:"check_alerts"`
 	// SSO is a fake identity provider; SSOUser sets who it signs in next: POST {sub, email, name, email_verified}.
@@ -176,6 +179,12 @@ func TestUIHarness(t *testing.T) {
 		case r.URL.Path == "/_harness/release-backups" && r.Method == http.MethodPost:
 			app.PVE.ReleaseTasks("vzdump")
 			w.WriteHeader(http.StatusNoContent)
+		case r.URL.Path == "/_harness/hold-moves" && r.Method == http.MethodPost:
+			app.PVE.HoldTasks("qmigrate")
+			w.WriteHeader(http.StatusNoContent)
+		case r.URL.Path == "/_harness/release-moves" && r.Method == http.MethodPost:
+			app.PVE.ReleaseTasks("qmigrate")
+			w.WriteHeader(http.StatusNoContent)
 		case r.URL.Path == "/debian/SHA512SUMS":
 			if n := failNext.Load(); n > 0 && failNext.CompareAndSwap(n, n-1) {
 				http.NotFound(w, r)
@@ -250,6 +259,7 @@ func TestUIHarness(t *testing.T) {
 	b, err := json.Marshal(harnessOut{URL: app.URL, FailChecksum: up.URL + "/_harness/fail-checksum", AddToken: up.URL + "/_harness/pve-token",
 		FailNext: up.URL + "/_harness/pve-fail-next", EnableBackups: up.URL + "/_harness/enable-backups",
 		HoldBackups: up.URL + "/_harness/hold-backups", ReleaseBackups: up.URL + "/_harness/release-backups",
+		HoldMoves: up.URL + "/_harness/hold-moves", ReleaseMoves: up.URL + "/_harness/release-moves",
 		CheckAlerts: up.URL + "/_harness/check-alerts",
 		SSO:         ssoOut{Issuer: idp.URL, ClientID: idp.ClientID, Secret: idp.Secret}, SSOUser: up.URL + "/_harness/sso-user",
 		PVE: pveOut{URL: conn.BaseURL, TokenID: conn.TokenID, TokenSecret: conn.Secret, CAFingerprint: conn.CAFingerprint}})

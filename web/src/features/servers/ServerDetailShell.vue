@@ -79,6 +79,18 @@ const restoring = computed(
 )
 provide(serverBusyKey, running)
 
+// A panel admin starts a move, so this page follows one it finds running.
+watch(
+  () =>
+    runningActions.data.value?.pages
+      .flatMap((p) => p.actions)
+      .find((a) => a.command === 'move_server' && a.status === 'running')?.id,
+  (id) => {
+    if (id !== undefined && !running.value) actionId.value = id
+  },
+  { immediate: true },
+)
+
 useCrumbs(() => [
   { label: 'Servers', to: { name: 'servers', params: { projectId: projectId.value } } },
   ...(server.value ? [{ label: server.value.name }] : []),
