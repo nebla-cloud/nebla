@@ -349,7 +349,7 @@ const gb = (bytes: number) => `${Math.round(bytes / 1024 ** 3)} GB`
               <div class="flex flex-col">
                 <RouterLink
                   :to="{ name: 'admin-node', params: { locationId: location.id, nodeId: n.id } }"
-                  class="inline-flex min-h-8 items-center self-start font-bold text-highlighted underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--nb-focus)"
+                  class="inline-flex min-h-8 pointer-coarse:min-h-11 items-center self-start font-bold text-highlighted underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--nb-focus)"
                   >{{ n.name }}</RouterLink
                 >
                 <span class="text-sm text-muted">

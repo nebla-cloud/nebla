@@ -14,12 +14,14 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, reactive } from 'vue'
 import { http } from 'msw'
 import type { AdminLocation } from '@/api/types'
 import { button, settle } from '@/features/volumes/testkit'
 import { mountApp, testRouter } from '@/test/mount'
 import { json, server } from '@/test/server'
 import LocationDetailPage from './LocationDetailPage.vue'
+import MoveServerModal from './MoveServerModal.vue'
 import NodePage from './NodePage.vue'
 import type { MoveCheck, MoveTarget, NodeServer } from './moveQueries'
 
@@ -38,6 +40,7 @@ const target = (o: Partial<MoveTarget> = {}): MoveTarget => ({
   needs_override: false,
   how: 'live',
   reason: '',
+  restart_reason: '',
   pause: 'short',
   notes: [],
   ...o,
@@ -45,6 +48,7 @@ const target = (o: Partial<MoveTarget> = {}): MoveTarget => ({
 const check = (o: Partial<MoveCheck> = {}): MoveCheck => ({
   how: 'live',
   reason: '',
+  restart_reason: '',
   firewall: false,
   pause: 'short',
   node: 'pve2',
@@ -224,6 +228,7 @@ describe('NodePage', () => {
     await open('/admin/locations/1', LocationDetailPage)
     const link = [...document.body.querySelectorAll('a')].find((a) => a.textContent === 'pve1')!
     expect(link.getAttribute('href')).toBe('/admin/locations/1/nodes/1')
+    expect([...link.classList]).toContain('pointer-coarse:min-h-11')
   })
 })
 
@@ -284,11 +289,11 @@ describe('MoveServerModal', () => {
 
   it('wants a tick before a restart, and takes it back when the target changes', async () => {
     const restart = (name: string) =>
-      target({ name, how: 'restart', reason: 'different CPU model', pause: '' })
+      target({ name, how: 'restart', restart_reason: 'different CPU model', pause: '' })
     checks = [
       check({
         how: 'restart',
-        reason: 'different CPU model',
+        restart_reason: 'different CPU model',
         pause: '',
         firewall: true,
         targets: [restart('pve2'), restart('pve3'), target({ name: 'pve4' })],
@@ -387,7 +392,7 @@ describe('MoveServerModal', () => {
   })
 
   it('says when a move now needs a restart', async () => {
-    const restart = target({ how: 'restart', reason: 'different CPU model', pause: '' })
+    const restart = target({ how: 'restart', restart_reason: 'different CPU model', pause: '' })
     checks = [check(), check({ how: 'restart', pause: '', targets: [restart] })]
     answers = [refused(409, 'move_choice_needed', 'The server has to restart to move to pve2')]
     await openDialog()
@@ -430,5 +435,166 @@ describe('MoveServerModal', () => {
     expect(submit()).toBeNull()
     await click(button('Try again'))
     expect(inDialog()).toContain('Choose for me: pve2')
+  })
+})
+
+// An answer the test gives when it wants to.
+function held(answer: () => Response) {
+  let release!: () => void
+  const gate = new Promise<void>((r) => (release = r))
+  server.use(
+    http.post(
+      '*/v1/admin/servers/3/move',
+      async () => {
+        await gate
+        return answer()
+      },
+      { once: true },
+    ),
+  )
+  return release
+}
+
+// The modal on its own, so that its props can change under it.
+async function openModal() {
+  const props = reactive({ server: row(), node: 'pve1', open: true })
+  const Host = defineComponent({
+    render: () =>
+      h(MoveServerModal, {
+        ...props,
+        'onUpdate:open': (v: boolean) => (props.open = v),
+      }),
+  })
+  const m = mountApp(Host, { router: testRouter() })
+  unmount = () => m.wrapper.unmount()
+  await settle()
+  return props
+}
+
+describe('MoveServerModal, after review', () => {
+  it('goes back to Choose for me when Nebla comes to pick the chosen node', async () => {
+    const targets = [target(), target({ name: 'pve3' })]
+    checks = [check({ targets }), check({ node: 'pve3', targets })]
+    answers = [refused(409, 'locked', 'Another action is running')]
+    await openDialog()
+    await click(radio('target', 'pve3'))
+    await click(submit()!)
+    expect(radio('target', '').checked).toBe(true)
+    await click(submit()!)
+    expect(sent).toEqual([{ node: 'pve3' }, {}])
+  })
+
+  it('says why a node needs override and why it means a restart', async () => {
+    checks = [
+      check({
+        how: 'blocked',
+        node: '',
+        pause: '',
+        targets: [
+          target({
+            ok: false,
+            needs_override: true,
+            how: 'restart',
+            reason: 'switched off for new servers',
+            restart_reason: 'different CPU model',
+            pause: '',
+          }),
+        ],
+      }),
+    ]
+    await openDialog()
+    expect(radio('target', 'pve2').closest('label')!.textContent).toContain(
+      'Needs an override and a restart.',
+    )
+    await click(radio('target', 'pve2'))
+    expect(inDialog()).toContain('pve2 is switched off for new servers')
+    expect(inDialog()).toContain("It can't move while it runs. Different CPU model.")
+    expect(inDialog()).not.toContain('it runs. Switched off')
+    const warning = [...dialog().querySelectorAll('[role="status"]')]
+    expect(warning.map((e) => e.textContent).join()).toContain('overrides that')
+  })
+
+  it('cannot be closed or changed while the move is being sent', async () => {
+    checks = [check({ firewall: true, targets: [target(), target({ name: 'pve3' })] })]
+    await openDialog()
+    const release = held(accepted)
+    await click(submit()!)
+    expect(button('Cancel').disabled).toBe(true)
+    expect(dialog().querySelector('button[aria-label="Close"]')).toBeNull()
+    for (const input of dialog().querySelectorAll('input'))
+      expect(input.matches(':disabled')).toBe(true)
+    dialog().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    )
+    await settle()
+    expect(dialog()).not.toBeNull()
+    release()
+    await vi.waitFor(() => expect(dialog()).toBeNull())
+  })
+
+  it.each([
+    ['refused', refused(409, 'locked', 'Another action is running')],
+    ['accepted', accepted],
+  ])('does not apply a %s move to another server', async (_, answer) => {
+    server.use(http.get('*/v1/admin/servers/4/move', () => json(200, check())))
+    const props = await openModal()
+    const release = held(answer)
+    await click(submit()!)
+    props.server = row({ id: 4, name: 'web-4' })
+    await settle()
+    release()
+    await settle()
+    expect(props.open).toBe(true)
+    expect(inDialog()).toContain('Move web-4')
+    expect(inDialog()).not.toContain('Another action is running')
+    // What happened to the first one is still said.
+    expect(text()).toContain(answer === accepted ? 'Moving web-3' : "Couldn't move web-3")
+  })
+
+  it('does not call an old firewall new on a server that was off', async () => {
+    const off = target({ how: 'off', pause: '' })
+    checks = [check({ how: 'off', pause: '', targets: [off] }), check({ firewall: true })]
+    answers = [refused(409, 'move_choice_needed', 'Choose live or restart.')]
+    await openDialog()
+    await click(submit()!)
+    expect(inDialog()).toContain('It is running now.')
+    expect(inDialog()).not.toContain('It now has a firewall.')
+  })
+
+  it('moves focus to an error, where screen readers and phones find it', async () => {
+    answers = [refused(409, 'locked', 'Another action is running')]
+    await openDialog()
+    await click(submit()!)
+    const focused = document.activeElement as HTMLElement
+    expect(focused.getAttribute('role')).toBe('alert')
+    expect(focused.textContent).toContain('Another action is running')
+  })
+
+  it('keeps what it showed while it closes, and checks afresh when opened again', async () => {
+    // jsdom runs no animations; with a named one the dialog stays until it ends, as in a browser.
+    const real = window.getComputedStyle.bind(window)
+    const styles = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const style = real(el, pseudo)
+      const state = el.getAttribute('data-state')
+      return new Proxy(style, {
+        get: (t, k) => {
+          if (k === 'animationName') return state ? `dialog-${state}` : 'none'
+          const v = Reflect.get(t, k) as unknown
+          return typeof v === 'function' ? v.bind(t) : v
+        },
+      })
+    })
+    try {
+      const props = await openModal()
+      await click(button('Cancel'))
+      expect(props.open).toBe(false)
+      expect(inDialog()).toContain('Choose for me: pve2')
+      expect(inDialog()).not.toContain('Checking where it can go')
+      props.open = true
+      await settle()
+      expect(checked).toBe(2)
+    } finally {
+      styles.mockRestore()
+    }
   })
 })

@@ -79,14 +79,34 @@ const restoring = computed(
 )
 provide(serverBusyKey, running)
 
+// The page is reused for the next server, which this one's action says nothing about.
+watch(
+  serverId,
+  () => {
+    actionId.value = null
+    lastName.value = ''
+  },
+  { flush: 'sync' },
+)
+
 // A panel admin starts a move, so this page follows one it finds running.
 watch(
-  () =>
-    runningActions.data.value?.pages
-      .flatMap((p) => p.actions)
-      .find((a) => a.command === 'move_server' && a.status === 'running')?.id,
-  (id) => {
-    if (id !== undefined && !running.value) actionId.value = id
+  [
+    () =>
+      runningActions.data.value?.pages
+        .flatMap((p) => p.actions)
+        .find(
+          (a) =>
+            a.command === 'move_server' &&
+            a.status === 'running' &&
+            a.resources.some((r) => r.type === 'server' && r.id === serverId.value),
+        )?.id,
+    running,
+  ],
+  ([id, busy]) => {
+    if (id === undefined || busy) return
+    actionId.value = id
+    lastName.value = server.value?.name ?? ''
   },
   { immediate: true },
 )

@@ -463,6 +463,61 @@ describe('ServerDetailShell', () => {
     })
   })
 
+  it('drops a followed move on the way to another server', async () => {
+    const s = makeServer()
+    serve(s)
+    runningActions = [action({ command: 'move_server' })]
+    let done = false
+    server.use(
+      http.get('*/v1/actions/7', () =>
+        json(200, action({ command: 'move_server', status: done ? 'success' : 'running' })),
+      ),
+      http.get('*/v1/servers/2', () => json(200, makeServer({ id: 2, name: 'web2' }))),
+      http.get('*/v1/servers/2/actions', () =>
+        json(200, {
+          actions: [],
+          meta: { pagination: { page: 1, per_page: 25, total_entries: 0 } },
+        }),
+      ),
+    )
+    const { wrapper, router } = await mountDetail()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Moving to another host'))
+    await router.push('/p/1/servers/2')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('web2'))
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Moving to another host')
+    expect(byText('Reboot')!.disabled).toBe(false)
+    done = true
+    await new Promise((r) => setTimeout(r, 2500))
+    expect(toastText()).not.toContain('moved to another host')
+  })
+
+  // The list of running actions can show the move before the page's own action is seen to end.
+  it('follows a move that appears while its own action still counts as running', async () => {
+    const s = makeServer()
+    serve(s)
+    let rebooted = false
+    server.use(
+      http.post('*/v1/servers/1/actions/reboot', () => {
+        runningActions = [action({ id: 9, command: 'move_server' })]
+        return json(201, { action: action() })
+      }),
+      http.get('*/v1/actions/7', () =>
+        json(200, action(rebooted ? { status: 'success', progress: 100 } : {})),
+      ),
+      http.get('*/v1/actions/9', () => json(200, action({ id: 9, command: 'move_server' }))),
+    )
+    const { wrapper } = await mountDetail()
+    byText('Reboot')!.click()
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 100))
+    expect(wrapper.text()).not.toContain('Moving to another host')
+    rebooted = true
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Moving to another host'), {
+      timeout: 5000,
+    })
+  })
+
   it('action progress sits in a panel', async () => {
     serve(makeServer())
     server.use(
