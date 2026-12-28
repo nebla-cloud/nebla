@@ -748,7 +748,7 @@ func TestFinalizeWaitsForTemplateFlag(t *testing.T) {
 	app := testutil.NewAppWithWorkers(t, testutil.ServerWorkers, func(d *httpapi.Deps) {
 		d.Catalog = catalog.New(d.SQL, d.Ent, testutil.CatalogOptions(catalog.Hooks{}))
 		svc = osimages.New(osimages.Options{SQL: d.SQL, Ent: d.Ent, Catalog: d.Catalog, Entries: up.entries, HTTP: up.client,
-			Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+			ListURL: testutil.NoListURL, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 		d.OSImages = svc
 	})
 	se := testutil.NewServerEnv(app)

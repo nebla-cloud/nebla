@@ -10,6 +10,7 @@ import (
 	stdjson "encoding/json"
 
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Defines values for ActionStatus.
@@ -2051,6 +2052,9 @@ type AdminSettings struct {
 	AuditRetentionDays int                       `json:"audit_retention_days"`
 	ImageImports       AdminSettingsImageImports `json:"image_imports"`
 
+	// OsCatalogOnline Whether Nebla downloads newer OS lists.
+	OsCatalogOnline bool `json:"os_catalog_online"`
+
 	// RequireTwoFactor Who must use two-factor. Signing in with a passkey counts.
 	RequireTwoFactor AdminSettingsRequireTwoFactor `json:"require_two_factor"`
 	SelfSignup       bool                          `json:"self_signup"`
@@ -2070,6 +2074,7 @@ type AdminSettingsInput struct {
 	// AuditRetentionDays 0 or 30 to 3650
 	AuditRetentionDays *int                                `json:"audit_retention_days,omitempty"`
 	ImageImports       *AdminSettingsInputImageImports     `json:"image_imports,omitempty"`
+	OsCatalogOnline    *bool                               `json:"os_catalog_online,omitempty"`
 	RequireTwoFactor   *AdminSettingsInputRequireTwoFactor `json:"require_two_factor,omitempty"`
 	SelfSignup         bool                                `json:"self_signup"`
 	SignupDomains      *[]string                           `json:"signup_domains,omitempty"`
@@ -2405,12 +2410,19 @@ type BackupWindow struct {
 
 // CatalogEntry defines model for CatalogEntry.
 type CatalogEntry struct {
-	Description string                 `json:"description"`
-	Key         string                 `json:"key"`
-	Locations   []CatalogLocationState `json:"locations"`
-	OsFlavor    string                 `json:"os_flavor"`
-	OsVersion   string                 `json:"os_version"`
-	Retired     bool                   `json:"retired"`
+	Description string `json:"description"`
+
+	// Eol When the distro stops supporting this version.
+	Eol       *openapi_types.Date    `json:"eol"`
+	Key       string                 `json:"key"`
+	Locations []CatalogLocationState `json:"locations"`
+	OsFlavor  string                 `json:"os_flavor"`
+	OsVersion string                 `json:"os_version"`
+	Retired   bool                   `json:"retired"`
+	Summary   string                 `json:"summary"`
+
+	// System The operating system's name
+	System string `json:"system"`
 }
 
 // CatalogLocationResult defines model for CatalogLocationResult.
@@ -2427,6 +2439,9 @@ type CatalogLocationState struct {
 
 	// State unavailable, off, building, ready, failed, partial or retired
 	State string `json:"state"`
+
+	// UpdateAvailable A ready template's distro image has changed since it was built.
+	UpdateAvailable bool `json:"update_available"`
 }
 
 // CatalogNode defines model for CatalogNode.
@@ -2441,6 +2456,24 @@ type CatalogNode struct {
 	// Status building, ready or failed
 	Status string `json:"status"`
 	Vmid   *int   `json:"vmid"`
+}
+
+// CatalogSource The OS list in use and how the last check went.
+type CatalogSource struct {
+	// BuiltIn The list shipped with this version is in use.
+	BuiltIn   bool       `json:"built_in"`
+	CheckedAt *time.Time `json:"checked_at"`
+
+	// Checking A check is queued or running.
+	Checking bool `json:"checking"`
+
+	// Error What went wrong in the last check; empty if nothing did.
+	Error string `json:"error"`
+
+	// Online The os_catalog_online setting.
+	Online      bool      `json:"online"`
+	PublishedAt time.Time `json:"published_at"`
+	Serial      int64     `json:"serial"`
 }
 
 // ChangeTypeInput defines model for ChangeTypeInput.

@@ -44,10 +44,14 @@ const state = (location_id: number, s: string): CatalogLocationState => ({
   reason: '',
   state: s,
   nodes: [],
+  update_available: false,
 })
 
 const entry = (key: string, description: string, retired = false, s = 'off'): CatalogEntry => ({
   key,
+  system: description,
+  summary: '',
+  eol: null,
   description,
   os_flavor: key.split('-')[0]!,
   os_version: key.split('-')[1] ?? '',

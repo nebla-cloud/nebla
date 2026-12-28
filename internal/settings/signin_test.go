@@ -66,3 +66,23 @@ func TestSignInRulesNeverFailOpen(t *testing.T) {
 		require.Error(t, err, bad)
 	}
 }
+
+func TestOSCatalogOnline(t *testing.T) {
+	ctx := context.Background()
+	st := settings.New(testutil.NewEnt(t))
+	on := func() bool {
+		v, err := settings.OSCatalogOnline(ctx, st)
+		require.NoError(t, err)
+		return v
+	}
+	require.True(t, on(), "unset")
+	require.NoError(t, st.SetString(ctx, settings.KeyOSCatalogOnline, "false"))
+	require.False(t, on())
+	require.NoError(t, st.SetString(ctx, settings.KeyOSCatalogOnline, "sometimes"))
+	require.True(t, on(), "unreadable")
+
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	_, err := settings.OSCatalogOnline(cancelled, st)
+	require.Error(t, err)
+}

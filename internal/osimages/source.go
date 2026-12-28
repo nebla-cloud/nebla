@@ -22,7 +22,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"time"
 	"unicode/utf8"
 
@@ -34,9 +33,9 @@ import (
 )
 
 const (
-	KeyOnline = "os_catalog_online" // bool, default true
-	keyList   = "os_catalog_list"   // JSON savedList
-	keyCheck  = "os_catalog_check"  // JSON checkState
+	KeyOnline = settings.KeyOSCatalogOnline
+	keyList   = "os_catalog_list"  // JSON savedList
+	keyCheck  = "os_catalog_check" // JSON checkState
 	ListURL   = "https://catalog.nebla.dev/v1/os.json"
 	// maxAhead is how far past the clock a serial, a publish time in Unix seconds, may be.
 	maxAhead = 24 * time.Hour
@@ -91,13 +90,9 @@ func (s *Service) saved(ctx context.Context, st *settings.Store) (l List, ok boo
 // current returns the list in use, and whether it is the built-in one.
 func (s *Service) current(ctx context.Context) (l List, builtIn, online bool, err error) {
 	st := settings.New(s.o.Ent)
-	v, set, err := st.Lookup(ctx, KeyOnline)
+	online, err = settings.OSCatalogOnline(ctx, st)
 	if err != nil {
 		return List{}, false, false, err
-	}
-	online = true
-	if b, perr := strconv.ParseBool(v); set && perr == nil {
-		online = b
 	}
 	saved, ok, err := s.saved(ctx, st)
 	if err != nil {

@@ -39,12 +39,16 @@ const loc = (state: string, nodes: CatalogNode[] = []): CatalogLocationState => 
   reason: '',
   state,
   nodes,
+  update_available: false,
 })
 
 let retired = false
 
 const entry = (l: CatalogLocationState): CatalogEntry => ({
   key: 'debian-13',
+  system: 'Debian',
+  summary: '',
+  eol: null,
   description: 'Debian 13',
   os_flavor: 'debian',
   os_version: '13',

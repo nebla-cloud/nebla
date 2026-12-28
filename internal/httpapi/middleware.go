@@ -137,6 +137,7 @@ var adminOps = map[string]bool{
 	"PutAdminIpPool":                 true,
 	"DeleteAdminIpPool":              true,
 	"GetAdminCatalog":                true,
+	"PostAdminCatalogCheck":          true,
 	"PostAdminCatalogEnable":         true,
 	"PostAdminCatalogRefresh":        true,
 	"PostAdminCatalogDisable":        true,

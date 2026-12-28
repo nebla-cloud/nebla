@@ -41,6 +41,7 @@ type catalogLocation struct {
 		File   string `json:"file"`
 		Error  string `json:"error"`
 	} `json:"nodes"`
+	UpdateAvailable bool `json:"update_available"`
 }
 
 // catalogApp runs the API over one fake catalog entry served by a fake upstream.
@@ -55,7 +56,8 @@ func catalogApp(t *testing.T) *testutil.App {
 		http.NotFound(w, r)
 	}))
 	t.Cleanup(up.Close)
-	entries := []osimages.Entry{{Key: "debian-13", Description: "Debian 13", OSFlavor: "debian", OSVersion: "13",
+	eol := time.Date(2028, 6, 30, 0, 0, 0, 0, time.UTC)
+	entries := []osimages.Entry{{Key: "debian-13", System: "Debian", Summary: "Stable and small", EOL: &eol, Description: "Debian 13", OSFlavor: "debian", OSVersion: "13",
 		Dirs: []string{up.URL + "/debian/"}, ChecksumName: "SHA512SUMS", File: regexp.MustCompile(`^debian\.qcow2$`),
 		Algorithm: "sha512", Format: "qcow2"}}
 	return testutil.NewApp(t, testutil.WithOSImages(entries, up.Client()))
@@ -119,6 +121,10 @@ func TestCatalogEnableFlow(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	require.Equal(t, "ready", cur.State, fmt.Sprintf("%+v", cur.Nodes))
+	require.False(t, cur.UpdateAvailable)
+	// What the daily check stores when the distro's image has changed.
+	require.NoError(t, app.Ent.CatalogBuild.Update().SetAvailableChecksum(strings.Repeat("cd34", 32)).Exec(t.Context()))
+	require.True(t, getCatalog(t, app, admin).Catalog[0].Locations[0].UpdateAvailable)
 
 	app.CreateUser("u@example.com", false)
 	u := app.Login("u@example.com")
@@ -159,4 +165,101 @@ func TestCatalogEnableFlow(t *testing.T) {
 
 	res = admin.Send(http.MethodPost, "/v1/admin/catalog/nope/locations/"+itoa(loc)+"/enable", nil)
 	require.Equal(t, 404, res.StatusCode)
+}
+
+type catalogSource struct {
+	Online      bool    `json:"online"`
+	BuiltIn     bool    `json:"built_in"`
+	Checking    bool    `json:"checking"`
+	Serial      int64   `json:"serial"`
+	PublishedAt string  `json:"published_at"`
+	CheckedAt   *string `json:"checked_at"`
+	Error       string  `json:"error"`
+}
+
+type catalogResponse struct {
+	Catalog []struct {
+		Key       string            `json:"key"`
+		System    string            `json:"system"`
+		Summary   string            `json:"summary"`
+		EOL       *string           `json:"eol"`
+		Locations []catalogLocation `json:"locations"`
+	} `json:"catalog"`
+	Source catalogSource `json:"source"`
+}
+
+func getCatalog(t *testing.T, app *testutil.App, c *testutil.Client) catalogResponse {
+	t.Helper()
+	return decodeJSON[catalogResponse](t, app, c.Get("/v1/admin/catalog"), 200)
+}
+
+func TestAdminCatalogSource(t *testing.T) {
+	app := catalogApp(t)
+	got := getCatalog(t, app, app.LoginAdmin())
+	require.True(t, got.Source.Online)
+	require.True(t, got.Source.BuiltIn)
+	require.False(t, got.Source.Checking)
+	require.Nil(t, got.Source.CheckedAt)
+	require.Empty(t, got.Source.Error)
+	require.Len(t, got.Catalog, 1)
+	require.Equal(t, "Debian", got.Catalog[0].System)
+	require.Equal(t, "Stable and small", got.Catalog[0].Summary)
+	require.NotNil(t, got.Catalog[0].EOL)
+	require.Equal(t, "2028-06-30", *got.Catalog[0].EOL)
+}
+
+func TestAdminCatalogBuiltInSource(t *testing.T) {
+	app := testutil.NewApp(t)
+	got := getCatalog(t, app, app.LoginAdmin())
+	want := osimages.Builtin()
+	require.Equal(t, want.Serial, got.Source.Serial)
+	require.Equal(t, want.PublishedAt.Format(time.RFC3339), got.Source.PublishedAt)
+}
+
+func TestAdminCatalogCheck(t *testing.T) {
+	app := catalogApp(t)
+	app.CreateUser("u@example.com", false)
+	member := app.Login("u@example.com")
+	admin := app.LoginAdmin()
+	p := newAuditProbe(t, app)
+	require.Equal(t, 403, member.Send(http.MethodPost, "/v1/admin/catalog/check", nil).StatusCode)
+
+	require.Empty(t, p.drain(), "refused")
+
+	p.do(admin, "os_catalog.check", "POST", "/admin/catalog/check", nil)
+	res := admin.Send(http.MethodPost, "/v1/admin/catalog/check", nil)
+	require.Equal(t, 202, res.StatusCode)
+	require.Empty(t, app.Body(res))
+
+	// The list's address in tests can't be connected to, so the finished check says so.
+	require.Eventually(t, func() bool {
+		s := getCatalog(t, app, admin).Source
+		return s.CheckedAt != nil && !s.Checking && s.Error == "could not reach the OS list"
+	}, 30*time.Second, 50*time.Millisecond)
+}
+
+func TestSettingsOSCatalogOnline(t *testing.T) {
+	app := testutil.NewApp(t)
+	admin := app.LoginAdmin()
+	const path = "/v1/admin/settings"
+	get := func() bool {
+		return decodeJSON[struct {
+			Online bool `json:"os_catalog_online"`
+		}](t, app, admin.Get(path), 200).Online
+	}
+	require.True(t, get())
+	p := newAuditProbe(t, app)
+	_, en := p.do(admin, "settings.update", "PUT", "/admin/settings", map[string]any{"self_signup": false})
+	require.Empty(t, en.Changes)
+	require.True(t, get())
+
+	_, en = p.do(admin, "settings.update", "PUT", "/admin/settings", map[string]any{"self_signup": false, "os_catalog_online": false})
+	require.Equal(t, []string{"os_catalog_online"}, fields(en))
+	require.Equal(t, true, change(en, "os_catalog_online").Old)
+	require.Equal(t, false, change(en, "os_catalog_online").New)
+	require.False(t, get())
+	require.False(t, getCatalog(t, app, admin).Source.Online)
+
+	require.Equal(t, 200, admin.Send("PUT", path, map[string]any{"self_signup": false}).StatusCode)
+	require.False(t, get(), "left out keeps it")
 }

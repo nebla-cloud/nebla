@@ -136,6 +136,7 @@ var auditedOps = map[string][]audit.Event{
 	"PostAdminImages":                   {audit.ImageCreate},
 	"PutAdminImage":                     {audit.ImageUpdate},
 	"DeleteAdminImage":                  {audit.ImageDelete},
+	"PostAdminCatalogCheck":             {audit.OSCatalogCheck},
 	"PostAdminCatalogEnable":            {audit.OSTemplateEnable},
 	"PostAdminCatalogRefresh":           {audit.OSTemplateRefresh},
 	"PostAdminCatalogDisable":           {audit.OSTemplateDisable},

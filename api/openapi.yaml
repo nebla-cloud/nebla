@@ -2126,13 +2126,24 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [catalog]
+                required: [catalog, source]
                 properties:
                   catalog:
                     type: array
                     items: { $ref: "#/components/schemas/CatalogEntry" }
+                  source: { $ref: "#/components/schemas/CatalogSource" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /admin/catalog/check:
+    post:
+      operationId: postAdminCatalogCheck
+      summary: Check now for a newer OS list and newer distro images
+      responses:
+        "202": { description: The check is queued or already running }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
   /admin/catalog/{key}/locations/{location_id}/enable:
     parameters:
@@ -5734,7 +5745,7 @@ components:
         next_before: { type: integer, format: int64, nullable: true, description: Pass as before to get the next page. Null on the last one. }
     AdminSettings:
       type: object
-      required: [self_signup, image_imports, require_two_factor, signup_domains, audit_retention_days]
+      required: [self_signup, image_imports, require_two_factor, signup_domains, audit_retention_days, os_catalog_online]
       properties:
         self_signup: { type: boolean }
         image_imports: { type: string, enum: [off, public, any] }
@@ -5744,6 +5755,7 @@ components:
           items: { type: string }
           description: Email domains new accounts may use, matched exactly. Empty allows any.
         audit_retention_days: { type: integer, description: How long audit log entries are kept. 0 keeps them forever. }
+        os_catalog_online: { type: boolean, description: Whether Nebla downloads newer OS lists. }
     AdminSettingsInput:
       type: object
       required: [self_signup]
@@ -5757,6 +5769,7 @@ components:
           maxItems: 100
           items: { type: string }
         audit_retention_days: { type: integer, description: 0 or 30 to 3650 }
+        os_catalog_online: { type: boolean }
     EmailSettings:
       type: object
       required: [source, host, port, security, username, from, password_set, env_available, needs_password]
@@ -6492,7 +6505,7 @@ components:
         error: { type: string }
     CatalogLocationState:
       type: object
-      required: [location_id, available, reason, state, nodes]
+      required: [location_id, available, reason, state, nodes, update_available]
       properties:
         location_id: { type: integer, format: int64 }
         available: { type: boolean }
@@ -6501,6 +6514,7 @@ components:
         nodes:
           type: array
           items: { $ref: "#/components/schemas/CatalogNode" }
+        update_available: { type: boolean, description: A ready template's distro image has changed since it was built. }
     CatalogLocationResult:
       type: object
       required: [location]
@@ -6508,16 +6522,31 @@ components:
         location: { $ref: "#/components/schemas/CatalogLocationState" }
     CatalogEntry:
       type: object
-      required: [key, description, os_flavor, os_version, retired, locations]
+      required: [key, system, summary, description, os_flavor, os_version, eol, retired, locations]
       properties:
         key: { type: string }
+        system: { type: string, description: The operating system's name, without the version. }
+        summary: { type: string }
         description: { type: string }
         os_flavor: { type: string }
         os_version: { type: string }
+        eol: { type: string, format: date, nullable: true, description: When the distro stops supporting this version. }
         retired: { type: boolean }
         locations:
           type: array
           items: { $ref: "#/components/schemas/CatalogLocationState" }
+    CatalogSource:
+      type: object
+      required: [online, built_in, checking, serial, published_at, checked_at, error]
+      description: The OS list in use and how the last check went.
+      properties:
+        online: { type: boolean, description: The os_catalog_online setting. }
+        built_in: { type: boolean, description: The list shipped with this version is in use. }
+        checking: { type: boolean, description: A check is queued or running. }
+        serial: { type: integer, format: int64 }
+        published_at: { type: string, format: date-time }
+        checked_at: { type: string, format: date-time, nullable: true }
+        error: { type: string, description: What went wrong in the last check; empty if nothing did. }
     Image:
       type: object
       required: [id, name, description, os_flavor, os_version, locations]

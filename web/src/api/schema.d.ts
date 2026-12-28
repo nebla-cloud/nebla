@@ -1511,6 +1511,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/catalog/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check now for a newer OS list and newer distro images */
+        post: operations["postAdminCatalogCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/catalog/{key}/locations/{location_id}/enable": {
         parameters: {
             query?: never;
@@ -3734,6 +3751,8 @@ export interface components {
             signup_domains: string[];
             /** @description How long audit log entries are kept. 0 keeps them forever. */
             audit_retention_days: number;
+            /** @description Whether Nebla downloads newer OS lists. */
+            os_catalog_online: boolean;
         };
         /** @description Optional fields keep their value when left out. */
         AdminSettingsInput: {
@@ -3745,6 +3764,7 @@ export interface components {
             signup_domains?: string[];
             /** @description 0 or 30 to 3650 */
             audit_retention_days?: number;
+            os_catalog_online?: boolean;
         };
         EmailSettings: {
             /**
@@ -4431,17 +4451,44 @@ export interface components {
             /** @description unavailable, off, building, ready, failed, partial or retired */
             state: string;
             nodes: components["schemas"]["CatalogNode"][];
+            /** @description A ready template's distro image has changed since it was built. */
+            update_available: boolean;
         };
         CatalogLocationResult: {
             location: components["schemas"]["CatalogLocationState"];
         };
         CatalogEntry: {
             key: string;
+            /** @description The operating system's name */
+            system: string;
+            summary: string;
             description: string;
             os_flavor: string;
             os_version: string;
+            /**
+             * Format: date
+             * @description When the distro stops supporting this version.
+             */
+            eol: string | null;
             retired: boolean;
             locations: components["schemas"]["CatalogLocationState"][];
+        };
+        /** @description The OS list in use and how the last check went. */
+        CatalogSource: {
+            /** @description The os_catalog_online setting. */
+            online: boolean;
+            /** @description The list shipped with this version is in use. */
+            built_in: boolean;
+            /** @description A check is queued or running. */
+            checking: boolean;
+            /** Format: int64 */
+            serial: number;
+            /** Format: date-time */
+            published_at: string;
+            /** Format: date-time */
+            checked_at: string | null;
+            /** @description What went wrong in the last check; empty if nothing did. */
+            error: string;
         };
         Image: {
             /** Format: int64 */
@@ -8339,11 +8386,34 @@ export interface operations {
                 content: {
                     "application/json": {
                         catalog: components["schemas"]["CatalogEntry"][];
+                        source: components["schemas"]["CatalogSource"];
                     };
                 };
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    postAdminCatalogCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The check is queued or already running */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            503: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Defines values for ActionStatus.
@@ -2058,6 +2059,9 @@ type AdminSettings struct {
 	AuditRetentionDays int                       `json:"audit_retention_days"`
 	ImageImports       AdminSettingsImageImports `json:"image_imports"`
 
+	// OsCatalogOnline Whether Nebla downloads newer OS lists.
+	OsCatalogOnline bool `json:"os_catalog_online"`
+
 	// RequireTwoFactor Who must use two-factor. Signing in with a passkey counts.
 	RequireTwoFactor AdminSettingsRequireTwoFactor `json:"require_two_factor"`
 	SelfSignup       bool                          `json:"self_signup"`
@@ -2077,6 +2081,7 @@ type AdminSettingsInput struct {
 	// AuditRetentionDays 0 or 30 to 3650
 	AuditRetentionDays *int                                `json:"audit_retention_days,omitempty"`
 	ImageImports       *AdminSettingsInputImageImports     `json:"image_imports,omitempty"`
+	OsCatalogOnline    *bool                               `json:"os_catalog_online,omitempty"`
 	RequireTwoFactor   *AdminSettingsInputRequireTwoFactor `json:"require_two_factor,omitempty"`
 	SelfSignup         bool                                `json:"self_signup"`
 	SignupDomains      *[]string                           `json:"signup_domains,omitempty"`
@@ -2412,12 +2417,19 @@ type BackupWindow struct {
 
 // CatalogEntry defines model for CatalogEntry.
 type CatalogEntry struct {
-	Description string                 `json:"description"`
-	Key         string                 `json:"key"`
-	Locations   []CatalogLocationState `json:"locations"`
-	OsFlavor    string                 `json:"os_flavor"`
-	OsVersion   string                 `json:"os_version"`
-	Retired     bool                   `json:"retired"`
+	Description string `json:"description"`
+
+	// Eol When the distro stops supporting this version.
+	Eol       *openapi_types.Date    `json:"eol"`
+	Key       string                 `json:"key"`
+	Locations []CatalogLocationState `json:"locations"`
+	OsFlavor  string                 `json:"os_flavor"`
+	OsVersion string                 `json:"os_version"`
+	Retired   bool                   `json:"retired"`
+	Summary   string                 `json:"summary"`
+
+	// System The operating system's name
+	System string `json:"system"`
 }
 
 // CatalogLocationResult defines model for CatalogLocationResult.
@@ -2434,6 +2446,9 @@ type CatalogLocationState struct {
 
 	// State unavailable, off, building, ready, failed, partial or retired
 	State string `json:"state"`
+
+	// UpdateAvailable A ready template's distro image has changed since it was built.
+	UpdateAvailable bool `json:"update_available"`
 }
 
 // CatalogNode defines model for CatalogNode.
@@ -2448,6 +2463,24 @@ type CatalogNode struct {
 	// Status building, ready or failed
 	Status string `json:"status"`
 	Vmid   *int   `json:"vmid"`
+}
+
+// CatalogSource The OS list in use and how the last check went.
+type CatalogSource struct {
+	// BuiltIn The list shipped with this version is in use.
+	BuiltIn   bool       `json:"built_in"`
+	CheckedAt *time.Time `json:"checked_at"`
+
+	// Checking A check is queued or running.
+	Checking bool `json:"checking"`
+
+	// Error What went wrong in the last check; empty if nothing did.
+	Error string `json:"error"`
+
+	// Online The os_catalog_online setting.
+	Online      bool      `json:"online"`
+	PublishedAt time.Time `json:"published_at"`
+	Serial      int64     `json:"serial"`
 }
 
 // ChangeTypeInput defines model for ChangeTypeInput.
@@ -5357,6 +5390,9 @@ type ServerInterface interface {
 	// GetAdminCatalog List built-in OS image entries with per-location build state
 	// (GET /admin/catalog)
 	GetAdminCatalog(w http.ResponseWriter, r *http.Request)
+	// PostAdminCatalogCheck Check now for a newer OS list and newer distro images
+	// (POST /admin/catalog/check)
+	PostAdminCatalogCheck(w http.ResponseWriter, r *http.Request)
 	// PostAdminCatalogDisable Remove an entry from a location
 	// (POST /admin/catalog/{key}/locations/{location_id}/disable)
 	PostAdminCatalogDisable(w http.ResponseWriter, r *http.Request, key CatalogKey, locationId CatalogLocationID)
@@ -6116,6 +6152,12 @@ func (_ Unimplemented) GetAdminAuditLogExport(w http.ResponseWriter, r *http.Req
 // GetAdminCatalog List built-in OS image entries with per-location build state
 // (GET /admin/catalog)
 func (_ Unimplemented) GetAdminCatalog(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostAdminCatalogCheck Check now for a newer OS list and newer distro images
+// (POST /admin/catalog/check)
+func (_ Unimplemented) PostAdminCatalogCheck(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8100,6 +8142,20 @@ func (siw *ServerInterfaceWrapper) GetAdminCatalog(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAdminCatalog(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostAdminCatalogCheck operation middleware
+func (siw *ServerInterfaceWrapper) PostAdminCatalogCheck(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostAdminCatalogCheck(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15527,6 +15583,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/admin/catalog", wrapper.GetAdminCatalog)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/catalog/check", wrapper.PostAdminCatalogCheck)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/admin/catalog/{key}/locations/{location_id}/enable", wrapper.PostAdminCatalogEnable)
 	})
 	r.Group(func(r chi.Router) {
@@ -17029,6 +17088,9 @@ type GetAdminCatalogResponseObject interface {
 
 type GetAdminCatalog200JSONResponse struct {
 	Catalog []CatalogEntry `json:"catalog"`
+
+	// Source The OS list in use and how the last check went.
+	Source CatalogSource `json:"source"`
 }
 
 func (response GetAdminCatalog200JSONResponse) VisitGetAdminCatalogResponse(w http.ResponseWriter) error {
@@ -17077,6 +17139,80 @@ type GetAdminCatalogdefaultJSONResponse struct {
 }
 
 func (response GetAdminCatalogdefaultJSONResponse) VisitGetAdminCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminCatalogCheckRequestObject struct {
+}
+
+type PostAdminCatalogCheckResponseObject interface {
+	VisitPostAdminCatalogCheckResponse(w http.ResponseWriter) error
+}
+
+type PostAdminCatalogCheck202Response struct {
+}
+
+func (response PostAdminCatalogCheck202Response) VisitPostAdminCatalogCheckResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type PostAdminCatalogCheck401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PostAdminCatalogCheck401JSONResponse) VisitPostAdminCatalogCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminCatalogCheck403JSONResponse Error
+
+func (response PostAdminCatalogCheck403JSONResponse) VisitPostAdminCatalogCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminCatalogCheck503JSONResponse Error
+
+func (response PostAdminCatalogCheck503JSONResponse) VisitPostAdminCatalogCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostAdminCatalogCheckdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PostAdminCatalogCheckdefaultJSONResponse) VisitPostAdminCatalogCheckResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -37445,6 +37581,9 @@ type StrictServerInterface interface {
 	// GetAdminCatalog List built-in OS image entries with per-location build state
 	// (GET /admin/catalog)
 	GetAdminCatalog(ctx context.Context, request GetAdminCatalogRequestObject) (GetAdminCatalogResponseObject, error)
+	// PostAdminCatalogCheck Check now for a newer OS list and newer distro images
+	// (POST /admin/catalog/check)
+	PostAdminCatalogCheck(ctx context.Context, request PostAdminCatalogCheckRequestObject) (PostAdminCatalogCheckResponseObject, error)
 	// PostAdminCatalogDisable Remove an entry from a location
 	// (POST /admin/catalog/{key}/locations/{location_id}/disable)
 	PostAdminCatalogDisable(ctx context.Context, request PostAdminCatalogDisableRequestObject) (PostAdminCatalogDisableResponseObject, error)
@@ -38521,6 +38660,30 @@ func (sh *strictHandler) GetAdminCatalog(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAdminCatalogResponseObject); ok {
 		if err := validResponse.VisitGetAdminCatalogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostAdminCatalogCheck operation middleware
+func (sh *strictHandler) PostAdminCatalogCheck(w http.ResponseWriter, r *http.Request) {
+	var request PostAdminCatalogCheckRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostAdminCatalogCheck(ctx, request.(PostAdminCatalogCheckRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostAdminCatalogCheck")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostAdminCatalogCheckResponseObject); ok {
+		if err := validResponse.VisitPostAdminCatalogCheckResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

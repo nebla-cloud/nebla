@@ -145,9 +145,10 @@ type LocationState struct {
 }
 
 type EntryState struct {
-	Key, Description, OSFlavor, OSVersion string
-	Retired                               bool
-	Locations                             []LocationState
+	Key, System, Summary, Description, OSFlavor, OSVersion string
+	EOL                                                    *time.Time // date only, UTC
+	Retired                                                bool
+	Locations                                              []LocationState
 }
 
 // target is one build row to have: Node "" for shared disk storage, built on BuildNode.
@@ -643,11 +644,13 @@ func (s *Service) List(ctx context.Context) ([]EntryState, error) {
 		if e.Retired {
 			continue
 		}
-		out = append(out, EntryState{Key: e.Key, Description: e.Description, OSFlavor: e.OSFlavor, OSVersion: e.OSVersion})
+		out = append(out, EntryState{Key: e.Key, System: e.System, Summary: e.Summary, Description: e.Description,
+			OSFlavor: e.OSFlavor, OSVersion: e.OSVersion, EOL: e.EOL})
 	}
 	for _, key := range retired {
 		es := EntryState{Key: key, Retired: true}
 		if e, ok := Lookup(entries, key); ok {
+			es.System, es.Summary, es.EOL = e.System, e.Summary, e.EOL
 			es.Description, es.OSFlavor, es.OSVersion = e.Description, e.OSFlavor, e.OSVersion
 		}
 		img, err := s.o.Ent.Image.Query().Where(image.CatalogKey(key)).Only(ctx)
@@ -656,6 +659,9 @@ func (s *Service) List(ctx context.Context) ([]EntryState, error) {
 			es.Description, es.OSFlavor, es.OSVersion = img.Description, img.OsFlavor, img.OsVersion
 		case !ent.IsNotFound(err):
 			return nil, err
+		}
+		if es.System == "" {
+			es.System = es.Description
 		}
 		out = append(out, es)
 	}

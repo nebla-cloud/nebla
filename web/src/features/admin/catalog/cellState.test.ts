@@ -32,6 +32,7 @@ const loc = (state: string, extra: Partial<CatalogLocationState> = {}): CatalogL
   reason: '',
   state,
   nodes: [],
+  update_available: false,
   ...extra,
 })
 

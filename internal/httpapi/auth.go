@@ -221,7 +221,12 @@ func adminSettings(ctx context.Context, st *settings.Store) (apigen.AdminSetting
 	if err != nil {
 		return apigen.AdminSettings{}, err
 	}
+	online, err := settings.OSCatalogOnline(ctx, st)
+	if err != nil {
+		return apigen.AdminSettings{}, err
+	}
 	return apigen.AdminSettings{
+		OsCatalogOnline:    online,
 		AuditRetentionDays: days,
 		SelfSignup:         st.Bool(ctx, "self_signup", false),
 		ImageImports:       apigen.AdminSettingsImageImports(settings.ImageImports(ctx, st)),
@@ -255,6 +260,8 @@ func (s *server) savedSettings(ctx context.Context, st *settings.Store) map[stri
 	add("signup_domains", domains, err)
 	days, err := settings.AuditRetentionDays(ctx, st)
 	add("audit_retention_days", days, err)
+	online, err := settings.OSCatalogOnline(ctx, st)
+	add("os_catalog_online", online, err)
 	return out
 }
 
@@ -302,6 +309,11 @@ func (s *server) PutAdminSettings(ctx context.Context, req apigen.PutAdminSettin
 			return nil, err
 		}
 	}
+	if b.OsCatalogOnline != nil {
+		if err := st.SetBool(ctx, settings.KeyOSCatalogOnline, *b.OsCatalogOnline); err != nil {
+			return nil, err
+		}
+	}
 	if err := st.SetBool(ctx, "self_signup", b.SelfSignup); err != nil {
 		return nil, err
 	}
@@ -314,7 +326,8 @@ func (s *server) PutAdminSettings(ctx context.Context, req apigen.PutAdminSettin
 		audit.Diff("image_imports", old["image_imports"], out.ImageImports),
 		audit.Diff("require_two_factor", old["require_two_factor"], out.RequireTwoFactor),
 		audit.Diff("signup_domains", old["signup_domains"], out.SignupDomains),
-		audit.Diff("audit_retention_days", old["audit_retention_days"], out.AuditRetentionDays))})
+		audit.Diff("audit_retention_days", old["audit_retention_days"], out.AuditRetentionDays),
+		audit.Diff("os_catalog_online", old["os_catalog_online"], out.OsCatalogOnline))})
 	if err != nil {
 		return nil, err
 	}

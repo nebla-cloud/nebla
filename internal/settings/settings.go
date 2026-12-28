@@ -97,3 +97,18 @@ func ImageImports(ctx context.Context, s *Store) fetch.Mode {
 	}
 	return fetch.ModePublic
 }
+
+// KeyOSCatalogOnline is the admin setting that lets Nebla download newer OS lists.
+const KeyOSCatalogOnline = "os_catalog_online" // bool, default true
+
+// OSCatalogOnline reads KeyOSCatalogOnline; a missing or unreadable value means true.
+func OSCatalogOnline(ctx context.Context, s *Store) (bool, error) {
+	v, ok, err := s.Lookup(ctx, KeyOSCatalogOnline)
+	if err != nil {
+		return false, err
+	}
+	if b, perr := strconv.ParseBool(v); ok && perr == nil {
+		return b, nil
+	}
+	return true, nil
+}

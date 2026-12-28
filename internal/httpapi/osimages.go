@@ -20,11 +20,12 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/apigen"
 	"github.com/nebla-cloud/nebla/internal/osimages"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 func apiCatalogLocation(l osimages.LocationState) apigen.CatalogLocationState {
 	out := apigen.CatalogLocationState{LocationId: l.LocationID, Available: l.Available, Reason: l.Reason,
-		State: l.State, Nodes: make([]apigen.CatalogNode, len(l.Nodes))}
+		State: l.State, Nodes: make([]apigen.CatalogNode, len(l.Nodes)), UpdateAvailable: l.UpdateAvailable}
 	for i, n := range l.Nodes {
 		out.Nodes[i] = apigen.CatalogNode{Node: n.Node, Status: n.Status, Vmid: n.VMID, File: n.File,
 			BuiltAt: n.BuiltAt, Error: n.Error}
@@ -37,16 +38,32 @@ func (s *server) GetAdminCatalog(ctx context.Context, _ apigen.GetAdminCatalogRe
 	if err != nil {
 		return nil, err
 	}
-	out := apigen.GetAdminCatalog200JSONResponse{Catalog: make([]apigen.CatalogEntry, len(es))}
+	src, err := s.osimages.Source(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := apigen.GetAdminCatalog200JSONResponse{Catalog: make([]apigen.CatalogEntry, len(es)),
+		Source: apigen.CatalogSource{Online: src.Online, BuiltIn: src.BuiltIn, Checking: src.Checking, Serial: src.Serial,
+			PublishedAt: src.PublishedAt, CheckedAt: src.CheckedAt, Error: src.Error}}
 	for i, e := range es {
 		ce := apigen.CatalogEntry{Key: e.Key, Description: e.Description, OsFlavor: e.OSFlavor, OsVersion: e.OSVersion,
-			Retired: e.Retired, Locations: make([]apigen.CatalogLocationState, len(e.Locations))}
+			System: e.System, Summary: e.Summary, Retired: e.Retired, Locations: make([]apigen.CatalogLocationState, len(e.Locations))}
+		if e.EOL != nil {
+			ce.Eol = &openapi_types.Date{Time: *e.EOL}
+		}
 		for j, l := range e.Locations {
 			ce.Locations[j] = apiCatalogLocation(l)
 		}
 		out.Catalog[i] = ce
 	}
 	return out, nil
+}
+
+func (s *server) PostAdminCatalogCheck(ctx context.Context, _ apigen.PostAdminCatalogCheckRequestObject) (apigen.PostAdminCatalogCheckResponseObject, error) {
+	if err := s.osimages.CheckNow(ctx); err != nil {
+		return nil, err
+	}
+	return apigen.PostAdminCatalogCheck202Response{}, nil
 }
 
 func (s *server) PostAdminCatalogEnable(ctx context.Context, req apigen.PostAdminCatalogEnableRequestObject) (apigen.PostAdminCatalogEnableResponseObject, error) {
