@@ -605,6 +605,11 @@ func (s *Service) List(ctx context.Context) ([]EntryState, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.states(ctx, entries)
+}
+
+// states is List over entries already read.
+func (s *Service) states(ctx context.Context, entries []Entry) ([]EntryState, error) {
 	ids, err := s.o.Ent.Location.Query().Order(location.ByID()).IDs(ctx)
 	if err != nil {
 		return nil, err

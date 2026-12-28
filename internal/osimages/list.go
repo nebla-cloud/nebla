@@ -20,8 +20,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -54,8 +56,13 @@ type List struct {
 	PublishedAt time.Time
 	Entries     []Entry
 	Skipped     []error // entries this build can't use
-	// Format of each skipped key, so CheckSuccessor still sees those entries.
-	skipped map[string]string
+	// What is kept of each skipped key, so its format and retirement aren't lost.
+	skipped map[string]skippedEntry
+}
+
+type skippedEntry struct {
+	format  string
+	retired bool
 }
 
 type rawEntry struct {
@@ -96,7 +103,7 @@ func ParseList(b []byte) (List, error) {
 	if raw.Serial <= 0 || len(raw.Entries) == 0 {
 		return List{}, errors.New("osimages: list needs a positive serial and entries")
 	}
-	l := List{Serial: raw.Serial, PublishedAt: raw.PublishedAt, skipped: map[string]string{}}
+	l := List{Serial: raw.Serial, PublishedAt: raw.PublishedAt, skipped: map[string]skippedEntry{}}
 	seen := map[string]bool{}
 	for i, msg := range raw.Entries {
 		var r rawEntry
@@ -111,7 +118,7 @@ func ParseList(b []byte) (List, error) {
 		if err != nil {
 			l.Skipped = append(l.Skipped, fmt.Errorf("osimages: entry %d %q: %w", i, r.Key, err))
 			if r.Key != "" && !seen[r.Key] {
-				l.skipped[r.Key] = r.Format
+				l.skipped[r.Key] = skippedEntry{r.Format, r.Retired}
 			}
 		} else {
 			l.Entries = append(l.Entries, e)
@@ -194,8 +201,8 @@ func anchored(pattern string) (*regexp.Regexp, error) {
 
 func (l List) formats() map[string]string {
 	m := map[string]string{}
-	for k, f := range l.skipped {
-		m[k] = f
+	for k, e := range l.skipped {
+		m[k] = e.format
 	}
 	for _, e := range l.Entries {
 		m[e.Key] = e.Format
@@ -203,19 +210,20 @@ func (l List) formats() map[string]string {
 	return m
 }
 
-// CheckSuccessor reports whether next keeps every key of old with the same format.
+// CheckSuccessor reports every key of old that next deleted or gave another format.
 func CheckSuccessor(old, next List) error {
-	have := next.formats()
-	for key, format := range old.formats() {
+	had, have := old.formats(), next.formats()
+	var errs []error
+	for _, key := range slices.Sorted(maps.Keys(had)) {
 		got, ok := have[key]
-		if !ok {
-			return fmt.Errorf("osimages: entry %q was deleted", key)
-		}
-		if got != format {
-			return fmt.Errorf("osimages: entry %q changed format from %q to %q", key, format, got)
+		switch {
+		case !ok:
+			errs = append(errs, fmt.Errorf("osimages: entry %q was deleted", key))
+		case got != had[key]:
+			errs = append(errs, fmt.Errorf("osimages: entry %q changed format from %q to %q", key, had[key], got))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // Builtin returns a fresh copy of the list compiled into this build.

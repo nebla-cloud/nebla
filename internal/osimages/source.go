@@ -104,11 +104,14 @@ func (s *Service) current(ctx context.Context) (l List, builtIn, online bool, er
 	var extra []Entry
 	switch {
 	case use:
-		// Built-in entries the saved list can't provide stay available.
-		l, extra = saved, append(slices.Clip(s.builtin.Entries), saved.unusable()...)
-	case ok && online:
-		extra = saved.unusable()
+		// Built-in entries the saved list can't provide stay available, retired if it says so.
+		l, extra = saved, slices.Clone(s.builtin.Entries)
+		for i := range extra {
+			extra[i].Retired = extra[i].Retired || saved.skipped[extra[i].Key].retired
+		}
+		extra = append(extra, saved.unusable()...)
 	case ok:
+		// The built-in list wins, but saved entries with builds must not vanish from under them.
 		if extra, err = s.withRows(ctx, append(slices.Clip(saved.Entries), saved.unusable()...)); err != nil {
 			return List{}, false, false, err
 		}
@@ -125,9 +128,9 @@ func (s *Service) current(ctx context.Context) (l List, builtIn, online bool, er
 // unusable stands in for the skipped entries as retired ones, so cleanup still knows their format.
 func (l List) unusable() []Entry {
 	var out []Entry
-	for key, format := range l.skipped {
-		if catalog.ImageNameRE.MatchString(key) && validFormat(format) {
-			out = append(out, Entry{Key: key, Format: format, Description: key, Retired: true})
+	for key, e := range l.skipped {
+		if catalog.ImageNameRE.MatchString(key) && validFormat(e.format) {
+			out = append(out, Entry{Key: key, Format: e.format, Description: key, Retired: true})
 		}
 	}
 	return out
@@ -160,6 +163,29 @@ func (s *Service) Source(ctx context.Context) (Source, error) {
 	if err != nil {
 		return Source{}, err
 	}
+	return s.source(ctx, l, builtIn, online)
+}
+
+// ListWithSource is List and Source from one reading of the list, so the two agree.
+func (s *Service) ListWithSource(ctx context.Context) ([]EntryState, Source, error) {
+	l, builtIn, online, err := s.current(ctx)
+	if err != nil {
+		return nil, Source{}, err
+	}
+	entries, err := s.states(ctx, l.Entries)
+	if err != nil {
+		return nil, Source{}, err
+	}
+	src, err := s.source(ctx, l, builtIn, online)
+	if err != nil {
+		return nil, Source{}, err
+	}
+	return entries, src, nil
+}
+
+// source describes l, the list in use, with the last check.
+func (s *Service) source(ctx context.Context, l List, builtIn, online bool) (Source, error) {
+	var err error
 	out := Source{Online: online, BuiltIn: builtIn, Serial: l.Serial, PublishedAt: l.PublishedAt}
 	if out.Checking, err = s.checking(ctx); err != nil {
 		return Source{}, err

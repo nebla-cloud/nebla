@@ -34,11 +34,7 @@ func apiCatalogLocation(l osimages.LocationState) apigen.CatalogLocationState {
 }
 
 func (s *server) GetAdminCatalog(ctx context.Context, _ apigen.GetAdminCatalogRequestObject) (apigen.GetAdminCatalogResponseObject, error) {
-	es, err := s.osimages.List(ctx)
-	if err != nil {
-		return nil, err
-	}
-	src, err := s.osimages.Source(ctx)
+	es, src, err := s.osimages.ListWithSource(ctx)
 	if err != nil {
 		return nil, err
 	}

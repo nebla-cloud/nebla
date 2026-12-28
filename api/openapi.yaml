@@ -2118,7 +2118,7 @@ paths:
   /admin/catalog:
     get:
       operationId: getAdminCatalog
-      summary: List built-in OS image entries with per-location build state
+      summary: List OS image entries with per-location build state and the list's source
       responses:
         "200":
           description: OK

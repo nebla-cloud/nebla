@@ -32,10 +32,10 @@ import (
 
 var ErrUpstream = errors.New("osimages: upstream unavailable")
 
-const (
-	maxBody = 1 << 20
-	timeout = 30 * time.Second
-)
+const maxBody = 1 << 20
+
+// timeout limits one distro or list request; tests shorten it.
+var timeout = 30 * time.Second
 
 type Resolved struct{ URL, File, Checksum, Algorithm string }
 
@@ -66,9 +66,9 @@ func parseChecksums(body []byte) map[string]string {
 	return out
 }
 
-// plainName reports whether n stays inside the directory it is appended to.
+// plainName reports whether n, appended to a directory URL, names a file in it and nothing else.
 func plainName(n string) bool {
-	return n != "." && n != ".." && !strings.Contains(n, "/")
+	return n != "." && n != ".." && !strings.ContainsAny(n, "/?#%")
 }
 
 // bareHash reads a checksum file named <image>.sha256 or .sha512 that holds only the hash.
@@ -117,6 +117,15 @@ type fetchError struct {
 }
 
 func (e *fetchError) Error() string { return e.msg }
+
+// transportCause is the hidden cause of a failed fetch, for logs only.
+func transportCause(err error) error {
+	var fe *fetchError
+	if errors.As(err, &fe) {
+		return fe.cause
+	}
+	return nil
+}
 
 func fetch(ctx context.Context, hc *http.Client, url string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -210,7 +219,7 @@ func Resolve(ctx context.Context, hc *http.Client, e Entry) (Resolved, error) {
 			continue
 		}
 		if err != nil {
-			return Resolved{}, fmt.Errorf("%w: %s: %v", ErrUpstream, e.Key, err)
+			return Resolved{}, fmt.Errorf("%w: %s: %w", ErrUpstream, e.Key, err)
 		}
 		sums := parseChecksums(body)
 		if len(sums) == 0 {

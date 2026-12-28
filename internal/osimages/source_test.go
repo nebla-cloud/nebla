@@ -16,12 +16,16 @@
 package osimages_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -383,4 +387,110 @@ func TestRetiredInListUnusableEntry(t *testing.T) {
 		require.True(t, e.save(successor(t, 10, listEntry("Bad Key"), listEntry("new-3", "format", "iso"))))
 		require.Equal(t, []string{"debian-13", "alma-10"}, keysOf(t, e.svc))
 	})
+}
+
+func TestSavedListKeepsEntriesWithRows(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	loc := e.location("eu-1", "ceph", "imp")
+	require.True(t, e.save(successor(t, 10, listEntry("new-1"), listEntry("new-2"))))
+	_, err := e.svc.Enable(ctx, "new-1", loc)
+	require.NoError(t, err)
+	// A panel upgrade can ship a built-in list newer than the saved one.
+	osimages.SetBuiltinSerial(e.svc, 11)
+
+	require.Equal(t, []string{"debian-13", "alma-10", "new-1"}, keysOf(t, e.svc))
+	es := listed(t, e, "new-1")
+	require.NotNil(t, es)
+	require.False(t, es.Retired)
+}
+
+func TestRetiredUnusableBuiltInKey(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	loc := e.location("eu-1", "ceph", "imp")
+	require.True(t, e.save(rawList(t, 10, listEntry("debian-13", "retired", true, "algorithm", "sha3"),
+		listEntry("alma-10", "algorithm", "sha3"))))
+
+	_, err := e.svc.Enable(ctx, "debian-13", loc)
+	requireCode(t, err, 409, "catalog_retired")
+	require.Nil(t, listed(t, e, "debian-13"))
+	// An unusable entry that isn't retired leaves the built-in one as it was.
+	es := listed(t, e, "alma-10")
+	require.NotNil(t, es)
+	require.False(t, es.Retired)
+	require.Equal(t, []string{"debian-13", "alma-10"}, keysOf(t, e.svc))
+}
+
+func TestSaveListLimits(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	raw, err := os.ReadFile("catalog/os.json")
+	require.NoError(t, err)
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(raw, &doc))
+	doc["entries"] = append(doc["entries"].([]any), listEntry("new-1"))
+	at := func(serial int64) []byte {
+		doc["serial"] = serial
+		b, err := json.Marshal(doc)
+		require.NoError(t, err)
+		return b
+	}
+	// The shipped list's serial is 1, so stand in a stamped one to have serials below it.
+	const builtin = int64(1_800_000_000)
+	now := time.Unix(builtin, 0).Add(30 * 24 * time.Hour)
+	svc := osimages.New(osimages.Options{SQL: e.sql, Ent: e.ent, Catalog: e.cat, Keys: []ed25519.PublicKey{testPub},
+		Now: func() time.Time { return now }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	osimages.SetBuiltinSerial(svc, builtin)
+	save := func(serial int64) (bool, error) {
+		b := at(serial)
+		return osimages.SaveList(svc, ctx, b, osimages.Sign(testPriv, b))
+	}
+
+	below := at(builtin - 1)
+	e.storeList(below, osimages.Sign(testPriv, below))
+	require.NotContains(t, keysOf(t, svc), "new-1")
+	src, err := svc.Source(ctx)
+	require.NoError(t, err)
+	require.True(t, src.BuiltIn)
+	require.Equal(t, builtin, src.Serial)
+	require.NoError(t, e.store().Delete(ctx, osimages.KeyList))
+
+	for _, serial := range []int64{builtin - 1, builtin} {
+		saved, err := save(serial)
+		require.NoError(t, err)
+		require.False(t, saved, serial)
+		require.Empty(t, e.stored())
+	}
+	saved, err := save(builtin + 1)
+	require.NoError(t, err)
+	require.True(t, saved)
+
+	limit := now.Add(24 * time.Hour).Unix()
+	saved, err = save(limit + 1)
+	require.ErrorContains(t, err, "ahead of the clock")
+	require.False(t, saved)
+	saved, err = save(limit - 1)
+	require.NoError(t, err)
+	require.True(t, saved)
+}
+
+func TestListWithSourceReadsOnce(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	body := successor(t, 10)
+	e.storeList(body, "bm90IGl0")
+	var log bytes.Buffer
+	osimages.SetLogger(e.svc, slog.New(slog.NewTextHandler(&log, nil)))
+
+	entries, src, err := e.svc.ListWithSource(ctx)
+	require.NoError(t, err)
+	// Each reading of the unsigned saved list logs one warning.
+	require.Equal(t, 1, strings.Count(log.String(), "ignoring the saved OS list"), log.String())
+	list, err := e.svc.List(ctx)
+	require.NoError(t, err)
+	require.Equal(t, list, entries)
+	want, err := e.svc.Source(ctx)
+	require.NoError(t, err)
+	require.Equal(t, want, src)
 }

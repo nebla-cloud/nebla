@@ -166,12 +166,7 @@ func (s *Service) downloadList(ctx context.Context) (string, error) {
 		sig, err = get(s.o.ListURL + ".sig")
 	}
 	if err != nil {
-		var fe *fetchError
-		var cause error
-		if errors.As(err, &fe) {
-			cause = fe.cause
-		}
-		s.o.Logger.Warn("could not download the OS list", "file", file, "err", err, "cause", cause)
+		s.o.Logger.Warn("could not download the OS list", "file", file, "err", err, "cause", transportCause(err))
 		if errors.Is(err, errTooLarge) {
 			return checkUnreadable, nil
 		}
@@ -216,7 +211,7 @@ func (s *Service) checkTemplates(ctx context.Context) (string, error) {
 		}
 		res, err := Resolve(ctx, s.o.HTTP, e)
 		if err != nil {
-			s.o.Logger.Warn("could not check for updates", "catalog_key", e.Key, "err", err)
+			s.o.Logger.Warn("could not check for updates", "catalog_key", e.Key, "err", err, "cause", transportCause(err))
 			if failed == "" {
 				failed = fmt.Sprintf("could not check %s for updates", e.Description)
 			}

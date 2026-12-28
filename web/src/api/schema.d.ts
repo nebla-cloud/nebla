@@ -1501,7 +1501,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List built-in OS image entries with per-location build state */
+        /** List OS image entries with per-location build state and the list's source */
         get: operations["getAdminCatalog"];
         put?: never;
         post?: never;

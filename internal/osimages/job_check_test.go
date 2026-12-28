@@ -544,3 +544,39 @@ func TestCheckLogsDownloadCause(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckLogsDistroCause(t *testing.T) {
+	e := newEnv(t)
+	loc := e.location("eu-1", "ceph", "imp")
+	e.offline()
+	e.readyRow("debian-13", loc, "stale")
+	distro := newListServer(t)
+	e.up.entries[0].Dirs = []string{strings.TrimSuffix(distro.url, "os.json")}
+	svc := e.checker(distro)
+	var log bytes.Buffer
+	osimages.SetLogger(svc, slog.New(slog.NewTextHandler(&log, nil)))
+	distro.closeDown()
+
+	require.Equal(t, "could not check Debian 13 for updates", check(t, svc).Error)
+	require.Contains(t, log.String(), "connection refused")
+}
+
+func TestCheckDistroHangs(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	loc := e.location("eu-1", "ceph", "imp")
+	e.offline()
+	hung := e.readyRow("debian-13", loc, "stale")
+	next := e.readyRow("alma-10", loc, "stale")
+	distro := newListServer(t)
+	distro.handle = func(_ http.ResponseWriter, r *http.Request) bool {
+		<-r.Context().Done()
+		return true
+	}
+	e.up.entries[0].Dirs = []string{strings.TrimSuffix(distro.url, "os.json")}
+	t.Cleanup(osimages.SetRequestTimeout(time.Second))
+
+	require.Equal(t, "could not check Debian 13 for updates", check(t, e.checker(distro)).Error)
+	e.requireUnchecked(hung)
+	require.Equal(t, almaSum, *e.ent.CatalogBuild.GetX(ctx, next).AvailableChecksum)
+}

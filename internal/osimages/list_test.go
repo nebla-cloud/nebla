@@ -99,6 +99,7 @@ func TestParseListSkipsBadEntry(t *testing.T) {
 		"no checksum":         with("checksum_file", ""),
 		"checksum with slash": with("checksum_file", "", "checksum_name", "../SUMS"),
 		"checksum dot dot":    with("checksum_file", "", "checksum_name", ".."),
+		"checksum with query": with("checksum_file", "", "checksum_name", "SUMS?x"),
 		"bad eol":             with("eol", "soon"),
 		"wrong type":          with("retired", "yes"),
 		"dir with query":      with("dirs", []string{"https://example.org/a/?x=/"}),
@@ -177,6 +178,22 @@ func TestCheckSuccessor(t *testing.T) {
 	require.Error(t, osimages.CheckSuccessor(old, parse(t, with("key", "alpine-3.25", "format", "vmdk"))))
 	unusable := parse(t, with("key", "alpine-3.25", "algorithm", "sha3", "format", "raw"))
 	require.Error(t, osimages.CheckSuccessor(unusable, parse(t, with())))
+}
+
+func TestCheckSuccessorReportsEveryViolation(t *testing.T) {
+	old, err := osimages.ParseList(rawList(t, 1, listEntry("e"), listEntry("d"), listEntry("c"), listEntry("b"), listEntry("a")))
+	require.NoError(t, err)
+	next, err := osimages.ParseList(rawList(t, 2, listEntry("c"), listEntry("b", "format", "raw")))
+	require.NoError(t, err)
+	want := strings.Join([]string{
+		`osimages: entry "a" was deleted`,
+		`osimages: entry "b" changed format from "qcow2" to "raw"`,
+		`osimages: entry "d" was deleted`,
+		`osimages: entry "e" was deleted`,
+	}, "\n")
+	for range 10 {
+		require.EqualError(t, osimages.CheckSuccessor(old, next), want)
+	}
 }
 
 func TestBuiltin(t *testing.T) {

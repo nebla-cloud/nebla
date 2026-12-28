@@ -5387,7 +5387,7 @@ type ServerInterface interface {
 	// GetAdminAuditLogExport Download the audit log of the whole panel
 	// (GET /admin/audit_log/export)
 	GetAdminAuditLogExport(w http.ResponseWriter, r *http.Request, params GetAdminAuditLogExportParams)
-	// GetAdminCatalog List built-in OS image entries with per-location build state
+	// GetAdminCatalog List OS image entries with per-location build state and the list's source
 	// (GET /admin/catalog)
 	GetAdminCatalog(w http.ResponseWriter, r *http.Request)
 	// PostAdminCatalogCheck Check now for a newer OS list and newer distro images
@@ -6149,7 +6149,7 @@ func (_ Unimplemented) GetAdminAuditLogExport(w http.ResponseWriter, r *http.Req
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// GetAdminCatalog List built-in OS image entries with per-location build state
+// GetAdminCatalog List OS image entries with per-location build state and the list's source
 // (GET /admin/catalog)
 func (_ Unimplemented) GetAdminCatalog(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -37578,7 +37578,7 @@ type StrictServerInterface interface {
 	// GetAdminAuditLogExport Download the audit log of the whole panel
 	// (GET /admin/audit_log/export)
 	GetAdminAuditLogExport(ctx context.Context, request GetAdminAuditLogExportRequestObject) (GetAdminAuditLogExportResponseObject, error)
-	// GetAdminCatalog List built-in OS image entries with per-location build state
+	// GetAdminCatalog List OS image entries with per-location build state and the list's source
 	// (GET /admin/catalog)
 	GetAdminCatalog(ctx context.Context, request GetAdminCatalogRequestObject) (GetAdminCatalogResponseObject, error)
 	// PostAdminCatalogCheck Check now for a newer OS list and newer distro images

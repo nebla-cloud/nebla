@@ -101,4 +101,13 @@ func NewCleanupWorker(s *Service) *CleanupWorker { return &CleanupWorker{s: s} }
 
 func NewCheckWorker(s *Service) *CheckWorker { return &CheckWorker{s: s} }
 
+func SetBuiltinSerial(s *Service, n int64) { s.builtin.Serial = n }
+
+// SetRequestTimeout overrides the limit on each distro request and returns a restore func.
+func SetRequestTimeout(d time.Duration) func() {
+	old := timeout
+	timeout = d
+	return func() { timeout = old }
+}
+
 func SetLogger(s *Service, l *slog.Logger) { s.o.Logger = l }

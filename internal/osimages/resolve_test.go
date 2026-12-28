@@ -253,6 +253,23 @@ func TestResolveRejectsPathNames(t *testing.T) {
 	}
 }
 
+func TestResolveRejectsURLSyntaxInNames(t *testing.T) {
+	h := strings.Repeat("a", 64)
+	all := regexp.MustCompile(`^.*$`)
+	for _, name := range []string{"x.qcow2?v=2", "x.qcow2#frag", "%2e%2e", "x%2F..%2Fy.qcow2"} {
+		_, err := resolveEntry(t, map[string]string{"SUMS": h + "  " + name + "\n"},
+			osimages.Entry{ChecksumName: "SUMS", File: all, Algorithm: "sha256"})
+		require.ErrorContains(t, err, "no matching image", name)
+		_, err = resolveEntry(t, map[string]string{"": `<a href="` + name + `">x</a>`},
+			osimages.Entry{ChecksumFile: all, File: all, Algorithm: "sha256"})
+		require.ErrorContains(t, err, "no checksum file", name)
+	}
+	got, err := resolveEntry(t, map[string]string{"SUMS": h + "  x+1~rc.qcow2\n"},
+		osimages.Entry{ChecksumName: "SUMS", File: all, Algorithm: "sha256"})
+	require.NoError(t, err)
+	require.True(t, strings.HasSuffix(got.URL, "/x+1~rc.qcow2"), got.URL)
+}
+
 func resolveEntry(t *testing.T, files map[string]string, e osimages.Entry) (osimages.Resolved, error) {
 	t.Helper()
 	e.Dirs = []string{dirServer(t, files)}
