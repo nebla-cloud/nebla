@@ -1,7 +1,4 @@
 {
-  "schema": 1,
-  "serial": 1,
-  "published_at": "2026-12-28T00:00:00Z",
   "entries": [
     {
       "key": "debian-12",
@@ -264,5 +261,8 @@
       "algorithm": "sha256",
       "format": "qcow2"
     }
-  ]
+  ],
+  "published_at": "2026-12-28T20:49:51Z",
+  "schema": 1,
+  "serial": 1798490991
 }

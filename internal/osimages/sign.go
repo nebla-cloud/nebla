@@ -27,7 +27,18 @@ var ErrSignature = errors.New("osimages: bad list signature")
 // with a later key replaces one signed with an earlier key, never the reverse.
 // To retire a key, drop it from the front and add its successor at the end; panels that saved a list from the spare key
 // refuse one from any key placed before it.
-var ListKeys []ed25519.PublicKey
+var ListKeys = []ed25519.PublicKey{
+	mustKey("/T+P2oxCqQWqhInOii7fmxbzAamq3fs+hOw7dphJwrs="), // active
+	mustKey("MNX2uFfRn/4++7PbXA7Wo/TIG1pX34rhQVAToT2eiYI="), // spare, kept offline
+}
+
+func mustKey(s string) ed25519.PublicKey {
+	b, err := base64.StdEncoding.DecodeString(s)
+	if err != nil || len(b) != ed25519.PublicKeySize {
+		panic("osimages: bad list key " + s)
+	}
+	return b
+}
 
 // Sign returns the base64 signature of list.
 func Sign(priv ed25519.PrivateKey, list []byte) string {

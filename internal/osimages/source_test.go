@@ -436,7 +436,7 @@ func TestSaveListLimits(t *testing.T) {
 		require.NoError(t, err)
 		return b
 	}
-	// The shipped list's serial is 1, so stand in a stamped one to have serials below it.
+	// A fixed serial, so the test doesn't depend on when the shipped list was published.
 	const builtin = int64(1_800_000_000)
 	now := time.Unix(builtin, 0).Add(30 * 24 * time.Hour)
 	svc := osimages.New(osimages.Options{SQL: e.sql, Ent: e.ent, Catalog: e.cat, Keys: []ed25519.PublicKey{testPub},

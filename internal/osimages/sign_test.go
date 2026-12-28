@@ -17,7 +17,9 @@ package osimages_test
 
 import (
 	"crypto/ed25519"
+	"os"
 	"testing"
+	"time"
 
 	"github.com/nebla-cloud/nebla/internal/osimages"
 	"github.com/stretchr/testify/require"
@@ -45,4 +47,32 @@ func TestVerify(t *testing.T) {
 	bad(osimages.Verify(keys, list, ""))
 	bad(osimages.Verify(nil, list, sig))
 	bad(osimages.Verify([]ed25519.PublicKey{{}}, list, sig))
+}
+
+func TestListKeys(t *testing.T) {
+	keys := osimages.ListKeys
+	require.Len(t, keys, 2, "the active key and the spare")
+	require.Len(t, keys[0], ed25519.PublicKeySize)
+	require.Len(t, keys[1], ed25519.PublicKeySize)
+	require.NotEqual(t, keys[0], keys[1])
+
+	// Signed once with the real spare key, which is kept offline. Never use a list here: the spare outranks the active key,
+	// so panels would accept it over the published one.
+	const text, sig = "Nebla OS catalog spare key test", "ILx7iyk32QNhnvJKJXa8WRbEP6w88ydwlFwVG558DyBXTSV2QEUnYZYErh0rpnNAp4iXE+rwHeKazzi78wNPBA=="
+	require.NoError(t, osimages.Verify(keys[1:], []byte(text), sig))
+	require.ErrorIs(t, osimages.Verify(keys[:1], []byte(text), sig), osimages.ErrSignature)
+}
+
+// The shipped list is the published one, byte for byte.
+func TestBuiltinSigned(t *testing.T) {
+	list, err := os.ReadFile("catalog/os.json")
+	require.NoError(t, err)
+	sig, err := os.ReadFile("catalog/os.json.sig")
+	require.NoError(t, err)
+	require.NoError(t, osimages.Verify(osimages.ListKeys, list, string(sig)))
+
+	l := osimages.Builtin()
+	require.Empty(t, l.Skipped)
+	require.Equal(t, l.PublishedAt.Unix(), l.Serial)
+	require.True(t, l.PublishedAt.After(time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)))
 }
