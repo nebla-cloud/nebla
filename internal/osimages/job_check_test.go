@@ -26,6 +26,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -579,4 +580,29 @@ func TestCheckDistroHangs(t *testing.T) {
 	require.Equal(t, "could not check Debian 13 for updates", check(t, e.checker(distro)).Error)
 	e.requireUnchecked(hung)
 	require.Equal(t, almaSum, *e.ent.CatalogBuild.GetX(ctx, next).AvailableChecksum)
+}
+
+func TestCPUChangeIsAnUpdate(t *testing.T) {
+	e := runEnv(t)
+	loc := e.location("eu-1", "ceph", "imp")
+	requireReady(t, e.enable("alma-10", loc)[0])
+	require.False(t, updateAvailable(t, e.svc, "alma-10", loc))
+
+	// No check has run and the distro is down, so only the list in use says so.
+	i := slices.IndexFunc(e.up.entries, func(en osimages.Entry) bool { return en.Key == "alma-10" })
+	dirs := e.up.entries[i].Dirs
+	e.up.entries[i].Dirs = []string{"http://127.0.0.1:1/"}
+	e.setCPU("alma-10", "x86-64-v2")
+	require.True(t, updateAvailable(t, e.svc, "alma-10", loc))
+	e.up.entries[i].Dirs = dirs
+
+	r := e.refresh("alma-10", loc)[0]
+	requireReady(t, r)
+	require.False(t, updateAvailable(t, e.svc, "alma-10", loc))
+
+	e.setCPU("alma-10", "x86-64-v3")
+	require.True(t, updateAvailable(t, e.svc, "alma-10", loc))
+	require.Len(t, e.jobArgs(osimages.KindBuild), 2, "a CPU change never starts a build")
+	e.up.entries[i].Retired = true
+	require.False(t, updateAvailable(t, e.svc, "alma-10", loc))
 }

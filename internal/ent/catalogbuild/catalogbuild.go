@@ -47,6 +47,8 @@ const (
 	FieldNewChecksum = "new_checksum"
 	// FieldBuiltAt holds the string denoting the built_at field in the database.
 	FieldBuiltAt = "built_at"
+	// FieldCPU holds the string denoting the cpu field in the database.
+	FieldCPU = "cpu"
 	// FieldAvailableFile holds the string denoting the available_file field in the database.
 	FieldAvailableFile = "available_file"
 	// FieldAvailableChecksum holds the string denoting the available_checksum field in the database.
@@ -95,6 +97,7 @@ var Columns = []string{
 	FieldNewFile,
 	FieldNewChecksum,
 	FieldBuiltAt,
+	FieldCPU,
 	FieldAvailableFile,
 	FieldAvailableChecksum,
 	FieldCheckedAt,
@@ -120,6 +123,8 @@ var (
 	DefaultNode string
 	// DefaultStep holds the default value on creation for the "step" field.
 	DefaultStep int
+	// DefaultCPU holds the default value on creation for the "cpu" field.
+	DefaultCPU string
 	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
 	DefaultCreatedAt func() time.Time
 	// DefaultUpdatedAt holds the default value on creation for the "updated_at" field.
@@ -241,6 +246,11 @@ func ByNewChecksum(opts ...sql.OrderTermOption) OrderOption {
 // ByBuiltAt orders the results by the built_at field.
 func ByBuiltAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldBuiltAt, opts...).ToFunc()
+}
+
+// ByCPU orders the results by the cpu field.
+func ByCPU(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCPU, opts...).ToFunc()
 }
 
 // ByAvailableFile orders the results by the available_file field.

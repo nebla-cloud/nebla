@@ -140,7 +140,7 @@ type LocationState struct {
 	Reason     string
 	State      string
 	Nodes      []NodeState
-	// UpdateAvailable is true when a ready template's distro image has changed since it was built.
+	// UpdateAvailable is true when a ready template's image or CPU type has changed since it was built.
 	UpdateAvailable bool
 }
 
@@ -551,10 +551,15 @@ func (s *Service) locationState(ctx context.Context, key string, loc catalog.Loc
 	if err != nil {
 		return LocationState{}, err
 	}
-	return buildState(loc.ID, av, rows, retired), nil
+	entries, err := s.entries(ctx)
+	if err != nil {
+		return LocationState{}, err
+	}
+	e, _ := Lookup(entries, key)
+	return buildState(loc.ID, av, rows, retired, e.CPU), nil
 }
 
-func buildState(locationID int64, av availability, rows []*ent.CatalogBuild, retired bool) LocationState {
+func buildState(locationID int64, av availability, rows []*ent.CatalogBuild, retired bool, cpu string) LocationState {
 	ls := LocationState{LocationID: locationID, Available: av.reason == "", Reason: av.reason, Nodes: []NodeState{}}
 	counts := map[catalogbuild.Status]int{}
 	have := map[string]bool{}
@@ -569,8 +574,8 @@ func buildState(locationID int64, av availability, rows []*ent.CatalogBuild, ret
 			ns.Error = *r.ErrorMessage
 		}
 		ls.Nodes = append(ls.Nodes, ns)
-		if !retired && r.Status == catalogbuild.StatusReady && r.AvailableChecksum != nil &&
-			(r.Checksum == nil || *r.AvailableChecksum != *r.Checksum) {
+		newImage := r.AvailableChecksum != nil && (r.Checksum == nil || *r.AvailableChecksum != *r.Checksum)
+		if !retired && r.Status == catalogbuild.StatusReady && (newImage || r.CPU != cpu) {
 			ls.UpdateAvailable = true
 		}
 	}
@@ -672,8 +677,9 @@ func (s *Service) states(ctx context.Context, entries []Entry) ([]EntryState, er
 	}
 	for i := range out {
 		out[i].Locations = make([]LocationState, len(locs))
+		e, _ := Lookup(entries, out[i].Key)
 		for k, loc := range locs {
-			out[i].Locations[k] = buildState(loc.ID, avs[k], byCell[cell{out[i].Key, loc.ID}], out[i].Retired)
+			out[i].Locations[k] = buildState(loc.ID, avs[k], byCell[cell{out[i].Key, loc.ID}], out[i].Retired, e.CPU)
 		}
 	}
 	return out, nil

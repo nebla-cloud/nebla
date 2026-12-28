@@ -782,3 +782,62 @@ func TestFinalizeWaitsForTemplateFlag(t *testing.T) {
 	a := testutil.WaitAction(t, app.Ent, s.ActionID)
 	require.Equal(t, actions.StatusSuccess, a.Status, "%+v", a.Error)
 }
+
+// setCPU changes the CPU type the list gives an entry.
+func (e *env) setCPU(key, cpu string) {
+	e.t.Helper()
+	i := slices.IndexFunc(e.up.entries, func(en osimages.Entry) bool { return en.Key == key })
+	require.GreaterOrEqual(e.t, i, 0)
+	e.up.entries[i].CPU = cpu
+}
+
+func TestRefreshRebuildsOnCPUChange(t *testing.T) {
+	defer osimages.SetRetireDelay(100 * time.Millisecond)()
+	e := runEnv(t)
+	loc := e.location("eu-1", "ceph", "imp")
+	e.setCPU("alma-10", "")
+	first := e.enable("alma-10", loc)[0]
+	requireReady(t, first)
+	require.Empty(t, first.CPU)
+
+	e.setCPU("alma-10", "x86-64-v2")
+	r := e.refresh("alma-10", loc)[0]
+	requireReady(t, r)
+	require.Equal(t, "x86-64-v2", r.CPU)
+	require.Equal(t, *first.Checksum, *r.Checksum)
+	require.NotEqual(t, *first.Vmid, *r.Vmid)
+	vm, ok := e.pve.VM(*r.Vmid)
+	require.True(t, ok)
+	require.Equal(t, "x86-64-v2", vm.Config["cpu"])
+	require.Len(t, e.pve.Downloads(), 2)
+	tpl, err := e.ent.ImageTemplate.Query().Where(imagetemplate.LocationID(loc)).Only(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, *r.Vmid, tpl.Vmid)
+	require.Eventually(t, func() bool { return slices.Equal(e.tplVMs(), []int{*r.Vmid}) }, 30*time.Second, 50*time.Millisecond)
+
+	// Now that it matches, the next refresh has nothing to do.
+	again := e.refresh("alma-10", loc)[0]
+	require.Equal(t, *r.Vmid, *again.Vmid)
+	require.Len(t, e.pve.Downloads(), 2)
+}
+
+func TestResumedBuildStoresTheCPUItUsed(t *testing.T) {
+	e := runEnv(t)
+	loc := e.location("eu-1", "ceph", "imp")
+	var once sync.Once
+	osimages.SetAfterStep(e.svc, func(_ int64, s int) {
+		if s == osimages.StepCreate {
+			once.Do(func() {
+				e.setCPU("alma-10", "x86-64-v2")
+				e.pve.FailNext("/template", http.StatusServiceUnavailable)
+			})
+		}
+	})
+	r := e.enable("alma-10", loc)[0]
+	requireReady(t, r)
+	vm, ok := e.pve.VM(*r.Vmid)
+	require.True(t, ok)
+	require.Equal(t, "x86-64-v3", vm.Config["cpu"])
+	require.Equal(t, "x86-64-v3", r.CPU)
+	require.True(t, updateAvailable(t, e.svc, "alma-10", loc))
+}

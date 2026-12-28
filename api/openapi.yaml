@@ -6514,7 +6514,7 @@ components:
         nodes:
           type: array
           items: { $ref: "#/components/schemas/CatalogNode" }
-        update_available: { type: boolean, description: A ready template's distro image has changed since it was built. }
+        update_available: { type: boolean, description: A ready template's distro image or CPU type has changed since it was built. }
     CatalogLocationResult:
       type: object
       required: [location]

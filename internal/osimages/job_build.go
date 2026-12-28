@@ -327,7 +327,7 @@ func (b *build) resolve(ctx context.Context) error {
 		return &stepError{stepNames[stepResolve], err}
 	}
 	b.res = &r
-	if b.row.Vmid != nil && b.row.Checksum != nil && *b.row.Checksum == r.Checksum {
+	if b.row.Vmid != nil && b.row.Checksum != nil && *b.row.Checksum == r.Checksum && b.row.CPU == b.entry.CPU {
 		b.log.Info("catalog template already current")
 		return b.save(ctx, func(u *ent.CatalogBuildUpdate) {
 			u.SetStatus(catalogbuild.StatusReady).ClearErrorCode().ClearErrorMessage().ClearUpid().ClearBuildNode().
@@ -585,14 +585,32 @@ func (b *build) awaitListed(ctx context.Context) error {
 	}
 }
 
+// newCPU is the CPU type the new VM was created with.
+func (b *build) newCPU(ctx context.Context) (string, error) {
+	v, found, err := findVM(ctx, b.pc, *b.row.NewVmid)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", permanent("the new VM %d is gone", *b.row.NewVmid)
+	}
+	cfg, err := b.pc.Config(ctx, v.Node, v.VMID)
+	return cfg["cpu"], err
+}
+
 // finalize registers the template and swaps it in, in one transaction, and retires the previous one.
 func (b *build) finalize(ctx context.Context) error {
 	j := b.s.jobs.Load()
 	if j == nil {
 		return transient("the job runtime is not running")
 	}
+	// Read from the VM: the list may have changed since an earlier attempt created it.
+	cpu, err := b.newCPU(ctx)
+	if err != nil {
+		return err
+	}
 	key := b.row.CatalogKey
-	err := db.WithTx(ctx, b.s.o.SQL, func(tx *sql.Tx, etx *ent.Client) error {
+	err = db.WithTx(ctx, b.s.o.SQL, func(tx *sql.Tx, etx *ent.Client) error {
 		// Builds of one key on other nodes finalize under the same lock, so only one creates the image.
 		if _, err := tx.ExecContext(ctx, `select pg_advisory_xact_lock(hashtext('osimages:' || $1))`, key); err != nil {
 			return err
@@ -615,7 +633,7 @@ func (b *build) finalize(ctx context.Context) error {
 			return err
 		}
 		if err := row.Update().SetStatus(catalogbuild.StatusReady).SetStep(stepFinalize).
-			SetVmid(*row.NewVmid).SetNonce(*row.NewNonce).SetFile(*row.NewFile).SetChecksum(*row.NewChecksum).SetBuiltAt(time.Now()).
+			SetVmid(*row.NewVmid).SetNonce(*row.NewNonce).SetFile(*row.NewFile).SetChecksum(*row.NewChecksum).SetCPU(cpu).SetBuiltAt(time.Now()).
 			ClearNewVmid().ClearNewNonce().ClearNewFile().ClearNewChecksum().ClearUpid().ClearErrorCode().ClearErrorMessage().
 			ClearBuildNode().ClearAvailableFile().ClearAvailableChecksum().Exec(ctx); err != nil {
 			return err

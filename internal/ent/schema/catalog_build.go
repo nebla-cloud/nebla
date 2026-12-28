@@ -46,6 +46,8 @@ func (CatalogBuild) Fields() []ent.Field {
 		field.Text("new_file").Optional().Nillable(),
 		field.Text("new_checksum").Optional().Nillable(),
 		field.Time("built_at").Optional().Nillable(),
+		// The CPU type set on the template VM; "" is the Proxmox default.
+		field.Text("cpu").Default(""),
 		// Set by the daily check when the distro's current image differs from checksum.
 		field.Text("available_file").Optional().Nillable(),
 		field.Text("available_checksum").Optional().Nillable(),

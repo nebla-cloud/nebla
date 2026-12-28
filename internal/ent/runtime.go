@@ -163,12 +163,16 @@ func init() {
 	catalogbuildDescStep := catalogbuildFields[5].Descriptor()
 	// catalogbuild.DefaultStep holds the default value on creation for the step field.
 	catalogbuild.DefaultStep = catalogbuildDescStep.Default.(int)
+	// catalogbuildDescCPU is the schema descriptor for cpu field.
+	catalogbuildDescCPU := catalogbuildFields[17].Descriptor()
+	// catalogbuild.DefaultCPU holds the default value on creation for the cpu field.
+	catalogbuild.DefaultCPU = catalogbuildDescCPU.Default.(string)
 	// catalogbuildDescCreatedAt is the schema descriptor for created_at field.
-	catalogbuildDescCreatedAt := catalogbuildFields[23].Descriptor()
+	catalogbuildDescCreatedAt := catalogbuildFields[24].Descriptor()
 	// catalogbuild.DefaultCreatedAt holds the default value on creation for the created_at field.
 	catalogbuild.DefaultCreatedAt = catalogbuildDescCreatedAt.Default.(func() time.Time)
 	// catalogbuildDescUpdatedAt is the schema descriptor for updated_at field.
-	catalogbuildDescUpdatedAt := catalogbuildFields[24].Descriptor()
+	catalogbuildDescUpdatedAt := catalogbuildFields[25].Descriptor()
 	// catalogbuild.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	catalogbuild.DefaultUpdatedAt = catalogbuildDescUpdatedAt.Default.(func() time.Time)
 	// catalogbuild.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.

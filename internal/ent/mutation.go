@@ -9209,6 +9209,7 @@ type CatalogBuildMutation struct {
 	new_file           *string
 	new_checksum       *string
 	built_at           *time.Time
+	cpu                *string
 	available_file     *string
 	available_checksum *string
 	checked_at         *time.Time
@@ -10111,6 +10112,42 @@ func (m *CatalogBuildMutation) ResetBuiltAt() {
 	delete(m.clearedFields, catalogbuild.FieldBuiltAt)
 }
 
+// SetCPU sets the "cpu" field.
+func (m *CatalogBuildMutation) SetCPU(s string) {
+	m.cpu = &s
+}
+
+// CPU returns the value of the "cpu" field in the mutation.
+func (m *CatalogBuildMutation) CPU() (r string, exists bool) {
+	v := m.cpu
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCPU returns the old "cpu" field's value of the CatalogBuild entity.
+// If the CatalogBuild object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CatalogBuildMutation) OldCPU(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCPU is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCPU requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCPU: %w", err)
+	}
+	return oldValue.CPU, nil
+}
+
+// ResetCPU resets all changes to the "cpu" field.
+func (m *CatalogBuildMutation) ResetCPU() {
+	m.cpu = nil
+}
+
 // SetAvailableFile sets the "available_file" field.
 func (m *CatalogBuildMutation) SetAvailableFile(s string) {
 	m.available_file = &s
@@ -10559,7 +10596,7 @@ func (m *CatalogBuildMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *CatalogBuildMutation) Fields() []string {
-	fields := make([]string, 0, 24)
+	fields := make([]string, 0, 25)
 	if m.catalog_key != nil {
 		fields = append(fields, catalogbuild.FieldCatalogKey)
 	}
@@ -10607,6 +10644,9 @@ func (m *CatalogBuildMutation) Fields() []string {
 	}
 	if m.built_at != nil {
 		fields = append(fields, catalogbuild.FieldBuiltAt)
+	}
+	if m.cpu != nil {
+		fields = append(fields, catalogbuild.FieldCPU)
 	}
 	if m.available_file != nil {
 		fields = append(fields, catalogbuild.FieldAvailableFile)
@@ -10672,6 +10712,8 @@ func (m *CatalogBuildMutation) Field(name string) (ent.Value, bool) {
 		return m.NewChecksum()
 	case catalogbuild.FieldBuiltAt:
 		return m.BuiltAt()
+	case catalogbuild.FieldCPU:
+		return m.CPU()
 	case catalogbuild.FieldAvailableFile:
 		return m.AvailableFile()
 	case catalogbuild.FieldAvailableChecksum:
@@ -10729,6 +10771,8 @@ func (m *CatalogBuildMutation) OldField(ctx context.Context, name string) (ent.V
 		return m.OldNewChecksum(ctx)
 	case catalogbuild.FieldBuiltAt:
 		return m.OldBuiltAt(ctx)
+	case catalogbuild.FieldCPU:
+		return m.OldCPU(ctx)
 	case catalogbuild.FieldAvailableFile:
 		return m.OldAvailableFile(ctx)
 	case catalogbuild.FieldAvailableChecksum:
@@ -10865,6 +10909,13 @@ func (m *CatalogBuildMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetBuiltAt(v)
+		return nil
+	case catalogbuild.FieldCPU:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCPU(v)
 		return nil
 	case catalogbuild.FieldAvailableFile:
 		v, ok := value.(string)
@@ -11174,6 +11225,9 @@ func (m *CatalogBuildMutation) ResetField(name string) error {
 		return nil
 	case catalogbuild.FieldBuiltAt:
 		m.ResetBuiltAt()
+		return nil
+	case catalogbuild.FieldCPU:
+		m.ResetCPU()
 		return nil
 	case catalogbuild.FieldAvailableFile:
 		m.ResetAvailableFile()

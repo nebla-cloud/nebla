@@ -231,6 +231,20 @@ func (_c *CatalogBuildCreate) SetNillableBuiltAt(v *time.Time) *CatalogBuildCrea
 	return _c
 }
 
+// SetCPU sets the "cpu" field.
+func (_c *CatalogBuildCreate) SetCPU(v string) *CatalogBuildCreate {
+	_c.mutation.SetCPU(v)
+	return _c
+}
+
+// SetNillableCPU sets the "cpu" field if the given value is not nil.
+func (_c *CatalogBuildCreate) SetNillableCPU(v *string) *CatalogBuildCreate {
+	if v != nil {
+		_c.SetCPU(*v)
+	}
+	return _c
+}
+
 // SetAvailableFile sets the "available_file" field.
 func (_c *CatalogBuildCreate) SetAvailableFile(v string) *CatalogBuildCreate {
 	_c.mutation.SetAvailableFile(v)
@@ -401,6 +415,10 @@ func (_c *CatalogBuildCreate) defaults() {
 		v := catalogbuild.DefaultStep
 		_c.mutation.SetStep(v)
 	}
+	if _, ok := _c.mutation.CPU(); !ok {
+		v := catalogbuild.DefaultCPU
+		_c.mutation.SetCPU(v)
+	}
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		v := catalogbuild.DefaultCreatedAt()
 		_c.mutation.SetCreatedAt(v)
@@ -432,6 +450,9 @@ func (_c *CatalogBuildCreate) check() error {
 	}
 	if _, ok := _c.mutation.Step(); !ok {
 		return &ValidationError{Name: "step", err: errors.New(`ent: missing required field "CatalogBuild.step"`)}
+	}
+	if _, ok := _c.mutation.CPU(); !ok {
+		return &ValidationError{Name: "cpu", err: errors.New(`ent: missing required field "CatalogBuild.cpu"`)}
 	}
 	if len(_c.mutation.LocationIDs()) == 0 {
 		return &ValidationError{Name: "location", err: errors.New(`ent: missing required edge "CatalogBuild.location"`)}
@@ -528,6 +549,10 @@ func (_c *CatalogBuildCreate) createSpec() (*CatalogBuild, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.BuiltAt(); ok {
 		_spec.SetField(catalogbuild.FieldBuiltAt, field.TypeTime, value)
 		_node.BuiltAt = &value
+	}
+	if value, ok := _c.mutation.CPU(); ok {
+		_spec.SetField(catalogbuild.FieldCPU, field.TypeString, value)
+		_node.CPU = value
 	}
 	if value, ok := _c.mutation.AvailableFile(); ok {
 		_spec.SetField(catalogbuild.FieldAvailableFile, field.TypeString, value)
@@ -867,6 +892,18 @@ func (u *CatalogBuildUpsert) UpdateBuiltAt() *CatalogBuildUpsert {
 // ClearBuiltAt clears the value of the "built_at" field.
 func (u *CatalogBuildUpsert) ClearBuiltAt() *CatalogBuildUpsert {
 	u.SetNull(catalogbuild.FieldBuiltAt)
+	return u
+}
+
+// SetCPU sets the "cpu" field.
+func (u *CatalogBuildUpsert) SetCPU(v string) *CatalogBuildUpsert {
+	u.Set(catalogbuild.FieldCPU, v)
+	return u
+}
+
+// UpdateCPU sets the "cpu" field to the value that was provided on create.
+func (u *CatalogBuildUpsert) UpdateCPU() *CatalogBuildUpsert {
+	u.SetExcluded(catalogbuild.FieldCPU)
 	return u
 }
 
@@ -1333,6 +1370,20 @@ func (u *CatalogBuildUpsertOne) UpdateBuiltAt() *CatalogBuildUpsertOne {
 func (u *CatalogBuildUpsertOne) ClearBuiltAt() *CatalogBuildUpsertOne {
 	return u.Update(func(s *CatalogBuildUpsert) {
 		s.ClearBuiltAt()
+	})
+}
+
+// SetCPU sets the "cpu" field.
+func (u *CatalogBuildUpsertOne) SetCPU(v string) *CatalogBuildUpsertOne {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.SetCPU(v)
+	})
+}
+
+// UpdateCPU sets the "cpu" field to the value that was provided on create.
+func (u *CatalogBuildUpsertOne) UpdateCPU() *CatalogBuildUpsertOne {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.UpdateCPU()
 	})
 }
 
@@ -1986,6 +2037,20 @@ func (u *CatalogBuildUpsertBulk) UpdateBuiltAt() *CatalogBuildUpsertBulk {
 func (u *CatalogBuildUpsertBulk) ClearBuiltAt() *CatalogBuildUpsertBulk {
 	return u.Update(func(s *CatalogBuildUpsert) {
 		s.ClearBuiltAt()
+	})
+}
+
+// SetCPU sets the "cpu" field.
+func (u *CatalogBuildUpsertBulk) SetCPU(v string) *CatalogBuildUpsertBulk {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.SetCPU(v)
+	})
+}
+
+// UpdateCPU sets the "cpu" field to the value that was provided on create.
+func (u *CatalogBuildUpsertBulk) UpdateCPU() *CatalogBuildUpsertBulk {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.UpdateCPU()
 	})
 }
 

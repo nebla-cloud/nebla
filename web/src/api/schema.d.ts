@@ -4451,7 +4451,7 @@ export interface components {
             /** @description unavailable, off, building, ready, failed, partial or retired */
             state: string;
             nodes: components["schemas"]["CatalogNode"][];
-            /** @description A ready template's distro image has changed since it was built. */
+            /** @description A ready template's distro image or CPU type has changed since it was built. */
             update_available: boolean;
         };
         CatalogLocationResult: {

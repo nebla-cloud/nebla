@@ -298,6 +298,20 @@ func (_u *CatalogBuildUpdate) ClearBuiltAt() *CatalogBuildUpdate {
 	return _u
 }
 
+// SetCPU sets the "cpu" field.
+func (_u *CatalogBuildUpdate) SetCPU(v string) *CatalogBuildUpdate {
+	_u.mutation.SetCPU(v)
+	return _u
+}
+
+// SetNillableCPU sets the "cpu" field if the given value is not nil.
+func (_u *CatalogBuildUpdate) SetNillableCPU(v *string) *CatalogBuildUpdate {
+	if v != nil {
+		_u.SetCPU(*v)
+	}
+	return _u
+}
+
 // SetAvailableFile sets the "available_file" field.
 func (_u *CatalogBuildUpdate) SetAvailableFile(v string) *CatalogBuildUpdate {
 	_u.mutation.SetAvailableFile(v)
@@ -583,6 +597,9 @@ func (_u *CatalogBuildUpdate) sqlSave(ctx context.Context) (_node int, err error
 	}
 	if _u.mutation.BuiltAtCleared() {
 		_spec.ClearField(catalogbuild.FieldBuiltAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.CPU(); ok {
+		_spec.SetField(catalogbuild.FieldCPU, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.AvailableFile(); ok {
 		_spec.SetField(catalogbuild.FieldAvailableFile, field.TypeString, value)
@@ -917,6 +934,20 @@ func (_u *CatalogBuildUpdateOne) ClearBuiltAt() *CatalogBuildUpdateOne {
 	return _u
 }
 
+// SetCPU sets the "cpu" field.
+func (_u *CatalogBuildUpdateOne) SetCPU(v string) *CatalogBuildUpdateOne {
+	_u.mutation.SetCPU(v)
+	return _u
+}
+
+// SetNillableCPU sets the "cpu" field if the given value is not nil.
+func (_u *CatalogBuildUpdateOne) SetNillableCPU(v *string) *CatalogBuildUpdateOne {
+	if v != nil {
+		_u.SetCPU(*v)
+	}
+	return _u
+}
+
 // SetAvailableFile sets the "available_file" field.
 func (_u *CatalogBuildUpdateOne) SetAvailableFile(v string) *CatalogBuildUpdateOne {
 	_u.mutation.SetAvailableFile(v)
@@ -1232,6 +1263,9 @@ func (_u *CatalogBuildUpdateOne) sqlSave(ctx context.Context) (_node *CatalogBui
 	}
 	if _u.mutation.BuiltAtCleared() {
 		_spec.ClearField(catalogbuild.FieldBuiltAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.CPU(); ok {
+		_spec.SetField(catalogbuild.FieldCPU, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.AvailableFile(); ok {
 		_spec.SetField(catalogbuild.FieldAvailableFile, field.TypeString, value)

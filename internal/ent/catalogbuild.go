@@ -50,6 +50,8 @@ type CatalogBuild struct {
 	NewChecksum *string `json:"new_checksum,omitempty"`
 	// BuiltAt holds the value of the "built_at" field.
 	BuiltAt *time.Time `json:"built_at,omitempty"`
+	// CPU holds the value of the "cpu" field.
+	CPU string `json:"cpu,omitempty"`
 	// AvailableFile holds the value of the "available_file" field.
 	AvailableFile *string `json:"available_file,omitempty"`
 	// AvailableChecksum holds the value of the "available_checksum" field.
@@ -99,7 +101,7 @@ func (*CatalogBuild) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case catalogbuild.FieldID, catalogbuild.FieldLocationID, catalogbuild.FieldStep, catalogbuild.FieldVmid, catalogbuild.FieldNewVmid, catalogbuild.FieldRiverJobID:
 			values[i] = new(sql.NullInt64)
-		case catalogbuild.FieldCatalogKey, catalogbuild.FieldNode, catalogbuild.FieldStatus, catalogbuild.FieldNonce, catalogbuild.FieldNewNonce, catalogbuild.FieldUpid, catalogbuild.FieldBuildNode, catalogbuild.FieldFile, catalogbuild.FieldChecksum, catalogbuild.FieldNewFile, catalogbuild.FieldNewChecksum, catalogbuild.FieldAvailableFile, catalogbuild.FieldAvailableChecksum, catalogbuild.FieldErrorCode, catalogbuild.FieldErrorMessage:
+		case catalogbuild.FieldCatalogKey, catalogbuild.FieldNode, catalogbuild.FieldStatus, catalogbuild.FieldNonce, catalogbuild.FieldNewNonce, catalogbuild.FieldUpid, catalogbuild.FieldBuildNode, catalogbuild.FieldFile, catalogbuild.FieldChecksum, catalogbuild.FieldNewFile, catalogbuild.FieldNewChecksum, catalogbuild.FieldCPU, catalogbuild.FieldAvailableFile, catalogbuild.FieldAvailableChecksum, catalogbuild.FieldErrorCode, catalogbuild.FieldErrorMessage:
 			values[i] = new(sql.NullString)
 		case catalogbuild.FieldBuiltAt, catalogbuild.FieldCheckedAt, catalogbuild.FieldCreatedAt, catalogbuild.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -230,6 +232,12 @@ func (_m *CatalogBuild) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.BuiltAt = new(time.Time)
 				*_m.BuiltAt = value.Time
+			}
+		case catalogbuild.FieldCPU:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field cpu", values[i])
+			} else if value.Valid {
+				_m.CPU = value.String
 			}
 		case catalogbuild.FieldAvailableFile:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -395,6 +403,9 @@ func (_m *CatalogBuild) String() string {
 		builder.WriteString("built_at=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
+	builder.WriteString(", ")
+	builder.WriteString("cpu=")
+	builder.WriteString(_m.CPU)
 	builder.WriteString(", ")
 	if v := _m.AvailableFile; v != nil {
 		builder.WriteString("available_file=")

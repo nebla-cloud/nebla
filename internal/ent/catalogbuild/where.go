@@ -130,6 +130,11 @@ func BuiltAt(v time.Time) predicate.CatalogBuild {
 	return predicate.CatalogBuild(sql.FieldEQ(FieldBuiltAt, v))
 }
 
+// CPU applies equality check predicate on the "cpu" field. It's identical to CPUEQ.
+func CPU(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldEQ(FieldCPU, v))
+}
+
 // AvailableFile applies equality check predicate on the "available_file" field. It's identical to AvailableFileEQ.
 func AvailableFile(v string) predicate.CatalogBuild {
 	return predicate.CatalogBuild(sql.FieldEQ(FieldAvailableFile, v))
@@ -1128,6 +1133,71 @@ func BuiltAtIsNil() predicate.CatalogBuild {
 // BuiltAtNotNil applies the NotNil predicate on the "built_at" field.
 func BuiltAtNotNil() predicate.CatalogBuild {
 	return predicate.CatalogBuild(sql.FieldNotNull(FieldBuiltAt))
+}
+
+// CPUEQ applies the EQ predicate on the "cpu" field.
+func CPUEQ(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldEQ(FieldCPU, v))
+}
+
+// CPUNEQ applies the NEQ predicate on the "cpu" field.
+func CPUNEQ(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldNEQ(FieldCPU, v))
+}
+
+// CPUIn applies the In predicate on the "cpu" field.
+func CPUIn(vs ...string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldIn(FieldCPU, vs...))
+}
+
+// CPUNotIn applies the NotIn predicate on the "cpu" field.
+func CPUNotIn(vs ...string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldNotIn(FieldCPU, vs...))
+}
+
+// CPUGT applies the GT predicate on the "cpu" field.
+func CPUGT(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldGT(FieldCPU, v))
+}
+
+// CPUGTE applies the GTE predicate on the "cpu" field.
+func CPUGTE(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldGTE(FieldCPU, v))
+}
+
+// CPULT applies the LT predicate on the "cpu" field.
+func CPULT(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldLT(FieldCPU, v))
+}
+
+// CPULTE applies the LTE predicate on the "cpu" field.
+func CPULTE(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldLTE(FieldCPU, v))
+}
+
+// CPUContains applies the Contains predicate on the "cpu" field.
+func CPUContains(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldContains(FieldCPU, v))
+}
+
+// CPUHasPrefix applies the HasPrefix predicate on the "cpu" field.
+func CPUHasPrefix(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldHasPrefix(FieldCPU, v))
+}
+
+// CPUHasSuffix applies the HasSuffix predicate on the "cpu" field.
+func CPUHasSuffix(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldHasSuffix(FieldCPU, v))
+}
+
+// CPUEqualFold applies the EqualFold predicate on the "cpu" field.
+func CPUEqualFold(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldEqualFold(FieldCPU, v))
+}
+
+// CPUContainsFold applies the ContainsFold predicate on the "cpu" field.
+func CPUContainsFold(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldContainsFold(FieldCPU, v))
 }
 
 // AvailableFileEQ applies the EQ predicate on the "available_file" field.

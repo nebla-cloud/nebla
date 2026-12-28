@@ -420,6 +420,7 @@ var (
 		{Name: "new_file", Type: field.TypeString, Nullable: true, Size: 2147483647},
 		{Name: "new_checksum", Type: field.TypeString, Nullable: true, Size: 2147483647},
 		{Name: "built_at", Type: field.TypeTime, Nullable: true},
+		{Name: "cpu", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "available_file", Type: field.TypeString, Nullable: true, Size: 2147483647},
 		{Name: "available_checksum", Type: field.TypeString, Nullable: true, Size: 2147483647},
 		{Name: "checked_at", Type: field.TypeTime, Nullable: true},
@@ -438,7 +439,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "catalog_builds_locations_location",
-				Columns:    []*schema.Column{CatalogBuildsColumns[24]},
+				Columns:    []*schema.Column{CatalogBuildsColumns[25]},
 				RefColumns: []*schema.Column{LocationsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -447,7 +448,7 @@ var (
 			{
 				Name:    "catalog_builds_key_location_node_key",
 				Unique:  true,
-				Columns: []*schema.Column{CatalogBuildsColumns[1], CatalogBuildsColumns[24], CatalogBuildsColumns[2]},
+				Columns: []*schema.Column{CatalogBuildsColumns[1], CatalogBuildsColumns[25], CatalogBuildsColumns[2]},
 			},
 		},
 	}

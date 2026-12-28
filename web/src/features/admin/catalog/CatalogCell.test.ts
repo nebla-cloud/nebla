@@ -241,7 +241,7 @@ describe('CatalogCell', () => {
     expect(document.body.textContent).toContain('Update available')
     await openPopover()
     expect(document.body.textContent).toContain(
-      'A newer image is out. Updating changes new servers only.',
+      'This template is out of date. Updating changes new servers only.',
     )
     buttons('Update')[0]!.click()
     await vi.waitFor(() =>

@@ -88,7 +88,7 @@ function baseView(loc: CatalogLocationState, retired: boolean): CellView {
           tone: 'success',
           pulse: false,
           primary: 'refresh',
-          detail: 'A newer image is out. Updating changes new servers only.',
+          detail: 'This template is out of date. Updating changes new servers only.',
         }
       }
       const built = lastBuilt(loc)

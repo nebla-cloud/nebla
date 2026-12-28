@@ -2447,7 +2447,7 @@ type CatalogLocationState struct {
 	// State unavailable, off, building, ready, failed, partial or retired
 	State string `json:"state"`
 
-	// UpdateAvailable A ready template's distro image has changed since it was built.
+	// UpdateAvailable A ready template's distro image or CPU type has changed since it was built.
 	UpdateAvailable bool `json:"update_available"`
 }
 
