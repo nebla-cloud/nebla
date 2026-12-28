@@ -16,9 +16,11 @@
 package osimages_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -30,6 +32,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/audit"
+	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/auditentry"
 	"github.com/nebla-cloud/nebla/internal/ent/catalogbuild"
 	"github.com/nebla-cloud/nebla/internal/osimages"
@@ -377,12 +380,167 @@ func TestCheckNowTwice(t *testing.T) {
 	require.NoError(t, e.svc.CheckNow(ctx))
 	require.NoError(t, e.svc.CheckNow(ctx))
 	require.Len(t, e.jobArgs(osimages.KindCheck), 1)
-	require.Equal(t, 2, e.ent.AuditEntry.Query().Where(auditentry.Event(string(audit.OSTemplateCheck))).CountX(ctx))
+	require.Equal(t, 2, e.ent.AuditEntry.Query().Where(auditentry.Event(string(audit.OSCatalogCheck))).CountX(ctx))
 	src, err = e.svc.Source(ctx)
 	require.NoError(t, err)
 	require.True(t, src.Checking)
-	require.NotNil(t, osimages.CheckPeriodicJob())
 
 	svc := osimages.New(osimages.Options{SQL: e.sql, Ent: e.ent, Catalog: e.cat})
 	requireCode(t, svc.CheckNow(ctx), http.StatusServiceUnavailable, "service_unavailable")
+}
+
+// badlySigned publishes a list the check must reject.
+func (l *listServer) badlySigned(t *testing.T) {
+	l.publish(successor(t, 10))
+	l.sig = "bm90IGl0"
+}
+
+func work(ctx context.Context, svc *osimages.Service) error {
+	return osimages.NewCheckWorker(svc).Work(ctx, &river.Job[osimages.CheckArgs]{JobRow: &rivertype.JobRow{}})
+}
+
+func TestCheckKeepsListErrorWhenTemplatesFail(t *testing.T) {
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		publish func(t *testing.T, l *listServer)
+		want    string
+	}{
+		"list failed": {func(t *testing.T, l *listServer) { l.badlySigned(t) }, "the OS list has a bad signature"},
+		"list fine":   {func(t *testing.T, l *listServer) { l.publish(successor(t, 10)) }, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			l := newListServer(t)
+			c.publish(t, l)
+			boom := errors.New("boom")
+			e.ent.CatalogBuild.Intercept(ent.InterceptFunc(func(ent.Querier) ent.Querier {
+				return ent.QuerierFunc(func(context.Context, ent.Query) (ent.Value, error) { return nil, boom })
+			}))
+			svc := e.checker(l)
+
+			require.ErrorIs(t, work(ctx, svc), boom)
+			src, err := svc.Source(ctx)
+			require.NoError(t, err)
+			require.Equal(t, c.want, src.Error)
+			// Without a failure to report, an unfinished check isn't recorded as one that went well.
+			require.Equal(t, c.want != "", src.CheckedAt != nil)
+		})
+	}
+}
+
+func TestCheckRowUpdateFails(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	loc := e.location("eu-1", "ceph", "imp")
+	e.offline()
+	first := e.readyRow("debian-13", loc, "stale")
+	next := e.readyRow("alma-10", loc, "stale")
+	e.setSum("debian", newSum)
+	e.ent.CatalogBuild.Use(func(m ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, mu ent.Mutation) (ent.Value, error) {
+			if v, _ := mu.(*ent.CatalogBuildMutation).AvailableChecksum(); v == newSum {
+				return nil, errors.New("boom")
+			}
+			return m.Mutate(ctx, mu)
+		})
+	})
+
+	require.Equal(t, "could not check Debian 13 for updates", check(t, e.checker(newListServer(t))).Error)
+	e.requireUnchecked(first)
+	require.Equal(t, almaSum, *e.ent.CatalogBuild.GetX(ctx, next).AvailableChecksum)
+}
+
+func TestCheckStopped(t *testing.T) {
+	for name, c := range map[string]struct {
+		context func() (context.Context, context.CancelFunc)
+		stored  string
+	}{
+		"deadline": {func() (context.Context, context.CancelFunc) {
+			return context.WithTimeout(context.Background(), 2*time.Second)
+		}, "could not check Debian 13 for updates"},
+		"cancelled": {func() (context.Context, context.CancelFunc) {
+			return context.WithCancel(context.Background())
+		}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			loc := e.location("eu-1", "ceph", "imp")
+			e.offline()
+			e.readyRow("debian-13", loc, "stale")
+			ctx, cancel := c.context()
+			defer cancel()
+			distro := newListServer(t)
+			distro.handle = func(w http.ResponseWriter, r *http.Request) bool {
+				if c.stored == "" {
+					cancel()
+				}
+				<-r.Context().Done()
+				return true
+			}
+			e.up.entries[0].Dirs = []string{strings.TrimSuffix(distro.url, "os.json")}
+			svc := e.checker(distro)
+
+			err := work(ctx, svc)
+			src, serr := svc.Source(context.Background())
+			require.NoError(t, serr)
+			require.Equal(t, c.stored, src.Error)
+			if c.stored == "" {
+				require.ErrorIs(t, err, context.Canceled)
+				require.Nil(t, src.CheckedAt)
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, src.CheckedAt)
+		})
+	}
+}
+
+func TestCheckStorageError(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	_, err := e.sql.ExecContext(ctx, `
+		create function refuse() returns trigger language plpgsql as $$ begin raise exception 'disk full'; end $$;
+		create trigger refuse before insert on settings for each row when (new.key = 'os_catalog_list') execute function refuse()`)
+	require.NoError(t, err)
+	l := newListServer(t)
+	l.publish(successor(t, 10))
+	svc := e.checker(l)
+
+	require.ErrorContains(t, work(ctx, svc), "disk full")
+	src, err := svc.Source(ctx)
+	require.NoError(t, err)
+	require.Empty(t, src.Error)
+	require.Nil(t, src.CheckedAt)
+}
+
+func TestCheckLogsDownloadCause(t *testing.T) {
+	for name, c := range map[string]struct {
+		breakIt func(l *listServer)
+		want    []string
+	}{
+		"list": {func(l *listServer) { l.closeDown() }, []string{"file=list", "connection refused"}},
+		"signature": {func(l *listServer) {
+			l.handle = func(w http.ResponseWriter, r *http.Request) bool {
+				if r.URL.Path == "/os.json.sig" {
+					panic(http.ErrAbortHandler)
+				}
+				return false
+			}
+		}, []string{"file=signature", "EOF"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			l := newListServer(t)
+			l.publish(successor(t, 10))
+			svc := e.checker(l)
+			var log bytes.Buffer
+			osimages.SetLogger(svc, slog.New(slog.NewTextHandler(&log, nil)))
+			c.breakIt(l)
+
+			require.Equal(t, "could not reach the OS list", check(t, svc).Error)
+			for _, want := range c.want {
+				require.Contains(t, log.String(), want)
+			}
+		})
+	}
 }

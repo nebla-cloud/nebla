@@ -471,7 +471,7 @@ func TestCatalogTemplate(t *testing.T) {
 		d.ProjectHooks, d.CatalogHooks = httpapi.ServerHooks(d.ProjectHooks, d.CatalogHooks)
 		d.Catalog = catalog.New(d.SQL, d.Ent, catalog.Options{SecretKey: []byte(testutil.SecretKey), PollInterval: time.Second,
 			Hooks: d.CatalogHooks})
-		d.OSImages = osimages.New(osimages.Options{SQL: d.SQL, Ent: d.Ent, Catalog: d.Catalog, Logger: log})
+		d.OSImages = osimages.New(osimages.Options{SQL: d.SQL, Ent: d.Ent, Catalog: d.Catalog, Logger: log, ListURL: testutil.NoListURL})
 	})
 	pc := pve.New(tg.conn())
 	preexisting := map[int]bool{}

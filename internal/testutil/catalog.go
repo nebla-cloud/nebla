@@ -103,6 +103,9 @@ func (c *Client) createID(method, path string, body any) int64 {
 	return v.ID
 }
 
+// NoListURL stands in for the OS list's address; nothing can connect to port 0, so no test reaches the live one.
+const NoListURL = "http://127.0.0.1:0/os.json"
+
 // WithOSImages gives the app an OS image service over entries and a fake upstream client.
 func WithOSImages(entries []osimages.Entry, hc *http.Client) func(*httpapi.Deps) {
 	return func(d *httpapi.Deps) {
@@ -110,7 +113,7 @@ func WithOSImages(entries []osimages.Entry, hc *http.Client) func(*httpapi.Deps)
 		if d.Catalog == nil {
 			d.Catalog = catalog.New(d.SQL, d.Ent, CatalogOptions(d.CatalogHooks))
 		}
-		d.OSImages = osimages.New(osimages.Options{SQL: d.SQL, Ent: d.Ent, Catalog: d.Catalog, Entries: entries, HTTP: hc,
+		d.OSImages = osimages.New(osimages.Options{SQL: d.SQL, Ent: d.Ent, Catalog: d.Catalog, Entries: entries, HTTP: hc, ListURL: NoListURL,
 			Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	}
 }

@@ -96,7 +96,7 @@ func NewAppWithWorkers(t *testing.T, setup WorkerSetup, opts ...func(*httpapi.De
 		deps.Catalog = catalog.New(sqlDB, client, CatalogOptions(deps.CatalogHooks))
 	}
 	if deps.OSImages == nil {
-		deps.OSImages = osimages.New(osimages.Options{SQL: sqlDB, Ent: client, Catalog: deps.Catalog,
+		deps.OSImages = osimages.New(osimages.Options{SQL: sqlDB, Ent: client, Catalog: deps.Catalog, ListURL: NoListURL,
 			Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	}
 	srv := httptest.NewUnstartedServer(nil)

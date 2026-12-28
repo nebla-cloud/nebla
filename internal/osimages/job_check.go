@@ -38,6 +38,8 @@ const (
 	checkInterval = 24 * time.Hour
 	// checkTimeout leaves room for many slow distros; each request has its own shorter limit.
 	checkTimeout = 30 * time.Minute
+	// storeTimeout is for saving the outcome, which may happen after the job's deadline.
+	storeTimeout = 10 * time.Second
 )
 
 // The errors a check stores for the admin; details only go to the log.
@@ -74,7 +76,7 @@ func (s *Service) CheckNow(ctx context.Context) error {
 		if _, err := j.InsertTx(ctx, tx, CheckArgs{}, nil); err != nil {
 			return err
 		}
-		return audit.Record(ctx, etx, audit.Entry{Event: audit.OSTemplateCheck})
+		return audit.Record(ctx, etx, audit.Entry{Event: audit.OSCatalogCheck})
 	})
 }
 
@@ -109,19 +111,31 @@ func (s *Service) check(ctx context.Context) error {
 	}
 	var failed string
 	if online {
-		failed = s.downloadList(ctx)
+		if failed, err = s.downloadList(ctx); err != nil {
+			return err
+		}
 	}
 	distro, err := s.checkTemplates(ctx)
-	if err != nil {
-		return err
-	}
-	// A cancelled run says nothing about the list or the distros.
-	if err := ctx.Err(); err != nil {
-		return err
-	}
 	if failed == "" {
 		failed = distro
 	}
+	if err != nil {
+		// Templates weren't checked, so only a failure is worth storing.
+		if failed != "" {
+			err = errors.Join(err, s.storeCheck(ctx, failed))
+		}
+		return err
+	}
+	return s.storeCheck(ctx, failed)
+}
+
+// storeCheck saves the outcome. A run past its deadline still counts; a cancelled one says nothing.
+func (s *Service) storeCheck(ctx context.Context, failed string) error {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return ctx.Err()
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTimeout)
+	defer cancel()
 	now := s.o.Now()
 	v, err := json.Marshal(checkState{CheckedAt: &now, Error: failed})
 	if err != nil {
@@ -130,8 +144,8 @@ func (s *Service) check(ctx context.Context) error {
 	return settings.New(s.o.Ent).SetString(ctx, keyCheck, string(v))
 }
 
-// downloadList saves the published list if it is newer; it returns the error to store, or "".
-func (s *Service) downloadList(ctx context.Context) string {
+// downloadList saves the published list if it is newer. It returns what was wrong with the list, or an error if it couldn't be stored.
+func (s *Service) downloadList(ctx context.Context) (string, error) {
 	hc := *s.o.HTTP
 	hc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if req.URL.Scheme != "https" || len(via) >= 10 {
@@ -144,30 +158,41 @@ func (s *Service) downloadList(ctx context.Context) string {
 		defer cancel()
 		return fetch(ctx, &hc, url)
 	}
+	file := "list"
 	body, err := get(s.o.ListURL)
 	var sig []byte
 	if err == nil {
+		file = "signature"
 		sig, err = get(s.o.ListURL + ".sig")
 	}
 	if err != nil {
-		s.o.Logger.Warn("could not download the OS list", "err", err)
-		if errors.Is(err, errTooLarge) {
-			return checkUnreadable
+		var fe *fetchError
+		var cause error
+		if errors.As(err, &fe) {
+			cause = fe.cause
 		}
-		return checkUnreachable
+		s.o.Logger.Warn("could not download the OS list", "file", file, "err", err, "cause", cause)
+		if errors.Is(err, errTooLarge) {
+			return checkUnreadable, nil
+		}
+		return checkUnreachable, nil
 	}
 	_, err = s.saveList(ctx, body, strings.TrimSpace(string(sig)))
-	if err == nil {
-		return ""
+	var failed string
+	switch {
+	case err == nil:
+		return "", nil
+	case errors.Is(err, ErrSignature):
+		failed = checkBadSignature
+	case errors.Is(err, errListAhead):
+		failed = checkAhead
+	case errors.Is(err, errBadList):
+		failed = checkUnreadable
+	default:
+		return "", fmt.Errorf("save the OS list: %w", err)
 	}
 	s.o.Logger.Warn("could not use the OS list", "err", err)
-	switch {
-	case errors.Is(err, ErrSignature):
-		return checkBadSignature
-	case errors.Is(err, errListAhead):
-		return checkAhead
-	}
-	return checkUnreadable
+	return failed, nil
 }
 
 // checkTemplates resolves each entry with a ready template once; it returns the error to store for the first that failed.
@@ -207,7 +232,10 @@ func (s *Service) checkTemplates(ctx context.Context) (string, error) {
 				u.SetAvailableFile(res.File).SetAvailableChecksum(res.Checksum)
 			}
 			if err := u.Exec(ctx); err != nil {
-				return "", err
+				s.o.Logger.Warn("could not save the update check", "catalog_key", e.Key, "build_id", r.ID, "err", err)
+				if failed == "" {
+					failed = fmt.Sprintf("could not check %s for updates", e.Description)
+				}
 			}
 		}
 	}

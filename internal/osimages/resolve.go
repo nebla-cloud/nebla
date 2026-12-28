@@ -110,6 +110,14 @@ func digits(s string) int {
 	return len(s) - len(strings.TrimLeft(s, "0123456789"))
 }
 
+// fetchError hides the transport cause from the message, which build errors carry; logs can still read it.
+type fetchError struct {
+	msg   string
+	cause error
+}
+
+func (e *fetchError) Error() string { return e.msg }
+
 func fetch(ctx context.Context, hc *http.Client, url string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -117,7 +125,7 @@ func fetch(ctx context.Context, hc *http.Client, url string) ([]byte, error) {
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("request failed")
+		return nil, &fetchError{"request failed", err}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound {
@@ -128,7 +136,7 @@ func fetch(ctx context.Context, hc *http.Client, url string) ([]byte, error) {
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {
-		return nil, fmt.Errorf("read failed")
+		return nil, &fetchError{"read failed", err}
 	}
 	if len(b) > maxBody {
 		return nil, errTooLarge

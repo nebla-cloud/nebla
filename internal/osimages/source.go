@@ -42,7 +42,11 @@ const (
 	maxAhead = 24 * time.Hour
 )
 
-var errListAhead = errors.New("osimages: list serial is ahead of the clock")
+// The errors saveList returns for a bad list, as opposed to failing to store a good one.
+var (
+	errBadList   = errors.New("osimages: unusable list")
+	errListAhead = errors.New("osimages: list serial is ahead of the clock")
+)
 
 type savedList struct {
 	List string `json:"list"`
@@ -185,11 +189,11 @@ func (s *Service) saveList(ctx context.Context, body []byte, sig string) (saved 
 	}
 	// Stored as a JSON string, which would alter other bytes and break the signature.
 	if !utf8.Valid(body) {
-		return false, errors.New("osimages: list is not UTF-8")
+		return false, fmt.Errorf("%w: not UTF-8", errBadList)
 	}
 	next, err := ParseList(body)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("%w: %w", errBadList, err)
 	}
 	v, err := json.Marshal(savedList{List: string(body), Sig: sig})
 	if err != nil {
@@ -213,11 +217,11 @@ func (s *Service) saveList(ctx context.Context, body []byte, sig string) (saved 
 		}
 		// Cleanup needs every key and its format, so neither may go away.
 		if err := CheckSuccessor(s.builtin, next); err != nil {
-			return err
+			return fmt.Errorf("%w: %w", errBadList, err)
 		}
 		if ok {
 			if err := CheckSuccessor(old, next); err != nil {
-				return err
+				return fmt.Errorf("%w: %w", errBadList, err)
 			}
 		}
 		saved = true
