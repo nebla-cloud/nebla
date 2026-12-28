@@ -59,16 +59,27 @@ func fixtureServer(t *testing.T) *httptest.Server {
 		"ubuntu": "ubuntu-SHA256SUMS",
 		"rocky":  "rocky-CHECKSUM",
 		"alma":   "alma-CHECKSUM",
+		"centos": "centos-CHECKSUM",
+		"amazon": "amazon-SHA256SUMS",
+	}
+	// Families that find the checksum file in the directory index.
+	indexed := map[string]struct{ suffix, sums string }{
+		"fedora": {"CHECKSUM", "fedora-CHECKSUM"},
+		"arch":   {".SHA256", "arch-SHA256"},
+		"alpine": {".sha512", "alpine-sha512"},
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 		family := strings.SplitN(parts[0], "-", 2)[0]
 		last := parts[len(parts)-1]
+		idx, ok := indexed[family]
 		switch {
-		case family == "fedora" && len(parts) == 1:
-			_, _ = w.Write(fixture(t, "fedora-index.html"))
-		case family == "fedora" && strings.HasSuffix(last, "CHECKSUM"):
-			_, _ = w.Write(fixture(t, "fedora-CHECKSUM"))
+		case ok && len(parts) == 1:
+			_, _ = w.Write(fixture(t, family+"-index.html"))
+		case ok && strings.HasSuffix(last, idx.suffix):
+			_, _ = w.Write(fixture(t, idx.sums))
+		case family == "opensuse" && strings.HasSuffix(last, ".sha256"):
+			_, _ = w.Write(fixture(t, "opensuse-sha256"))
 		case files[family] != "" && len(parts) == 2:
 			_, _ = w.Write(fixture(t, files[family]))
 		default:
@@ -82,7 +93,17 @@ func fixtureServer(t *testing.T) *httptest.Server {
 func TestResolveEachEntry(t *testing.T) {
 	srv := fixtureServer(t)
 	lens := map[string]int{"sha256": 64, "sha512": 128}
-	for _, e := range osimages.Entries() {
+	// Entries with checksum formats the built-in list doesn't have yet.
+	list, err := osimages.ParseList(fixture(t, "new-formats.json"))
+	require.NoError(t, err)
+	require.Empty(t, list.Skipped)
+	entries := osimages.Entries()
+	for _, e := range list.Entries {
+		if _, ok := osimages.Lookup(entries, e.Key); !ok {
+			entries = append(entries, e)
+		}
+	}
+	for _, e := range entries {
 		t.Run(e.Key, func(t *testing.T) {
 			dir := srv.URL + "/" + e.Key + "/"
 			e.Dirs = []string{dir}

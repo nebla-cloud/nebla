@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "serial": 1,
+  "published_at": "2026-12-28T00:00:00Z",
+  "entries": [
+    {
+      "key": "centos-9",
+      "system": "CentOS Stream",
+      "summary": "Upstream development stream of Red Hat Enterprise Linux.",
+      "description": "CentOS Stream 9 generic cloud image",
+      "os_flavor": "centos",
+      "os_version": "9",
+      "eol": "2027-05-31",
+      "dirs": [
+        "https://cloud.centos.org/centos/9-stream/x86_64/images/"
+      ],
+      "checksum_name": "CHECKSUM",
+      "file": "^CentOS-Stream-GenericCloud-9-(latest|[0-9]{8}\\.[0-9]+)\\.x86_64\\.qcow2$",
+      "algorithm": "sha256",
+      "format": "qcow2",
+      "cpu": "x86-64-v2"
+    },
+    {
+      "key": "centos-10",
+      "system": "CentOS Stream",
+      "summary": "Upstream development stream of Red Hat Enterprise Linux.",
+      "description": "CentOS Stream 10 generic cloud image",
+      "os_flavor": "centos",
+      "os_version": "10",
+      "eol": "2030-05-31",
+      "dirs": [
+        "https://cloud.centos.org/centos/10-stream/x86_64/images/"
+      ],
+      "checksum_name": "CHECKSUM",
+      "file": "^CentOS-Stream-GenericCloud-10-(latest|[0-9]{8}\\.[0-9]+)\\.x86_64\\.qcow2$",
+      "algorithm": "sha256",
+      "format": "qcow2",
+      "cpu": "x86-64-v3"
+    },
+    {
+      "key": "opensuse-16.0",
+      "system": "openSUSE",
+      "summary": "Community Linux from the openSUSE project.",
+      "description": "openSUSE Leap 16.0 minimal cloud image",
+      "os_flavor": "opensuse",
+      "os_version": "16.0",
+      "dirs": [
+        "https://download.opensuse.org/distribution/leap/16.0/appliances/"
+      ],
+      "checksum_name": "Leap-16.0-Minimal-VM.x86_64-Cloud.qcow2.sha256",
+      "file": "^Leap-16\\.0-Minimal-VM\\.x86_64-Cloud\\.qcow2$",
+      "algorithm": "sha256",
+      "format": "qcow2",
+      "cpu": "x86-64-v2"
+    },
+    {
+      "key": "arch",
+      "system": "Arch Linux",
+      "summary": "Rolling release with current software.",
+      "description": "Arch Linux cloud image",
+      "os_flavor": "arch",
+      "os_version": "rolling",
+      "dirs": [
+        "https://geo.mirror.pkgbuild.com/images/latest/"
+      ],
+      "checksum_file": "^Arch-Linux-x86_64-cloudimg-[0-9]{8}\\.[0-9]+\\.qcow2\\.SHA256$",
+      "file": "^Arch-Linux-x86_64-cloudimg-[0-9]{8}\\.[0-9]+\\.qcow2$",
+      "algorithm": "sha256",
+      "format": "qcow2"
+    },
+    {
+      "key": "amazon-2023",
+      "system": "Amazon Linux",
+      "summary": "Amazon's Linux distribution, the one used on AWS.",
+      "description": "Amazon Linux 2023 KVM image",
+      "os_flavor": "amazon",
+      "os_version": "2023",
+      "eol": "2029-06-30",
+      "dirs": [
+        "https://cdn.amazonlinux.com/al2023/os-images/latest/kvm/"
+      ],
+      "checksum_name": "SHA256SUMS",
+      "file": "^al2023-kvm-[0-9.]+-kernel-[0-9.]+-x86_64\\.xfs\\.gpt\\.qcow2$",
+      "algorithm": "sha256",
+      "format": "qcow2",
+      "cpu": "x86-64-v2"
+    },
+    {
+      "key": "alpine-3.24",
+      "system": "Alpine",
+      "summary": "Small and light Linux built on musl and BusyBox.",
+      "description": "Alpine 3.24 cloud image",
+      "os_flavor": "alpine",
+      "os_version": "3.24",
+      "eol": "2028-06-01",
+      "dirs": [
+        "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/cloud/"
+      ],
+      "checksum_file": "^alpine-3\\.24\\.[0-9]+-x86_64-cloudinit-r[0-9]+\\.qcow2\\.sha512$",
+      "file": "^alpine-3\\.24\\.[0-9]+-x86_64-cloudinit-r[0-9]+\\.qcow2$",
+      "algorithm": "sha512",
+      "format": "qcow2"
+    }
+  ]
+}
