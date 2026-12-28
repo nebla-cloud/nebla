@@ -57,6 +57,7 @@ type target struct {
 	insecure                          bool
 	templateVMID                      int
 	node, cidr, gateway, bridge       string
+	dns                               []string // has to answer: first boot installs the guest agent before user data runs
 	rangeStart, rangeEnd              string
 	diskStorage, isoStorage           string
 	importStorage                     string
@@ -84,6 +85,11 @@ func loadTarget(t *testing.T) target {
 	if tg.fingerprint == "" && !tg.insecure {
 		t.Fatal("E2E_PVE_FINGERPRINT is required (pvenode cert info); set E2E_PVE_INSECURE=1 to skip TLS verification")
 	}
+	resolvers := "1.1.1.1,9.9.9.9"
+	if strings.Contains(tg.cidr, ":") {
+		resolvers = "2606:4700:4700::1111,2620:fe::fe"
+	}
+	tg.dns = strings.Split(envOr("E2E_DNS", resolvers), ",")
 	vmid, err := strconv.Atoi(need("E2E_TEMPLATE_VMID"))
 	require.NoError(t, err, "E2E_TEMPLATE_VMID")
 	tg.templateVMID = vmid
@@ -254,7 +260,7 @@ func newEnv(t *testing.T, more ...func(*river.Workers, *httpapi.Deps)) env {
 		family, pubNet = "ipv6", map[string]bool{"ipv4": false, "ipv6": true}
 	}
 	call(t, app, admin, http.MethodPost, "/v1/admin/ip_pools", map[string]any{"location_id": loc, "family": family,
-		"bridge": tg.bridge, "cidr": tg.cidr, "gateway": tg.gateway, "dns": []string{tg.gateway},
+		"bridge": tg.bridge, "cidr": tg.cidr, "gateway": tg.gateway, "dns": tg.dns,
 		"range_start": tg.rangeStart, "range_end": tg.rangeEnd}, http.StatusCreated, nil)
 
 	proj := admin.CreateProject("e2e")
@@ -541,7 +547,7 @@ func TestCatalogTemplate(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	call(t, app, admin, http.MethodPost, "/v1/admin/ip_pools", map[string]any{"location_id": loc, "family": family,
-		"bridge": tg.bridge, "cidr": tg.cidr, "gateway": tg.gateway, "dns": []string{tg.gateway},
+		"bridge": tg.bridge, "cidr": tg.cidr, "gateway": tg.gateway, "dns": tg.dns,
 		"range_start": tg.rangeStart, "range_end": tg.rangeEnd}, http.StatusCreated, &pool)
 	poolID = pool.ID
 
