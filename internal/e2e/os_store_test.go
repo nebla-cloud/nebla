@@ -504,6 +504,7 @@ func (s osStore) shutdown(t *testing.T, key string, sid int64) {
 
 func (s osStore) lineup(t *testing.T, key string) {
 	s.enable(t, key)
+	require.False(t, s.updateAvailable(t, key), "a new template is already out of date")
 
 	name := fmt.Sprintf("nebla-e2e-%s-%d", strings.ReplaceAll(key, ".", "-"), time.Now().Unix()%100000)
 	var created struct {
@@ -621,4 +622,27 @@ func TestOSStoreUpdate(t *testing.T) {
 	}
 	require.Len(t, templateVMs(t, s.pc, s.oldVMs), 1)
 	t.Logf("%s: old template %d removed", key, oldVMID)
+}
+
+// TestOSStoreCPUChange repairs a template that was built before its entry had a CPU type.
+func TestOSStoreCPUChange(t *testing.T) {
+	s := newOSStore(t)
+	const key = "rocky-9"
+	s.enable(t, key)
+	ctx := context.Background()
+	built, err := s.app.Ent.CatalogBuild.Query().Where(catalogbuild.CatalogKey(key)).Only(ctx)
+	require.NoError(t, err)
+	require.NotNil(t, built.Vmid)
+	require.NotEmpty(t, built.CPU)
+	require.False(t, s.updateAvailable(t, key))
+
+	require.NoError(t, s.app.Ent.CatalogBuild.UpdateOne(built).SetCPU("").Exec(ctx))
+	require.True(t, s.updateAvailable(t, key))
+	s.post(t, key, "refresh")
+	waitCatalogReady(t, s.app, s.admin, key, s.loc)
+	require.False(t, s.updateAvailable(t, key))
+	now, err := s.app.Ent.CatalogBuild.Get(ctx, built.ID)
+	require.NoError(t, err)
+	require.Equal(t, built.CPU, now.CPU)
+	require.NotEqual(t, *built.Vmid, *now.Vmid)
 }
