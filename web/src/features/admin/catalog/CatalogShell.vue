@@ -54,27 +54,41 @@ async function checkNow() {
 }
 
 // An empty Installed tab has nothing to show, so the first load of a visit opens the store instead.
+// Once the person has switched tabs or started using the page, it is too late to move them.
+const decided = ref(route.name !== 'admin-catalog')
 const redirecting = ref(false)
-let decided = false
+function decide() {
+  decided.value = true
+}
+watch(() => route.name, decide)
 watch(
-  () => catalog.isSuccess.value && images.isSuccess.value,
-  async (loaded) => {
-    if (!loaded || decided) return
-    decided = true
+  [
+    () => catalog.isSuccess.value && images.isSuccess.value,
+    () => catalog.isError.value || images.isError.value,
+  ],
+  async ([loaded, failed]) => {
+    if (decided.value || (!loaded && !failed)) return
+    decide()
+    if (failed) return
     const nothing =
       !catalog.data.value!.catalog.some(isInstalled) &&
       !images.data.value!.some((i) => !i.catalog_key)
-    if (!nothing || route.name !== 'admin-catalog') return
+    if (!nothing) return
     redirecting.value = true
-    await router.replace({ name: 'admin-catalog-store' })
-    redirecting.value = false
+    try {
+      await router.replace({ name: 'admin-catalog-store' })
+    } catch {
+      // The router's error handler reports it; Installed stays on screen.
+    } finally {
+      redirecting.value = false
+    }
   },
   { immediate: true },
 )
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <div class="flex flex-col gap-6" @pointerdown.capture="decide" @keydown.capture="decide">
     <PageHeader
       title="OS images"
       description="Official cloud images Nebla builds for each location. People only see the ones that are ready."
@@ -98,6 +112,10 @@ watch(
       </p>
     </div>
     <SectionTabs label="OS image sections" :tabs="tabs" />
-    <RouterView v-if="!redirecting" />
+    <p v-if="!decided || redirecting" class="text-muted">Loading OS images…</p>
+    <!-- Hidden, not removed: mounting the page later would fetch the lists a second time. -->
+    <div v-show="decided && !redirecting">
+      <RouterView />
+    </div>
   </div>
 </template>

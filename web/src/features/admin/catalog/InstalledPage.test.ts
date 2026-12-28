@@ -245,6 +245,52 @@ describe('InstalledPage', () => {
     expect(own.text()).toContain('Add image')
   })
 
+  it('says so when your own images fail to load, not that there are none', async () => {
+    serve()
+    server.use(
+      http.get('*/v1/admin/images', () =>
+        json(500, { error: { code: 'internal', message: 'No images.' } }),
+      ),
+    )
+    const { wrapper } = mountApp(InstalledPage, { router })
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-own-images]').text()).toContain('No images.'),
+    )
+    expect(wrapper.text()).not.toContain('Register a template you made in Proxmox')
+  })
+
+  it.each([
+    ['the store link', ['debian-13'], 'a[href="/admin/os-images/store"]'],
+    ['the installed list', ['debian-13', 'ubuntu-24.04'], '[aria-label="Installed systems"]'],
+  ])('moves focus to %s after removing a system', async (_name, keys, target) => {
+    const removed = new Set<string>()
+    serve({
+      catalog: () =>
+        keys.map((k) => entry(k, k, false, removed.has(k) ? 'off' : 'ready')).map((e) => ({
+          ...e,
+          locations: [{ ...e.locations[0]!, nodes: [{ node: 'pve', status: 'ready' } as never] }],
+        })),
+    })
+    server.use(
+      http.post('*/v1/admin/catalog/debian-13/locations/1/disable', () => {
+        removed.add('debian-13')
+        return json(200, { location: state(1, 'off') })
+      }),
+    )
+    const { wrapper } = mountApp(InstalledPage, { router })
+    await vi.waitFor(() => expect(wrapper.find('table').exists()).toBe(true))
+    await wrapper.find('[data-cell-trigger]').trigger('click')
+    await vi.waitFor(() => expect(buttonByText('Remove')).toBeDefined())
+    buttonByText('Remove')!.click()
+    await vi.waitFor(() => expect(document.body.textContent).toContain('People can'))
+    const confirm = Array.from(document.body.querySelectorAll('button'))
+      .filter((b) => b.textContent?.trim() === 'Remove')
+      .at(-1)!
+    confirm.click()
+    await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector(target)))
+    expect(document.querySelector(target)).not.toBeNull()
+  })
+
   it('add opens the image form', async () => {
     serve()
     const { wrapper } = mountApp(InstalledPage, { router })

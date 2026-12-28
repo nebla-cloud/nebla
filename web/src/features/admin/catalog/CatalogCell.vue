@@ -16,7 +16,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -->
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
 import UPopover from '@nuxt/ui/components/Popover.vue'
@@ -27,6 +27,7 @@ import { actionLabels, cellView, primaryAction, type CellPrimary } from './cellS
 import CellPopover from './CellPopover.vue'
 import {
   catalogKey,
+  isInstalled,
   useCatalogAction,
   type CatalogAction,
   type CatalogData,
@@ -93,7 +94,16 @@ function askDisable() {
 }
 
 async function disable() {
-  if (await run('disable')) confirming.value = false
+  if (!(await run('disable'))) return
+  confirming.value = false
+  const e = qc.getQueryData<CatalogData>(catalogKey)?.catalog.find((x) => x.key === props.entry.key)
+  // Removing the last location takes this cell off the page, and focus would fall to the body.
+  if (!e || !isInstalled(e)) {
+    await nextTick()
+    if (document.activeElement === document.body) {
+      document.querySelector<HTMLElement>('[data-installed-focus]')?.focus()
+    }
+  }
 }
 </script>
 

@@ -104,6 +104,13 @@ function button(label: string): HTMLButtonElement | undefined {
 
 const text = () => document.body.textContent ?? ''
 
+// Text the person can see, leaving out what is hidden while the tab is being decided.
+function visibleText(): string {
+  const body = document.body.cloneNode(true) as HTMLElement
+  body.querySelectorAll('[style*="display: none"]').forEach((e) => e.remove())
+  return body.textContent ?? ''
+}
+
 afterEach(() => {
   vi.useRealTimers()
   mounted?.wrapper.unmount()
@@ -160,6 +167,99 @@ describe('CatalogShell', () => {
     await vi.waitFor(() => expect(text()).toContain('No list.'))
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('admin-catalog')
+  })
+
+  // Holds back one request until release() so the decision can be watched while it is open.
+  function hold(path: string, body: () => unknown, status = 200) {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    server.use(
+      http.get(path, async () => {
+        await gate
+        return json(status, body())
+      }),
+    )
+    return release
+  }
+  async function settled(queryClient: ReturnType<typeof mountApp>['queryClient']) {
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryState(['admin', 'images'])?.status).toBe('success'),
+    )
+    await flushPromises()
+  }
+  const noImages = () => ({ images: [], meta: {} })
+  const listError = () => ({ error: { code: 'internal', message: 'No images.' } })
+
+  it('shows Installed when the store cannot be loaded', async () => {
+    serve({ entries: [entry('off')] })
+    const release = hold('*/v1/admin/images', noImages)
+    const { router } = await open()
+    const replace = vi.spyOn(router, 'replace').mockRejectedValue(new Error('chunk failed'))
+    release()
+    await vi.waitFor(() => expect(replace).toHaveBeenCalled())
+    await vi.waitFor(() => expect(visibleText()).toContain('Nothing installed yet'))
+  })
+
+  it('keeps loading, not the empty state, until both lists have settled', async () => {
+    const calls = serve({ entries: [entry('off')] })
+    const release = hold('*/v1/admin/images', noImages)
+    const { router } = await open()
+    await vi.waitFor(() => expect(calls.catalog).toBe(1))
+    await flushPromises()
+    expect(visibleText()).toContain('Loading OS images')
+    expect(visibleText()).not.toContain('Nothing installed yet')
+    release()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('admin-catalog-store'))
+  })
+
+  it('stays on Installed when images fail, also after a later successful refetch', async () => {
+    serve({ entries: [entry('off')] })
+    let fail = true
+    server.use(
+      http.get('*/v1/admin/images', () => (fail ? json(500, listError()) : json(200, noImages()))),
+    )
+    const { router, queryClient } = await open()
+    await vi.waitFor(() => expect(visibleText()).toContain('Nothing installed yet'))
+    fail = false
+    await queryClient.refetchQueries({ queryKey: ['admin', 'images'] })
+    await flushPromises()
+    expect(queryClient.getQueryState(['admin', 'images'])?.status).toBe('success')
+    expect(router.currentRoute.value.name).toBe('admin-catalog')
+  })
+
+  it('decides as soon as the catalog fails, without waiting for images', async () => {
+    serve({ catalogStatus: 500 })
+    const release = hold('*/v1/admin/images', noImages)
+    await open()
+    await vi.waitFor(() => expect(visibleText()).toContain('No list.'))
+    release()
+  })
+
+  it('does not redirect after a tab switch', async () => {
+    serve({ entries: [entry('off')] })
+    const release = hold('*/v1/admin/images', noImages)
+    const { router, queryClient } = await open()
+    await router.push({ name: 'admin-catalog-store' })
+    await router.push({ name: 'admin-catalog' })
+    const replace = vi.spyOn(router, 'replace')
+    release()
+    await settled(queryClient)
+    expect(visibleText()).toContain('Nothing installed yet')
+    expect(replace).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.name).toBe('admin-catalog')
+  })
+
+  it.each(['pointerdown', 'keydown'])('does not redirect after a %s on the page', async (event) => {
+    serve({ entries: [entry('off')] })
+    const release = hold('*/v1/admin/images', noImages)
+    const { router, queryClient } = await open()
+    await vi.waitFor(() => expect(button('Check now')).toBeDefined())
+    button('Check now')!.dispatchEvent(new Event(event, { bubbles: true }))
+    const replace = vi.spyOn(router, 'replace')
+    release()
+    await settled(queryClient)
+    expect(visibleText()).toContain('Nothing installed yet')
+    expect(replace).not.toHaveBeenCalled()
   })
 
   it('does not redirect later in a visit that began on the store', async () => {

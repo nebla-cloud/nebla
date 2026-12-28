@@ -133,9 +133,19 @@ function locationNames(ids: number[]): string {
         title="Nothing installed yet"
         body="Add a system from the store and Nebla builds it in your location."
       >
-        <UButton :to="{ name: 'admin-catalog-store' }" color="neutral">Open the store</UButton>
+        <UButton :to="{ name: 'admin-catalog-store' }" color="neutral" data-installed-focus>
+          Open the store
+        </UButton>
       </EmptyState>
-      <div v-else :class="[tableWrap, 'overflow-x-auto']">
+      <!-- CatalogCell moves focus here when a removal takes its own row away. -->
+      <div
+        v-else
+        role="region"
+        aria-label="Installed systems"
+        tabindex="-1"
+        data-installed-focus
+        :class="[tableWrap, 'overflow-x-auto']"
+      >
         <table :class="[table, 'sm:min-w-max']">
           <thead :class="thead">
             <tr>
@@ -181,10 +191,16 @@ function locationNames(ids: number[]): string {
             Add image
           </UButton>
         </template>
-        <p v-if="!ownImages.length" class="text-muted">
+        <UAlert
+          v-if="images.error.value"
+          color="error"
+          variant="subtle"
+          :description="errorMessage(images.error.value)"
+        />
+        <p v-else-if="!ownImages.length" class="text-muted">
           Register a template you made in Proxmox so people can pick it.
         </p>
-        <template v-else>
+        <template v-if="ownImages.length">
           <p class="mb-3 text-muted">Images registered by hand from your own templates.</p>
           <ul class="divide-y divide-default">
             <li
