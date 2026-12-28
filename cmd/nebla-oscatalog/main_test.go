@@ -107,6 +107,10 @@ func TestValidateAgainst(t *testing.T) {
 	require.Equal(t, 1, code)
 	require.Contains(t, errOut, `"b" was deleted`)
 
+	code, _, errOut = tool("", "validate", "-against", old, file(t, list(2, entry("a", ""), entry("b", `,"format":"raw"`))))
+	require.Equal(t, 1, code)
+	require.Contains(t, errOut, `"b" changed format from "qcow2" to "raw"`)
+
 	code, _, _ = tool("", "validate", "-against", filepath.Join(t.TempDir(), "missing"), old)
 	require.Equal(t, 1, code)
 }
@@ -200,6 +204,26 @@ func TestSignRefuses(t *testing.T) {
 	}
 }
 
+func TestSignRefusesDamagedKey(t *testing.T) {
+	priv, _ := keys(t)
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(priv))
+	require.NoError(t, err)
+	// Flip one bit in each half: the seed, then the public key stored after it.
+	for _, i := range []int{0, ed25519.SeedSize} {
+		bad := bytes.Clone(raw)
+		bad[i] ^= 1
+		key := base64.StdEncoding.EncodeToString(bad)
+		sig := filepath.Join(t.TempDir(), "sig")
+		code, out, errOut := tool(key, "sign", file(t, list(time.Now().Unix(), entry("a", ""))), sig)
+		require.Equal(t, 1, code, i)
+		require.Contains(t, errOut, "does not verify", i)
+		require.NoFileExists(t, sig, i)
+		for _, half := range []string{key[:16], key[len(key)-20:]} {
+			require.NotContains(t, out+errOut, half, i)
+		}
+	}
+}
+
 func TestKeygen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "key")
 	code, out, errOut := tool("", "keygen", path)
@@ -259,7 +283,7 @@ func TestUsage(t *testing.T) {
 	secret := "c2VjcmV0LXByaXZhdGUta2V5"
 	for _, args := range [][]string{
 		nil, {secret}, {"sign", "a"}, {"sign", "a", "b", secret}, {"sign", "-" + secret, "a", "b"},
-		{"validate"}, {"verify", "a", "b"}, {"keygen"}, {"stamp", "a"}, {"resolve", "a", "b"},
+		{"validate"}, {"validate", "-against", "", "a"}, {"validate", "-against=", "a"}, {"verify", "a", "b"}, {"keygen"}, {"stamp", "a"}, {"resolve", "a", "b"},
 	} {
 		code, out, errOut := tool("", args...)
 		require.Equal(t, 1, code, args)

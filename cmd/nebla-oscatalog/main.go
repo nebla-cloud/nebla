@@ -81,7 +81,14 @@ func command(args []string, env func(string) string, out io.Writer) error {
 	var against, pub string
 	switch name {
 	case "validate":
-		fs.StringVar(&against, "against", "", "the list this one replaces")
+		fs.Func("against", "the list this one replaces", func(v string) error {
+			// An unset variable must not turn the comparison off.
+			if v == "" {
+				return errUsage
+			}
+			against = v
+			return nil
+		})
 	case "verify":
 		fs.StringVar(&pub, "key", "", "base64 public key")
 	}
@@ -221,7 +228,12 @@ func sign(path, out, key string) error {
 	if l.Serial < now.Add(-maxSkew).Unix() || l.Serial > now.Add(maxSkew).Unix() {
 		return fmt.Errorf("serial %d is more than %v from now; stamp the list first", l.Serial, maxSkew)
 	}
-	return os.WriteFile(out, []byte(osimages.Sign(priv, b)+"\n"), 0o644)
+	sig := osimages.Sign(priv, b)
+	// A key whose halves don't match signs without complaint, and panels would refuse the list.
+	if osimages.Verify([]ed25519.PublicKey{ed25519.PrivateKey(priv).Public().(ed25519.PublicKey)}, b, sig) != nil {
+		return fmt.Errorf("%s is damaged: its signature does not verify with its own public key", keyEnv)
+	}
+	return os.WriteFile(out, []byte(sig+"\n"), 0o644)
 }
 
 func verify(pub, path, sigPath string) error {
