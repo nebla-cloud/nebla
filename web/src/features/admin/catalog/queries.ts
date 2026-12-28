@@ -22,9 +22,15 @@ type S = components['schemas']
 export type CatalogEntry = S['CatalogEntry']
 export type CatalogLocationState = S['CatalogLocationState']
 export type CatalogNode = S['CatalogNode']
+export type CatalogSource = S['CatalogSource']
 export type AdminImage = S['AdminImage']
 export type ImageInput = S['ImageInput']
 export type CatalogAction = 'enable' | 'refresh' | 'disable'
+
+export interface CatalogData {
+  catalog: CatalogEntry[]
+  source: CatalogSource
+}
 
 export const catalogKey = ['admin', 'catalog'] as const
 export const catalogPollMs = 3000
@@ -33,11 +39,31 @@ export function anyBuilding(entries: CatalogEntry[] | undefined): boolean {
   return !!entries?.some((e) => e.locations.some((l) => l.state === 'building'))
 }
 
+// Installed once any location has something for it, including a build that is running or failed.
+export function isInstalled(e: CatalogEntry): boolean {
+  return e.locations.some((l) => l.state !== 'off' && l.state !== 'unavailable')
+}
+
+export async function fetchCatalog(): Promise<CatalogData> {
+  return unwrap(await api.GET('/admin/catalog'))
+}
+
 export function useCatalog() {
   return useQuery({
     queryKey: catalogKey,
-    queryFn: async (): Promise<CatalogEntry[]> => unwrap(await api.GET('/admin/catalog')).catalog,
-    refetchInterval: (q) => (anyBuilding(q.state.data) ? catalogPollMs : false),
+    queryFn: fetchCatalog,
+    refetchInterval: (q) =>
+      q.state.data?.source.checking || anyBuilding(q.state.data?.catalog) ? catalogPollMs : false,
+  })
+}
+
+export function useCheckCatalog() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (): Promise<void> => {
+      unwrap(await api.POST('/admin/catalog/check'))
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: catalogKey }),
   })
 }
 
@@ -92,15 +118,22 @@ export function useCatalogAction() {
       unwrap(await api.POST(paths[action], { params: { path: { key, location_id: locationId } } }))
         .location,
     onSuccess: (loc, { key }) => {
-      qc.setQueryData<CatalogEntry[]>(catalogKey, (old) =>
-        old?.map((e) =>
-          e.key !== key
-            ? e
-            : {
-                ...e,
-                locations: e.locations.map((l) => (l.location_id === loc.location_id ? loc : l)),
-              },
-        ),
+      qc.setQueryData<CatalogData>(
+        catalogKey,
+        (old) =>
+          old && {
+            ...old,
+            catalog: old.catalog.map((e) =>
+              e.key !== key
+                ? e
+                : {
+                    ...e,
+                    locations: e.locations.map((l) =>
+                      l.location_id === loc.location_id ? loc : l,
+                    ),
+                  },
+            ),
+          },
       )
     },
     onSettled: (_d, _e, { action }) =>

@@ -20,8 +20,17 @@ export const side = 'admin'
 export default [
   {
     path: 'os-images',
-    name: 'admin-catalog',
-    component: () => import('./CatalogPage.vue'),
-    meta: { side: 'admin', nav: { label: 'OS images', order: 20, icon: 'i-lucide-disc' } },
+    component: () => import('./CatalogShell.vue'),
+    meta: { side: 'admin' },
+    children: [
+      // The nav entry sits on the named child, so linking by name renders the Installed tab.
+      {
+        path: '',
+        name: 'admin-catalog',
+        component: () => import('./InstalledPage.vue'),
+        meta: { side: 'admin', nav: { label: 'OS images', order: 20, icon: 'i-lucide-disc' } },
+      },
+      { path: 'store', name: 'admin-catalog-store', component: () => import('./StorePage.vue') },
+    ],
   },
 ] satisfies RouteRecordRaw[]

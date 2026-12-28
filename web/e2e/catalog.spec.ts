@@ -26,16 +26,21 @@ test('failed build can be retried', async ({ page, request }) => {
   const cell = (state: string) =>
     page.getByRole('button', { name: `Debian 13 in home: ${state}. Show details` })
 
-  // The first run left it ready, so turn it off to enable it afresh.
+  const tab = (name: string) =>
+    page.getByRole('navigation', { name: 'OS image sections' }).getByRole('link', { name })
+
+  // The first run left it ready, so remove it to add it afresh.
   await cell('Ready').click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Disable' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Disable' }).click()
-  await expect(page.getByRole('button', { name: 'Enable Debian 13 in home' })).toBeVisible({
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+  await expect(page.getByRole('heading', { name: 'Nothing installed yet' })).toBeVisible({
     timeout: 60_000,
   })
 
   expect((await request.post(harness.fail_checksum)).status()).toBe(204)
-  await page.getByRole('button', { name: 'Enable Debian 13 in home' }).click()
+  await tab('Store').click()
+  await page.getByRole('button', { name: 'Add Debian 13 in home' }).click()
+  await tab('Installed').click()
   await expect(cell('Failed')).toBeVisible({ timeout: 60_000 })
 
   await cell('Failed').click()

@@ -120,7 +120,7 @@ describe('nav flag', () => {
       queryClient.setQueryData(['admin', 'locations'], [loc('home', ['online'])])
       queryClient.setQueryData(['admin', 'server-types'], types)
       queryClient.setQueryData(['admin', 'ip-pools'], [pool()])
-      queryClient.setQueryData(['admin', 'catalog'], [entry('ready')])
+      queryClient.setQueryData(['admin', 'catalog'], { catalog: [entry('ready')] })
       queryClient.setQueryData(['admin', 'images'], [])
     }
     seed([])

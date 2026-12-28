@@ -52,8 +52,14 @@ test('first run to first server', async ({ page }) => {
   await nav.getByRole('link', { name: 'Get ready' }).click()
   await expect(step('Connect Proxmox')).toHaveAttribute('data-state', 'done')
 
-  await step('Turn on OS images').getByRole('link', { name: 'Choose images' }).click()
-  await page.getByRole('button', { name: 'Enable Debian 13 in home' }).click()
+  await step('Add OS images').getByRole('link', { name: 'Choose images' }).click()
+  // Nothing is installed yet, so the section opens on the store.
+  await expect(page).toHaveURL(/\/admin\/os-images\/store$/)
+  await page.getByRole('button', { name: 'Add Debian 13 in home' }).click()
+  await page
+    .getByRole('navigation', { name: 'OS image sections' })
+    .getByRole('link', { name: 'Installed' })
+    .click()
   await expect(
     page.getByRole('button', { name: 'Debian 13 in home: Ready. Show details' }),
   ).toBeVisible({
@@ -61,7 +67,7 @@ test('first run to first server', async ({ page }) => {
   })
 
   await nav.getByRole('link', { name: 'Get ready' }).click()
-  await expect(step('Turn on OS images')).toHaveAttribute('data-state', 'done')
+  await expect(step('Add OS images')).toHaveAttribute('data-state', 'done')
   await step('Add server types').getByRole('link', { name: 'Add' }).click()
   await page.getByRole('button', { name: 'New server type' }).first().click()
   const typeForm = page.getByRole('dialog')

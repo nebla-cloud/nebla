@@ -21,6 +21,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UFormField from '@nuxt/ui/components/FormField.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
+import USwitch from '@nuxt/ui/components/Switch.vue'
 import { useToast } from '@nuxt/ui/composables/useToast'
 import Panel from '@/components/Panel.vue'
 import { errorMessage } from '@/api/errors'
@@ -59,6 +60,24 @@ async function changeImports(mode: ImportMode) {
       image_imports: mode,
     })
     toast.add({ title: 'Image import settings saved', color: 'success' })
+  } catch (e) {
+    toast.add({ title: errorMessage(e), color: 'error' })
+  }
+}
+
+const osListOnline = computed(() =>
+  save.isPending.value && save.variables.value?.os_catalog_online !== undefined
+    ? save.variables.value.os_catalog_online
+    : (settings.value?.os_catalog_online ?? true),
+)
+
+async function changeOsList(online: boolean) {
+  try {
+    await save.mutateAsync({
+      self_signup: settings.value?.self_signup ?? false,
+      os_catalog_online: online,
+    })
+    toast.add({ title: 'OS list setting saved', color: 'success' })
   } catch (e) {
     toast.add({ title: errorMessage(e), color: 'error' })
   }
@@ -134,6 +153,15 @@ async function saveRetention() {
       <p id="image-import-policy" class="mt-2 text-sm text-muted" aria-live="polite">
         {{ modes[imports].description }}
       </p>
+    </Panel>
+    <Panel title="OS images">
+      <USwitch
+        :model-value="osListOnline"
+        :disabled="save.isPending.value"
+        label="Get the OS list from nebla.dev"
+        description="Nebla checks once a day for new systems. The request says nothing about your installation. When off, only the list built into this version is used."
+        @update:model-value="changeOsList"
+      />
     </Panel>
     <Panel title="Audit log">
       <form class="flex flex-col items-start gap-3" novalidate @submit.prevent="saveRetention">

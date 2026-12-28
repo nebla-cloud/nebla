@@ -21,6 +21,17 @@ const change = (field: string, old: unknown, now: unknown) =>
   describe(entry({ event: 'server.update', changes: [{ field, old, new: now }] })).details[0]
 
 suite('describe', () => {
+  it('names the OS list setting', () => {
+    expect(
+      describe(
+        entry({
+          event: 'settings.update',
+          changes: [{ field: 'os_catalog_online', old: true, new: false }],
+        }),
+      ).details[0],
+    ).toMatch(/^OS list from nebla\.dev: /)
+  })
+
   it('says what happened, by outcome', () => {
     expect(describe(entry()).text).toBe('Deleted server web-1')
     expect(describe(entry({ outcome: 'started' })).text).toBe('Started deleting server web-1')

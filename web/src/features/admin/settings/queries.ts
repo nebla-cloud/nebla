@@ -18,6 +18,7 @@ import { api } from '@/api/client'
 import { unwrap } from '@/api/errors'
 import type { components } from '@/api/schema'
 import { useSession } from '@/lib/session'
+import { catalogKey } from '../catalog/queries'
 
 export type AdminSettings = components['schemas']['AdminSettings']
 export type AdminSettingsInput = components['schemas']['AdminSettingsInput']
@@ -40,6 +41,9 @@ export function useSaveSettings() {
     onSuccess: (data, input) => {
       qc.setQueryData(key, data)
       if (input.image_imports) void qc.invalidateQueries({ queryKey: ['locations'] })
+      if (input.os_catalog_online !== undefined) {
+        void qc.invalidateQueries({ queryKey: catalogKey })
+      }
       // The login page reads signup_enabled from the manifest, and a new two-factor rule can hold
       // this session; the save already worked.
       return session.refresh().catch(() => {})

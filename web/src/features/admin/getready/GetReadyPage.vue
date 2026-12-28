@@ -30,7 +30,7 @@ const { data, error, retry } = useChecklistData()
 
 const copy: Record<StepKey, { title: string; to: string; action: string }> = {
   location: { title: 'Connect Proxmox', to: 'admin-locations', action: 'Connect' },
-  images: { title: 'Turn on OS images', to: 'admin-catalog', action: 'Choose images' },
+  images: { title: 'Add OS images', to: 'admin-catalog', action: 'Choose images' },
   types: { title: 'Add server types', to: 'admin-server-types', action: 'Add' },
   pools: { title: 'Add an IP pool', to: 'admin-ip-pools', action: 'Add' },
 }

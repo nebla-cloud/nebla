@@ -94,9 +94,10 @@ describe('ShellFrame', () => {
     const qc = testQueryClient()
     qc.setDefaultOptions({ queries: { staleTime: Infinity } })
     qc.setQueryData(['projects'], [])
-    for (const key of ['locations', 'server-types', 'ip-pools', 'images', 'catalog']) {
+    for (const key of ['locations', 'server-types', 'ip-pools', 'images']) {
       qc.setQueryData(['admin', key], [])
     }
+    qc.setQueryData(['admin', 'catalog'], { catalog: [] })
     const router = testRouter([{ path: '/projects', name: 'projects', component: Stub }])
     const { wrapper } = mountApp(AdminLayout, { router, queryClient: qc })
     unmount = () => wrapper.unmount()

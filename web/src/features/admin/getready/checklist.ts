@@ -20,7 +20,13 @@ import { ApiError, unwrap } from '@/api/errors'
 import type { AdminLocation, ServerType } from '@/api/types'
 import { queryClient } from '@/lib/queryClient'
 import { useSession } from '@/lib/session'
-import { catalogKey, type AdminImage, type CatalogEntry } from '../catalog/queries'
+import {
+  catalogKey,
+  fetchCatalog,
+  type AdminImage,
+  type CatalogData,
+  type CatalogEntry,
+} from '../catalog/queries'
 import { rangeSize } from '../ippools/cidr'
 import type { IpPool } from '../ippools/queries'
 
@@ -121,7 +127,7 @@ const sources = {
   },
   catalog: {
     queryKey: catalogKey,
-    queryFn: async () => unwrap(await api.GET('/admin/catalog')).catalog,
+    queryFn: fetchCatalog,
   },
   images: {
     queryKey: ['admin', 'images'],
@@ -138,10 +144,10 @@ function syncKnown(): void {
   const cache = queryClient.getQueryCache()
   const [locations, types, pools, catalog, images] = Object.values(sources).map(
     (src) => cache.find({ queryKey: src.queryKey, exact: true })?.state.data,
-  ) as [AdminLocation[]?, ServerType[]?, IpPool[]?, CatalogEntry[]?, AdminImage[]?]
+  ) as [AdminLocation[]?, ServerType[]?, IpPool[]?, CatalogData?, AdminImage[]?]
   known.value =
     locations && types && pools && catalog && images
-      ? isPanelReady({ locations, types, pools, catalog, images })
+      ? isPanelReady({ locations, types, pools, catalog: catalog.catalog, images })
       : undefined
 }
 
@@ -168,7 +174,7 @@ export function useChecklistData() {
       locations: locations.data.value,
       types: types.data.value,
       pools: pools.data.value,
-      catalog: catalog.data.value,
+      catalog: catalog.data.value.catalog,
       images: images.data.value,
     }
   })
@@ -195,7 +201,7 @@ export async function panelReady(qc: QueryClient): Promise<boolean | undefined> 
       qc.fetchQuery({ ...sources.catalog, staleTime }),
       qc.fetchQuery({ ...sources.images, staleTime }),
     ])
-    return isPanelReady({ locations, types, pools, catalog, images })
+    return isPanelReady({ locations, types, pools, catalog: catalog.catalog, images })
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) throw e
     return undefined

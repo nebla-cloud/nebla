@@ -23,12 +23,13 @@ import UPopover from '@nuxt/ui/components/Popover.vue'
 import { useToast } from '@nuxt/ui/composables/useToast'
 import { useQueryClient } from '@tanstack/vue-query'
 import { ApiError, errorMessage } from '@/api/errors'
-import { cellView, primaryAction, type CellPrimary } from './cellState'
+import { actionLabels, cellView, primaryAction, type CellPrimary } from './cellState'
 import CellPopover from './CellPopover.vue'
 import {
   catalogKey,
   useCatalogAction,
   type CatalogAction,
+  type CatalogData,
   type CatalogEntry,
   type CatalogLocationState,
 } from './queries'
@@ -45,11 +46,10 @@ const mutation = useCatalogAction()
 const view = computed(() => cellView(props.loc, props.entry.retired))
 const open = ref(false)
 const confirming = ref(false)
-const labels: Record<CellPrimary, string> = { enable: 'Enable', retry: 'Retry', refresh: 'Refresh' }
 const verbs: Record<CatalogAction, string> = {
-  enable: 'enable',
-  refresh: 'refresh',
-  disable: 'disable',
+  enable: 'add',
+  refresh: 'update',
+  disable: 'remove',
 }
 const dot = {
   success: 'bg-(--nb-run)',
@@ -78,8 +78,7 @@ async function run(action: CatalogAction) {
 }
 
 function nowBuilding(): boolean {
-  const entries = qc.getQueryData<CatalogEntry[]>(catalogKey)
-  const e = entries?.find((x) => x.key === props.entry.key)
+  const e = qc.getQueryData<CatalogData>(catalogKey)?.catalog.find((x) => x.key === props.entry.key)
   return e?.locations.find((l) => l.location_id === props.loc.location_id)?.state === 'building'
 }
 
@@ -139,24 +138,24 @@ async function disable() {
       size="xs"
       color="neutral"
       variant="link"
-      class="px-0 underline underline-offset-4"
+      class="px-0 underline underline-offset-4 pointer-coarse:min-w-10"
       :loading="mutation.isPending.value"
-      :aria-label="`${labels[view.primary]} ${entry.description} in ${locationName}`"
+      :aria-label="`${actionLabels[view.primary]} ${entry.description} in ${locationName}`"
       @click="runPrimary(view.primary)"
     >
-      {{ labels[view.primary] }}
+      {{ actionLabels[view.primary] }}
     </UButton>
 
     <UModal
       v-model:open="confirming"
-      :title="`Disable ${entry.description} in ${locationName}?`"
-      description="People can't pick it for new servers here anymore. Nebla removes its templates from this location. You can enable it again later."
+      :title="`Remove ${entry.description} in ${locationName}?`"
+      description="People can't pick it for new servers here anymore. Nebla removes its templates from this location. You can add it again later."
     >
       <template #footer>
         <div class="flex w-full justify-end gap-2">
           <UButton color="neutral" variant="ghost" @click="confirming = false">Cancel</UButton>
           <UButton color="error" :loading="mutation.isPending.value" @click="disable">
-            Disable
+            Remove
           </UButton>
         </div>
       </template>

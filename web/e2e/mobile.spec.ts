@@ -159,6 +159,7 @@ test('every page fits a phone', async ({ page }) => {
   paths.push(...(await menuPaths(page, 'Project menu')), `${serverPath.replace(/\d+$/, '')}new`)
   await page.goto('/admin/users')
   paths.push(...(await menuPaths(page, 'Admin menu')), '/projects', '/account')
+  paths.push('/admin/os-images/store') // A tab, so no menu links to it.
 
   // Every list row's own page, as far as one exists.
   const lists = paths.filter((p) => /^\/(p\/\d+|admin)\/[a-z-]+$/.test(p))

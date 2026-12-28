@@ -138,6 +138,8 @@ test('core pages have no serious or critical accessibility violations', async ({
     { path: detail, heading: serverName, ready: 'Recent activity' },
     { path: `${servers}/new`, heading: 'Create server', ready: 'Cloud-init' },
     { path: '/admin/locations', heading: 'Locations', ready: 'home' },
+    { path: '/admin/os-images', heading: 'OS images', ready: 'Your own images' },
+    { path: '/admin/os-images/store', heading: 'OS images', ready: 'Add a system' },
     { path: servers.replace(/servers$/, 'audit-log'), heading: 'Audit log', ready: 'Today' },
     { path: '/admin/audit-log', heading: 'Audit log', ready: 'Today' },
     {

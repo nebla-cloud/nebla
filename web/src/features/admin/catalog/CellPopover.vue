@@ -19,7 +19,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { computed } from 'vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import { formatDate } from '@/lib/format'
-import { canDisable, cellActions, cellView, type CellPrimary } from './cellState'
+import { actionLabels, canDisable, cellActions, cellView, type CellPrimary } from './cellState'
 import type { CatalogEntry, CatalogLocationState, CatalogNode } from './queries'
 
 const props = defineProps<{
@@ -32,7 +32,6 @@ const emit = defineEmits<{ run: [action: CellPrimary]; disable: [] }>()
 
 const view = computed(() => cellView(props.loc, props.entry.retired))
 const actions = computed(() => cellActions(props.loc, props.entry.retired))
-const labels: Record<CellPrimary, string> = { enable: 'Enable', retry: 'Retry', refresh: 'Refresh' }
 const statusLabels: Record<string, string> = {
   ready: 'Ready',
   building: 'Building',
@@ -75,7 +74,7 @@ function nodeLine(n: CatalogNode): string {
         :disabled="busy"
         @click="emit('run', a)"
       >
-        {{ labels[a] }}
+        {{ actionLabels[a] }}
       </UButton>
       <UButton
         v-if="canDisable(loc)"
@@ -86,7 +85,7 @@ function nodeLine(n: CatalogNode): string {
         :disabled="busy"
         @click="emit('disable')"
       >
-        Disable
+        Remove
       </UButton>
     </div>
   </div>

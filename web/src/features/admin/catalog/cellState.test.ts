@@ -39,9 +39,16 @@ const loc = (state: string, extra: Partial<CatalogLocationState> = {}): CatalogL
 describe('cellView', () => {
   it('cellView maps every state', () => {
     const cases: [CatalogLocationState, string, string, boolean, string | null][] = [
-      [loc('off'), 'Off', 'neutral', false, 'enable'],
+      [loc('off'), 'Not added', 'neutral', false, 'enable'],
       [loc('building', { nodes: [node('building')] }), 'Building', 'neutral', true, null],
-      [loc('ready', { nodes: [node('ready')] }), 'Ready', 'success', false, 'refresh'],
+      [loc('ready', { nodes: [node('ready')] }), 'Ready', 'success', false, null],
+      [
+        loc('ready', { nodes: [node('ready')], update_available: true }),
+        'Update available',
+        'success',
+        false,
+        'refresh',
+      ],
       [loc('failed', { nodes: [node('failed')] }), 'Failed', 'error', false, 'retry'],
       [
         loc('partial', {
@@ -80,6 +87,11 @@ describe('cellView', () => {
       ['retry', 'refresh'],
     )
     expect(cellActions(loc('partial', { nodes: [node('failed')] }))).toEqual(['retry'])
+  })
+
+  it('a ready image keeps Update as an action with or without a newer one', () => {
+    expect(cellActions(loc('ready'))).toEqual(['refresh'])
+    expect(cellActions(loc('ready', { update_available: true }))).toEqual(['refresh'])
   })
 
   it('retired entries offer no build actions', () => {

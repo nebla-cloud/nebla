@@ -33,7 +33,7 @@ function mountApp(c: typeof GeneralTab) {
 function serve(selfSignup: boolean, putStatus = 200) {
   server.use(
     http.get('*/v1/admin/settings', () =>
-      json(200, { self_signup: selfSignup, image_imports: 'public' }),
+      json(200, { self_signup: selfSignup, image_imports: 'public', os_catalog_online: true }),
     ),
     http.put('*/v1/admin/settings', async ({ request }) => {
       const body = await request.json()
@@ -189,5 +189,23 @@ describe('GeneralTab', () => {
         expect(wrapper.text()).toContain('audit_retention_days must be 0 or 30 to 3650'),
       )
     })
+  })
+
+  it('saves the OS list switch and marks the catalog stale', async () => {
+    serve(false)
+    const { wrapper, queryClient } = mountApp(GeneralTab)
+    await ready(wrapper)
+    queryClient.setQueryData(['admin', 'catalog'], { catalog: [] })
+    expect(wrapper.text()).toContain('Get the OS list from nebla.dev')
+    expect(wrapper.text()).toContain(
+      'Nebla checks once a day for new systems. The request says nothing about your installation. When off, only the list built into this version is used.',
+    )
+    const toggle = wrapper.get('[role="switch"]')
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    await toggle.trigger('click')
+    await vi.waitFor(() => expect(puts).toEqual([{ self_signup: false, os_catalog_online: false }]))
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryState(['admin', 'catalog'])?.isInvalidated).toBe(true),
+    )
   })
 })

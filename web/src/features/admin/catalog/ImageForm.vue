@@ -44,7 +44,7 @@ const { data: locations } = useAdminLocations()
 const catalog = useCatalog()
 
 const flavors = computed(() =>
-  [...new Set((catalog.data.value ?? []).map((e) => e.os_flavor))].sort(),
+  [...new Set((catalog.data.value?.catalog ?? []).map((e) => e.os_flavor))].sort(),
 )
 
 const name = ref(props.item?.name ?? '')
@@ -82,7 +82,6 @@ const selectValue = computed({
     flavor.value = v === OTHER ? '' : v
   },
 })
-
 
 function nodesFor(location: string): string[] {
   const l = locations.value?.find((x) => String(x.id) === location)

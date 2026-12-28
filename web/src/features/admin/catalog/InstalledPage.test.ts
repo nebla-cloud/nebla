@@ -14,15 +14,17 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { http } from 'msw'
 import { json, server } from '@/test/server'
 import { mountApp, testRouter } from '@/test/mount'
 import type { CatalogEntry, CatalogLocationState } from './queries'
-import CatalogPage from './CatalogPage.vue'
+import InstalledPage from './InstalledPage.vue'
 
+const stub = { render: () => null }
 const router = testRouter([
-  { path: '/admin/locations', name: 'admin-locations', component: { render: () => null } },
+  { path: '/admin/locations', name: 'admin-locations', component: stub },
+  { path: '/admin/os-images/store', name: 'admin-catalog-store', component: stub },
 ])
 
 const location = (id: number, name: string) => ({
@@ -47,7 +49,7 @@ const state = (location_id: number, s: string): CatalogLocationState => ({
   update_available: false,
 })
 
-const entry = (key: string, description: string, retired = false, s = 'off'): CatalogEntry => ({
+const entry = (key: string, description: string, retired = false, s = 'ready'): CatalogEntry => ({
   key,
   system: description,
   summary: '',
@@ -58,6 +60,16 @@ const entry = (key: string, description: string, retired = false, s = 'off'): Ca
   retired,
   locations: [state(1, retired ? 'retired' : s), state(2, retired ? 'retired' : 'off')],
 })
+
+const source = {
+  online: true,
+  built_in: false,
+  checking: false,
+  serial: 1,
+  published_at: '2026-11-20T10:00:00Z',
+  checked_at: null,
+  error: '',
+}
 
 function serve(opts: { locations?: unknown[]; catalog?: () => CatalogEntry[] } = {}) {
   let catalogCalls = 0
@@ -71,6 +83,7 @@ function serve(opts: { locations?: unknown[]; catalog?: () => CatalogEntry[] } =
     http.get('*/v1/admin/catalog', () => {
       catalogCalls++
       return json(200, {
+        source,
         catalog: opts.catalog?.() ?? [
           entry('debian-13', 'Debian 13'),
           entry('ubuntu-24.04', 'Ubuntu 24.04'),
@@ -105,18 +118,46 @@ afterEach(() => {
   vi.useRealTimers()
   document.body.innerHTML = ''
 })
+// Registered last so it runs first: unmount before the DOM is wiped, or pollers outlive the test.
+enableAutoUnmount(afterEach)
 
-describe('CatalogPage', () => {
+describe('InstalledPage', () => {
   it('grid has one column per location and one row per entry', async () => {
     serve()
-    const { wrapper } = mountApp(CatalogPage, { router })
-    await flushPromises()
+    const { wrapper } = mountApp(InstalledPage, { router })
+    await vi.waitFor(() => expect(wrapper.find('[data-own-images]').exists()).toBe(true))
     const heads = wrapper.findAll('thead th').map((th) => th.text())
     expect(heads).toEqual(['Image', 'home', 'rack-2'])
     const rows = wrapper.findAll('tbody tr')
     expect(rows).toHaveLength(2)
     expect(rows[0]!.findAll('th, td')).toHaveLength(3)
-    expect(wrapper.text()).toContain('Official cloud images Nebla builds for each location.')
+  })
+
+  it('lists only installed entries, counting failed and building ones', async () => {
+    serve({
+      catalog: () => [
+        entry('debian-13', 'Debian 13', false, 'failed'),
+        entry('ubuntu-24.04', 'Ubuntu 24.04', false, 'building'),
+        entry('fedora-45', 'Fedora 45', false, 'off'),
+        entry('rocky-10', 'Rocky 10', false, 'unavailable'),
+      ],
+    })
+    const { wrapper } = mountApp(InstalledPage, { router })
+    await vi.waitFor(() => expect(wrapper.find('[data-own-images]').exists()).toBe(true))
+    const titles = wrapper.findAll('tbody tr th').map((th) => th.text())
+    expect(titles).toHaveLength(2)
+    expect(titles[0]).toContain('Debian 13')
+    expect(titles[1]).toContain('Ubuntu 24.04')
+    expect(wrapper.text()).not.toContain('Nothing installed yet')
+  })
+
+  it('shows an empty state with a link to the store when nothing is installed', async () => {
+    serve({ catalog: () => [entry('debian-13', 'Debian 13', false, 'off')] })
+    const { wrapper } = mountApp(InstalledPage, { router })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Nothing installed yet'))
+    expect(wrapper.find('a[href="/admin/os-images/store"]').exists()).toBe(true)
+    expect(wrapper.find('table').exists()).toBe(false)
+    expect(wrapper.find('[data-own-images]').exists()).toBe(true)
   })
 
   it('retired entries sort last', async () => {
@@ -127,8 +168,8 @@ describe('CatalogPage', () => {
         entry('ubuntu-24.04', 'Ubuntu 24.04'),
       ],
     })
-    const { wrapper } = mountApp(CatalogPage, { router })
-    await flushPromises()
+    const { wrapper } = mountApp(InstalledPage, { router })
+    await vi.waitFor(() => expect(wrapper.find('[data-own-images]').exists()).toBe(true))
     const titles = wrapper.findAll('tbody tr th').map((th) => th.text())
     expect(titles[0]).toContain('Debian 13')
     expect(titles[1]).toContain('Ubuntu 24.04')
@@ -141,7 +182,7 @@ describe('CatalogPage', () => {
     const calls = serve({
       catalog: () => [entry('debian-13', 'Debian 13', false, building ? 'building' : 'ready')],
     })
-    mountApp(CatalogPage, { router })
+    mountApp(InstalledPage, { router })
     await vi.waitFor(() => expect(calls()).toBe(1))
     await vi.advanceTimersByTimeAsync(3000)
     await vi.waitFor(() => expect(calls()).toBe(2))
@@ -184,8 +225,8 @@ describe('CatalogPage', () => {
         }),
       ),
     )
-    const { wrapper } = mountApp(CatalogPage, { router })
-    await flushPromises()
+    const { wrapper } = mountApp(InstalledPage, { router })
+    await vi.waitFor(() => expect(wrapper.find('[data-own-images]').exists()).toBe(true))
     const own = wrapper.find('[data-own-images]')
     expect(own.text()).toContain('Your own images')
     expect(own.text()).toContain('Windows Server 2025')
@@ -197,7 +238,7 @@ describe('CatalogPage', () => {
 
   it('shows Your own images with the empty line when there are none', async () => {
     serve()
-    const { wrapper } = mountApp(CatalogPage, { router })
+    const { wrapper } = mountApp(InstalledPage, { router })
     await vi.waitFor(() => expect(wrapper.find('[data-own-images]').exists()).toBe(true))
     const own = wrapper.find('[data-own-images]')
     expect(own.text()).toContain('Register a template you made in Proxmox so people can pick it.')
@@ -206,7 +247,7 @@ describe('CatalogPage', () => {
 
   it('add opens the image form', async () => {
     serve()
-    const { wrapper } = mountApp(CatalogPage, { router })
+    const { wrapper } = mountApp(InstalledPage, { router })
     await vi.waitFor(() => expect(wrapper.find('[data-own-images]').exists()).toBe(true))
     await wrapper.find('[data-own-images] button').trigger('click')
     await vi.waitFor(() =>
@@ -228,7 +269,7 @@ describe('CatalogPage', () => {
         return new Response(null, { status: 204 })
       }),
     )
-    const { wrapper } = mountApp(CatalogPage, { router })
+    const { wrapper } = mountApp(InstalledPage, { router })
     await vi.waitFor(() => expect(wrapper.text()).toContain('Windows Server 2025'))
     await wrapper.find('button[aria-label="Delete Windows Server 2025"]').trigger('click')
     await vi.waitFor(() => expect(buttonByText('Delete image')).toBeDefined())
@@ -246,7 +287,7 @@ describe('CatalogPage', () => {
         json(409, { error: { code: 'image_in_use', message: 'Servers still use this image.' } }),
       ),
     )
-    const { wrapper } = mountApp(CatalogPage, { router })
+    const { wrapper } = mountApp(InstalledPage, { router })
     await vi.waitFor(() => expect(wrapper.text()).toContain('Windows Server 2025'))
     await wrapper.find('button[aria-label="Delete Windows Server 2025"]').trigger('click')
     await vi.waitFor(() => expect(buttonByText('Delete image')).toBeDefined())
@@ -259,7 +300,7 @@ describe('CatalogPage', () => {
 
   it('asks for a location first when there are none', async () => {
     serve({ locations: [] })
-    const { wrapper } = mountApp(CatalogPage, { router })
+    const { wrapper } = mountApp(InstalledPage, { router })
     await vi.waitFor(() => expect(wrapper.text()).toContain('Connect a location first'))
     expect(wrapper.find('a[href="/admin/locations"]').exists()).toBe(true)
     expect(wrapper.find('table').exists()).toBe(false)

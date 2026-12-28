@@ -20,8 +20,14 @@ import { http } from 'msw'
 import { useToast } from '@nuxt/ui/composables/useToast'
 import { json, server } from '@/test/server'
 import { mountApp } from '@/test/mount'
-import type { CatalogEntry, CatalogLocationState, CatalogNode } from './queries'
-import { useCatalog } from './queries'
+import {
+  catalogKey,
+  useCatalog,
+  type CatalogData,
+  type CatalogEntry,
+  type CatalogLocationState,
+  type CatalogNode,
+} from './queries'
 import CatalogCell from './CatalogCell.vue'
 
 const node = (n: string, status: string, error = ''): CatalogNode => ({
@@ -61,7 +67,7 @@ const Harness = defineComponent({
   setup() {
     const { data } = useCatalog()
     return () => {
-      const e = data.value?.[0]
+      const e = data.value?.catalog[0]
       return e ? h(CatalogCell, { entry: e, loc: e.locations[0]!, locationName: 'rack-2' }) : null
     }
   },
@@ -73,7 +79,7 @@ function serveCatalog(...states: CatalogLocationState[]) {
     http.get('*/v1/admin/catalog', () => {
       const s = states[Math.min(calls, states.length - 1)]!
       calls++
-      return json(200, { catalog: [entry(s)] })
+      return json(200, { catalog: [entry(s)], source: { checking: false } })
     }),
   )
 }
@@ -115,7 +121,7 @@ afterEach(() => {
 })
 
 describe('CatalogCell', () => {
-  it('retry calls enable', async () => {
+  it('retry calls the enable endpoint', async () => {
     const failed = loc('failed', [node('pve1', 'failed', 'checksum mismatch')])
     serveCatalog(failed, loc('building', [node('pve1', 'building')]))
     const posts: string[] = []
@@ -133,7 +139,7 @@ describe('CatalogCell', () => {
     await vi.waitFor(() => expect(document.body.textContent).toContain('Building'))
   })
 
-  it('409 on enable while building is silent', async () => {
+  it('409 on add while building is silent', async () => {
     serveCatalog(loc('off'), loc('building', [node('pve1', 'building')]))
     server.use(
       http.post('*/v1/admin/catalog/debian-13/locations/1/enable', () =>
@@ -141,7 +147,7 @@ describe('CatalogCell', () => {
       ),
     )
     await mountCell()
-    button('Enable').click()
+    button('Add').click()
     await flushPromises()
     await vi.waitFor(() => expect(document.body.textContent).toContain('Building'))
     expect(document.body.textContent).not.toContain('a build is already running')
@@ -158,33 +164,33 @@ describe('CatalogCell', () => {
       ),
     )
     await mountCell()
-    button('Enable').click()
+    button('Add').click()
     await vi.waitFor(() =>
-      expect(document.body.textContent).toContain("Couldn't enable Debian 13 in rack-2"),
+      expect(document.body.textContent).toContain("Couldn't add Debian 13 in rack-2"),
     )
     expect(document.body.textContent).toContain('an image named "debian-13" already exists')
   })
 
-  it('retired entries offer no enable where nothing is built', async () => {
+  it('retired entries offer no add where nothing is built', async () => {
     retired = true
     serveCatalog(loc('off'))
     await mountCell()
     expect(document.body.textContent).toContain('Not built')
     await openPopover()
-    expect(buttons('Enable')).toHaveLength(0)
-    expect(buttons('Disable')).toHaveLength(0)
+    expect(buttons('Add')).toHaveLength(0)
+    expect(buttons('Remove')).toHaveLength(0)
   })
 
-  it('retired entries with builds only offer disable', async () => {
+  it('retired entries with builds only offer remove', async () => {
     retired = true
     serveCatalog(loc('retired', [node('pve1', 'ready')]))
     await mountCell()
     await openPopover()
-    expect(buttons('Disable')).toHaveLength(1)
-    expect([...buttons('Refresh'), ...buttons('Retry'), ...buttons('Enable')]).toHaveLength(0)
+    expect(buttons('Remove')).toHaveLength(1)
+    expect([...buttons('Update'), ...buttons('Retry'), ...buttons('Add')]).toHaveLength(0)
   })
 
-  it('other enable errors show a toast', async () => {
+  it('other add errors show a toast', async () => {
     serveCatalog(loc('off'))
     server.use(
       http.post('*/v1/admin/catalog/debian-13/locations/1/enable', () =>
@@ -192,14 +198,14 @@ describe('CatalogCell', () => {
       ),
     )
     await mountCell()
-    button('Enable').click()
+    button('Add').click()
     await vi.waitFor(() =>
-      expect(document.body.textContent).toContain("Couldn't enable Debian 13 in rack-2"),
+      expect(document.body.textContent).toContain("Couldn't add Debian 13 in rack-2"),
     )
     expect(document.body.textContent).toContain('no import storage')
   })
 
-  it('disable is in the popover and confirms', async () => {
+  it('remove is in the popover and confirms', async () => {
     serveCatalog(loc('ready', [node('pve1', 'ready')]), loc('off'))
     const posts: string[] = []
     server.use(
@@ -209,17 +215,66 @@ describe('CatalogCell', () => {
       }),
     )
     await mountCell()
-    expect(buttons('Disable')).toHaveLength(0)
+    expect(buttons('Remove')).toHaveLength(0)
     await openPopover()
-    button('Disable').click()
+    button('Remove').click()
     await flushPromises()
     expect(posts).toEqual([])
-    const confirm = buttons('Disable').at(-1)!
+    const confirm = buttons('Remove').at(-1)!
     confirm.click()
     await vi.waitFor(() =>
       expect(posts).toEqual(['/v1/admin/catalog/debian-13/locations/1/disable']),
     )
-    await vi.waitFor(() => expect(document.body.textContent).toContain('Off'))
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Not added'))
+  })
+
+  it('an image with a newer version offers Update', async () => {
+    serveCatalog({ ...loc('ready', [node('pve1', 'ready')]), update_available: true })
+    const posts: string[] = []
+    server.use(
+      http.post('*/v1/admin/catalog/:key/locations/:id/:action', ({ request }) => {
+        posts.push(new URL(request.url).pathname)
+        return json(200, { location: loc('building', [node('pve1', 'building')]) })
+      }),
+    )
+    await mountCell()
+    expect(document.body.textContent).toContain('Update available')
+    await openPopover()
+    expect(document.body.textContent).toContain(
+      'A newer image is out. Updating changes new servers only.',
+    )
+    buttons('Update')[0]!.click()
+    await vi.waitFor(() =>
+      expect(posts).toEqual(['/v1/admin/catalog/debian-13/locations/1/refresh']),
+    )
+  })
+
+  it('a current image keeps Update in the popover only', async () => {
+    serveCatalog(loc('ready', [node('pve1', 'ready')]))
+    await mountCell()
+    expect(buttons('Update')).toHaveLength(0)
+    await openPopover()
+    expect(buttons('Update')).toHaveLength(1)
+  })
+
+  it('writes the new state into the cached list and keeps its source', async () => {
+    let calls = 0
+    server.use(
+      // Only the first load answers, so what the cache holds afterwards comes from the action.
+      http.get('*/v1/admin/catalog', async () => {
+        if (calls++) await new Promise(() => {})
+        return json(200, { catalog: [entry(loc('off'))], source: { serial: 7, checking: false } })
+      }),
+      http.post('*/v1/admin/catalog/debian-13/locations/1/enable', () =>
+        json(200, { location: loc('building', [node('pve1', 'building')]) }),
+      ),
+    )
+    await mountCell()
+    button('Add').click()
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Building'))
+    const cached = mounted!.queryClient.getQueryData<CatalogData>(catalogKey)
+    expect(cached?.source.serial).toBe(7)
+    expect(cached?.catalog[0]!.locations[0]!.state).toBe('building')
   })
 
   it('popover lists per-node errors', async () => {

@@ -188,7 +188,7 @@ describe('LocationForm', () => {
   it('marks the OS image catalog stale once a location is saved', async () => {
     server.use(http.post('*/v1/admin/locations', () => json(201, existing)))
     const { wrapper, queryClient } = mountApp(LocationForm)
-    queryClient.setQueryData(catalogKey, [])
+    queryClient.setQueryData(catalogKey, { catalog: [] })
     await fillCreate(wrapper)
     await wrapper.find('form').trigger('submit')
     await flushPromises()

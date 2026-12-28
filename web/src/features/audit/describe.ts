@@ -382,6 +382,7 @@ const fields: Record<string, string> = {
   memory_mb: 'Memory (MB)',
   method: 'Signed in with',
   only: 'Only allow single sign-on',
+  os_catalog_online: 'OS list from nebla.dev',
   os_flavor: 'System',
   os_version: 'System version',
   rebuild_protected: 'Rebuild protection',

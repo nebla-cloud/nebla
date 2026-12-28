@@ -19,6 +19,12 @@ import type { CatalogAction, CatalogLocationState } from './queries'
 export type CellTone = 'success' | 'neutral' | 'error' | 'muted'
 export type CellPrimary = 'enable' | 'retry' | 'refresh'
 
+export const actionLabels: Record<CellPrimary, string> = {
+  enable: 'Add',
+  retry: 'Retry',
+  refresh: 'Update',
+}
+
 export interface CellView {
   label: string
   tone: CellTone
@@ -36,7 +42,7 @@ function lastBuilt(loc: CatalogLocationState): string | null {
   return dates.length ? dates.sort().at(-1)! : null
 }
 
-// Retired entries only allow Disable, so cells without build rows show as not built.
+// Retired entries can only be removed, so cells without build rows show as not built.
 export function cellView(loc: CatalogLocationState, retired = false): CellView {
   const v = baseView(loc, retired)
   if (!loc.available && loc.state !== 'unavailable' && loc.reason) {
@@ -61,7 +67,7 @@ function baseView(loc: CatalogLocationState, retired: boolean): CellView {
   switch (loc.state) {
     case 'off':
       return {
-        label: 'Off',
+        label: 'Not added',
         tone: 'neutral',
         pulse: false,
         primary: 'enable',
@@ -76,12 +82,21 @@ function baseView(loc: CatalogLocationState, retired: boolean): CellView {
         detail: 'Nebla is downloading the image and making the template. This takes a few minutes.',
       }
     case 'ready': {
+      if (loc.update_available) {
+        return {
+          label: 'Update available',
+          tone: 'success',
+          pulse: false,
+          primary: 'refresh',
+          detail: 'A newer image is out. Updating changes new servers only.',
+        }
+      }
       const built = lastBuilt(loc)
       return {
         label: 'Ready',
         tone: 'success',
         pulse: false,
-        primary: 'refresh',
+        primary: null,
         detail: built ? `Built ${formatDate(built)}.` : 'Ready to use.',
       }
     }
@@ -116,7 +131,7 @@ function baseView(loc: CatalogLocationState, retired: boolean): CellView {
         tone: 'muted',
         pulse: false,
         primary: null,
-        detail: 'No longer in the catalog. You can only disable it.',
+        detail: 'No longer in the catalog. You can only remove it.',
       }
     case 'unavailable':
       return {

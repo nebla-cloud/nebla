@@ -24,7 +24,6 @@ import { useToast } from '@nuxt/ui/composables/useToast'
 import { errorMessage } from '@/api/errors'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import PageHeader from '@/components/PageHeader.vue'
 import OsBadge from '@/features/servers/OsBadge.vue'
 import Panel from '@/components/Panel.vue'
 import { useAdminLocations } from '@/lib/adminQueries'
@@ -32,6 +31,7 @@ import { table, tableWrap, tbody, td, th, thead, tr } from '@/lib/ui'
 import CatalogCell from './CatalogCell.vue'
 import ImageForm from './ImageForm.vue'
 import {
+  isInstalled,
   useAdminImages,
   useCatalog,
   useDeleteImage,
@@ -59,7 +59,9 @@ const removeOpen = computed({
 
 const columns = computed(() => locations.data.value ?? [])
 const rows = computed(() =>
-  [...(catalog.data.value ?? [])].sort((a, b) => Number(a.retired) - Number(b.retired)),
+  (catalog.data.value?.catalog ?? [])
+    .filter(isInstalled)
+    .sort((a, b) => Number(a.retired) - Number(b.retired)),
 )
 const ownImages = computed(() => (images.data.value ?? []).filter((i) => !i.catalog_key))
 const loadError = computed(() => locations.error.value ?? catalog.error.value)
@@ -109,11 +111,6 @@ function locationNames(ids: number[]): string {
 
 <template>
   <div class="flex flex-col gap-4">
-    <PageHeader
-      title="OS images"
-      description="Official cloud images Nebla builds for each location. People only see the ones that are ready."
-    />
-
     <UAlert
       v-if="loadError"
       color="error"
@@ -125,14 +122,20 @@ function locationNames(ids: number[]): string {
     <EmptyState
       v-else-if="!columns.length"
       title="Connect a location first"
-      body="Nebla builds OS images inside a location. Add one, then come back here to turn images on."
+      body="Nebla builds OS images inside a location. Add one, then come back here to add images."
     >
       <UButton :to="{ name: 'admin-locations' }" color="neutral">Add a location</UButton>
     </EmptyState>
 
     <template v-else>
-      <h2 class="nb-h2 text-highlighted">Image catalog</h2>
-      <div :class="[tableWrap, 'overflow-x-auto']">
+      <EmptyState
+        v-if="!rows.length"
+        title="Nothing installed yet"
+        body="Add a system from the store and Nebla builds it in your location."
+      >
+        <UButton :to="{ name: 'admin-catalog-store' }" color="neutral">Open the store</UButton>
+      </EmptyState>
+      <div v-else :class="[tableWrap, 'overflow-x-auto']">
         <table :class="[table, 'sm:min-w-max']">
           <thead :class="thead">
             <tr>
@@ -143,7 +146,7 @@ function locationNames(ids: number[]): string {
             </tr>
           </thead>
           <tbody :class="tbody">
-            <tr v-for="e in rows" :key="e.key" :class="tr">
+            <tr v-for="e in rows" :key="e.key" :class="[tr, 'max-sm:items-start']">
               <th
                 scope="row"
                 class="w-full text-start font-normal sm:table-cell sm:w-auto sm:px-4 sm:py-3"
@@ -171,7 +174,6 @@ function locationNames(ids: number[]): string {
           </tbody>
         </table>
       </div>
-      <p v-if="!rows.length" class="text-muted">The catalog is empty.</p>
 
       <Panel data-own-images title="Your own images">
         <template #header-actions>
