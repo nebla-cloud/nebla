@@ -399,6 +399,20 @@ func TestCheckOffline(t *testing.T) {
 	require.Empty(t, e.stored())
 }
 
+// Turning the list off mid-check must not leave that check's list error behind.
+func TestCheckTurnedOffWhileRunning(t *testing.T) {
+	e := newEnv(t)
+	l := newListServer(t)
+	l.handle = func(w http.ResponseWriter, _ *http.Request) bool {
+		e.offline()
+		w.WriteHeader(http.StatusBadGateway)
+		return true
+	}
+
+	require.Empty(t, check(t, e.checker(l)).Error)
+	require.Equal(t, 1, l.seen())
+}
+
 func TestCheckSendsNothing(t *testing.T) {
 	e := newEnv(t)
 	l := newListServer(t)

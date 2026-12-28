@@ -61,7 +61,7 @@ const (
 
 var (
 	errNoEntry  = apierr.New(http.StatusNotFound, "not_found", "not found")
-	errRetired  = apierr.New(http.StatusConflict, "catalog_retired", "this catalog entry was removed; it can only be removed")
+	errRetired  = apierr.New(http.StatusConflict, "catalog_retired", "this system is retired; it can only be removed")
 	errBuilding = apierr.New(http.StatusConflict, "conflict", "a build is already running")
 	errNoReady  = apierr.New(http.StatusConflict, "conflict", "no ready template to refresh")
 	errNoJobs   = apierr.New(http.StatusServiceUnavailable, "service_unavailable", "the job runtime is not running")

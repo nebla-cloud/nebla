@@ -25,6 +25,8 @@ var ErrSignature = errors.New("osimages: bad list signature")
 
 // ListKeys are the public keys a downloaded list may be signed with. A list signed
 // with a later key replaces one signed with an earlier key, never the reverse.
+// To retire a key, drop it from the front and add its successor at the end; panels that saved a list from the spare key
+// refuse one from any key placed before it.
 var ListKeys []ed25519.PublicKey
 
 // Sign returns the base64 signature of list.

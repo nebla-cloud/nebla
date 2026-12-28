@@ -128,6 +128,16 @@ func (s *Service) check(ctx context.Context) error {
 		}
 	}
 	distro, err := s.checkTemplates(ctx)
+	// A check queued by a change of the setting is dropped while this one runs, so act on the change here.
+	if now, serr := settings.OSCatalogOnline(ctx, settings.New(s.o.Ent)); serr == nil && now != online {
+		failed = ""
+		if now {
+			var derr error
+			if failed, derr = s.downloadList(ctx); derr != nil {
+				err = errors.Join(err, derr)
+			}
+		}
+	}
 	if failed == "" {
 		failed = distro
 	}
