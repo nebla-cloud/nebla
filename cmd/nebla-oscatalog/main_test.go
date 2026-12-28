@@ -84,6 +84,8 @@ func TestValidate(t *testing.T) {
 
 	for name, tc := range map[string]struct{ body, want string }{
 		"bad entries": {list(1, entry("a", ""), entry("b", `,"algorithm":"md5"`), entry("c", `,"format":"iso"`)), "md5"},
+		"bad VM name": {list(1, entry("a", ""), entry("b_c", "")), "Proxmox VM name"},
+		"long text":   {list(1, entry("a", ""), entry("b", `,"summary":"`+strings.Repeat("x", 501)+`"`)), "500 characters"},
 		"all retired": {list(1, entry("a", `,"retired":true`)), "no active entry"},
 		"not UTF-8":   {list(1, entry("a", `,"cpu":"","x":"`+"\xff"+`"`)), "UTF-8"},
 		"not JSON":    {"{", "list"},

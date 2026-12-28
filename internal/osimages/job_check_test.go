@@ -328,6 +328,37 @@ func TestCheckRejectsList(t *testing.T) {
 	}
 }
 
+// A cache can serve the old signature with a new list just after a publish.
+func TestCheckFetchesAMismatchedPairAgain(t *testing.T) {
+	for name, c := range map[string]struct {
+		stale int
+		want  string
+	}{
+		"once":   {stale: 1},
+		"always": {stale: 99, want: "the OS list has a bad signature"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			l := newListServer(t)
+			l.publish(successor(t, 10))
+			old := osimages.Sign(testPriv, successor(t, 9))
+			served := 0
+			l.handle = func(w http.ResponseWriter, r *http.Request) bool {
+				if r.URL.Path != "/os.json.sig" || served >= c.stale {
+					return false
+				}
+				served++
+				fmt.Fprintln(w, old)
+				return true
+			}
+
+			require.Equal(t, c.want, check(t, e.checker(l)).Error)
+			require.Len(t, l.requests, 4)
+			require.Equal(t, c.want == "", e.stored() != "")
+		})
+	}
+}
+
 func TestCheckRefusesAReplacedKey(t *testing.T) {
 	e := newEnv(t)
 	l := newListServer(t)

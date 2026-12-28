@@ -404,7 +404,7 @@ func newNonce() (string, error) {
 
 func (b *build) createKV() map[string]string {
 	kv := map[string]string{
-		"name":    "nebla-" + b.row.CatalogKey,
+		"name":    vmName(b.row.CatalogKey),
 		"ostype":  "l26",
 		"scsihw":  "virtio-scsi-single",
 		"scsi0":   b.disk + ":0,import-from=" + b.volid(),

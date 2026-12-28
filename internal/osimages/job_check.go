@@ -21,7 +21,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 	"time"
 
@@ -36,7 +35,7 @@ import (
 
 const (
 	checkInterval = 24 * time.Hour
-	// checkTimeout leaves room for many slow distros; each request has its own shorter limit.
+	// checkTimeout leaves room for many slow distros; each entry has its own shorter limit.
 	checkTimeout = 30 * time.Minute
 	// storeTimeout is for saving the outcome, which may happen after the job's deadline.
 	storeTimeout = 10 * time.Second
@@ -78,6 +77,18 @@ func (s *Service) CheckNow(ctx context.Context) error {
 			return err
 		}
 		return audit.Record(ctx, etx, audit.Entry{Event: audit.OSCatalogCheck})
+	})
+}
+
+// QueueCheck is CheckNow for a check nobody asked for, so it isn't audited.
+func (s *Service) QueueCheck(ctx context.Context) error {
+	j := s.jobs.Load()
+	if j == nil {
+		return errNoJobs
+	}
+	return db.WithTx(ctx, s.o.SQL, func(tx *sql.Tx, _ *ent.Client) error {
+		_, err := j.InsertTx(ctx, tx, CheckArgs{}, nil)
+		return err
 	})
 }
 
@@ -147,33 +158,33 @@ func (s *Service) storeCheck(ctx context.Context, failed string) error {
 
 // downloadList saves the published list if it is newer. It returns what was wrong with the list, or an error if it couldn't be stored.
 func (s *Service) downloadList(ctx context.Context) (string, error) {
-	hc := *s.o.HTTP
-	hc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if req.URL.Scheme != "https" || len(via) >= 10 {
-			return errors.New("refused redirect")
-		}
-		return nil
-	}
+	hc := httpsOnly(s.o.HTTP)
 	get := func(url string) ([]byte, error) {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		return fetch(ctx, &hc, url)
+		return fetch(ctx, hc, url)
 	}
-	file := "list"
-	body, err := get(s.o.ListURL)
-	var sig []byte
-	if err == nil {
-		file = "signature"
-		sig, err = get(s.o.ListURL + ".sig")
-	}
-	if err != nil {
-		s.o.Logger.Warn("could not download the OS list", "file", file, "err", err, "cause", transportCause(err))
-		if errors.Is(err, errTooLarge) {
-			return checkUnreadable, nil
+	var err error
+	// The two files are cached apart, so just after a publish they may not match; a second try settles it.
+	for range 2 {
+		file := "list"
+		var body, sig []byte
+		if body, err = get(s.o.ListURL); err == nil {
+			file = "signature"
+			sig, err = get(s.o.ListURL + ".sig")
 		}
-		return checkUnreachable, nil
+		if err != nil {
+			s.o.Logger.Warn("could not download the OS list", "file", file, "err", err, "cause", transportCause(err))
+			if errors.Is(err, errTooLarge) {
+				return checkUnreadable, nil
+			}
+			return checkUnreachable, nil
+		}
+		_, err = s.saveList(ctx, body, strings.TrimSpace(string(sig)))
+		if !errors.Is(err, ErrSignature) {
+			break
+		}
 	}
-	_, err = s.saveList(ctx, body, strings.TrimSpace(string(sig)))
 	var failed string
 	switch {
 	case err == nil:

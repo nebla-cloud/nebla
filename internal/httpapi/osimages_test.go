@@ -238,6 +238,29 @@ func TestAdminCatalogCheck(t *testing.T) {
 	}, 30*time.Second, 50*time.Millisecond)
 }
 
+// An error from the old setting must not stay until the next daily check.
+func TestSettingsOSCatalogOnlineQueuesCheck(t *testing.T) {
+	app := catalogApp(t)
+	admin := app.LoginAdmin()
+	// A check finishes with want after online is saved; the list's address in tests can't be connected to.
+	save := func(online bool, want string) {
+		t.Helper()
+		var before string
+		if at := getCatalog(t, app, admin).Source.CheckedAt; at != nil {
+			before = *at
+		}
+		res := admin.Send(http.MethodPut, "/v1/admin/settings", map[string]any{"self_signup": false, "os_catalog_online": online})
+		require.Equal(t, 200, res.StatusCode)
+		require.Eventually(t, func() bool {
+			s := getCatalog(t, app, admin).Source
+			return !s.Checking && s.CheckedAt != nil && *s.CheckedAt != before && s.Error == want
+		}, 30*time.Second, time.Second)
+	}
+	require.Eventually(t, func() bool { return !getCatalog(t, app, admin).Source.Checking }, 30*time.Second, time.Second)
+	save(false, "")
+	save(true, "could not reach the OS list")
+}
+
 func TestSettingsOSCatalogOnline(t *testing.T) {
 	app := testutil.NewApp(t)
 	admin := app.LoginAdmin()

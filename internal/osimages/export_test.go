@@ -104,7 +104,7 @@ func NewCheckWorker(s *Service) *CheckWorker { return &CheckWorker{s: s} }
 
 func SetBuiltinSerial(s *Service, n int64) { s.builtin.Serial = n }
 
-// SetRequestTimeout overrides the limit on each distro request and returns a restore func.
+// SetRequestTimeout overrides the limit on resolving one entry and on each list request and returns a restore func.
 func SetRequestTimeout(d time.Duration) func() {
 	old := timeout
 	timeout = d

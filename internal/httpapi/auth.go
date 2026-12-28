@@ -334,5 +334,11 @@ func (s *server) PutAdminSettings(ctx context.Context, req apigen.PutAdminSettin
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	// The last check's error may not hold under the new setting.
+	if old["os_catalog_online"] != out.OsCatalogOnline {
+		if err := s.osimages.QueueCheck(ctx); err != nil {
+			s.log.Warn("could not queue an OS list check", "err", err)
+		}
+	}
 	return apigen.PutAdminSettings200JSONResponse(out), nil
 }

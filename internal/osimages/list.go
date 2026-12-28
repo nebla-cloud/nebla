@@ -33,10 +33,16 @@ import (
 const (
 	maxList    = 1 << 20
 	listSchema = 1
-	maxOSField = 32 // catalog's limit for os_flavor and os_version
+	maxOSField = 32  // catalog's limit for os_flavor and os_version
+	maxText    = 500 // catalog's limit for an image description
 )
 
 var cpuRe = regexp.MustCompile(`^[A-Za-z0-9._-]*$`)
+
+var vmNameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
+
+// vmName is the name of key's template VM.
+func vmName(key string) string { return "nebla-" + key }
 
 //go:embed catalog/os.json
 var builtin []byte
@@ -134,6 +140,14 @@ func (r rawEntry) entry() (Entry, error) {
 		Retired: r.Retired, Dirs: r.Dirs, ChecksumName: r.ChecksumName, Algorithm: r.Algorithm, Format: r.Format, CPU: r.CPU}
 	if !catalog.ImageNameRE.MatchString(r.Key) {
 		return Entry{}, errors.New("bad key")
+	}
+	if n := vmName(r.Key); len(n) > 63 || !vmNameRe.MatchString(n) {
+		return Entry{}, fmt.Errorf("key makes %q, which is not a valid Proxmox VM name", n)
+	}
+	for _, v := range []string{r.System, r.Summary, r.Description} {
+		if len(v) > maxText {
+			return Entry{}, fmt.Errorf("system, summary and description must be at most %d characters", maxText)
+		}
 	}
 	for _, v := range []string{r.OSFlavor, r.OSVersion} {
 		if v = strings.TrimSpace(v); v == "" || len(v) > maxOSField {

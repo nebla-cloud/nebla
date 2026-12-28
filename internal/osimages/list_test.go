@@ -115,6 +115,16 @@ func TestParseListSkipsBadEntry(t *testing.T) {
 		"cpu with space":      with("cpu", "host,flags=+aes"),
 		"unterminated quote":  with("file", `^a\Q$`),
 		"unbalanced group":    with("file", `^a)|(b$`),
+		"long system":         with("system", strings.Repeat("a", 501)),
+		"long summary":        with("summary", strings.Repeat("a", 501)),
+		"long description":    with("description", strings.Repeat("a", 501)),
+		"key with underscore": with("key", "my_os"),
+		"key ending in dash":  with("key", "os-"),
+		"key ending in dot":   with("key", "os."),
+		"key with two dots":   with("key", "os..1"),
+		"key label ends dash": with("key", "os-.1"),
+		"key label starts -":  with("key", "os.-1"),
+		"key too long":        with("key", strings.Repeat("a", 58)),
 	}
 	for name, bad := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -125,6 +135,13 @@ func TestParseListSkipsBadEntry(t *testing.T) {
 			require.Len(t, l.Skipped, 1)
 		})
 	}
+}
+
+func TestParseListKeepsLimitValues(t *testing.T) {
+	long := strings.Repeat("a", 500)
+	l := parse(t, with("key", strings.Repeat("a", 57), "system", long, "summary", long, "description", long),
+		with("key", "os-1.2"))
+	require.Empty(t, l.Skipped)
 }
 
 func TestParseListPatternsMatchWholeNames(t *testing.T) {

@@ -34,7 +34,7 @@ var ErrUpstream = errors.New("osimages: upstream unavailable")
 
 const maxBody = 1 << 20
 
-// timeout limits one distro or list request; tests shorten it.
+// timeout limits resolving one whole entry, and each list request; tests shorten it.
 var timeout = 30 * time.Second
 
 type Resolved struct{ URL, File, Checksum, Algorithm string }
@@ -127,6 +127,18 @@ func transportCause(err error) error {
 	return nil
 }
 
+// httpsOnly is hc refusing to be redirected from https to anything else.
+func httpsOnly(hc *http.Client) *http.Client {
+	c := *hc
+	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 || req.URL.Scheme != "https" && via[len(via)-1].URL.Scheme == "https" {
+			return errors.New("refused redirect")
+		}
+		return nil
+	}
+	return &c
+}
+
 func fetch(ctx context.Context, hc *http.Client, url string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -209,6 +221,7 @@ func pick(e Entry, sums map[string]string) (name, sum string, ok bool) {
 func Resolve(ctx context.Context, hc *http.Client, e Entry) (Resolved, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	hc = httpsOnly(hc)
 	for _, dir := range e.Dirs {
 		name, err := checksumName(ctx, hc, e, dir)
 		var body []byte

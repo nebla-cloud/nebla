@@ -18,11 +18,13 @@ package osimages_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/nebla-cloud/nebla/internal/osimages"
@@ -295,4 +297,23 @@ func resolveEntry(t *testing.T, files map[string]string, e osimages.Entry) (osim
 	t.Helper()
 	e.Dirs = []string{dirServer(t, files)}
 	return osimages.Resolve(context.Background(), http.DefaultClient, e)
+}
+
+func TestResolveRefusesPlainHTTPRedirect(t *testing.T) {
+	sum := strings.Repeat("ab", 64)
+	var reached atomic.Bool
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached.Store(true)
+		fmt.Fprintf(w, "%s  x.qcow2\n", sum)
+	}))
+	t.Cleanup(plain.Close)
+	secure := httptest.NewTLSServer(http.RedirectHandler(plain.URL+"/SUMS", http.StatusFound))
+	t.Cleanup(secure.Close)
+	hc := secure.Client()
+
+	_, err := osimages.Resolve(context.Background(), hc, osimages.Entry{Key: "k", Dirs: []string{secure.URL + "/"},
+		ChecksumName: "SUMS", File: regexp.MustCompile(`^x\.qcow2$`), Algorithm: "sha512", Format: "qcow2"})
+	require.ErrorIs(t, err, osimages.ErrUpstream)
+	require.False(t, reached.Load())
+	require.Nil(t, hc.CheckRedirect, "the caller's client is left alone")
 }
