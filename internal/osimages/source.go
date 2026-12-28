@@ -45,6 +45,7 @@ const (
 var (
 	errBadList   = errors.New("osimages: unusable list")
 	errListAhead = errors.New("osimages: list serial is ahead of the clock")
+	errOldKey    = errors.New("osimages: list is signed with a replaced key")
 )
 
 type savedList struct {
@@ -74,8 +75,9 @@ func (s *Service) saved(ctx context.Context, st *settings.Store) (l List, ok boo
 	}
 	var sl savedList
 	err = json.Unmarshal([]byte(v), &sl)
+	rank := 0
 	if err == nil {
-		err = Verify(s.o.Keys, []byte(sl.List), sl.Sig)
+		rank, err = signer(s.o.Keys, []byte(sl.List), sl.Sig)
 	}
 	if err == nil {
 		l, err = ParseList([]byte(sl.List))
@@ -84,6 +86,7 @@ func (s *Service) saved(ctx context.Context, st *settings.Store) (l List, ok boo
 		s.o.Logger.Warn("ignoring the saved OS list", "err", err)
 		return List{}, false, nil
 	}
+	l.rank = rank
 	return l, true, nil
 }
 
@@ -125,6 +128,26 @@ func (s *Service) current(ctx context.Context) (l List, builtIn, online bool, er
 	return l, !use, online, nil
 }
 
+// withDropped adds a retired entry for each key with build rows that no list has,
+// as after a list signed with a later key dropped it, so its templates can be removed.
+func (s *Service) withDropped(ctx context.Context, entries []Entry) ([]Entry, error) {
+	keys, err := s.rowKeys(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, key := range keys {
+		if _, have := Lookup(entries, key); !have {
+			entries = append(entries, Entry{Key: key, Description: key, Retired: true})
+		}
+	}
+	return entries, nil
+}
+
+// rowKeys returns the keys that have build rows.
+func (s *Service) rowKeys(ctx context.Context) ([]string, error) {
+	return s.o.Ent.CatalogBuild.Query().Unique(true).Select(catalogbuild.FieldCatalogKey).Strings(ctx)
+}
+
 // unusable stands in for the skipped entries as retired ones, so cleanup still knows their format.
 func (l List) unusable() []Entry {
 	var out []Entry
@@ -138,7 +161,7 @@ func (l List) unusable() []Entry {
 
 // withRows returns the entries that have build rows.
 func (s *Service) withRows(ctx context.Context, entries []Entry) ([]Entry, error) {
-	keys, err := s.o.Ent.CatalogBuild.Query().Unique(true).Select(catalogbuild.FieldCatalogKey).Strings(ctx)
+	keys, err := s.rowKeys(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +177,10 @@ func (s *Service) withRows(ctx context.Context, entries []Entry) ([]Entry, error
 // entries returns the entries in use, retired ones included.
 func (s *Service) entries(ctx context.Context) ([]Entry, error) {
 	l, _, _, err := s.current(ctx)
-	return l.Entries, err
+	if err != nil {
+		return nil, err
+	}
+	return s.withDropped(ctx, l.Entries)
 }
 
 // Source reports the list in use and the last check.
@@ -172,7 +198,11 @@ func (s *Service) ListWithSource(ctx context.Context) ([]EntryState, Source, err
 	if err != nil {
 		return nil, Source{}, err
 	}
-	entries, err := s.states(ctx, l.Entries)
+	all, err := s.withDropped(ctx, l.Entries)
+	if err != nil {
+		return nil, Source{}, err
+	}
+	entries, err := s.states(ctx, all)
 	if err != nil {
 		return nil, Source{}, err
 	}
@@ -203,9 +233,11 @@ func (s *Service) source(ctx context.Context, l List, builtIn, online bool) (Sou
 	return out, nil
 }
 
-// saveList stores a downloaded list; saved is false, with no error, when its serial isn't above the current one.
+// saveList stores a downloaded list; saved is false, with no error, when its serial isn't high enough.
+// A list signed with a later key than the saved one replaces it whatever its serial and keys.
 func (s *Service) saveList(ctx context.Context, body []byte, sig string) (saved bool, err error) {
-	if err := Verify(s.o.Keys, body, sig); err != nil {
+	rank, err := signer(s.o.Keys, body, sig)
+	if err != nil {
 		return false, err
 	}
 	// Stored as a JSON string, which would alter other bytes and break the signature.
@@ -230,7 +262,14 @@ func (s *Service) saveList(ctx context.Context, body []byte, sig string) (saved 
 		if err != nil {
 			return err
 		}
-		if next.Serial <= s.builtin.Serial || ok && next.Serial <= old.Serial {
+		if next.Serial <= s.builtin.Serial {
+			return nil
+		}
+		if ok && rank < old.rank {
+			return errOldKey
+		}
+		follows := ok && rank == old.rank
+		if follows && next.Serial <= old.Serial {
 			return nil
 		}
 		if next.Serial > s.o.Now().Add(maxAhead).Unix() {
@@ -240,7 +279,7 @@ func (s *Service) saveList(ctx context.Context, body []byte, sig string) (saved 
 		if err := CheckSuccessor(s.builtin, next); err != nil {
 			return fmt.Errorf("%w: %w", errBadList, err)
 		}
-		if ok {
+		if follows {
 			if err := CheckSuccessor(old, next); err != nil {
 				return fmt.Errorf("%w: %w", errBadList, err)
 			}

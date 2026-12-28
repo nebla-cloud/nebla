@@ -303,7 +303,7 @@ func restart(u *ent.CatalogBuildUpdateOne) *ent.CatalogBuildUpdateOne {
 }
 
 // cleanupArgs is the cleanup for a row's leftover half-built VM or import volume, if it kept either.
-func cleanupArgs(entries []Entry, loc catalog.Location, r *ent.CatalogBuild) (CleanupArgs, bool) {
+func cleanupArgs(entries []Entry, loc catalog.Location, r *ent.CatalogBuild) []CleanupArgs {
 	a := CleanupArgs{BuildID: r.ID, LocationID: loc.ID}
 	if r.NewVmid != nil && r.NewNonce != nil {
 		a.VMID, a.Tag = *r.NewVmid, templateTag(r.ID, *r.NewNonce)
@@ -311,10 +311,19 @@ func cleanupArgs(entries []Entry, loc catalog.Location, r *ent.CatalogBuild) (Cl
 	if r.BuildNode != nil {
 		a.Node = *r.BuildNode
 	}
+	var out []CleanupArgs
 	if e, ok := Lookup(entries, r.CatalogKey); ok && r.NewChecksum != nil && r.BuildNode != nil && loc.ImportStorage != "" {
-		a.Volume = importVolume(loc.ImportStorage, r.CatalogKey, *r.NewChecksum, r.ID, e.Format)
+		for _, vol := range importVolumes(loc.ImportStorage, r.CatalogKey, *r.NewChecksum, r.ID, e.Format) {
+			a.Volume = vol
+			out = append(out, a)
+			// The first job destroys the VM.
+			a.VMID, a.Tag = 0, ""
+		}
 	}
-	return a, a.VMID != 0 || a.Volume != ""
+	if len(out) == 0 && a.VMID != 0 {
+		out = append(out, a)
+	}
+	return out
 }
 
 func enqueueBuilds(ctx context.Context, j *jobs.Jobs, tx *sql.Tx, etx *ent.Client, ids []int64) error {
@@ -380,7 +389,7 @@ func (s *Service) Enable(ctx context.Context, key string, locationID int64) (Loc
 					return errBuilding
 				}
 			case r.Status == catalogbuild.StatusFailed:
-				if a, ok := cleanupArgs(entries, loc, r); ok {
+				for _, a := range cleanupArgs(entries, loc, r) {
 					if _, err := j.InsertTx(ctx, tx, a, nil); err != nil {
 						return err
 					}
@@ -505,7 +514,7 @@ func (s *Service) Disable(ctx context.Context, key string, locationID int64) (Lo
 			return err
 		}
 		for _, r := range rows {
-			if a, ok := cleanupArgs(entries, loc, r); ok {
+			for _, a := range cleanupArgs(entries, loc, r) {
 				if _, err := j.InsertTx(ctx, tx, a, nil); err != nil {
 					return err
 				}

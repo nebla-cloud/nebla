@@ -23,7 +23,8 @@ import (
 
 var ErrSignature = errors.New("osimages: bad list signature")
 
-// ListKeys are the public keys a downloaded list may be signed with.
+// ListKeys are the public keys a downloaded list may be signed with. A list signed
+// with a later key replaces one signed with an earlier key, never the reverse.
 var ListKeys []ed25519.PublicKey
 
 // Sign returns the base64 signature of list.
@@ -33,14 +34,20 @@ func Sign(priv ed25519.PrivateKey, list []byte) string {
 
 // Verify checks that sig is a signature of list by one of keys.
 func Verify(keys []ed25519.PublicKey, list []byte, sig string) error {
+	_, err := signer(keys, list, sig)
+	return err
+}
+
+// signer returns the index in keys of the key that signed list.
+func signer(keys []ed25519.PublicKey, list []byte, sig string) (int, error) {
 	raw, err := base64.StdEncoding.DecodeString(sig)
 	if err != nil {
-		return ErrSignature
+		return 0, ErrSignature
 	}
-	for _, k := range keys {
+	for i, k := range keys {
 		if len(k) == ed25519.PublicKeySize && ed25519.Verify(k, list, raw) {
-			return nil
+			return i, nil
 		}
 	}
-	return ErrSignature
+	return 0, ErrSignature
 }

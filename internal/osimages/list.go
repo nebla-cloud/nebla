@@ -56,6 +56,7 @@ type List struct {
 	PublishedAt time.Time
 	Entries     []Entry
 	Skipped     []error // entries this build can't use
+	rank        int     // index of the key that signed a saved list
 	// What is kept of each skipped key, so its format and retirement aren't lost.
 	skipped map[string]skippedEntry
 }

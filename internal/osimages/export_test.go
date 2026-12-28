@@ -17,6 +17,7 @@ package osimages
 
 import (
 	"context"
+	"crypto/ed25519"
 	"log/slog"
 	"time"
 
@@ -109,5 +110,7 @@ func SetRequestTimeout(d time.Duration) func() {
 	timeout = d
 	return func() { timeout = old }
 }
+
+func SetKeys(s *Service, keys ...ed25519.PublicKey) { s.o.Keys = keys }
 
 func SetLogger(s *Service, l *slog.Logger) { s.o.Logger = l }

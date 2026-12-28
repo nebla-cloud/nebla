@@ -168,7 +168,8 @@ func TestCleanupLockedVMErrors(t *testing.T) {
 	require.True(t, e.vmExists(7000))
 }
 
-func TestCleanupRetiredEntryNoVolume(t *testing.T) {
+// A key in no list has no known format, so both are cleaned up.
+func TestCleanupUnknownKeyTriesEveryFormat(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
 	loc := e.location("eu-1", "local-lvm", "imp")
@@ -177,8 +178,11 @@ func TestCleanupRetiredEntryNoVolume(t *testing.T) {
 	require.NoError(t, err)
 	_, err = e.svc.Disable(ctx, "debian-11", loc)
 	require.NoError(t, err)
-	require.Equal(t, []osimages.CleanupArgs{{BuildID: row.ID, LocationID: loc, Node: "pve1", VMID: 7000,
-		Tag: osimages.TemplateTag(row.ID, "aa")}}, e.cleanupJobs())
+	vol := fmt.Sprintf("imp:import/nebla-debian-11-%s-%d.", debianSum[:12], row.ID)
+	require.Equal(t, []osimages.CleanupArgs{
+		{BuildID: row.ID, LocationID: loc, Node: "pve1", VMID: 7000, Tag: osimages.TemplateTag(row.ID, "aa"), Volume: vol + "qcow2"},
+		{BuildID: row.ID, LocationID: loc, Node: "pve1", Volume: vol + "raw"},
+	}, e.cleanupJobs())
 }
 
 func TestCleanupVolumeDeleteExcludesEnable(t *testing.T) {

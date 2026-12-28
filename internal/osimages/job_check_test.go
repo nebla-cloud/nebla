@@ -328,6 +328,19 @@ func TestCheckRejectsList(t *testing.T) {
 	}
 }
 
+func TestCheckRefusesAReplacedKey(t *testing.T) {
+	e := newEnv(t)
+	l := newListServer(t)
+	svc := e.checker(l)
+	osimages.SetKeys(svc, testPub, sparePub)
+	l.body = successor(t, 10)
+	l.sig = osimages.Sign(sparePriv, l.body)
+	require.Empty(t, check(t, svc).Error)
+
+	l.publish(successor(t, 20))
+	require.Equal(t, "the OS list is signed with a key that has been replaced", check(t, svc).Error)
+}
+
 func TestCheckStaysOnHTTPS(t *testing.T) {
 	e := newEnv(t)
 	var plain sync.Map

@@ -297,6 +297,20 @@ func importVolume(storage, key, checksum string, buildID int64, format string) s
 	return fmt.Sprintf("%s:import/nebla-%s-%s-%d.%s", storage, key, checksum[:min(12, len(checksum))], buildID, format)
 }
 
+// importVolumes is every volid a build may have downloaded to. A key that is in
+// no list has no known format, so each valid one is named.
+func importVolumes(storage, key, checksum string, buildID int64, format string) []string {
+	formats := []string{format}
+	if format == "" {
+		formats = []string{"qcow2", "raw"}
+	}
+	out := make([]string, len(formats))
+	for i, f := range formats {
+		out[i] = importVolume(storage, key, checksum, buildID, f)
+	}
+	return out
+}
+
 // budgetFor is waitBudget, cut short so a wait ends before the job deadline.
 func budgetFor(ctx context.Context) time.Duration {
 	if dl, ok := ctx.Deadline(); ok {
@@ -706,7 +720,11 @@ func (b *build) cleanup(ctx context.Context) error {
 		}
 	}
 	if b.row.NewChecksum != nil && b.known {
-		return deleteVolume(ctx, b.pc, b.node, b.loc.ImportStorage, b.volid())
+		for _, vol := range importVolumes(b.loc.ImportStorage, b.row.CatalogKey, *b.row.NewChecksum, b.row.ID, b.entry.Format) {
+			if err := deleteVolume(ctx, b.pc, b.node, b.loc.ImportStorage, vol); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

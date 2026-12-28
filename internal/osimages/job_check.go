@@ -48,6 +48,7 @@ const (
 	checkBadSignature = "the OS list has a bad signature"
 	checkUnreadable   = "the OS list could not be read"
 	checkAhead        = "the OS list is dated in the future; check this server's clock"
+	checkOldKey       = "the OS list is signed with a key that has been replaced"
 )
 
 // CheckArgs downloads the OS list and compares ready templates with the distros' current images.
@@ -105,7 +106,7 @@ func (w *CheckWorker) Work(ctx context.Context, _ *river.Job[CheckArgs]) error {
 
 // check records what failed and carries on, so one bad source doesn't stop the rest.
 func (s *Service) check(ctx context.Context) error {
-	_, _, online, err := s.current(ctx)
+	online, err := settings.OSCatalogOnline(ctx, settings.New(s.o.Ent))
 	if err != nil {
 		return err
 	}
@@ -179,6 +180,8 @@ func (s *Service) downloadList(ctx context.Context) (string, error) {
 		return "", nil
 	case errors.Is(err, ErrSignature):
 		failed = checkBadSignature
+	case errors.Is(err, errOldKey):
+		failed = checkOldKey
 	case errors.Is(err, errListAhead):
 		failed = checkAhead
 	case errors.Is(err, errBadList):
