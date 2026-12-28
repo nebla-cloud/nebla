@@ -201,7 +201,7 @@ func TestBuiltin(t *testing.T) {
 	require.Empty(t, l.Skipped)
 	require.Positive(t, l.Serial)
 	require.False(t, l.PublishedAt.IsZero())
-	require.Len(t, l.Entries, 9)
+	require.Len(t, l.Entries, 16)
 	for _, e := range l.Entries {
 		require.NotEmpty(t, e.System, e.Key)
 		require.NotEmpty(t, e.Summary, e.Key)

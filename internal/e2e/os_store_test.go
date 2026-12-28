@@ -62,15 +62,19 @@ const (
 	osCores    = 2
 	osDiskGB   = 10
 	// The node's own address may not answer DNS.
-	osDNS     = "1.1.1.1"
-	sshWait   = 5 * time.Minute
-	cloudWait = 8 * time.Minute
+	osDNS = "1.1.1.1"
+	// The node has no IPv6 on the guest bridge, so guests get a private range and only their setup is checked.
+	osCIDR6    = "fd6e:6562:6c61::/64"
+	osGateway6 = "fd6e:6562:6c61::1"
+	osRange6   = "fd6e:6562:6c61::10-fd6e:6562:6c61::50"
+	sshWait    = 5 * time.Minute
+	cloudWait  = 8 * time.Minute
 )
 
 // guestUsers is each distribution's cloud-init default user, by the part of the key before the first dash.
 var guestUsers = map[string]string{
 	"debian": "debian", "ubuntu": "ubuntu", "rocky": "rocky", "alma": "almalinux", "fedora": "fedora",
-	"centos": "cloud-user", "opensuse": "opensuse", "arch": "arch", "amazon": "ec2-user", "alpine": "alpine",
+	"centos": "cloud-user", "opensuse": "sles", "arch": "arch", "amazon": "ec2-user", "alpine": "alpine",
 }
 
 type osStore struct {
@@ -166,6 +170,10 @@ func newOSStore(t *testing.T) osStore {
 	call(t, app, s.admin, http.MethodPost, "/v1/admin/ip_pools", map[string]any{"location_id": s.loc, "family": "ipv4",
 		"bridge": tg.bridge, "cidr": tg.cidr, "gateway": tg.gateway, "dns": []string{osDNS},
 		"range_start": tg.rangeStart, "range_end": tg.rangeEnd}, http.StatusCreated, nil)
+	start6, end6, _ := strings.Cut(osRange6, "-")
+	call(t, app, s.admin, http.MethodPost, "/v1/admin/ip_pools", map[string]any{"location_id": s.loc, "family": "ipv6",
+		"bridge": tg.bridge, "cidr": osCIDR6, "gateway": osGateway6, "dns": []string{osDNS},
+		"range_start": start6, "range_end": end6}, http.StatusCreated, nil)
 
 	s.c = s.admin.WithProject(s.admin.CreateProject("e2e"))
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
@@ -420,7 +428,7 @@ func (s osStore) checkGuest(t *testing.T, key, ip, name, user string) {
 	t.Logf("%s: cloud-init after %s: %q %v", key, time.Since(start).Round(time.Second), strings.TrimLeft(out, ".\n "), err)
 	if strings.Contains(out, "error") {
 		long, _ := guestRun(c, time.Minute, "cloud-init status --long 2>&1")
-		t.Logf("%s: cloud-init reported:\n%s", key, long)
+		t.Errorf("%s: cloud-init reported:\n%s", key, long)
 	}
 	_ = c.Close()
 	c, _ = s.waitSSH(t, ip, user)
@@ -439,18 +447,32 @@ func (s osStore) checkGuest(t *testing.T, key, ip, name, user string) {
 	out, err = guestRun(c, time.Minute, `uname -r; . /etc/os-release; echo "$PRETTY_NAME"`)
 	require.NoError(t, err, out)
 	t.Logf("%s: kernel and system: %s", key, strings.ReplaceAll(out, "\n", ", "))
+	checkIPv6(t, key, c)
 	checkDisk(t, key, c)
 }
 
-// logAgent records whether the guest agent, which some panel features need, is answering.
-func (s osStore) logAgent(t *testing.T, key string, sid int64) {
+// checkIPv6 checks the address and the default route the guest set up.
+func checkIPv6(t *testing.T, key string, c *ssh.Client) {
+	t.Helper()
+	out, err := guestRun(c, time.Minute, "PATH=$PATH:/sbin:/usr/sbin; ip -6 addr show dev eth0 scope global; ip -6 route show default")
+	require.NoError(t, err, out)
+	prefix, _, _ := strings.Cut(osCIDR6, "/")
+	if !strings.Contains(out, "inet6 "+prefix) || !strings.Contains(out, "default via "+osGateway6) {
+		t.Errorf("%s: the guest has no IPv6 address or default route:\n%s", key, out)
+		return
+	}
+	t.Logf("%s: IPv6 address and default route are set", key)
+}
+
+// checkAgent checks that the guest agent, which some panel features need, is answering.
+func (s osStore) checkAgent(t *testing.T, key string, sid int64) {
 	t.Helper()
 	vms := taggedVMs(t, s.pc, sid)
 	require.Len(t, vms, 1)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := s.pc.AgentPing(ctx, vms[0].Node, vms[0].VMID); err != nil {
-		t.Logf("%s: no guest agent: %v", key, err)
+		t.Errorf("%s: no guest agent: %v", key, err)
 		return
 	}
 	t.Logf("%s: guest agent answers", key)
@@ -491,7 +513,7 @@ func (s osStore) lineup(t *testing.T, key string) {
 		Action action `json:"action"`
 	}
 	call(t, s.app, s.c, http.MethodPost, "/v1/servers", map[string]any{"name": name, "server_type": osType,
-		"image": key, "location": "e2e-os", "ssh_keys": []string{"e2e"}, "public_net": map[string]bool{"ipv4": true, "ipv6": false}},
+		"image": key, "location": "e2e-os", "ssh_keys": []string{"e2e"}, "public_net": map[string]bool{"ipv4": true, "ipv6": true}},
 		http.StatusCreated, &created)
 	sid := created.Server.ID
 	deleted := false
@@ -519,7 +541,7 @@ func (s osStore) lineup(t *testing.T, key string) {
 	user := guestUsers[family]
 
 	s.checkGuest(t, key, ip, name, user)
-	s.logAgent(t, key, sid)
+	s.checkAgent(t, key, sid)
 	s.shutdown(t, key, sid)
 
 	var a actionBody

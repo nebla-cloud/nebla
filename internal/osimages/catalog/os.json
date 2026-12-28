@@ -36,6 +36,22 @@
       "format": "qcow2"
     },
     {
+      "key": "ubuntu-22.04",
+      "system": "Ubuntu",
+      "summary": "Long-term support server release from Canonical.",
+      "description": "Ubuntu 22.04 server cloud image",
+      "os_flavor": "ubuntu",
+      "os_version": "22.04",
+      "eol": "2027-05-31",
+      "dirs": [
+        "https://cloud-images.ubuntu.com/releases/22.04/release/"
+      ],
+      "checksum_name": "SHA256SUMS",
+      "file": "^ubuntu-22\\.04-server-cloudimg-amd64\\.img$",
+      "algorithm": "sha256",
+      "format": "qcow2"
+    },
+    {
       "key": "ubuntu-24.04",
       "system": "Ubuntu",
       "summary": "Long-term support server release from Canonical.",
@@ -81,7 +97,8 @@
       "checksum_name": "CHECKSUM",
       "file": "^Rocky-9-GenericCloud-Base[.-].*\\.x86_64\\.qcow2$",
       "algorithm": "sha256",
-      "format": "qcow2"
+      "format": "qcow2",
+      "cpu": "x86-64-v2"
     },
     {
       "key": "rocky-10",
@@ -114,7 +131,8 @@
       "checksum_name": "CHECKSUM",
       "file": "^AlmaLinux-9-GenericCloud-(latest|[0-9][0-9.]*-[0-9]+(\\.[0-9]+)?)\\.x86_64\\.qcow2$",
       "algorithm": "sha256",
-      "format": "qcow2"
+      "format": "qcow2",
+      "cpu": "x86-64-v2"
     },
     {
       "key": "alma-10",
@@ -134,6 +152,57 @@
       "cpu": "x86-64-v3"
     },
     {
+      "key": "centos-9",
+      "system": "CentOS Stream",
+      "summary": "Upstream development stream of Red Hat Enterprise Linux.",
+      "description": "CentOS Stream 9 generic cloud image",
+      "os_flavor": "centos",
+      "os_version": "9",
+      "eol": "2027-05-31",
+      "dirs": [
+        "https://cloud.centos.org/centos/9-stream/x86_64/images/"
+      ],
+      "checksum_name": "CHECKSUM",
+      "file": "^CentOS-Stream-GenericCloud-9-(latest|[0-9]{8}\\.[0-9]+)\\.x86_64\\.qcow2$",
+      "algorithm": "sha256",
+      "format": "qcow2",
+      "cpu": "x86-64-v2"
+    },
+    {
+      "key": "centos-10",
+      "system": "CentOS Stream",
+      "summary": "Upstream development stream of Red Hat Enterprise Linux.",
+      "description": "CentOS Stream 10 generic cloud image",
+      "os_flavor": "centos",
+      "os_version": "10",
+      "eol": "2030-05-31",
+      "dirs": [
+        "https://cloud.centos.org/centos/10-stream/x86_64/images/"
+      ],
+      "checksum_name": "CHECKSUM",
+      "file": "^CentOS-Stream-GenericCloud-10-(latest|[0-9]{8}\\.[0-9]+)\\.x86_64\\.qcow2$",
+      "algorithm": "sha256",
+      "format": "qcow2",
+      "cpu": "x86-64-v3"
+    },
+    {
+      "key": "fedora-44",
+      "system": "Fedora",
+      "summary": "Fast-moving release with recent software and a short support window.",
+      "description": "Fedora 44 cloud base image",
+      "os_flavor": "fedora",
+      "os_version": "44",
+      "eol": "2027-06-02",
+      "dirs": [
+        "https://download.fedoraproject.org/pub/fedora/linux/releases/44/Cloud/x86_64/images/",
+        "https://download.fedoraproject.org/pub/archive/fedora/linux/releases/44/Cloud/x86_64/images/"
+      ],
+      "checksum_file": "^Fedora-Cloud-44-[0-9.]+-x86_64-CHECKSUM$",
+      "file": "^Fedora-Cloud-Base-Generic-44-[0-9.]+\\.x86_64\\.qcow2$",
+      "algorithm": "sha256",
+      "format": "qcow2"
+    },
+    {
       "key": "fedora-45",
       "system": "Fedora",
       "summary": "Fast-moving release with recent software and a short support window.",
@@ -146,6 +215,52 @@
       ],
       "checksum_file": "^Fedora-Cloud-45-[0-9.]+-x86_64-CHECKSUM$",
       "file": "^Fedora-Cloud-Base-Generic-45-[0-9.]+\\.x86_64\\.qcow2$",
+      "algorithm": "sha256",
+      "format": "qcow2"
+    },
+    {
+      "key": "opensuse-16.0",
+      "system": "openSUSE",
+      "summary": "Community Linux from the openSUSE project.",
+      "description": "openSUSE Leap 16.0 minimal cloud image",
+      "os_flavor": "opensuse",
+      "os_version": "16.0",
+      "dirs": [
+        "https://download.opensuse.org/distribution/leap/16.0/appliances/"
+      ],
+      "checksum_name": "Leap-16.0-Minimal-VM.x86_64-Cloud.qcow2.sha256",
+      "file": "^Leap-16\\.0-Minimal-VM\\.x86_64-Cloud\\.qcow2$",
+      "algorithm": "sha256",
+      "format": "qcow2",
+      "cpu": "x86-64-v2"
+    },
+    {
+      "key": "opensuse-tumbleweed",
+      "system": "openSUSE",
+      "summary": "Community Linux from the openSUSE project.",
+      "description": "openSUSE Tumbleweed minimal cloud image",
+      "os_flavor": "opensuse",
+      "os_version": "tumbleweed",
+      "dirs": [
+        "https://download.opensuse.org/tumbleweed/appliances/"
+      ],
+      "checksum_name": "openSUSE-Tumbleweed-Minimal-VM.x86_64-Cloud.qcow2.sha256",
+      "file": "^openSUSE-Tumbleweed-Minimal-VM\\.x86_64-Cloud\\.qcow2$",
+      "algorithm": "sha256",
+      "format": "qcow2"
+    },
+    {
+      "key": "arch",
+      "system": "Arch Linux",
+      "summary": "Rolling release with current software.",
+      "description": "Arch Linux cloud image",
+      "os_flavor": "arch",
+      "os_version": "rolling",
+      "dirs": [
+        "https://geo.mirror.pkgbuild.com/images/latest/"
+      ],
+      "checksum_file": "^Arch-Linux-x86_64-cloudimg-[0-9]{8}\\.[0-9]+\\.qcow2\\.SHA256$",
+      "file": "^Arch-Linux-x86_64-cloudimg-[0-9]{8}\\.[0-9]+\\.qcow2$",
       "algorithm": "sha256",
       "format": "qcow2"
     }

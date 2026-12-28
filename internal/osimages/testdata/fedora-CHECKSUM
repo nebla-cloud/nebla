@@ -1,6 +1,10 @@
 -----BEGIN PGP SIGNED MESSAGE-----
 Hash: SHA256
 
+# Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2: 583729152 bytes
+SHA256 (Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2) = 28680fe5b371a5a82ebf43a31926e086a168e59949d03969c5093e7071f90b7f
+# Fedora-Cloud-Base-UEFI-UKI-44-1.7.x86_64.qcow2: 630784000 bytes
+SHA256 (Fedora-Cloud-Base-UEFI-UKI-44-1.7.x86_64.qcow2) = 2b0af3e6bf4add3695e52df5db3b2eb48d081ab38963ae48c35fca45d5c31b64
 # Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2: 606732288 bytes
 SHA256 (Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2) = 50bdc5e70f6a24f540932d15411c1c6ae9fcfa40fb990d876d83c5cc823b2ad0
 # Fedora-Cloud-Base-UEFI-UKI-45-1.4.x86_64.qcow2: 662634496 bytes
