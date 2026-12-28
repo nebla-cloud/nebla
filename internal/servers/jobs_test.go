@@ -988,7 +988,9 @@ func TestServersNetworkFingerprintMatchesBuild(t *testing.T) {
 	e, s, _ := rebuildEnv(t)
 	row, err := e.App.Ent.Server.Get(ctx, s.ServerID)
 	require.NoError(t, err)
-	sum := sha256.Sum256([]byte(isoFiles(t, e, *row.IsoVolid)["network-config"]))
+	// The hash keeps the older spelling of the default routes.
+	old := strings.NewReplacer("to: 0.0.0.0/0", "to: default", "to: ::/0", "to: default")
+	sum := sha256.Sum256([]byte(old.Replace(isoFiles(t, e, *row.IsoVolid)["network-config"])))
 	got, err := servers.NetworkFingerprint(ctx, e.App.Ent, row)
 	require.NoError(t, err)
 	require.Equal(t, hex.EncodeToString(sum[:]), got)

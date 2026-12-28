@@ -109,8 +109,9 @@ func TestISOContents(t *testing.T) {
 		require.Equal(t, "bc:24:11:0a:1b:2c", eth.Match.MAC)
 		require.Equal(t, []string{"10.0.0.10/24", "2001:db8::10/64"}, eth.Addresses)
 		require.Len(t, eth.Routes, 2)
-		require.Equal(t, "default", eth.Routes[0].To)
+		require.Equal(t, "0.0.0.0/0", eth.Routes[0].To)
 		require.Equal(t, "10.0.0.1", eth.Routes[0].Via)
+		require.Equal(t, "::/0", eth.Routes[1].To)
 		require.Equal(t, "2001:db8::1", eth.Routes[1].Via)
 		require.Equal(t, []string{"1.1.1.1", "2606:4700:4700::1111"}, eth.Nameservers.Addresses)
 		require.False(t, eth.DHCP4)
@@ -206,9 +207,9 @@ func TestNetworkConfigFloating(t *testing.T) {
             - 192.0.2.7/32
             - 2001:db8:1::7/128
         routes:
-            - to: default
+            - to: 0.0.0.0/0
               via: 10.0.0.1
-            - to: default
+            - to: ::/0
               via: 2001:db8::1
         nameservers:
             addresses:
@@ -245,6 +246,17 @@ func TestNetworkFingerprintStable(t *testing.T) {
 	require.NotEqual(t, fp, withPriv)
 }
 
+// These values are stored for servers, backups and snapshots. If they change, every seed ISO is written again and older
+// backups look like they come from another network.
+func TestNetworkHashesNeverChange(t *testing.T) {
+	fp, err := cloudinit.NetworkFingerprint(input())
+	require.NoError(t, err)
+	require.Equal(t, "7dd656d4761dca8008caa4157ef1bb1bf865010539899f6136da3ed48c771428", fp)
+	in := input()
+	in.NetRefresh = true
+	require.Equal(t, "12bebe6843363ec4f69e1a1336051faa1e44782f5ff38b833fd54a2d5b90310a", cloudinit.NetHash(in))
+}
+
 func TestNetworkConfigPrivate(t *testing.T) {
 	in := input()
 	in.Private = []cloudinit.PrivateNIC{
@@ -263,9 +275,9 @@ func TestNetworkConfigPrivate(t *testing.T) {
             - 10.0.0.10/24
             - 2001:db8::10/64
         routes:
-            - to: default
+            - to: 0.0.0.0/0
               via: 10.0.0.1
-            - to: default
+            - to: ::/0
               via: 2001:db8::1
         nameservers:
             addresses:

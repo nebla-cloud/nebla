@@ -68,9 +68,9 @@ func (in Input) vendorData() []byte {
 	return []byte(vendorData)
 }
 
-// NetHash is the hex sha256 of the network-config and vendor-data Build writes; "" if they can't render.
+// NetHash is the hex sha256 of the network settings and vendor-data Build writes; "" if they can't render.
 func NetHash(in Input) string {
-	netcfg, err := networkConfig(in)
+	netcfg, err := hashedNetworkConfig(in)
 	if err != nil {
 		return ""
 	}
@@ -132,13 +132,30 @@ type ethernet struct {
 	MTU         int                 `yaml:"mtu,omitempty"`
 }
 
+// networkConfig is the seed's network-config. Default routes are written as a range: some cloud-init versions reject
+// the word "default" and leave the server without a network.
 func networkConfig(in Input) ([]byte, error) {
+	return renderNetwork(in, func(gw netip.Addr) string {
+		if gw.Is4() {
+			return "0.0.0.0/0"
+		}
+		return "::/0"
+	})
+}
+
+// hashedNetworkConfig keeps the older "default" spelling, so hashes stored for existing servers, backups and snapshots
+// still match.
+func hashedNetworkConfig(in Input) ([]byte, error) {
+	return renderNetwork(in, func(netip.Addr) string { return "default" })
+}
+
+func renderNetwork(in Input, defaultRoute func(gateway netip.Addr) string) ([]byte, error) {
 	eth := ethernet{Match: map[string]string{"macaddress": strings.ToLower(in.MAC)}, SetName: "eth0"}
 	var dns []string
 	for _, a := range in.IPs {
 		eth.Addresses = append(eth.Addresses, fmt.Sprintf("%s/%d", a.IP, a.Prefix))
 		if a.Gateway.IsValid() {
-			eth.Routes = append(eth.Routes, route{To: "default", Via: a.Gateway.String()})
+			eth.Routes = append(eth.Routes, route{To: defaultRoute(a.Gateway), Via: a.Gateway.String()})
 		}
 		for _, d := range a.DNS {
 			if s := d.String(); !slices.Contains(dns, s) {
@@ -164,9 +181,9 @@ func networkConfig(in Input) ([]byte, error) {
 	return yaml.Marshal(map[string]any{"version": 2, "ethernets": eths})
 }
 
-// NetworkFingerprint is the hex sha256 of the network-config the seed ISO carries.
+// NetworkFingerprint is the hex sha256 of the network settings the seed ISO carries.
 func NetworkFingerprint(in Input) (string, error) {
-	b, err := networkConfig(in)
+	b, err := hashedNetworkConfig(in)
 	if err != nil {
 		return "", err
 	}
