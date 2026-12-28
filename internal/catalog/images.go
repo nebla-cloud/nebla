@@ -79,7 +79,8 @@ type ImageInput struct {
 	Templates   []TemplateInput
 }
 
-var imageNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+// ImageNameRE is the shape of an image name; OS catalog keys use it too.
+var ImageNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
 var (
 	volumeKeyRE = regexp.MustCompile(`^((scsi|virtio|sata|ide)\d+|efidisk0|tpmstate0|unused\d+)$`)
@@ -118,8 +119,8 @@ func validImage(in *ImageInput) error {
 	in.OSFlavor = strings.TrimSpace(in.OSFlavor)
 	in.OSVersion = strings.TrimSpace(in.OSVersion)
 	switch {
-	case !imageNameRE.MatchString(in.Name):
-		return invalid("name must match %s", imageNameRE)
+	case !ImageNameRE.MatchString(in.Name):
+		return invalid("name must match %s", ImageNameRE)
 	case len(in.Description) > 500:
 		return invalid("description must be at most 500 characters")
 	case in.OSFlavor == "" || len(in.OSFlavor) > 32:

@@ -179,3 +179,59 @@ func TestResolveSkipsWrongHashLength(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "X-20261101.qcow2", got.File)
 }
+
+func dirServer(t *testing.T, files map[string]string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, ok := files[strings.TrimPrefix(r.URL.Path, "/")]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL + "/"
+}
+
+func TestResolveBareHash(t *testing.T) {
+	const img = "alpine-3.25.0-x86_64-cloudinit-r0.qcow2"
+	h := strings.Repeat("a", 128)
+	resolve := func(sumFile, body string) (osimages.Resolved, error) {
+		dir := dirServer(t, map[string]string{sumFile: body})
+		e := osimages.Entry{Dirs: []string{dir}, ChecksumName: sumFile, File: regexp.MustCompile(`^alpine-.*\.qcow2$`), Algorithm: "sha512", Format: "qcow2"}
+		return osimages.Resolve(context.Background(), http.DefaultClient, e)
+	}
+	for _, ext := range []string{".sha512", ".SHA512"} {
+		got, err := resolve(img+ext, strings.ToUpper(h)+"\n")
+		require.NoError(t, err)
+		require.Equal(t, img, got.File)
+		require.Equal(t, h, got.Checksum)
+	}
+	for name, c := range map[string][2]string{
+		"other name":   {"SHA512SUMS", h},
+		"not an image": {"notes.txt.sha512", h},
+		"short":        {img + ".sha512", h[:64]},
+		"extra text":   {img + ".sha512", h + "\nmore"},
+	} {
+		_, err := resolve(c[0], c[1])
+		require.ErrorIs(t, err, osimages.ErrUpstream, name)
+	}
+}
+
+func TestResolveSortsVersions(t *testing.T) {
+	a, b := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	got, err := resolveBody(t, b+"  X-3.24.10.qcow2\n"+a+"  X-3.24.9.qcow2\n")
+	require.NoError(t, err)
+	require.Equal(t, "X-3.24.10.qcow2", got.File)
+
+	dir := dirServer(t, map[string]string{
+		"":             `<a href="SUMS-3.24.9">x</a><a href="SUMS-3.24.10">y</a>`,
+		"SUMS-3.24.9":  a + "  X-1.qcow2\n",
+		"SUMS-3.24.10": b + "  X-2.qcow2\n",
+	})
+	e := osimages.Entry{Dirs: []string{dir}, ChecksumFile: regexp.MustCompile(`^SUMS-[0-9.]+$`), File: regexp.MustCompile(`^X-`), Algorithm: "sha256", Format: "qcow2"}
+	got, err = osimages.Resolve(context.Background(), http.DefaultClient, e)
+	require.NoError(t, err)
+	require.Equal(t, "X-2.qcow2", got.File)
+}

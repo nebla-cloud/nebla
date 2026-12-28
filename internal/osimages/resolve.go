@@ -16,14 +16,16 @@
 package osimages
 
 import (
+	"cmp"
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"path"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 )
@@ -43,6 +45,8 @@ var (
 	hrefRe  = regexp.MustCompile(`href="([^"]+)"`)
 )
 
+var hashLen = map[string]int{"sha256": 64, "sha512": 128}
+
 var errNotFound = errors.New("not found")
 
 // parseChecksums maps file name to lowercase hex for GNU and BSD style lines.
@@ -57,6 +61,45 @@ func parseChecksums(body []byte) map[string]string {
 		}
 	}
 	return out
+}
+
+// bareHash reads a checksum file named <image>.sha256 or .sha512 that holds only the hash.
+func bareHash(name string, body []byte, algorithm string) map[string]string {
+	ext := path.Ext(name)
+	sum := strings.ToLower(strings.TrimSpace(string(body)))
+	if _, ok := hashLen[strings.ToLower(strings.TrimPrefix(ext, "."))]; !ok || len(sum) != hashLen[algorithm] {
+		return nil
+	}
+	if _, err := hex.DecodeString(sum); err != nil {
+		return nil
+	}
+	return map[string]string{strings.TrimSuffix(name, ext): sum}
+}
+
+// compareNatural orders names with runs of digits compared as numbers.
+func compareNatural(a, b string) int {
+	x, y := a, b
+	for x != "" && y != "" {
+		n, m := digits(x), digits(y)
+		if n > 0 && m > 0 {
+			p, q := strings.TrimLeft(x[:n], "0"), strings.TrimLeft(y[:m], "0")
+			if c := cmp.Or(cmp.Compare(len(p), len(q)), strings.Compare(p, q)); c != 0 {
+				return c
+			}
+			x, y = x[n:], y[m:]
+			continue
+		}
+		if x[0] != y[0] {
+			return cmp.Compare(x[0], y[0])
+		}
+		x, y = x[1:], y[1:]
+	}
+	return cmp.Or(cmp.Compare(len(x), len(y)), strings.Compare(a, b))
+}
+
+// digits counts the digits at the start of s.
+func digits(s string) int {
+	return len(s) - len(strings.TrimLeft(s, "0123456789"))
 }
 
 func fetch(ctx context.Context, hc *http.Client, url string) ([]byte, error) {
@@ -102,12 +145,11 @@ func checksumName(ctx context.Context, hc *http.Client, e Entry, dir string) (st
 	if len(names) == 0 {
 		return "", fmt.Errorf("no checksum file in index")
 	}
-	sort.Strings(names)
-	return names[len(names)-1], nil
+	return slices.MaxFunc(names, compareNatural), nil
 }
 
 func pick(e Entry, sums map[string]string) (name, sum string, ok bool) {
-	want := map[string]int{"sha256": 64, "sha512": 128}[e.Algorithm]
+	want := hashLen[e.Algorithm]
 	var names []string
 	for n, h := range sums {
 		if e.File.MatchString(n) && len(h) == want {
@@ -117,7 +159,7 @@ func pick(e Entry, sums map[string]string) (name, sum string, ok bool) {
 	if len(names) == 0 {
 		return "", "", false
 	}
-	sort.Strings(names)
+	slices.SortFunc(names, compareNatural)
 	latest := ""
 	for _, n := range names {
 		if strings.Contains(n, "latest") {
@@ -154,7 +196,11 @@ func Resolve(ctx context.Context, hc *http.Client, e Entry) (Resolved, error) {
 		if err != nil {
 			return Resolved{}, fmt.Errorf("%w: %s: %v", ErrUpstream, e.Key, err)
 		}
-		file, sum, ok := pick(e, parseChecksums(body))
+		sums := parseChecksums(body)
+		if len(sums) == 0 {
+			sums = bareHash(name, body, e.Algorithm)
+		}
+		file, sum, ok := pick(e, sums)
 		if !ok {
 			return Resolved{}, fmt.Errorf("%w: %s: no matching image in checksum file", ErrUpstream, e.Key)
 		}
