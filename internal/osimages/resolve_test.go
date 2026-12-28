@@ -235,3 +235,26 @@ func TestResolveSortsVersions(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "X-2.qcow2", got.File)
 }
+
+func TestResolveRejectsPathNames(t *testing.T) {
+	h := strings.Repeat("a", 64)
+	all := regexp.MustCompile(`^.*$`)
+	for _, name := range []string{".", "..", "../x.qcow2", "a/b.qcow2"} {
+		_, err := resolveEntry(t, map[string]string{"SUMS": h + "  " + name + "\n"},
+			osimages.Entry{ChecksumName: "SUMS", File: all, Algorithm: "sha256"})
+		require.ErrorContains(t, err, "no matching image", name)
+	}
+	_, err := resolveEntry(t, map[string]string{"...sha256": h}, osimages.Entry{ChecksumName: "...sha256", File: all, Algorithm: "sha256"})
+	require.ErrorContains(t, err, "no matching image")
+	for _, href := range []string{".", "..", "/"} {
+		_, err := resolveEntry(t, map[string]string{"": `<a href="` + href + `">x</a>`},
+			osimages.Entry{ChecksumFile: all, File: all, Algorithm: "sha256"})
+		require.ErrorContains(t, err, "no checksum file", href)
+	}
+}
+
+func resolveEntry(t *testing.T, files map[string]string, e osimages.Entry) (osimages.Resolved, error) {
+	t.Helper()
+	e.Dirs = []string{dirServer(t, files)}
+	return osimages.Resolve(context.Background(), http.DefaultClient, e)
+}

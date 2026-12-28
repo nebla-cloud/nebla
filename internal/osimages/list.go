@@ -31,7 +31,10 @@ import (
 const (
 	maxList    = 1 << 20
 	listSchema = 1
+	maxOSField = 32 // catalog's limit for os_flavor and os_version
 )
+
+var cpuRe = regexp.MustCompile(`^[A-Za-z0-9._-]*$`)
 
 //go:embed catalog/os.json
 var builtin []byte
@@ -90,6 +93,9 @@ func ParseList(b []byte) (List, error) {
 	if raw.Schema != listSchema {
 		return List{}, fmt.Errorf("osimages: unsupported list schema %d", raw.Schema)
 	}
+	if raw.Serial <= 0 || len(raw.Entries) == 0 {
+		return List{}, errors.New("osimages: list needs a positive serial and entries")
+	}
 	l := List{Serial: raw.Serial, PublishedAt: raw.PublishedAt, skipped: map[string]string{}}
 	seen := map[string]bool{}
 	for i, msg := range raw.Entries {
@@ -121,6 +127,17 @@ func (r rawEntry) entry() (Entry, error) {
 	if !catalog.ImageNameRE.MatchString(r.Key) {
 		return Entry{}, errors.New("bad key")
 	}
+	for _, v := range []string{r.OSFlavor, r.OSVersion} {
+		if v = strings.TrimSpace(v); v == "" || len(v) > maxOSField {
+			return Entry{}, fmt.Errorf("os_flavor and os_version must be 1-%d characters", maxOSField)
+		}
+	}
+	if strings.TrimSpace(r.System) == "" || strings.TrimSpace(r.Description) == "" {
+		return Entry{}, errors.New("system and description are required")
+	}
+	if !cpuRe.MatchString(r.CPU) {
+		return Entry{}, fmt.Errorf("bad cpu %q", r.CPU)
+	}
 	if r.EOL != "" {
 		t, err := time.Parse(time.DateOnly, r.EOL)
 		if err != nil {
@@ -133,14 +150,15 @@ func (r rawEntry) entry() (Entry, error) {
 	}
 	for _, d := range r.Dirs {
 		u, err := url.Parse(d)
-		if err != nil || u.Scheme != "https" || u.Host == "" || !strings.HasSuffix(d, "/") {
-			return Entry{}, fmt.Errorf("dir %q must be an https URL ending in /", d)
+		if err != nil || u.Scheme != "https" || u.Host == "" || !strings.HasSuffix(d, "/") ||
+			u.User != nil || strings.ContainsAny(d, "?#") {
+			return Entry{}, fmt.Errorf("dir %q must be a plain https URL ending in /", d)
 		}
 	}
 	if (r.ChecksumName == "") == (r.ChecksumFile == "") {
 		return Entry{}, errors.New("set exactly one of checksum_name and checksum_file")
 	}
-	if strings.Contains(r.ChecksumName, "/") || r.ChecksumName == "." || r.ChecksumName == ".." {
+	if r.ChecksumName != "" && !plainName(r.ChecksumName) {
 		return Entry{}, errors.New("checksum_name must be a file name")
 	}
 	var err error
@@ -165,7 +183,11 @@ func anchored(pattern string) (*regexp.Regexp, error) {
 	if !strings.HasPrefix(pattern, "^") || !strings.HasSuffix(pattern, "$") {
 		return nil, errors.New("pattern must start with ^ and end with $")
 	}
-	return regexp.Compile(pattern)
+	// Compile it alone first, so it can't close the group that forces a whole-name match.
+	if _, err := regexp.Compile(pattern); err != nil {
+		return nil, err
+	}
+	return regexp.Compile("^(?:" + pattern + ")$")
 }
 
 func (l List) formats() map[string]string {

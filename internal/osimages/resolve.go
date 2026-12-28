@@ -63,6 +63,11 @@ func parseChecksums(body []byte) map[string]string {
 	return out
 }
 
+// plainName reports whether n stays inside the directory it is appended to.
+func plainName(n string) bool {
+	return n != "." && n != ".." && !strings.Contains(n, "/")
+}
+
 // bareHash reads a checksum file named <image>.sha256 or .sha512 that holds only the hash.
 func bareHash(name string, body []byte, algorithm string) map[string]string {
 	ext := path.Ext(name)
@@ -138,7 +143,7 @@ func checksumName(ctx context.Context, hc *http.Client, e Entry, dir string) (st
 	}
 	var names []string
 	for _, m := range hrefRe.FindAllStringSubmatch(string(idx), -1) {
-		if n := path.Base(m[1]); e.ChecksumFile.MatchString(n) {
+		if n := path.Base(m[1]); plainName(n) && e.ChecksumFile.MatchString(n) {
 			names = append(names, n)
 		}
 	}
@@ -152,7 +157,7 @@ func pick(e Entry, sums map[string]string) (name, sum string, ok bool) {
 	want := hashLen[e.Algorithm]
 	var names []string
 	for n, h := range sums {
-		if e.File.MatchString(n) && len(h) == want {
+		if plainName(n) && e.File.MatchString(n) && len(h) == want {
 			names = append(names, n)
 		}
 	}

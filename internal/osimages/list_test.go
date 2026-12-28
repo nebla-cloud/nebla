@@ -70,8 +70,8 @@ func TestParseList(t *testing.T) {
 	require.True(t, e.Retired)
 	require.Equal(t, []string{"https://example.org/a/", "https://example.org/b/"}, e.Dirs)
 	require.Empty(t, e.ChecksumName)
-	require.Equal(t, `^x\.sha512$`, e.ChecksumFile.String())
-	require.Equal(t, `^x\.qcow2$`, e.File.String())
+	require.Equal(t, `^(?:^x\.sha512$)$`, e.ChecksumFile.String())
+	require.Equal(t, `^(?:^x\.qcow2$)$`, e.File.String())
 	require.Equal(t, []string{"sha512", "raw", "x86-64-v3"}, []string{e.Algorithm, e.Format, e.CPU})
 
 	named := with("checksum_file", "", "checksum_name", "SUMS", "eol", "")
@@ -101,6 +101,19 @@ func TestParseListSkipsBadEntry(t *testing.T) {
 		"checksum dot dot":    with("checksum_file", "", "checksum_name", ".."),
 		"bad eol":             with("eol", "soon"),
 		"wrong type":          with("retired", "yes"),
+		"dir with query":      with("dirs", []string{"https://example.org/a/?x=/"}),
+		"dir with bare query": with("dirs", []string{"https://example.org/?/"}),
+		"dir with fragment":   with("dirs", []string{"https://example.org/a/#/"}),
+		"dir with userinfo":   with("dirs", []string{"https://u@example.org/a/"}),
+		"no os_flavor":        with("os_flavor", " "),
+		"long os_flavor":      with("os_flavor", strings.Repeat("a", 33)),
+		"no os_version":       with("os_version", ""),
+		"long os_version":     with("os_version", strings.Repeat("1", 33)),
+		"no system":           with("system", ""),
+		"no description":      with("description", " "),
+		"cpu with space":      with("cpu", "host,flags=+aes"),
+		"unterminated quote":  with("file", `^a\Q$`),
+		"unbalanced group":    with("file", `^a)|(b$`),
 	}
 	for name, bad := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -113,10 +126,34 @@ func TestParseListSkipsBadEntry(t *testing.T) {
 	}
 }
 
+func TestParseListPatternsMatchWholeNames(t *testing.T) {
+	for pattern, names := range map[string][2]string{
+		`^a\.qcow2|b\.qcow2$`: {"a.qcow2.manifest", "../x/b.qcow2"},
+		`^a\$`:                {"a$zzz", "xa$"},
+	} {
+		l := parse(t, with("file", pattern, "checksum_file", pattern))
+		require.Len(t, l.Entries, 1, pattern)
+		for _, n := range names {
+			require.False(t, l.Entries[0].File.MatchString(n), "%s matches %s", pattern, n)
+			require.False(t, l.Entries[0].ChecksumFile.MatchString(n), "%s matches %s", pattern, n)
+		}
+	}
+	l := parse(t, with("file", `^a\.qcow2|b\.qcow2$`, "cpu", ""))
+	require.True(t, l.Entries[0].File.MatchString("a.qcow2"))
+	require.True(t, l.Entries[0].File.MatchString("b.qcow2"))
+}
+
 func TestParseListRejects(t *testing.T) {
 	ok := listJSON(t, 1, goodEntry())
 	pad := func(n int) []byte { return append(append([]byte{}, ok...), strings.Repeat(" ", n-len(ok))...) }
-	for name, b := range map[string][]byte{"schema 2": listJSON(t, 2, goodEntry()), "broken": []byte(`{"schema":1,`), "too big": pad(1<<20 + 1)} {
+	for name, b := range map[string][]byte{
+		"schema 2": listJSON(t, 2, goodEntry()), "broken": []byte(`{"schema":1,`), "too big": pad(1<<20 + 1),
+		"bare schema": []byte(`{"schema":1}`), "no entries": []byte(`{"schema":1,"serial":1}`),
+		"empty entries": []byte(`{"schema":1,"serial":1,"entries":[]}`),
+		"no serial":     []byte(strings.Replace(string(ok), `,"serial":7`, ``, 1)),
+		"serial 0":      []byte(strings.Replace(string(ok), `"serial":7`, `"serial":0`, 1)),
+		"serial -1":     []byte(strings.Replace(string(ok), `"serial":7`, `"serial":-1`, 1)),
+	} {
 		_, err := osimages.ParseList(b)
 		require.Error(t, err, name)
 	}
@@ -129,7 +166,8 @@ func TestParseListRejects(t *testing.T) {
 }
 
 func TestCheckSuccessor(t *testing.T) {
-	old := parse(t, goodEntry())
+	old := parse(t, with("key", "alpine-3.25", "retired", false))
+	require.False(t, old.Entries[0].Retired)
 	require.NoError(t, osimages.CheckSuccessor(old, old))
 	require.NoError(t, osimages.CheckSuccessor(old, parse(t, with("key", "alpine-3.25", "retired", true), with())))
 	require.Error(t, osimages.CheckSuccessor(old, parse(t, with())))
