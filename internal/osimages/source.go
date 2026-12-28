@@ -26,6 +26,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/catalogbuild"
@@ -97,13 +98,17 @@ func (s *Service) current(ctx context.Context) (l List, builtIn, online bool, er
 		return List{}, false, false, err
 	}
 	use := ok && online && saved.Serial > s.builtin.Serial
-	l, extra := s.builtin, []Entry(nil)
+	l = s.builtin
+	// Entries to add for keys l lacks; the first of a key wins.
+	var extra []Entry
 	switch {
 	case use:
 		// Built-in entries the saved list can't provide stay available.
-		l, extra = saved, s.builtin.Entries
-	case ok && !online:
-		if extra, err = s.withRows(ctx, saved.Entries); err != nil {
+		l, extra = saved, append(slices.Clip(s.builtin.Entries), saved.unusable()...)
+	case ok && online:
+		extra = saved.unusable()
+	case ok:
+		if extra, err = s.withRows(ctx, append(slices.Clip(saved.Entries), saved.unusable()...)); err != nil {
 			return List{}, false, false, err
 		}
 	}
@@ -114,6 +119,17 @@ func (s *Service) current(ctx context.Context) (l List, builtIn, online bool, er
 		}
 	}
 	return l, !use, online, nil
+}
+
+// unusable stands in for the skipped entries as retired ones, so cleanup still knows their format.
+func (l List) unusable() []Entry {
+	var out []Entry
+	for key, format := range l.skipped {
+		if catalog.ImageNameRE.MatchString(key) && validFormat(format) {
+			out = append(out, Entry{Key: key, Format: format, Description: key, Retired: true})
+		}
+	}
+	return out
 }
 
 // withRows returns the entries that have build rows.

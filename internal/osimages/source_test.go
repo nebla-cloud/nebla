@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/catalogbuild"
 	"github.com/nebla-cloud/nebla/internal/osimages"
 	"github.com/nebla-cloud/nebla/internal/settings"
@@ -309,5 +310,77 @@ func TestRetiredInList(t *testing.T) {
 		require.Contains(t, *got.ErrorMessage, "this catalog entry was removed")
 		require.False(t, e.vmExists(7000))
 		require.False(t, e.volExists(vol))
+	})
+}
+
+func TestRetiredInListUnusableEntry(t *testing.T) {
+	ctx := context.Background()
+	usable := func(t *testing.T) []byte { return successor(t, 10, listEntry("new-1")) }
+	unusable := func(t *testing.T) []byte {
+		return successor(t, 20, listEntry("new-1", "algorithm", "sha3"), listEntry("new-2", "algorithm", "sha3"))
+	}
+	// halfBuilt gives new-1 one row with a half-built VM and an import file.
+	halfBuilt := func(t *testing.T, e *env) (int64, *ent.CatalogBuild, string) {
+		loc := e.location("eu-1", "ceph", "imp")
+		require.True(t, e.save(usable(t)))
+		_, err := e.svc.Enable(ctx, "new-1", loc)
+		require.NoError(t, err)
+		row := e.rows("new-1", loc)[0]
+		require.NoError(t, row.Update().SetStep(osimages.StepCreate).SetNewVmid(7000).SetNewNonce("aa").SetBuildNode("pve1").
+			SetNewFile("x.qcow2").SetNewChecksum(debianSum).Exec(ctx))
+		e.pve.AddVM("pve1", 7000, "nebla-new-1")
+		e.pve.SetVMConfig(7000, "tags", "nebla-tpl;"+osimages.TemplateTag(row.ID, "aa"))
+		vol := fmt.Sprintf("imp:import/nebla-new-1-%s-%d.qcow2", debianSum[:12], row.ID)
+		e.pve.PutVolume(vol, []byte("img"))
+		return loc, row, vol
+	}
+
+	t.Run("actions", func(t *testing.T) {
+		e := newEnv(t)
+		loc, row, vol := halfBuilt(t, e)
+		require.NoError(t, e.ent.CatalogBuild.UpdateOneID(row.ID).SetStatus(catalogbuild.StatusFailed).Exec(ctx))
+		require.True(t, e.save(unusable(t)))
+		_, err := e.svc.Enable(ctx, "new-1", loc)
+		requireCode(t, err, 409, "catalog_retired")
+		es := listed(t, e, "new-1")
+		require.NotNil(t, es)
+		require.True(t, es.Retired)
+		require.Equal(t, "new-1", es.Description)
+		require.Nil(t, listed(t, e, "new-2"))
+
+		_, err = e.svc.Disable(ctx, "new-1", loc)
+		require.NoError(t, err)
+		require.Equal(t, []osimages.CleanupArgs{{BuildID: row.ID, LocationID: loc, Node: "pve1", VMID: 7000,
+			Tag: osimages.TemplateTag(row.ID, "aa"), Volume: vol}}, e.cleanupJobs())
+		require.Nil(t, listed(t, e, "new-1"))
+	})
+
+	t.Run("running build", func(t *testing.T) {
+		e := newEnv(t)
+		_, row, vol := halfBuilt(t, e)
+		require.True(t, e.save(unusable(t)))
+		job := &river.Job[osimages.BuildArgs]{JobRow: &rivertype.JobRow{ID: *row.RiverJobID, Attempt: 1, MaxAttempts: 7},
+			Args: osimages.BuildArgs{BuildID: row.ID}}
+		require.Error(t, osimages.NewBuildWorker(e.svc).Work(ctx, job))
+		got, err := e.ent.CatalogBuild.Get(ctx, row.ID)
+		require.NoError(t, err)
+		require.Equal(t, catalogbuild.StatusFailed, got.Status)
+		require.Contains(t, *got.ErrorMessage, "this catalog entry was removed")
+		require.False(t, e.vmExists(7000))
+		require.False(t, e.volExists(vol))
+	})
+
+	t.Run("offline", func(t *testing.T) {
+		e := newEnv(t)
+		halfBuilt(t, e)
+		require.True(t, e.save(unusable(t)))
+		e.offline()
+		require.Equal(t, []string{"debian-13", "alma-10", "new-1"}, keysOf(t, e.svc))
+	})
+
+	t.Run("bad key or format", func(t *testing.T) {
+		e := newEnv(t)
+		require.True(t, e.save(successor(t, 10, listEntry("Bad Key"), listEntry("new-3", "format", "iso"))))
+		require.Equal(t, []string{"debian-13", "alma-10"}, keysOf(t, e.svc))
 	})
 }

@@ -173,11 +173,13 @@ func (r rawEntry) entry() (Entry, error) {
 	if hashLen[r.Algorithm] == 0 {
 		return Entry{}, fmt.Errorf("unsupported algorithm %q", r.Algorithm)
 	}
-	if r.Format != "qcow2" && r.Format != "raw" {
+	if !validFormat(r.Format) {
 		return Entry{}, fmt.Errorf("unsupported format %q", r.Format)
 	}
 	return e, nil
 }
+
+func validFormat(f string) bool { return f == "qcow2" || f == "raw" }
 
 func anchored(pattern string) (*regexp.Regexp, error) {
 	if !strings.HasPrefix(pattern, "^") || !strings.HasSuffix(pattern, "$") {
