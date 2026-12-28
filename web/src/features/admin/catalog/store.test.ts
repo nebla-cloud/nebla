@@ -15,7 +15,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { CatalogEntry } from './queries'
-import { eolNote, groupSystems, searchSystems } from './store'
+import { eolNote, groupSystems, searchSystems, supportEnded } from './store'
 
 const entry = (
   system: string,
@@ -91,4 +91,14 @@ describe('eolNote', () => {
     ['2027-01-01', 'Support ends 1 Jan 2027'],
     ['2026-12-31', 'Support ended 31 Dec 2026'],
   ])('%s gives %s', (eol, note) => expect(eolNote(eol, now)).toBe(note))
+})
+
+describe('supportEnded', () => {
+  const now = new Date(2027, 0, 1, 23, 30)
+
+  it.each([
+    [null, false],
+    ['2027-01-01', false],
+    ['2026-12-31', true],
+  ])('%s gives %s', (eol, ended) => expect(supportEnded(eol, now)).toBe(ended))
 })

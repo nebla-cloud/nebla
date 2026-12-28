@@ -26,11 +26,30 @@ import { useToast } from '@nuxt/ui/composables/useToast'
 import Panel from '@/components/Panel.vue'
 import { errorMessage } from '@/api/errors'
 import { selectClass } from '@/lib/ui'
-import { type AdminSettings, useAdminSettings, useSaveSettings } from './queries'
+import {
+  type AdminSettings,
+  type AdminSettingsInput,
+  useAdminSettings,
+  useSaveSettings,
+} from './queries'
 
 const toast = useToast()
 const { data: settings, isPending, error: loadError } = useAdminSettings()
 const save = useSaveSettings()
+
+// The API wants self_signup on every save, so it goes along unchanged.
+async function saveSettings(
+  change: Omit<AdminSettingsInput, 'self_signup'>,
+  saved: string,
+  failed: (why: string) => void = (why) => void toast.add({ title: why, color: 'error' }),
+) {
+  try {
+    await save.mutateAsync({ self_signup: settings.value?.self_signup ?? false, ...change })
+    toast.add({ title: saved, color: 'success' })
+  } catch (e) {
+    failed(errorMessage(e))
+  }
+}
 
 type ImportMode = AdminSettings['image_imports']
 const modes = {
@@ -50,20 +69,8 @@ const imports = computed<ImportMode>({
     (save.isPending.value && save.variables.value?.image_imports) ||
     settings.value?.image_imports ||
     'public',
-  set: (mode) => void changeImports(mode),
+  set: (mode) => void saveSettings({ image_imports: mode }, 'Image import settings saved'),
 })
-
-async function changeImports(mode: ImportMode) {
-  try {
-    await save.mutateAsync({
-      self_signup: settings.value?.self_signup ?? false,
-      image_imports: mode,
-    })
-    toast.add({ title: 'Image import settings saved', color: 'success' })
-  } catch (e) {
-    toast.add({ title: errorMessage(e), color: 'error' })
-  }
-}
 
 const osListOnline = computed(() =>
   save.isPending.value && save.variables.value?.os_catalog_online !== undefined
@@ -71,16 +78,8 @@ const osListOnline = computed(() =>
     : (settings.value?.os_catalog_online ?? true),
 )
 
-async function changeOsList(online: boolean) {
-  try {
-    await save.mutateAsync({
-      self_signup: settings.value?.self_signup ?? false,
-      os_catalog_online: online,
-    })
-    toast.add({ title: 'OS list setting saved', color: 'success' })
-  } catch (e) {
-    toast.add({ title: errorMessage(e), color: 'error' })
-  }
+function changeOsList(online: boolean) {
+  return saveSettings({ os_catalog_online: online }, 'OS list setting saved')
 }
 
 const retentions = [
@@ -120,15 +119,11 @@ async function saveRetention() {
     retentionError.value = 'Enter 30 to 3650 days.'
     return
   }
-  try {
-    await save.mutateAsync({
-      self_signup: settings.value?.self_signup ?? false,
-      audit_retention_days: retentionDays.value,
-    })
-    toast.add({ title: 'Audit log retention saved', color: 'success' })
-  } catch (e) {
-    retentionError.value = errorMessage(e)
-  }
+  await saveSettings(
+    { audit_retention_days: retentionDays.value },
+    'Audit log retention saved',
+    (why) => (retentionError.value = why),
+  )
 }
 </script>
 

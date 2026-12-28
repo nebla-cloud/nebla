@@ -28,6 +28,7 @@ import CellPopover from './CellPopover.vue'
 import {
   catalogKey,
   isInstalled,
+  locationState,
   useCatalogAction,
   type CatalogAction,
   type CatalogData,
@@ -79,8 +80,8 @@ async function run(action: CatalogAction) {
 }
 
 function nowBuilding(): boolean {
-  const e = qc.getQueryData<CatalogData>(catalogKey)?.catalog.find((x) => x.key === props.entry.key)
-  return e?.locations.find((l) => l.location_id === props.loc.location_id)?.state === 'building'
+  const data = qc.getQueryData<CatalogData>(catalogKey)
+  return locationState(data, props.entry.key, props.loc.location_id)?.state === 'building'
 }
 
 function runPrimary(p: CellPrimary) {

@@ -194,6 +194,30 @@ describe('StorePage', () => {
     expect(document.querySelector('[data-system]')).toBeNull()
   })
 
+  it('focuses the card of a system whose name has a quote, once nothing is left to add', async () => {
+    // The key stays a plain slug, as the list's keys are.
+    const name = 'Bob\'s "Linux"'
+    await open({ entries: [entry(name, '1', [state(1)], { key: 'bob-1' })], locations: ['home'] })
+    const added = all('[data-system]')[0]!
+    added.querySelector('button')!.click()
+    await vi.waitFor(() => expect(dialog()).not.toBeNull())
+    await flushPromises()
+    await click(addButton())
+    await vi.waitFor(() => expect(document.activeElement).toBe(added))
+  })
+
+  it('keeps the cards under the error when a later fetch fails', async () => {
+    const { queryClient } = await open({ entries: [entry('Debian', '13', off())] })
+    server.use(
+      http.get('*/v1/admin/catalog', () =>
+        json(500, { error: { code: 'internal', message: 'No list.' } }),
+      ),
+    )
+    await queryClient.refetchQueries({ queryKey: ['admin', 'catalog'] })
+    await vi.waitFor(() => expect(text()).toContain('No list.'))
+    expect(card('Debian')).not.toBeNull()
+  })
+
   it('searches, and says when nothing matches', async () => {
     const { wrapper } = await open({
       entries: [entry('Debian', '13', off()), entry('Alpine', '3.25', off())],
@@ -221,6 +245,15 @@ describe('AddSystemModal', () => {
     expect(checked('home')).toBe(false)
     expect(checked('rack-2')).toBe(false)
     expect(addButton().disabled).toBe(true)
+  })
+
+  it("names a version's radio with its end of support", async () => {
+    await open({ entries: [entry('Alpine', '3.25', off(), { eol: '2020-05-01' })] })
+    await openDialog('Alpine')
+    const radio = dialog()!.querySelector('[role="radio"]')!
+    const name = document.querySelector(`label[for="${radio.id}"]`)!.textContent
+    expect(name).toContain('3.25')
+    expect(name).toContain('Support ended 1 May 2020')
   })
 
   it('preselects the only location', async () => {
@@ -298,6 +331,7 @@ describe('AddSystemModal', () => {
     await click(addButton())
     await vi.waitFor(() => expect(choice('rack-2').row.textContent).toContain(message))
     await vi.waitFor(() => expect(choice('home').row.textContent).toContain('Added'))
+    await vi.waitFor(() => expect(document.activeElement).toBe(choice('rack-2').control))
     expect(choice('home').row.textContent).not.toContain(message)
     expect(choice('home').control.disabled).toBe(true)
     expect(checked('home')).toBe(true)
@@ -353,9 +387,16 @@ describe('AddSystemModal', () => {
     await click(choice('rack-2').control)
     await click(addButton())
     await closeDialog()
+    await openDialog('Alpine')
     release()
     await vi.waitFor(() => expect(posts).toHaveLength(2))
     await vi.waitFor(() => expect(text()).toContain("Couldn't add Alpine 3.25 in rack-2"))
     expect(text()).toContain('No space left.')
+    await flushPromises()
+    expect(dialog()).not.toBeNull()
+    expect(dialog()!.textContent).not.toContain('No space left.')
+    expect(checked('home')).toBe(false)
+    expect(checked('rack-2')).toBe(false)
+    expect(choice('rack-2').control.disabled).toBe(false)
   })
 })

@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { formatDate } from '@/lib/format'
-import type { CatalogEntry, CatalogLocationState } from './queries'
+import type { CatalogEntry } from './queries'
 
 export interface StoreSystem {
   system: string
@@ -66,21 +66,20 @@ export function versionLabel(e: CatalogEntry): string {
   return e.os_version || e.description
 }
 
-// Whether there is already something to show for it there. A failed build doesn't count, so
-// adding it again retries it.
-export function has(l: CatalogLocationState): boolean {
-  return l.state !== 'off' && l.state !== 'unavailable' && l.state !== 'failed'
-}
-
 const day = 24 * 60 * 60 * 1000
 
 // eol is a calendar date, compared with the viewer's own.
+function daysLeft(eol: string, now: Date): number {
+  return (Date.parse(eol) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / day
+}
+
+export function supportEnded(eol: string | null, now: Date): boolean {
+  return !!eol && daysLeft(eol, now) < 0
+}
+
 export function eolNote(eol: string | null, now: Date): string | null {
-  if (!eol) return null
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
-  const left = (Date.parse(eol) - today) / day
-  if (left > 90) return null
+  if (!eol || daysLeft(eol, now) > 90) return null
   // Without the time, the date would be read as UTC and show a day early west of it.
   const date = formatDate(`${eol}T00:00:00`)
-  return left < 0 ? `Support ended ${date}` : `Support ends ${date}`
+  return supportEnded(eol, now) ? `Support ended ${date}` : `Support ends ${date}`
 }

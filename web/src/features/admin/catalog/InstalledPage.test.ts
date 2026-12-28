@@ -253,9 +253,7 @@ describe('InstalledPage', () => {
       ),
     )
     const { wrapper } = mountApp(InstalledPage, { router })
-    await vi.waitFor(() =>
-      expect(wrapper.find('[data-own-images]').text()).toContain('No images.'),
-    )
+    await vi.waitFor(() => expect(wrapper.find('[data-own-images]').text()).toContain('No images.'))
     expect(wrapper.text()).not.toContain('Register a template you made in Proxmox')
   })
 
@@ -266,10 +264,12 @@ describe('InstalledPage', () => {
     const removed = new Set<string>()
     serve({
       catalog: () =>
-        keys.map((k) => entry(k, k, false, removed.has(k) ? 'off' : 'ready')).map((e) => ({
-          ...e,
-          locations: [{ ...e.locations[0]!, nodes: [{ node: 'pve', status: 'ready' } as never] }],
-        })),
+        keys
+          .map((k) => entry(k, k, false, removed.has(k) ? 'off' : 'ready'))
+          .map((e) => ({
+            ...e,
+            locations: [{ ...e.locations[0]!, nodes: [{ node: 'pve', status: 'ready' } as never] }],
+          })),
     })
     server.use(
       http.post('*/v1/admin/catalog/debian-13/locations/1/disable', () => {
@@ -289,6 +289,20 @@ describe('InstalledPage', () => {
     confirm.click()
     await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector(target)))
     expect(document.querySelector(target)).not.toBeNull()
+  })
+
+  it('keeps the table under the error when a later fetch fails', async () => {
+    serve()
+    const { wrapper, queryClient } = mountApp(InstalledPage, { router })
+    await vi.waitFor(() => expect(wrapper.find('table').exists()).toBe(true))
+    server.use(
+      http.get('*/v1/admin/catalog', () =>
+        json(500, { error: { code: 'internal', message: 'No list.' } }),
+      ),
+    )
+    await queryClient.refetchQueries({ queryKey: ['admin', 'catalog'] })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('No list.'))
+    expect(wrapper.find('table').exists()).toBe(true)
   })
 
   it('add opens the image form', async () => {

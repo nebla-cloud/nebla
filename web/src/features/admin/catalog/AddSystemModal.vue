@@ -16,7 +16,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -->
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, shallowRef, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, useId, watch } from 'vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
@@ -25,8 +25,15 @@ import { useToast } from '@nuxt/ui/composables/useToast'
 import { useQueryClient } from '@tanstack/vue-query'
 import { ApiError, errorMessage } from '@/api/errors'
 import type { AdminLocation } from '@/api/types'
-import { catalogKey, useCatalogAction, type CatalogData, type CatalogEntry } from './queries'
-import { eolNote, has, versionLabel, type StoreSystem } from './store'
+import {
+  catalogKey,
+  hasVersion,
+  locationState,
+  useCatalogAction,
+  type CatalogData,
+  type CatalogEntry,
+} from './queries'
+import { eolNote, versionLabel, type StoreSystem } from './store'
 
 const props = defineProps<{ system: StoreSystem | undefined; locations: AdminLocation[] }>()
 const emit = defineEmits<{ closeAutoFocus: [event: Event] }>()
@@ -46,6 +53,7 @@ interface Session {
   busy: boolean
 }
 const session = shallowRef<Session>()
+const form = ref<HTMLFormElement | null>(null)
 watch(
   open,
   (isOpen) => {
@@ -67,7 +75,7 @@ const versions = computed(() => {
   return (props.system?.versions ?? []).map((v) => ({
     value: v.key,
     label: versionLabel(v),
-    description: eolNote(v.eol, now) ?? undefined,
+    note: eolNote(v.eol, now),
   }))
 })
 
@@ -80,7 +88,7 @@ const rows = computed(() =>
     const row = { id: l.id, name: l.name, added: false, disabled: true, note: '', error: '' }
     if (result === true) return { ...row, added: true, note: 'Added' }
     if (!loc) return { ...row, note: 'Not listed' }
-    if (has(loc)) return { ...row, note: 'Already added' }
+    if (hasVersion(loc)) return { ...row, note: 'Already added' }
     if (!loc.available || loc.state === 'unavailable') {
       return { ...row, note: loc.reason ? `Unavailable: ${loc.reason}` : 'Unavailable' }
     }
@@ -104,9 +112,8 @@ function choose(id: number, on: boolean) {
 }
 
 function hasNow(key: string, locationId: number): boolean {
-  const e = qc.getQueryData<CatalogData>(catalogKey)?.catalog.find((x) => x.key === key)
-  const loc = e?.locations.find((l) => l.location_id === locationId)
-  return !!loc && has(loc)
+  const loc = locationState(qc.getQueryData<CatalogData>(catalogKey), key, locationId)
+  return !!loc && hasVersion(loc)
 }
 
 // Returns why it wasn't added, or true.
@@ -128,13 +135,13 @@ async function add() {
   const targets = selected.value.map((r) => ({ id: r.id, name: r.name }))
   if (!s || !e || s.busy || !targets.length) return
   s.busy = true
-  const failed: { name: string; why: string }[] = []
+  const failed: { id: number; name: string; why: string }[] = []
   // One after another, so the results come in the order shown.
   for (const t of targets) {
     delete s.results[resultKey(e.key, t.id)]
     const result = await addTo(e, t.id)
     s.results[resultKey(e.key, t.id)] = result
-    if (result !== true) failed.push({ name: t.name, why: result })
+    if (result !== true) failed.push({ id: t.id, name: t.name, why: result })
   }
   s.busy = false
   const shown = open.value && session.value === s
@@ -145,7 +152,13 @@ async function add() {
       actions: [{ label: 'View installed', to: { name: 'admin-catalog' } }],
     })
     if (shown) open.value = false
-  } else if (!shown) {
+  } else if (shown) {
+    // The button that had focus was disabled while it worked.
+    await nextTick()
+    form.value
+      ?.querySelector<HTMLElement>(`[data-location="${failed[0]!.id}"] [role="checkbox"]`)
+      ?.focus()
+  } else {
     for (const f of failed) {
       toast.add({
         title: `Couldn't add ${e.description} in ${f.name}`,
@@ -165,16 +178,28 @@ async function add() {
     :content="{ onCloseAutoFocus: (e: Event) => emit('closeAutoFocus', e) }"
   >
     <template #body>
-      <form v-if="session" id="add-system" class="flex flex-col gap-5" @submit.prevent="add">
+      <form
+        v-if="session"
+        id="add-system"
+        ref="form"
+        class="flex flex-col gap-5"
+        @submit.prevent="add"
+      >
         <URadioGroup
           v-model="session.version"
           legend="Version"
           :items="versions"
           :disabled="session.busy"
-        />
+        >
+          <!-- The note sits inside the label, so it is part of the radio's name. -->
+          <template #label="{ item }">
+            {{ item.label }}
+            <span v-if="item.note" class="block font-normal text-muted">{{ item.note }}</span>
+          </template>
+        </URadioGroup>
         <fieldset class="flex min-w-0 flex-col gap-2">
           <legend class="mb-2 text-sm font-medium text-highlighted">Locations</legend>
-          <div v-for="r in rows" :key="r.id" data-location class="flex flex-col gap-0.5">
+          <div v-for="r in rows" :key="r.id" :data-location="r.id" class="flex flex-col gap-0.5">
             <UCheckbox
               :model-value="r.added || (!r.disabled && session.chosen.includes(r.id))"
               :label="r.name"

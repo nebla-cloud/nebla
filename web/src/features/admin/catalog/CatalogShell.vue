@@ -65,15 +65,14 @@ watch(
   [
     () => catalog.isSuccess.value && images.isSuccess.value,
     () => catalog.isError.value || images.isError.value,
+    // Enough on its own: something installed means Installed, whatever the images are.
+    () => !!catalog.data.value?.catalog.some(isInstalled),
   ],
-  async ([loaded, failed]) => {
-    if (decided.value || (!loaded && !failed)) return
+  async ([loaded, failed, installed]) => {
+    if (decided.value || (!loaded && !failed && !installed)) return
     decide()
-    if (failed) return
-    const nothing =
-      !catalog.data.value!.catalog.some(isInstalled) &&
-      !images.data.value!.some((i) => !i.catalog_key)
-    if (!nothing) return
+    if (failed || installed) return
+    if (images.data.value!.some((i) => !i.catalog_key)) return
     redirecting.value = true
     try {
       await router.replace({ name: 'admin-catalog-store' })
@@ -95,9 +94,10 @@ watch(
       stack
     >
       <template v-if="source" #actions>
-        <span class="text-sm text-muted" :title="lastChecked"
-          >List updated {{ formatDate(source.published_at) }}</span
-        >
+        <div class="flex flex-col text-sm text-muted sm:text-end">
+          <span>List updated {{ formatDate(source.published_at) }}</span>
+          <span v-if="lastChecked">{{ lastChecked }}</span>
+        </div>
         <UButton color="neutral" variant="outline" :loading="checking" @click="checkNow">
           Check now
         </UButton>

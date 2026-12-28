@@ -281,7 +281,7 @@ const events = {
     'adding system image[ {os_template}][ in {location}]',
   ],
   'os_template.refresh': [
-    'Updated system image[ {os_template}][ in {location}]',
+    'Started updating system image[ {os_template}][ in {location}]',
     'updating system image[ {os_template}][ in {location}]',
   ],
   'os_template.disable': [

@@ -126,7 +126,7 @@ describe('CatalogShell', () => {
     await vi.waitFor(() => expect(text()).toContain('List updated 20 Nov 2026'))
     const tabs = document.querySelectorAll('nav[aria-label="OS image sections"] a')
     expect([...tabs].map((a) => a.textContent?.trim())).toEqual(['Installed', 'Store'])
-    expect(document.querySelector('[title^="Last checked 21 Nov 2026"]')).not.toBeNull()
+    expect(text()).toContain('Last checked 21 Nov 2026')
     expect(text()).toContain('Official cloud images Nebla builds for each location.')
     expect(router.currentRoute.value.name).toBe('admin-catalog')
   })
@@ -225,6 +225,15 @@ describe('CatalogShell', () => {
     await flushPromises()
     expect(queryClient.getQueryState(['admin', 'images'])?.status).toBe('success')
     expect(router.currentRoute.value.name).toBe('admin-catalog')
+  })
+
+  it('shows Installed as soon as something is installed, without waiting for images', async () => {
+    serve({ entries: [entry('ready')] })
+    const release = hold('*/v1/admin/images', noImages)
+    await open()
+    await vi.waitFor(() => expect(visibleText()).toContain('Debian 13'))
+    expect(visibleText()).not.toContain('Loading OS images')
+    release()
   })
 
   it('decides as soon as the catalog fails, without waiting for images', async () => {

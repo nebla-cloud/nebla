@@ -35,7 +35,8 @@ const query = ref('')
 const systems = computed(() => groupSystems(catalog.data.value?.catalog ?? []))
 const found = computed(() => searchSystems(systems.value, query.value))
 const loadError = computed(() => locations.error.value ?? catalog.error.value)
-const pending = computed(() => locations.isPending.value || catalog.isPending.value)
+// A failed background poll keeps what was fetched, so the page stays under the error.
+const loaded = computed(() => !!locations.data.value && !!catalog.data.value)
 
 // Kept by name, so the dialog follows the list as it refetches.
 const picked = ref('')
@@ -50,7 +51,10 @@ function add(name: string) {
 
 // Back to the card's button, or to the card once there is nothing left to add.
 function refocus(event: Event) {
-  const card = cards.value?.querySelector<HTMLElement>(`[data-system="${picked.value}"]`)
+  // Compared, not put in a selector: a system's name may hold a quote.
+  const card = [...(cards.value?.querySelectorAll<HTMLElement>('[data-system]') ?? [])].find(
+    (c) => c.dataset.system === picked.value,
+  )
   if (!card) return
   event.preventDefault()
   const button = card.querySelector<HTMLButtonElement>('button:not(:disabled)')
@@ -78,30 +82,32 @@ function refocus(event: Event) {
       variant="subtle"
       :description="errorMessage(loadError)"
     />
-    <p v-else-if="pending" class="text-muted">Loading OS images…</p>
-    <EmptyState
-      v-else-if="!locations.data.value?.length"
-      title="Connect a location first"
-      body="Nebla builds OS images inside a location. Add one, then come back here to add images."
-    >
-      <UButton :to="{ name: 'admin-locations' }" color="neutral">Add a location</UButton>
-    </EmptyState>
-    <p v-else-if="!systems.length" class="text-muted">There are no systems in the list.</p>
-    <template v-else>
-      <!-- Always present, so a screen reader hears the count change while typing. -->
-      <p role="status" :class="found.length ? 'sr-only' : 'break-words text-muted'">
-        {{
-          found.length
-            ? `${found.length} ${found.length === 1 ? 'system' : 'systems'}`
-            : `No systems match "${query.trim()}".`
-        }}
-      </p>
-      <ul v-if="found.length" ref="cards" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <li v-for="s in found" :key="s.system" class="min-w-0">
-          <StoreCard :system="s" @add="add(s.system)" />
-        </li>
-      </ul>
+    <template v-if="loaded">
+      <EmptyState
+        v-if="!locations.data.value!.length"
+        title="Connect a location first"
+        body="Nebla builds OS images inside a location. Add one, then come back here to add images."
+      >
+        <UButton :to="{ name: 'admin-locations' }" color="neutral">Add a location</UButton>
+      </EmptyState>
+      <p v-else-if="!systems.length" class="text-muted">There are no systems in the list.</p>
+      <template v-else>
+        <!-- Always present, so a screen reader hears the count change while typing. -->
+        <p role="status" :class="found.length ? 'sr-only' : 'break-words text-muted'">
+          {{
+            found.length
+              ? `${found.length} ${found.length === 1 ? 'system' : 'systems'}`
+              : `No systems match "${query.trim()}".`
+          }}
+        </p>
+        <ul v-if="found.length" ref="cards" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <li v-for="s in found" :key="s.system" class="min-w-0">
+            <StoreCard :system="s" @add="add(s.system)" />
+          </li>
+        </ul>
+      </template>
     </template>
+    <p v-else-if="!loadError" class="text-muted">Loading OS images…</p>
 
     <AddSystemModal
       v-model:open="adding"

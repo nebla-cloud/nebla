@@ -19,25 +19,25 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { computed, useId } from 'vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import OsBadge from '@/features/servers/OsBadge.vue'
-import { eolNote, has, versionLabel, type StoreSystem } from './store'
+import { hasVersion } from './queries'
+import { eolNote, supportEnded, versionLabel, type StoreSystem } from './store'
 
 const props = defineProps<{ system: StoreSystem }>()
 const emit = defineEmits<{ add: [] }>()
 
 const heading = useId()
 const installed = computed(() =>
-  props.system.versions.filter((v) => v.locations.some(has)).map(versionLabel),
+  props.system.versions.filter((v) => v.locations.some(hasVersion)).map(versionLabel),
 )
 const added = computed(() =>
-  props.system.versions.every((v) => v.locations.length > 0 && v.locations.every(has)),
+  props.system.versions.every((v) => v.locations.length > 0 && v.locations.every(hasVersion)),
 )
 // Only support that is over is worth a line here; the dialog also says what ends soon.
 const ended = computed(() => {
   const now = new Date()
-  return props.system.versions.flatMap((v) => {
-    const note = eolNote(v.eol, now)
-    return note?.startsWith('Support ended') ? [`${versionLabel(v)}: ${note}`] : []
-  })
+  return props.system.versions
+    .filter((v) => supportEnded(v.eol, now))
+    .map((v) => `${versionLabel(v)}: ${eolNote(v.eol, now)}`)
 })
 </script>
 

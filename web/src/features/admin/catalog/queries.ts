@@ -44,6 +44,22 @@ export function isInstalled(e: CatalogEntry): boolean {
   return e.locations.some((l) => l.state !== 'off' && l.state !== 'unavailable')
 }
 
+// Narrower than isInstalled: a failed build is listed under Installed, but the version isn't there
+// to use, so it can still be added.
+export function hasVersion(l: CatalogLocationState): boolean {
+  return l.state !== 'off' && l.state !== 'unavailable' && l.state !== 'failed'
+}
+
+export function locationState(
+  data: CatalogData | undefined,
+  key: string,
+  locationId: number,
+): CatalogLocationState | undefined {
+  return data?.catalog
+    .find((e) => e.key === key)
+    ?.locations.find((l) => l.location_id === locationId)
+}
+
 export async function fetchCatalog(): Promise<CatalogData> {
   return unwrap(await api.GET('/admin/catalog'))
 }
