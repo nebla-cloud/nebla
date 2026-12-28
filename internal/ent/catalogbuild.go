@@ -50,6 +50,12 @@ type CatalogBuild struct {
 	NewChecksum *string `json:"new_checksum,omitempty"`
 	// BuiltAt holds the value of the "built_at" field.
 	BuiltAt *time.Time `json:"built_at,omitempty"`
+	// AvailableFile holds the value of the "available_file" field.
+	AvailableFile *string `json:"available_file,omitempty"`
+	// AvailableChecksum holds the value of the "available_checksum" field.
+	AvailableChecksum *string `json:"available_checksum,omitempty"`
+	// CheckedAt holds the value of the "checked_at" field.
+	CheckedAt *time.Time `json:"checked_at,omitempty"`
 	// ErrorCode holds the value of the "error_code" field.
 	ErrorCode *string `json:"error_code,omitempty"`
 	// ErrorMessage holds the value of the "error_message" field.
@@ -93,9 +99,9 @@ func (*CatalogBuild) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case catalogbuild.FieldID, catalogbuild.FieldLocationID, catalogbuild.FieldStep, catalogbuild.FieldVmid, catalogbuild.FieldNewVmid, catalogbuild.FieldRiverJobID:
 			values[i] = new(sql.NullInt64)
-		case catalogbuild.FieldCatalogKey, catalogbuild.FieldNode, catalogbuild.FieldStatus, catalogbuild.FieldNonce, catalogbuild.FieldNewNonce, catalogbuild.FieldUpid, catalogbuild.FieldBuildNode, catalogbuild.FieldFile, catalogbuild.FieldChecksum, catalogbuild.FieldNewFile, catalogbuild.FieldNewChecksum, catalogbuild.FieldErrorCode, catalogbuild.FieldErrorMessage:
+		case catalogbuild.FieldCatalogKey, catalogbuild.FieldNode, catalogbuild.FieldStatus, catalogbuild.FieldNonce, catalogbuild.FieldNewNonce, catalogbuild.FieldUpid, catalogbuild.FieldBuildNode, catalogbuild.FieldFile, catalogbuild.FieldChecksum, catalogbuild.FieldNewFile, catalogbuild.FieldNewChecksum, catalogbuild.FieldAvailableFile, catalogbuild.FieldAvailableChecksum, catalogbuild.FieldErrorCode, catalogbuild.FieldErrorMessage:
 			values[i] = new(sql.NullString)
-		case catalogbuild.FieldBuiltAt, catalogbuild.FieldCreatedAt, catalogbuild.FieldUpdatedAt:
+		case catalogbuild.FieldBuiltAt, catalogbuild.FieldCheckedAt, catalogbuild.FieldCreatedAt, catalogbuild.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -224,6 +230,27 @@ func (_m *CatalogBuild) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.BuiltAt = new(time.Time)
 				*_m.BuiltAt = value.Time
+			}
+		case catalogbuild.FieldAvailableFile:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field available_file", values[i])
+			} else if value.Valid {
+				_m.AvailableFile = new(string)
+				*_m.AvailableFile = value.String
+			}
+		case catalogbuild.FieldAvailableChecksum:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field available_checksum", values[i])
+			} else if value.Valid {
+				_m.AvailableChecksum = new(string)
+				*_m.AvailableChecksum = value.String
+			}
+		case catalogbuild.FieldCheckedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field checked_at", values[i])
+			} else if value.Valid {
+				_m.CheckedAt = new(time.Time)
+				*_m.CheckedAt = value.Time
 			}
 		case catalogbuild.FieldErrorCode:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -366,6 +393,21 @@ func (_m *CatalogBuild) String() string {
 	builder.WriteString(", ")
 	if v := _m.BuiltAt; v != nil {
 		builder.WriteString("built_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.AvailableFile; v != nil {
+		builder.WriteString("available_file=")
+		builder.WriteString(*v)
+	}
+	builder.WriteString(", ")
+	if v := _m.AvailableChecksum; v != nil {
+		builder.WriteString("available_checksum=")
+		builder.WriteString(*v)
+	}
+	builder.WriteString(", ")
+	if v := _m.CheckedAt; v != nil {
+		builder.WriteString("checked_at=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
 	builder.WriteString(", ")

@@ -99,4 +99,6 @@ func BuildNodes(s *Service, loc catalog.Location) []string {
 
 func NewCleanupWorker(s *Service) *CleanupWorker { return &CleanupWorker{s: s} }
 
+func NewCheckWorker(s *Service) *CheckWorker { return &CheckWorker{s: s} }
+
 func SetLogger(s *Service, l *slog.Logger) { s.o.Logger = l }

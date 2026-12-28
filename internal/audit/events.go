@@ -163,6 +163,7 @@ const (
 	OSTemplateEnable  Event = "os_template.enable"
 	OSTemplateRefresh Event = "os_template.refresh"
 	OSTemplateDisable Event = "os_template.disable"
+	OSTemplateCheck   Event = "os_catalog.check"
 
 	IPPoolCreate Event = "ip_pool.create"
 	IPPoolUpdate Event = "ip_pool.update"
@@ -197,7 +198,7 @@ var events = []Event{
 	LocationEnrollmentCreate, LocationEnrollmentDelete, LocationEnrollmentTokenCreate, LocationEnrollmentFinish,
 	ServerTypeCreate, ServerTypeUpdate, ServerTypeDelete,
 	ImageCreate, ImageUpdate, ImageDelete,
-	OSTemplateEnable, OSTemplateRefresh, OSTemplateDisable,
+	OSTemplateEnable, OSTemplateRefresh, OSTemplateDisable, OSTemplateCheck,
 	IPPoolCreate, IPPoolUpdate, IPPoolDelete,
 	ActionRun, AuditLogExport,
 }

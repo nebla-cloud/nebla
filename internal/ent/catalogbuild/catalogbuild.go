@@ -47,6 +47,12 @@ const (
 	FieldNewChecksum = "new_checksum"
 	// FieldBuiltAt holds the string denoting the built_at field in the database.
 	FieldBuiltAt = "built_at"
+	// FieldAvailableFile holds the string denoting the available_file field in the database.
+	FieldAvailableFile = "available_file"
+	// FieldAvailableChecksum holds the string denoting the available_checksum field in the database.
+	FieldAvailableChecksum = "available_checksum"
+	// FieldCheckedAt holds the string denoting the checked_at field in the database.
+	FieldCheckedAt = "checked_at"
 	// FieldErrorCode holds the string denoting the error_code field in the database.
 	FieldErrorCode = "error_code"
 	// FieldErrorMessage holds the string denoting the error_message field in the database.
@@ -89,6 +95,9 @@ var Columns = []string{
 	FieldNewFile,
 	FieldNewChecksum,
 	FieldBuiltAt,
+	FieldAvailableFile,
+	FieldAvailableChecksum,
+	FieldCheckedAt,
 	FieldErrorCode,
 	FieldErrorMessage,
 	FieldRiverJobID,
@@ -232,6 +241,21 @@ func ByNewChecksum(opts ...sql.OrderTermOption) OrderOption {
 // ByBuiltAt orders the results by the built_at field.
 func ByBuiltAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldBuiltAt, opts...).ToFunc()
+}
+
+// ByAvailableFile orders the results by the available_file field.
+func ByAvailableFile(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAvailableFile, opts...).ToFunc()
+}
+
+// ByAvailableChecksum orders the results by the available_checksum field.
+func ByAvailableChecksum(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAvailableChecksum, opts...).ToFunc()
+}
+
+// ByCheckedAt orders the results by the checked_at field.
+func ByCheckedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCheckedAt, opts...).ToFunc()
 }
 
 // ByErrorCode orders the results by the error_code field.

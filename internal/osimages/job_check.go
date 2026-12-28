@@ -1,0 +1,215 @@
+// Copyright (C) 2026 The Nebla contributors
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+package osimages
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/nebla-cloud/nebla/internal/audit"
+	"github.com/nebla-cloud/nebla/internal/db"
+	"github.com/nebla-cloud/nebla/internal/ent"
+	"github.com/nebla-cloud/nebla/internal/ent/catalogbuild"
+	"github.com/nebla-cloud/nebla/internal/jobs"
+	"github.com/nebla-cloud/nebla/internal/settings"
+	"github.com/riverqueue/river"
+)
+
+const (
+	checkInterval = 24 * time.Hour
+	// checkTimeout leaves room for many slow distros; each request has its own shorter limit.
+	checkTimeout = 30 * time.Minute
+)
+
+// The errors a check stores for the admin; details only go to the log.
+const (
+	checkUnreachable  = "could not reach the OS list"
+	checkBadSignature = "the OS list has a bad signature"
+	checkUnreadable   = "the OS list could not be read"
+	checkAhead        = "the OS list is dated in the future; check this server's clock"
+)
+
+// CheckArgs downloads the OS list and compares ready templates with the distros' current images.
+type CheckArgs struct{}
+
+func (CheckArgs) Kind() string { return KindCheck }
+
+// InsertOpts never retry; the next day is the retry.
+func (CheckArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: jobs.QueueMaintenance, MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByState: jobs.LiveStates}}
+}
+
+// CheckPeriodicJob runs the check at start and then daily.
+func CheckPeriodicJob() *river.PeriodicJob {
+	return river.NewPeriodicJob(river.PeriodicInterval(checkInterval),
+		func() (river.JobArgs, *river.InsertOpts) { return CheckArgs{}, nil }, &river.PeriodicJobOpts{ID: KindCheck, RunOnStart: true})
+}
+
+// CheckNow queues a check; one already queued or running counts.
+func (s *Service) CheckNow(ctx context.Context) error {
+	j := s.jobs.Load()
+	if j == nil {
+		return errNoJobs
+	}
+	return db.WithTx(ctx, s.o.SQL, func(tx *sql.Tx, etx *ent.Client) error {
+		if _, err := j.InsertTx(ctx, tx, CheckArgs{}, nil); err != nil {
+			return err
+		}
+		return audit.Record(ctx, etx, audit.Entry{Event: audit.OSTemplateCheck})
+	})
+}
+
+// checking reports whether a check is queued or running.
+func (s *Service) checking(ctx context.Context) (bool, error) {
+	states := make([]string, len(jobs.LiveStates))
+	for i, st := range jobs.LiveStates {
+		states[i] = string(st)
+	}
+	var ok bool
+	err := s.o.SQL.QueryRowContext(ctx, `select exists (select 1 from river_job where kind = $1 and state::text = any($2))`,
+		KindCheck, states).Scan(&ok)
+	return ok, err
+}
+
+type CheckWorker struct {
+	river.WorkerDefaults[CheckArgs]
+	s *Service
+}
+
+func (*CheckWorker) Timeout(*river.Job[CheckArgs]) time.Duration { return checkTimeout }
+
+func (w *CheckWorker) Work(ctx context.Context, _ *river.Job[CheckArgs]) error {
+	return w.s.check(ctx)
+}
+
+// check records what failed and carries on, so one bad source doesn't stop the rest.
+func (s *Service) check(ctx context.Context) error {
+	_, _, online, err := s.current(ctx)
+	if err != nil {
+		return err
+	}
+	var failed string
+	if online {
+		failed = s.downloadList(ctx)
+	}
+	distro, err := s.checkTemplates(ctx)
+	if err != nil {
+		return err
+	}
+	// A cancelled run says nothing about the list or the distros.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if failed == "" {
+		failed = distro
+	}
+	now := s.o.Now()
+	v, err := json.Marshal(checkState{CheckedAt: &now, Error: failed})
+	if err != nil {
+		return err
+	}
+	return settings.New(s.o.Ent).SetString(ctx, keyCheck, string(v))
+}
+
+// downloadList saves the published list if it is newer; it returns the error to store, or "".
+func (s *Service) downloadList(ctx context.Context) string {
+	hc := *s.o.HTTP
+	hc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if req.URL.Scheme != "https" || len(via) >= 10 {
+			return errors.New("refused redirect")
+		}
+		return nil
+	}
+	get := func(url string) ([]byte, error) {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		return fetch(ctx, &hc, url)
+	}
+	body, err := get(s.o.ListURL)
+	var sig []byte
+	if err == nil {
+		sig, err = get(s.o.ListURL + ".sig")
+	}
+	if err != nil {
+		s.o.Logger.Warn("could not download the OS list", "err", err)
+		if errors.Is(err, errTooLarge) {
+			return checkUnreadable
+		}
+		return checkUnreachable
+	}
+	_, err = s.saveList(ctx, body, strings.TrimSpace(string(sig)))
+	if err == nil {
+		return ""
+	}
+	s.o.Logger.Warn("could not use the OS list", "err", err)
+	switch {
+	case errors.Is(err, ErrSignature):
+		return checkBadSignature
+	case errors.Is(err, errListAhead):
+		return checkAhead
+	}
+	return checkUnreadable
+}
+
+// checkTemplates resolves each entry with a ready template once; it returns the error to store for the first that failed.
+func (s *Service) checkTemplates(ctx context.Context) (string, error) {
+	entries, err := s.entries(ctx)
+	if err != nil {
+		return "", err
+	}
+	rows, err := s.o.Ent.CatalogBuild.Query().Where(catalogbuild.StatusEQ(catalogbuild.StatusReady), catalogbuild.ChecksumNotNil()).All(ctx)
+	if err != nil {
+		return "", err
+	}
+	byKey := map[string][]*ent.CatalogBuild{}
+	for _, r := range rows {
+		byKey[r.CatalogKey] = append(byKey[r.CatalogKey], r)
+	}
+	var failed string
+	for _, e := range entries {
+		if e.Retired || len(byKey[e.Key]) == 0 {
+			continue
+		}
+		res, err := Resolve(ctx, s.o.HTTP, e)
+		if err != nil {
+			s.o.Logger.Warn("could not check for updates", "catalog_key", e.Key, "err", err)
+			if failed == "" {
+				failed = fmt.Sprintf("could not check %s for updates", e.Description)
+			}
+			continue
+		}
+		for _, r := range byKey[e.Key] {
+			// A build that ran meanwhile changed the row, so this result no longer applies to it.
+			u := s.o.Ent.CatalogBuild.Update().Where(catalogbuild.ID(r.ID), catalogbuild.StatusEQ(catalogbuild.StatusReady),
+				catalogbuild.Checksum(*r.Checksum)).SetCheckedAt(s.o.Now())
+			if res.Checksum == *r.Checksum {
+				u.ClearAvailableFile().ClearAvailableChecksum()
+			} else {
+				u.SetAvailableFile(res.File).SetAvailableChecksum(res.Checksum)
+			}
+			if err := u.Exec(ctx); err != nil {
+				return "", err
+			}
+		}
+	}
+	return failed, nil
+}

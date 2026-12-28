@@ -140,6 +140,8 @@ type LocationState struct {
 	Reason     string
 	State      string
 	Nodes      []NodeState
+	// UpdateAvailable is true when a ready template's distro image has changed since it was built.
+	UpdateAvailable bool
 }
 
 type EntryState struct {
@@ -566,6 +568,10 @@ func buildState(locationID int64, av availability, rows []*ent.CatalogBuild, ret
 			ns.Error = *r.ErrorMessage
 		}
 		ls.Nodes = append(ls.Nodes, ns)
+		if !retired && r.Status == catalogbuild.StatusReady && r.AvailableChecksum != nil &&
+			(r.Checksum == nil || *r.AvailableChecksum != *r.Checksum) {
+			ls.UpdateAvailable = true
+		}
 	}
 	gap := slices.ContainsFunc(av.targets, func(t target) bool { return !have[t.Node] })
 	switch {

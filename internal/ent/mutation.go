@@ -9188,39 +9188,42 @@ func (m *BackupTombstoneMutation) ResetEdge(name string) error {
 // CatalogBuildMutation represents an operation that mutates the CatalogBuild nodes in the graph.
 type CatalogBuildMutation struct {
 	config
-	op              Op
-	typ             string
-	id              *int64
-	catalog_key     *string
-	node            *string
-	status          *catalogbuild.Status
-	step            *int
-	addstep         *int
-	vmid            *int
-	addvmid         *int
-	new_vmid        *int
-	addnew_vmid     *int
-	nonce           *string
-	new_nonce       *string
-	upid            *string
-	build_node      *string
-	file            *string
-	checksum        *string
-	new_file        *string
-	new_checksum    *string
-	built_at        *time.Time
-	error_code      *string
-	error_message   *string
-	river_job_id    *int64
-	addriver_job_id *int64
-	created_at      *time.Time
-	updated_at      *time.Time
-	clearedFields   map[string]struct{}
-	location        *int64
-	clearedlocation bool
-	done            bool
-	oldValue        func(context.Context) (*CatalogBuild, error)
-	predicates      []predicate.CatalogBuild
+	op                 Op
+	typ                string
+	id                 *int64
+	catalog_key        *string
+	node               *string
+	status             *catalogbuild.Status
+	step               *int
+	addstep            *int
+	vmid               *int
+	addvmid            *int
+	new_vmid           *int
+	addnew_vmid        *int
+	nonce              *string
+	new_nonce          *string
+	upid               *string
+	build_node         *string
+	file               *string
+	checksum           *string
+	new_file           *string
+	new_checksum       *string
+	built_at           *time.Time
+	available_file     *string
+	available_checksum *string
+	checked_at         *time.Time
+	error_code         *string
+	error_message      *string
+	river_job_id       *int64
+	addriver_job_id    *int64
+	created_at         *time.Time
+	updated_at         *time.Time
+	clearedFields      map[string]struct{}
+	location           *int64
+	clearedlocation    bool
+	done               bool
+	oldValue           func(context.Context) (*CatalogBuild, error)
+	predicates         []predicate.CatalogBuild
 }
 
 var _ ent.Mutation = (*CatalogBuildMutation)(nil)
@@ -10108,6 +10111,153 @@ func (m *CatalogBuildMutation) ResetBuiltAt() {
 	delete(m.clearedFields, catalogbuild.FieldBuiltAt)
 }
 
+// SetAvailableFile sets the "available_file" field.
+func (m *CatalogBuildMutation) SetAvailableFile(s string) {
+	m.available_file = &s
+}
+
+// AvailableFile returns the value of the "available_file" field in the mutation.
+func (m *CatalogBuildMutation) AvailableFile() (r string, exists bool) {
+	v := m.available_file
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAvailableFile returns the old "available_file" field's value of the CatalogBuild entity.
+// If the CatalogBuild object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CatalogBuildMutation) OldAvailableFile(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAvailableFile is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAvailableFile requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAvailableFile: %w", err)
+	}
+	return oldValue.AvailableFile, nil
+}
+
+// ClearAvailableFile clears the value of the "available_file" field.
+func (m *CatalogBuildMutation) ClearAvailableFile() {
+	m.available_file = nil
+	m.clearedFields[catalogbuild.FieldAvailableFile] = struct{}{}
+}
+
+// AvailableFileCleared returns if the "available_file" field was cleared in this mutation.
+func (m *CatalogBuildMutation) AvailableFileCleared() bool {
+	_, ok := m.clearedFields[catalogbuild.FieldAvailableFile]
+	return ok
+}
+
+// ResetAvailableFile resets all changes to the "available_file" field.
+func (m *CatalogBuildMutation) ResetAvailableFile() {
+	m.available_file = nil
+	delete(m.clearedFields, catalogbuild.FieldAvailableFile)
+}
+
+// SetAvailableChecksum sets the "available_checksum" field.
+func (m *CatalogBuildMutation) SetAvailableChecksum(s string) {
+	m.available_checksum = &s
+}
+
+// AvailableChecksum returns the value of the "available_checksum" field in the mutation.
+func (m *CatalogBuildMutation) AvailableChecksum() (r string, exists bool) {
+	v := m.available_checksum
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAvailableChecksum returns the old "available_checksum" field's value of the CatalogBuild entity.
+// If the CatalogBuild object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CatalogBuildMutation) OldAvailableChecksum(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAvailableChecksum is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAvailableChecksum requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAvailableChecksum: %w", err)
+	}
+	return oldValue.AvailableChecksum, nil
+}
+
+// ClearAvailableChecksum clears the value of the "available_checksum" field.
+func (m *CatalogBuildMutation) ClearAvailableChecksum() {
+	m.available_checksum = nil
+	m.clearedFields[catalogbuild.FieldAvailableChecksum] = struct{}{}
+}
+
+// AvailableChecksumCleared returns if the "available_checksum" field was cleared in this mutation.
+func (m *CatalogBuildMutation) AvailableChecksumCleared() bool {
+	_, ok := m.clearedFields[catalogbuild.FieldAvailableChecksum]
+	return ok
+}
+
+// ResetAvailableChecksum resets all changes to the "available_checksum" field.
+func (m *CatalogBuildMutation) ResetAvailableChecksum() {
+	m.available_checksum = nil
+	delete(m.clearedFields, catalogbuild.FieldAvailableChecksum)
+}
+
+// SetCheckedAt sets the "checked_at" field.
+func (m *CatalogBuildMutation) SetCheckedAt(t time.Time) {
+	m.checked_at = &t
+}
+
+// CheckedAt returns the value of the "checked_at" field in the mutation.
+func (m *CatalogBuildMutation) CheckedAt() (r time.Time, exists bool) {
+	v := m.checked_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCheckedAt returns the old "checked_at" field's value of the CatalogBuild entity.
+// If the CatalogBuild object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CatalogBuildMutation) OldCheckedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCheckedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCheckedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCheckedAt: %w", err)
+	}
+	return oldValue.CheckedAt, nil
+}
+
+// ClearCheckedAt clears the value of the "checked_at" field.
+func (m *CatalogBuildMutation) ClearCheckedAt() {
+	m.checked_at = nil
+	m.clearedFields[catalogbuild.FieldCheckedAt] = struct{}{}
+}
+
+// CheckedAtCleared returns if the "checked_at" field was cleared in this mutation.
+func (m *CatalogBuildMutation) CheckedAtCleared() bool {
+	_, ok := m.clearedFields[catalogbuild.FieldCheckedAt]
+	return ok
+}
+
+// ResetCheckedAt resets all changes to the "checked_at" field.
+func (m *CatalogBuildMutation) ResetCheckedAt() {
+	m.checked_at = nil
+	delete(m.clearedFields, catalogbuild.FieldCheckedAt)
+}
+
 // SetErrorCode sets the "error_code" field.
 func (m *CatalogBuildMutation) SetErrorCode(s string) {
 	m.error_code = &s
@@ -10409,7 +10559,7 @@ func (m *CatalogBuildMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *CatalogBuildMutation) Fields() []string {
-	fields := make([]string, 0, 21)
+	fields := make([]string, 0, 24)
 	if m.catalog_key != nil {
 		fields = append(fields, catalogbuild.FieldCatalogKey)
 	}
@@ -10457,6 +10607,15 @@ func (m *CatalogBuildMutation) Fields() []string {
 	}
 	if m.built_at != nil {
 		fields = append(fields, catalogbuild.FieldBuiltAt)
+	}
+	if m.available_file != nil {
+		fields = append(fields, catalogbuild.FieldAvailableFile)
+	}
+	if m.available_checksum != nil {
+		fields = append(fields, catalogbuild.FieldAvailableChecksum)
+	}
+	if m.checked_at != nil {
+		fields = append(fields, catalogbuild.FieldCheckedAt)
 	}
 	if m.error_code != nil {
 		fields = append(fields, catalogbuild.FieldErrorCode)
@@ -10513,6 +10672,12 @@ func (m *CatalogBuildMutation) Field(name string) (ent.Value, bool) {
 		return m.NewChecksum()
 	case catalogbuild.FieldBuiltAt:
 		return m.BuiltAt()
+	case catalogbuild.FieldAvailableFile:
+		return m.AvailableFile()
+	case catalogbuild.FieldAvailableChecksum:
+		return m.AvailableChecksum()
+	case catalogbuild.FieldCheckedAt:
+		return m.CheckedAt()
 	case catalogbuild.FieldErrorCode:
 		return m.ErrorCode()
 	case catalogbuild.FieldErrorMessage:
@@ -10564,6 +10729,12 @@ func (m *CatalogBuildMutation) OldField(ctx context.Context, name string) (ent.V
 		return m.OldNewChecksum(ctx)
 	case catalogbuild.FieldBuiltAt:
 		return m.OldBuiltAt(ctx)
+	case catalogbuild.FieldAvailableFile:
+		return m.OldAvailableFile(ctx)
+	case catalogbuild.FieldAvailableChecksum:
+		return m.OldAvailableChecksum(ctx)
+	case catalogbuild.FieldCheckedAt:
+		return m.OldCheckedAt(ctx)
 	case catalogbuild.FieldErrorCode:
 		return m.OldErrorCode(ctx)
 	case catalogbuild.FieldErrorMessage:
@@ -10694,6 +10865,27 @@ func (m *CatalogBuildMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetBuiltAt(v)
+		return nil
+	case catalogbuild.FieldAvailableFile:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAvailableFile(v)
+		return nil
+	case catalogbuild.FieldAvailableChecksum:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAvailableChecksum(v)
+		return nil
+	case catalogbuild.FieldCheckedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCheckedAt(v)
 		return nil
 	case catalogbuild.FieldErrorCode:
 		v, ok := value.(string)
@@ -10844,6 +11036,15 @@ func (m *CatalogBuildMutation) ClearedFields() []string {
 	if m.FieldCleared(catalogbuild.FieldBuiltAt) {
 		fields = append(fields, catalogbuild.FieldBuiltAt)
 	}
+	if m.FieldCleared(catalogbuild.FieldAvailableFile) {
+		fields = append(fields, catalogbuild.FieldAvailableFile)
+	}
+	if m.FieldCleared(catalogbuild.FieldAvailableChecksum) {
+		fields = append(fields, catalogbuild.FieldAvailableChecksum)
+	}
+	if m.FieldCleared(catalogbuild.FieldCheckedAt) {
+		fields = append(fields, catalogbuild.FieldCheckedAt)
+	}
 	if m.FieldCleared(catalogbuild.FieldErrorCode) {
 		fields = append(fields, catalogbuild.FieldErrorCode)
 	}
@@ -10899,6 +11100,15 @@ func (m *CatalogBuildMutation) ClearField(name string) error {
 		return nil
 	case catalogbuild.FieldBuiltAt:
 		m.ClearBuiltAt()
+		return nil
+	case catalogbuild.FieldAvailableFile:
+		m.ClearAvailableFile()
+		return nil
+	case catalogbuild.FieldAvailableChecksum:
+		m.ClearAvailableChecksum()
+		return nil
+	case catalogbuild.FieldCheckedAt:
+		m.ClearCheckedAt()
 		return nil
 	case catalogbuild.FieldErrorCode:
 		m.ClearErrorCode()
@@ -10964,6 +11174,15 @@ func (m *CatalogBuildMutation) ResetField(name string) error {
 		return nil
 	case catalogbuild.FieldBuiltAt:
 		m.ResetBuiltAt()
+		return nil
+	case catalogbuild.FieldAvailableFile:
+		m.ResetAvailableFile()
+		return nil
+	case catalogbuild.FieldAvailableChecksum:
+		m.ResetAvailableChecksum()
+		return nil
+	case catalogbuild.FieldCheckedAt:
+		m.ResetCheckedAt()
 		return nil
 	case catalogbuild.FieldErrorCode:
 		m.ResetErrorCode()

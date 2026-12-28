@@ -28,6 +28,7 @@ const (
 	KindBuild   = "os_template_build"
 	KindRetire  = "os_template_retire"
 	KindCleanup = "os_template_cleanup"
+	KindCheck   = "os_catalog_check"
 )
 
 // BuildArgs builds or refreshes one catalog_builds row; the worker no-ops unless the row is building with its job id.

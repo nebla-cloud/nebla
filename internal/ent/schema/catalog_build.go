@@ -46,6 +46,10 @@ func (CatalogBuild) Fields() []ent.Field {
 		field.Text("new_file").Optional().Nillable(),
 		field.Text("new_checksum").Optional().Nillable(),
 		field.Time("built_at").Optional().Nillable(),
+		// Set by the daily check when the distro's current image differs from checksum.
+		field.Text("available_file").Optional().Nillable(),
+		field.Text("available_checksum").Optional().Nillable(),
+		field.Time("checked_at").Optional().Nillable(),
 		field.Text("error_code").Optional().Nillable(),
 		field.Text("error_message").Optional().Nillable(),
 		field.Int64("river_job_id").Optional().Nillable(),

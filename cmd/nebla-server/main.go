@@ -163,7 +163,8 @@ func run() error {
 	alerts.RegisterMail(workers, alerts.MailOptions{Ent: client, Mail: mailSettings, BaseURL: cfg.BaseURL, Logger: log})
 	runner, err = jobs.New(pool, sqlDB, workers, jobs.WithLogger(log),
 		jobs.WithPeriodicJobs(reconcile.PeriodicJob(), servers.UsagePeriodicJob(), volumes.UsagePeriodicJob(), snapshots.UsagePeriodicJob(), enroll.SweepPeriodicJob(),
-			auth.ChallengeCleanupPeriodicJob(), auth.ResetCleanupPeriodicJob(), retention.PeriodicJob(), webhooks.CleanupPeriodicJob(), alerts.PeriodicJob(), alerts.CleanupPeriodicJob(), backups.SchedulePeriodicJob(), backups.UsagePeriodicJob()))
+			auth.ChallengeCleanupPeriodicJob(), auth.ResetCleanupPeriodicJob(), retention.PeriodicJob(), webhooks.CleanupPeriodicJob(), alerts.PeriodicJob(), alerts.CleanupPeriodicJob(), backups.SchedulePeriodicJob(), backups.UsagePeriodicJob(),
+			osimages.CheckPeriodicJob()))
 	if err != nil {
 		return err
 	}

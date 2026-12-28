@@ -42,6 +42,8 @@ const (
 	maxAhead = 24 * time.Hour
 )
 
+var errListAhead = errors.New("osimages: list serial is ahead of the clock")
+
 type savedList struct {
 	List string `json:"list"`
 	Sig  string `json:"sig"`
@@ -160,6 +162,9 @@ func (s *Service) Source(ctx context.Context) (Source, error) {
 		return Source{}, err
 	}
 	out := Source{Online: online, BuiltIn: builtIn, Serial: l.Serial, PublishedAt: l.PublishedAt}
+	if out.Checking, err = s.checking(ctx); err != nil {
+		return Source{}, err
+	}
 	v, ok, err := settings.New(s.o.Ent).Lookup(ctx, keyCheck)
 	if err != nil || !ok {
 		return out, err
@@ -204,7 +209,7 @@ func (s *Service) saveList(ctx context.Context, body []byte, sig string) (saved 
 			return nil
 		}
 		if next.Serial > s.o.Now().Add(maxAhead).Unix() {
-			return fmt.Errorf("osimages: list serial %d is ahead of the clock", next.Serial)
+			return fmt.Errorf("%w: %d", errListAhead, next.Serial)
 		}
 		// Cleanup needs every key and its format, so neither may go away.
 		if err := CheckSuccessor(s.builtin, next); err != nil {

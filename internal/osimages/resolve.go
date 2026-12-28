@@ -47,7 +47,10 @@ var (
 
 var hashLen = map[string]int{"sha256": 64, "sha512": 128}
 
-var errNotFound = errors.New("not found")
+var (
+	errNotFound = errors.New("not found")
+	errTooLarge = errors.New("body too large")
+)
 
 // parseChecksums maps file name to lowercase hex for GNU and BSD style lines.
 func parseChecksums(body []byte) map[string]string {
@@ -128,7 +131,7 @@ func fetch(ctx context.Context, hc *http.Client, url string) ([]byte, error) {
 		return nil, fmt.Errorf("read failed")
 	}
 	if len(b) > maxBody {
-		return nil, fmt.Errorf("body too large")
+		return nil, errTooLarge
 	}
 	return b, nil
 }

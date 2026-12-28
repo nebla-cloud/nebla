@@ -5504,6 +5504,7 @@ components:
         - os_template.enable
         - os_template.refresh
         - os_template.disable
+        - os_catalog.check
         - ip_pool.create
         - ip_pool.update
         - ip_pool.delete
@@ -5559,7 +5560,7 @@ components:
     AuditTopic:
       type: string
       description: The part of an event name before the dot. A webhook that follows a topic gets every event in it.
-      enum: [server, volume, snapshot, backup, floating_ip, primary_ip, network, placement_group, firewall, ssh_key, api_token, project, member, invite, alert, webhook, session, user, passkey, settings, email_settings, sso_settings, location, node, location_enrollment, server_type, image, os_template, ip_pool, action, audit_log]
+      enum: [server, volume, snapshot, backup, floating_ip, primary_ip, network, placement_group, firewall, ssh_key, api_token, project, member, invite, alert, webhook, session, user, passkey, settings, email_settings, sso_settings, location, node, location_enrollment, server_type, image, os_template, os_catalog, ip_pool, action, audit_log]
     AlertMetric:
       type: string
       description: >-

@@ -38,7 +38,7 @@ func (e Event) Topic() string {
 
 // panelTopics never happen inside a project.
 var panelTopics = []string{"session", "user", "passkey", "settings", "email_settings", "sso_settings", "location", "node",
-	"location_enrollment", "ip_pool", "server_type", "image", "os_template"}
+	"location_enrollment", "ip_pool", "server_type", "image", "os_template", "os_catalog"}
 
 // Topics lists every topic, in the order of Events.
 func Topics() []string {

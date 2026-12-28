@@ -124,7 +124,7 @@ func buildEnvWith(t *testing.T, run bool, tweak func(*catalog.Options)) *env {
 	}
 	cat := catalog.New(sqlDB, client, opts)
 	svc := osimages.New(osimages.Options{SQL: sqlDB, Ent: client, Catalog: cat, Entries: e.up.entries, HTTP: e.up.client,
-		Keys:   []ed25519.PublicKey{testPub},
+		Keys: []ed25519.PublicKey{testPub}, ListURL: "https://127.0.0.1:1/os.json",
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	var j *jobs.Jobs
 	if run {

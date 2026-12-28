@@ -298,6 +298,66 @@ func (_u *CatalogBuildUpdate) ClearBuiltAt() *CatalogBuildUpdate {
 	return _u
 }
 
+// SetAvailableFile sets the "available_file" field.
+func (_u *CatalogBuildUpdate) SetAvailableFile(v string) *CatalogBuildUpdate {
+	_u.mutation.SetAvailableFile(v)
+	return _u
+}
+
+// SetNillableAvailableFile sets the "available_file" field if the given value is not nil.
+func (_u *CatalogBuildUpdate) SetNillableAvailableFile(v *string) *CatalogBuildUpdate {
+	if v != nil {
+		_u.SetAvailableFile(*v)
+	}
+	return _u
+}
+
+// ClearAvailableFile clears the value of the "available_file" field.
+func (_u *CatalogBuildUpdate) ClearAvailableFile() *CatalogBuildUpdate {
+	_u.mutation.ClearAvailableFile()
+	return _u
+}
+
+// SetAvailableChecksum sets the "available_checksum" field.
+func (_u *CatalogBuildUpdate) SetAvailableChecksum(v string) *CatalogBuildUpdate {
+	_u.mutation.SetAvailableChecksum(v)
+	return _u
+}
+
+// SetNillableAvailableChecksum sets the "available_checksum" field if the given value is not nil.
+func (_u *CatalogBuildUpdate) SetNillableAvailableChecksum(v *string) *CatalogBuildUpdate {
+	if v != nil {
+		_u.SetAvailableChecksum(*v)
+	}
+	return _u
+}
+
+// ClearAvailableChecksum clears the value of the "available_checksum" field.
+func (_u *CatalogBuildUpdate) ClearAvailableChecksum() *CatalogBuildUpdate {
+	_u.mutation.ClearAvailableChecksum()
+	return _u
+}
+
+// SetCheckedAt sets the "checked_at" field.
+func (_u *CatalogBuildUpdate) SetCheckedAt(v time.Time) *CatalogBuildUpdate {
+	_u.mutation.SetCheckedAt(v)
+	return _u
+}
+
+// SetNillableCheckedAt sets the "checked_at" field if the given value is not nil.
+func (_u *CatalogBuildUpdate) SetNillableCheckedAt(v *time.Time) *CatalogBuildUpdate {
+	if v != nil {
+		_u.SetCheckedAt(*v)
+	}
+	return _u
+}
+
+// ClearCheckedAt clears the value of the "checked_at" field.
+func (_u *CatalogBuildUpdate) ClearCheckedAt() *CatalogBuildUpdate {
+	_u.mutation.ClearCheckedAt()
+	return _u
+}
+
 // SetErrorCode sets the "error_code" field.
 func (_u *CatalogBuildUpdate) SetErrorCode(v string) *CatalogBuildUpdate {
 	_u.mutation.SetErrorCode(v)
@@ -523,6 +583,24 @@ func (_u *CatalogBuildUpdate) sqlSave(ctx context.Context) (_node int, err error
 	}
 	if _u.mutation.BuiltAtCleared() {
 		_spec.ClearField(catalogbuild.FieldBuiltAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.AvailableFile(); ok {
+		_spec.SetField(catalogbuild.FieldAvailableFile, field.TypeString, value)
+	}
+	if _u.mutation.AvailableFileCleared() {
+		_spec.ClearField(catalogbuild.FieldAvailableFile, field.TypeString)
+	}
+	if value, ok := _u.mutation.AvailableChecksum(); ok {
+		_spec.SetField(catalogbuild.FieldAvailableChecksum, field.TypeString, value)
+	}
+	if _u.mutation.AvailableChecksumCleared() {
+		_spec.ClearField(catalogbuild.FieldAvailableChecksum, field.TypeString)
+	}
+	if value, ok := _u.mutation.CheckedAt(); ok {
+		_spec.SetField(catalogbuild.FieldCheckedAt, field.TypeTime, value)
+	}
+	if _u.mutation.CheckedAtCleared() {
+		_spec.ClearField(catalogbuild.FieldCheckedAt, field.TypeTime)
 	}
 	if value, ok := _u.mutation.ErrorCode(); ok {
 		_spec.SetField(catalogbuild.FieldErrorCode, field.TypeString, value)
@@ -839,6 +917,66 @@ func (_u *CatalogBuildUpdateOne) ClearBuiltAt() *CatalogBuildUpdateOne {
 	return _u
 }
 
+// SetAvailableFile sets the "available_file" field.
+func (_u *CatalogBuildUpdateOne) SetAvailableFile(v string) *CatalogBuildUpdateOne {
+	_u.mutation.SetAvailableFile(v)
+	return _u
+}
+
+// SetNillableAvailableFile sets the "available_file" field if the given value is not nil.
+func (_u *CatalogBuildUpdateOne) SetNillableAvailableFile(v *string) *CatalogBuildUpdateOne {
+	if v != nil {
+		_u.SetAvailableFile(*v)
+	}
+	return _u
+}
+
+// ClearAvailableFile clears the value of the "available_file" field.
+func (_u *CatalogBuildUpdateOne) ClearAvailableFile() *CatalogBuildUpdateOne {
+	_u.mutation.ClearAvailableFile()
+	return _u
+}
+
+// SetAvailableChecksum sets the "available_checksum" field.
+func (_u *CatalogBuildUpdateOne) SetAvailableChecksum(v string) *CatalogBuildUpdateOne {
+	_u.mutation.SetAvailableChecksum(v)
+	return _u
+}
+
+// SetNillableAvailableChecksum sets the "available_checksum" field if the given value is not nil.
+func (_u *CatalogBuildUpdateOne) SetNillableAvailableChecksum(v *string) *CatalogBuildUpdateOne {
+	if v != nil {
+		_u.SetAvailableChecksum(*v)
+	}
+	return _u
+}
+
+// ClearAvailableChecksum clears the value of the "available_checksum" field.
+func (_u *CatalogBuildUpdateOne) ClearAvailableChecksum() *CatalogBuildUpdateOne {
+	_u.mutation.ClearAvailableChecksum()
+	return _u
+}
+
+// SetCheckedAt sets the "checked_at" field.
+func (_u *CatalogBuildUpdateOne) SetCheckedAt(v time.Time) *CatalogBuildUpdateOne {
+	_u.mutation.SetCheckedAt(v)
+	return _u
+}
+
+// SetNillableCheckedAt sets the "checked_at" field if the given value is not nil.
+func (_u *CatalogBuildUpdateOne) SetNillableCheckedAt(v *time.Time) *CatalogBuildUpdateOne {
+	if v != nil {
+		_u.SetCheckedAt(*v)
+	}
+	return _u
+}
+
+// ClearCheckedAt clears the value of the "checked_at" field.
+func (_u *CatalogBuildUpdateOne) ClearCheckedAt() *CatalogBuildUpdateOne {
+	_u.mutation.ClearCheckedAt()
+	return _u
+}
+
 // SetErrorCode sets the "error_code" field.
 func (_u *CatalogBuildUpdateOne) SetErrorCode(v string) *CatalogBuildUpdateOne {
 	_u.mutation.SetErrorCode(v)
@@ -1094,6 +1232,24 @@ func (_u *CatalogBuildUpdateOne) sqlSave(ctx context.Context) (_node *CatalogBui
 	}
 	if _u.mutation.BuiltAtCleared() {
 		_spec.ClearField(catalogbuild.FieldBuiltAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.AvailableFile(); ok {
+		_spec.SetField(catalogbuild.FieldAvailableFile, field.TypeString, value)
+	}
+	if _u.mutation.AvailableFileCleared() {
+		_spec.ClearField(catalogbuild.FieldAvailableFile, field.TypeString)
+	}
+	if value, ok := _u.mutation.AvailableChecksum(); ok {
+		_spec.SetField(catalogbuild.FieldAvailableChecksum, field.TypeString, value)
+	}
+	if _u.mutation.AvailableChecksumCleared() {
+		_spec.ClearField(catalogbuild.FieldAvailableChecksum, field.TypeString)
+	}
+	if value, ok := _u.mutation.CheckedAt(); ok {
+		_spec.SetField(catalogbuild.FieldCheckedAt, field.TypeTime, value)
+	}
+	if _u.mutation.CheckedAtCleared() {
+		_spec.ClearField(catalogbuild.FieldCheckedAt, field.TypeTime)
 	}
 	if value, ok := _u.mutation.ErrorCode(); ok {
 		_spec.SetField(catalogbuild.FieldErrorCode, field.TypeString, value)

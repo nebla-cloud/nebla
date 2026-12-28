@@ -420,6 +420,9 @@ var (
 		{Name: "new_file", Type: field.TypeString, Nullable: true, Size: 2147483647},
 		{Name: "new_checksum", Type: field.TypeString, Nullable: true, Size: 2147483647},
 		{Name: "built_at", Type: field.TypeTime, Nullable: true},
+		{Name: "available_file", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "available_checksum", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "checked_at", Type: field.TypeTime, Nullable: true},
 		{Name: "error_code", Type: field.TypeString, Nullable: true, Size: 2147483647},
 		{Name: "error_message", Type: field.TypeString, Nullable: true, Size: 2147483647},
 		{Name: "river_job_id", Type: field.TypeInt64, Nullable: true},
@@ -435,7 +438,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "catalog_builds_locations_location",
-				Columns:    []*schema.Column{CatalogBuildsColumns[21]},
+				Columns:    []*schema.Column{CatalogBuildsColumns[24]},
 				RefColumns: []*schema.Column{LocationsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -444,7 +447,7 @@ var (
 			{
 				Name:    "catalog_builds_key_location_node_key",
 				Unique:  true,
-				Columns: []*schema.Column{CatalogBuildsColumns[1], CatalogBuildsColumns[21], CatalogBuildsColumns[2]},
+				Columns: []*schema.Column{CatalogBuildsColumns[1], CatalogBuildsColumns[24], CatalogBuildsColumns[2]},
 			},
 		},
 	}

@@ -150,7 +150,7 @@ func TestTopics(t *testing.T) {
 	src, err := os.ReadFile("../../web/src/features/audit/describe.ts")
 	require.NoError(t, err)
 	var project, web []string
-	for _, m := range regexp.MustCompile(`(?m)^  group\('[^']+', '[^']+', \[([^\]]+)\](, true)?\)`).FindAllStringSubmatch(string(src), -1) {
+	for _, m := range regexp.MustCompile(`(?m)^  group\(\s*'[^']+',\s*'[^']+',\s*\[([^\]]+)\](,\s*true)?,?\s*\)`).FindAllStringSubmatch(string(src), -1) {
 		for _, topic := range regexp.MustCompile(`\w+`).FindAllString(m[1], -1) {
 			web = append(web, topic)
 			if m[2] == "" {

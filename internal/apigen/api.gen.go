@@ -395,6 +395,7 @@ const (
 	AuditEventNodeEmptyStop                 AuditEvent = "node.empty_stop"
 	AuditEventNodeMoveServer                AuditEvent = "node.move_server"
 	AuditEventNodeUpdate                    AuditEvent = "node.update"
+	AuditEventOsCatalogCheck                AuditEvent = "os_catalog.check"
 	AuditEventOsTemplateDisable             AuditEvent = "os_template.disable"
 	AuditEventOsTemplateEnable              AuditEvent = "os_template.enable"
 	AuditEventOsTemplateRefresh             AuditEvent = "os_template.refresh"
@@ -572,6 +573,8 @@ func (e AuditEvent) Valid() bool {
 	case AuditEventNodeMoveServer:
 		return true
 	case AuditEventNodeUpdate:
+		return true
+	case AuditEventOsCatalogCheck:
 		return true
 	case AuditEventOsTemplateDisable:
 		return true
@@ -781,6 +784,7 @@ const (
 	AuditTopicMember             AuditTopic = "member"
 	AuditTopicNetwork            AuditTopic = "network"
 	AuditTopicNode               AuditTopic = "node"
+	AuditTopicOsCatalog          AuditTopic = "os_catalog"
 	AuditTopicOsTemplate         AuditTopic = "os_template"
 	AuditTopicPasskey            AuditTopic = "passkey"
 	AuditTopicPlacementGroup     AuditTopic = "placement_group"
@@ -832,6 +836,8 @@ func (e AuditTopic) Valid() bool {
 	case AuditTopicNetwork:
 		return true
 	case AuditTopicNode:
+		return true
+	case AuditTopicOsCatalog:
 		return true
 	case AuditTopicOsTemplate:
 		return true

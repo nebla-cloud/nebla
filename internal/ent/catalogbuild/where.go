@@ -130,6 +130,21 @@ func BuiltAt(v time.Time) predicate.CatalogBuild {
 	return predicate.CatalogBuild(sql.FieldEQ(FieldBuiltAt, v))
 }
 
+// AvailableFile applies equality check predicate on the "available_file" field. It's identical to AvailableFileEQ.
+func AvailableFile(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldEQ(FieldAvailableFile, v))
+}
+
+// AvailableChecksum applies equality check predicate on the "available_checksum" field. It's identical to AvailableChecksumEQ.
+func AvailableChecksum(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldEQ(FieldAvailableChecksum, v))
+}
+
+// CheckedAt applies equality check predicate on the "checked_at" field. It's identical to CheckedAtEQ.
+func CheckedAt(v time.Time) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldEQ(FieldCheckedAt, v))
+}
+
 // ErrorCode applies equality check predicate on the "error_code" field. It's identical to ErrorCodeEQ.
 func ErrorCode(v string) predicate.CatalogBuild {
 	return predicate.CatalogBuild(sql.FieldEQ(FieldErrorCode, v))
@@ -1113,6 +1128,206 @@ func BuiltAtIsNil() predicate.CatalogBuild {
 // BuiltAtNotNil applies the NotNil predicate on the "built_at" field.
 func BuiltAtNotNil() predicate.CatalogBuild {
 	return predicate.CatalogBuild(sql.FieldNotNull(FieldBuiltAt))
+}
+
+// AvailableFileEQ applies the EQ predicate on the "available_file" field.
+func AvailableFileEQ(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldEQ(FieldAvailableFile, v))
+}
+
+// AvailableFileNEQ applies the NEQ predicate on the "available_file" field.
+func AvailableFileNEQ(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldNEQ(FieldAvailableFile, v))
+}
+
+// AvailableFileIn applies the In predicate on the "available_file" field.
+func AvailableFileIn(vs ...string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldIn(FieldAvailableFile, vs...))
+}
+
+// AvailableFileNotIn applies the NotIn predicate on the "available_file" field.
+func AvailableFileNotIn(vs ...string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldNotIn(FieldAvailableFile, vs...))
+}
+
+// AvailableFileGT applies the GT predicate on the "available_file" field.
+func AvailableFileGT(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldGT(FieldAvailableFile, v))
+}
+
+// AvailableFileGTE applies the GTE predicate on the "available_file" field.
+func AvailableFileGTE(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldGTE(FieldAvailableFile, v))
+}
+
+// AvailableFileLT applies the LT predicate on the "available_file" field.
+func AvailableFileLT(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldLT(FieldAvailableFile, v))
+}
+
+// AvailableFileLTE applies the LTE predicate on the "available_file" field.
+func AvailableFileLTE(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldLTE(FieldAvailableFile, v))
+}
+
+// AvailableFileContains applies the Contains predicate on the "available_file" field.
+func AvailableFileContains(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldContains(FieldAvailableFile, v))
+}
+
+// AvailableFileHasPrefix applies the HasPrefix predicate on the "available_file" field.
+func AvailableFileHasPrefix(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldHasPrefix(FieldAvailableFile, v))
+}
+
+// AvailableFileHasSuffix applies the HasSuffix predicate on the "available_file" field.
+func AvailableFileHasSuffix(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldHasSuffix(FieldAvailableFile, v))
+}
+
+// AvailableFileIsNil applies the IsNil predicate on the "available_file" field.
+func AvailableFileIsNil() predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldIsNull(FieldAvailableFile))
+}
+
+// AvailableFileNotNil applies the NotNil predicate on the "available_file" field.
+func AvailableFileNotNil() predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldNotNull(FieldAvailableFile))
+}
+
+// AvailableFileEqualFold applies the EqualFold predicate on the "available_file" field.
+func AvailableFileEqualFold(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldEqualFold(FieldAvailableFile, v))
+}
+
+// AvailableFileContainsFold applies the ContainsFold predicate on the "available_file" field.
+func AvailableFileContainsFold(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldContainsFold(FieldAvailableFile, v))
+}
+
+// AvailableChecksumEQ applies the EQ predicate on the "available_checksum" field.
+func AvailableChecksumEQ(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldEQ(FieldAvailableChecksum, v))
+}
+
+// AvailableChecksumNEQ applies the NEQ predicate on the "available_checksum" field.
+func AvailableChecksumNEQ(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldNEQ(FieldAvailableChecksum, v))
+}
+
+// AvailableChecksumIn applies the In predicate on the "available_checksum" field.
+func AvailableChecksumIn(vs ...string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldIn(FieldAvailableChecksum, vs...))
+}
+
+// AvailableChecksumNotIn applies the NotIn predicate on the "available_checksum" field.
+func AvailableChecksumNotIn(vs ...string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldNotIn(FieldAvailableChecksum, vs...))
+}
+
+// AvailableChecksumGT applies the GT predicate on the "available_checksum" field.
+func AvailableChecksumGT(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldGT(FieldAvailableChecksum, v))
+}
+
+// AvailableChecksumGTE applies the GTE predicate on the "available_checksum" field.
+func AvailableChecksumGTE(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldGTE(FieldAvailableChecksum, v))
+}
+
+// AvailableChecksumLT applies the LT predicate on the "available_checksum" field.
+func AvailableChecksumLT(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldLT(FieldAvailableChecksum, v))
+}
+
+// AvailableChecksumLTE applies the LTE predicate on the "available_checksum" field.
+func AvailableChecksumLTE(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldLTE(FieldAvailableChecksum, v))
+}
+
+// AvailableChecksumContains applies the Contains predicate on the "available_checksum" field.
+func AvailableChecksumContains(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldContains(FieldAvailableChecksum, v))
+}
+
+// AvailableChecksumHasPrefix applies the HasPrefix predicate on the "available_checksum" field.
+func AvailableChecksumHasPrefix(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldHasPrefix(FieldAvailableChecksum, v))
+}
+
+// AvailableChecksumHasSuffix applies the HasSuffix predicate on the "available_checksum" field.
+func AvailableChecksumHasSuffix(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldHasSuffix(FieldAvailableChecksum, v))
+}
+
+// AvailableChecksumIsNil applies the IsNil predicate on the "available_checksum" field.
+func AvailableChecksumIsNil() predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldIsNull(FieldAvailableChecksum))
+}
+
+// AvailableChecksumNotNil applies the NotNil predicate on the "available_checksum" field.
+func AvailableChecksumNotNil() predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldNotNull(FieldAvailableChecksum))
+}
+
+// AvailableChecksumEqualFold applies the EqualFold predicate on the "available_checksum" field.
+func AvailableChecksumEqualFold(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldEqualFold(FieldAvailableChecksum, v))
+}
+
+// AvailableChecksumContainsFold applies the ContainsFold predicate on the "available_checksum" field.
+func AvailableChecksumContainsFold(v string) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldContainsFold(FieldAvailableChecksum, v))
+}
+
+// CheckedAtEQ applies the EQ predicate on the "checked_at" field.
+func CheckedAtEQ(v time.Time) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldEQ(FieldCheckedAt, v))
+}
+
+// CheckedAtNEQ applies the NEQ predicate on the "checked_at" field.
+func CheckedAtNEQ(v time.Time) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldNEQ(FieldCheckedAt, v))
+}
+
+// CheckedAtIn applies the In predicate on the "checked_at" field.
+func CheckedAtIn(vs ...time.Time) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldIn(FieldCheckedAt, vs...))
+}
+
+// CheckedAtNotIn applies the NotIn predicate on the "checked_at" field.
+func CheckedAtNotIn(vs ...time.Time) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldNotIn(FieldCheckedAt, vs...))
+}
+
+// CheckedAtGT applies the GT predicate on the "checked_at" field.
+func CheckedAtGT(v time.Time) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldGT(FieldCheckedAt, v))
+}
+
+// CheckedAtGTE applies the GTE predicate on the "checked_at" field.
+func CheckedAtGTE(v time.Time) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldGTE(FieldCheckedAt, v))
+}
+
+// CheckedAtLT applies the LT predicate on the "checked_at" field.
+func CheckedAtLT(v time.Time) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldLT(FieldCheckedAt, v))
+}
+
+// CheckedAtLTE applies the LTE predicate on the "checked_at" field.
+func CheckedAtLTE(v time.Time) predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldLTE(FieldCheckedAt, v))
+}
+
+// CheckedAtIsNil applies the IsNil predicate on the "checked_at" field.
+func CheckedAtIsNil() predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldIsNull(FieldCheckedAt))
+}
+
+// CheckedAtNotNil applies the NotNil predicate on the "checked_at" field.
+func CheckedAtNotNil() predicate.CatalogBuild {
+	return predicate.CatalogBuild(sql.FieldNotNull(FieldCheckedAt))
 }
 
 // ErrorCodeEQ applies the EQ predicate on the "error_code" field.

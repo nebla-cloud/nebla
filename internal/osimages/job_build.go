@@ -88,11 +88,12 @@ type BuildWorker struct {
 	s *Service
 }
 
-// Register adds the catalog build and retire workers.
+// Register adds the catalog build, retire, cleanup and check workers.
 func Register(w *river.Workers, s *Service) {
 	river.AddWorker(w, &BuildWorker{s: s})
 	river.AddWorker(w, &RetireWorker{s: s})
 	river.AddWorker(w, &CleanupWorker{s: s})
+	river.AddWorker(w, &CheckWorker{s: s})
 }
 
 func (*BuildWorker) Timeout(*river.Job[BuildArgs]) time.Duration { return buildTimeout }
@@ -330,7 +331,7 @@ func (b *build) resolve(ctx context.Context) error {
 		b.log.Info("catalog template already current")
 		return b.save(ctx, func(u *ent.CatalogBuildUpdate) {
 			u.SetStatus(catalogbuild.StatusReady).ClearErrorCode().ClearErrorMessage().ClearUpid().ClearBuildNode().
-				ClearNewVmid().ClearNewNonce().ClearNewFile().ClearNewChecksum()
+				ClearNewVmid().ClearNewNonce().ClearNewFile().ClearNewChecksum().ClearAvailableFile().ClearAvailableChecksum()
 		})
 	}
 	return b.save(ctx, func(u *ent.CatalogBuildUpdate) {
@@ -616,7 +617,7 @@ func (b *build) finalize(ctx context.Context) error {
 		if err := row.Update().SetStatus(catalogbuild.StatusReady).SetStep(stepFinalize).
 			SetVmid(*row.NewVmid).SetNonce(*row.NewNonce).SetFile(*row.NewFile).SetChecksum(*row.NewChecksum).SetBuiltAt(time.Now()).
 			ClearNewVmid().ClearNewNonce().ClearNewFile().ClearNewChecksum().ClearUpid().ClearErrorCode().ClearErrorMessage().
-			ClearBuildNode().Exec(ctx); err != nil {
+			ClearBuildNode().ClearAvailableFile().ClearAvailableChecksum().Exec(ctx); err != nil {
 			return err
 		}
 		switch {

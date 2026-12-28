@@ -288,6 +288,10 @@ const events = {
     'Turned off system image[ {os_template}][ in {location}]',
     'turning off system image[ {os_template}][ in {location}]',
   ],
+  'os_catalog.check': [
+    'Asked for a check for system image updates',
+    'asking for a check for system image updates',
+  ],
   'ip_pool.create': [
     'Added IP pool[ {ip_pool}][ in {location}]',
     'adding IP pool[ {ip_pool}][ in {location}]',
@@ -336,7 +340,12 @@ export const eventGroups = [
   group('accounts', 'Accounts and passkeys', ['user', 'passkey'], true),
   group('settings', 'Panel settings', ['settings', 'email_settings', 'sso_settings'], true),
   group('locations', 'Locations', ['location', 'node', 'location_enrollment', 'ip_pool'], true),
-  group('catalog', 'Server types and images', ['server_type', 'image', 'os_template'], true),
+  group(
+    'catalog',
+    'Server types and images',
+    ['server_type', 'image', 'os_template', 'os_catalog'],
+    true,
+  ),
 ]
 
 const fields: Record<string, string> = {

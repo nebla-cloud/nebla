@@ -231,6 +231,48 @@ func (_c *CatalogBuildCreate) SetNillableBuiltAt(v *time.Time) *CatalogBuildCrea
 	return _c
 }
 
+// SetAvailableFile sets the "available_file" field.
+func (_c *CatalogBuildCreate) SetAvailableFile(v string) *CatalogBuildCreate {
+	_c.mutation.SetAvailableFile(v)
+	return _c
+}
+
+// SetNillableAvailableFile sets the "available_file" field if the given value is not nil.
+func (_c *CatalogBuildCreate) SetNillableAvailableFile(v *string) *CatalogBuildCreate {
+	if v != nil {
+		_c.SetAvailableFile(*v)
+	}
+	return _c
+}
+
+// SetAvailableChecksum sets the "available_checksum" field.
+func (_c *CatalogBuildCreate) SetAvailableChecksum(v string) *CatalogBuildCreate {
+	_c.mutation.SetAvailableChecksum(v)
+	return _c
+}
+
+// SetNillableAvailableChecksum sets the "available_checksum" field if the given value is not nil.
+func (_c *CatalogBuildCreate) SetNillableAvailableChecksum(v *string) *CatalogBuildCreate {
+	if v != nil {
+		_c.SetAvailableChecksum(*v)
+	}
+	return _c
+}
+
+// SetCheckedAt sets the "checked_at" field.
+func (_c *CatalogBuildCreate) SetCheckedAt(v time.Time) *CatalogBuildCreate {
+	_c.mutation.SetCheckedAt(v)
+	return _c
+}
+
+// SetNillableCheckedAt sets the "checked_at" field if the given value is not nil.
+func (_c *CatalogBuildCreate) SetNillableCheckedAt(v *time.Time) *CatalogBuildCreate {
+	if v != nil {
+		_c.SetCheckedAt(*v)
+	}
+	return _c
+}
+
 // SetErrorCode sets the "error_code" field.
 func (_c *CatalogBuildCreate) SetErrorCode(v string) *CatalogBuildCreate {
 	_c.mutation.SetErrorCode(v)
@@ -486,6 +528,18 @@ func (_c *CatalogBuildCreate) createSpec() (*CatalogBuild, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.BuiltAt(); ok {
 		_spec.SetField(catalogbuild.FieldBuiltAt, field.TypeTime, value)
 		_node.BuiltAt = &value
+	}
+	if value, ok := _c.mutation.AvailableFile(); ok {
+		_spec.SetField(catalogbuild.FieldAvailableFile, field.TypeString, value)
+		_node.AvailableFile = &value
+	}
+	if value, ok := _c.mutation.AvailableChecksum(); ok {
+		_spec.SetField(catalogbuild.FieldAvailableChecksum, field.TypeString, value)
+		_node.AvailableChecksum = &value
+	}
+	if value, ok := _c.mutation.CheckedAt(); ok {
+		_spec.SetField(catalogbuild.FieldCheckedAt, field.TypeTime, value)
+		_node.CheckedAt = &value
 	}
 	if value, ok := _c.mutation.ErrorCode(); ok {
 		_spec.SetField(catalogbuild.FieldErrorCode, field.TypeString, value)
@@ -813,6 +867,60 @@ func (u *CatalogBuildUpsert) UpdateBuiltAt() *CatalogBuildUpsert {
 // ClearBuiltAt clears the value of the "built_at" field.
 func (u *CatalogBuildUpsert) ClearBuiltAt() *CatalogBuildUpsert {
 	u.SetNull(catalogbuild.FieldBuiltAt)
+	return u
+}
+
+// SetAvailableFile sets the "available_file" field.
+func (u *CatalogBuildUpsert) SetAvailableFile(v string) *CatalogBuildUpsert {
+	u.Set(catalogbuild.FieldAvailableFile, v)
+	return u
+}
+
+// UpdateAvailableFile sets the "available_file" field to the value that was provided on create.
+func (u *CatalogBuildUpsert) UpdateAvailableFile() *CatalogBuildUpsert {
+	u.SetExcluded(catalogbuild.FieldAvailableFile)
+	return u
+}
+
+// ClearAvailableFile clears the value of the "available_file" field.
+func (u *CatalogBuildUpsert) ClearAvailableFile() *CatalogBuildUpsert {
+	u.SetNull(catalogbuild.FieldAvailableFile)
+	return u
+}
+
+// SetAvailableChecksum sets the "available_checksum" field.
+func (u *CatalogBuildUpsert) SetAvailableChecksum(v string) *CatalogBuildUpsert {
+	u.Set(catalogbuild.FieldAvailableChecksum, v)
+	return u
+}
+
+// UpdateAvailableChecksum sets the "available_checksum" field to the value that was provided on create.
+func (u *CatalogBuildUpsert) UpdateAvailableChecksum() *CatalogBuildUpsert {
+	u.SetExcluded(catalogbuild.FieldAvailableChecksum)
+	return u
+}
+
+// ClearAvailableChecksum clears the value of the "available_checksum" field.
+func (u *CatalogBuildUpsert) ClearAvailableChecksum() *CatalogBuildUpsert {
+	u.SetNull(catalogbuild.FieldAvailableChecksum)
+	return u
+}
+
+// SetCheckedAt sets the "checked_at" field.
+func (u *CatalogBuildUpsert) SetCheckedAt(v time.Time) *CatalogBuildUpsert {
+	u.Set(catalogbuild.FieldCheckedAt, v)
+	return u
+}
+
+// UpdateCheckedAt sets the "checked_at" field to the value that was provided on create.
+func (u *CatalogBuildUpsert) UpdateCheckedAt() *CatalogBuildUpsert {
+	u.SetExcluded(catalogbuild.FieldCheckedAt)
+	return u
+}
+
+// ClearCheckedAt clears the value of the "checked_at" field.
+func (u *CatalogBuildUpsert) ClearCheckedAt() *CatalogBuildUpsert {
+	u.SetNull(catalogbuild.FieldCheckedAt)
 	return u
 }
 
@@ -1225,6 +1333,69 @@ func (u *CatalogBuildUpsertOne) UpdateBuiltAt() *CatalogBuildUpsertOne {
 func (u *CatalogBuildUpsertOne) ClearBuiltAt() *CatalogBuildUpsertOne {
 	return u.Update(func(s *CatalogBuildUpsert) {
 		s.ClearBuiltAt()
+	})
+}
+
+// SetAvailableFile sets the "available_file" field.
+func (u *CatalogBuildUpsertOne) SetAvailableFile(v string) *CatalogBuildUpsertOne {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.SetAvailableFile(v)
+	})
+}
+
+// UpdateAvailableFile sets the "available_file" field to the value that was provided on create.
+func (u *CatalogBuildUpsertOne) UpdateAvailableFile() *CatalogBuildUpsertOne {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.UpdateAvailableFile()
+	})
+}
+
+// ClearAvailableFile clears the value of the "available_file" field.
+func (u *CatalogBuildUpsertOne) ClearAvailableFile() *CatalogBuildUpsertOne {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.ClearAvailableFile()
+	})
+}
+
+// SetAvailableChecksum sets the "available_checksum" field.
+func (u *CatalogBuildUpsertOne) SetAvailableChecksum(v string) *CatalogBuildUpsertOne {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.SetAvailableChecksum(v)
+	})
+}
+
+// UpdateAvailableChecksum sets the "available_checksum" field to the value that was provided on create.
+func (u *CatalogBuildUpsertOne) UpdateAvailableChecksum() *CatalogBuildUpsertOne {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.UpdateAvailableChecksum()
+	})
+}
+
+// ClearAvailableChecksum clears the value of the "available_checksum" field.
+func (u *CatalogBuildUpsertOne) ClearAvailableChecksum() *CatalogBuildUpsertOne {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.ClearAvailableChecksum()
+	})
+}
+
+// SetCheckedAt sets the "checked_at" field.
+func (u *CatalogBuildUpsertOne) SetCheckedAt(v time.Time) *CatalogBuildUpsertOne {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.SetCheckedAt(v)
+	})
+}
+
+// UpdateCheckedAt sets the "checked_at" field to the value that was provided on create.
+func (u *CatalogBuildUpsertOne) UpdateCheckedAt() *CatalogBuildUpsertOne {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.UpdateCheckedAt()
+	})
+}
+
+// ClearCheckedAt clears the value of the "checked_at" field.
+func (u *CatalogBuildUpsertOne) ClearCheckedAt() *CatalogBuildUpsertOne {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.ClearCheckedAt()
 	})
 }
 
@@ -1815,6 +1986,69 @@ func (u *CatalogBuildUpsertBulk) UpdateBuiltAt() *CatalogBuildUpsertBulk {
 func (u *CatalogBuildUpsertBulk) ClearBuiltAt() *CatalogBuildUpsertBulk {
 	return u.Update(func(s *CatalogBuildUpsert) {
 		s.ClearBuiltAt()
+	})
+}
+
+// SetAvailableFile sets the "available_file" field.
+func (u *CatalogBuildUpsertBulk) SetAvailableFile(v string) *CatalogBuildUpsertBulk {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.SetAvailableFile(v)
+	})
+}
+
+// UpdateAvailableFile sets the "available_file" field to the value that was provided on create.
+func (u *CatalogBuildUpsertBulk) UpdateAvailableFile() *CatalogBuildUpsertBulk {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.UpdateAvailableFile()
+	})
+}
+
+// ClearAvailableFile clears the value of the "available_file" field.
+func (u *CatalogBuildUpsertBulk) ClearAvailableFile() *CatalogBuildUpsertBulk {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.ClearAvailableFile()
+	})
+}
+
+// SetAvailableChecksum sets the "available_checksum" field.
+func (u *CatalogBuildUpsertBulk) SetAvailableChecksum(v string) *CatalogBuildUpsertBulk {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.SetAvailableChecksum(v)
+	})
+}
+
+// UpdateAvailableChecksum sets the "available_checksum" field to the value that was provided on create.
+func (u *CatalogBuildUpsertBulk) UpdateAvailableChecksum() *CatalogBuildUpsertBulk {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.UpdateAvailableChecksum()
+	})
+}
+
+// ClearAvailableChecksum clears the value of the "available_checksum" field.
+func (u *CatalogBuildUpsertBulk) ClearAvailableChecksum() *CatalogBuildUpsertBulk {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.ClearAvailableChecksum()
+	})
+}
+
+// SetCheckedAt sets the "checked_at" field.
+func (u *CatalogBuildUpsertBulk) SetCheckedAt(v time.Time) *CatalogBuildUpsertBulk {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.SetCheckedAt(v)
+	})
+}
+
+// UpdateCheckedAt sets the "checked_at" field to the value that was provided on create.
+func (u *CatalogBuildUpsertBulk) UpdateCheckedAt() *CatalogBuildUpsertBulk {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.UpdateCheckedAt()
+	})
+}
+
+// ClearCheckedAt clears the value of the "checked_at" field.
+func (u *CatalogBuildUpsertBulk) ClearCheckedAt() *CatalogBuildUpsertBulk {
+	return u.Update(func(s *CatalogBuildUpsert) {
+		s.ClearCheckedAt()
 	})
 }
 
