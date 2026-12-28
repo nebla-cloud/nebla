@@ -38,7 +38,7 @@ panel ships in the binary, and the `nebla` CLI works from a terminal (see [Statu
    curl -fs localhost:8080/v1/healthz
    ```
 
-   This runs the published image `ghcr.io/nebla-cloud/nebla:0.6`. To upgrade to a later minor release, change the
+   This runs the published image `ghcr.io/nebla-cloud/nebla:0.7`. To upgrade to a later minor release, change the
    tag in `deploy/compose.yaml` (or set `NEBLA_IMAGE` in `deploy/.env`), then run
    `docker compose -f deploy/compose.yaml pull` and `up -d` again. To build from your checkout instead, run
    `NEBLA_IMAGE=nebla:dev docker compose -f deploy/compose.yaml up -d --build`.
@@ -206,6 +206,12 @@ The API, jobs, reconciler, console proxy and metrics are done, and the web panel
   ([guide](https://nebla.dev/docs/networks))
 - primary IPs: a server's public address as a project resource, kept when the server is deleted or reused on another one
   ([guide](https://nebla.dev/docs/primary-ips))
+- placement: spread servers across nodes or fill nodes up, and keep a group's servers on different nodes
+  ([guide](https://nebla.dev/docs/placement-groups))
+- moving servers to another node, most of them while they run, and emptying a node before maintenance
+  ([guide](https://nebla.dev/docs/moving-servers))
+- an OS store: add systems from a signed list that updates without a new release, and see when an image has an update
+  ([guide](https://nebla.dev/docs/admin#os-images))
 - the admin area: one-line Proxmox setup, locations, OS images, server types, IP pools, users, projects, settings and
   activity
 
