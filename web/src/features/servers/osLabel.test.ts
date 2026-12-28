@@ -29,6 +29,10 @@ describe('osLabel', () => {
     ['rocky', '9', 'Rocky Linux 9'],
     ['alma', '9.4', 'AlmaLinux 9.4'],
     ['fedora', '41', 'Fedora 41'],
+    ['centos', '10', 'CentOS Stream 10'],
+    ['opensuse', '16.0', 'openSUSE 16.0'],
+    ['opensuse', 'tumbleweed', 'openSUSE Tumbleweed'],
+    ['arch', 'rolling', 'Arch Linux Rolling'],
   ])('%s %s reads %s', (flavor, version, want) => {
     expect(osLabel(img(flavor, version))).toBe(want)
   })
@@ -38,7 +42,7 @@ describe('osLabel', () => {
   })
 
   it('falls back to the image name for an unknown flavor', () => {
-    expect(osLabel(img('arch', 'rolling', 'arch-linux'))).toBe('arch-linux')
+    expect(osLabel(img('nixos', '24.11', 'my-nixos'))).toBe('my-nixos')
   })
 
   it('drops an empty version', () => {

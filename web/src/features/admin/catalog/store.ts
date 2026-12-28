@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { versionName } from '@/features/servers/osLabel'
 import { formatDate } from '@/lib/format'
 import type { CatalogEntry } from './queries'
 
@@ -63,7 +64,7 @@ export function searchSystems(all: StoreSystem[], q: string): StoreSystem[] {
 }
 
 export function versionLabel(e: CatalogEntry): string {
-  return e.os_version || e.description
+  return versionName(e.os_version) || e.description
 }
 
 const day = 24 * 60 * 60 * 1000

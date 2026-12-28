@@ -20,13 +20,22 @@ export const FLAVORS: Record<string, string> = {
   ubuntu: 'Ubuntu',
   rocky: 'Rocky Linux',
   alma: 'AlmaLinux',
+  centos: 'CentOS Stream',
   fedora: 'Fedora',
+  opensuse: 'openSUSE',
+  arch: 'Arch Linux',
+}
+
+// Versions that are names, such as tumbleweed, start with a capital.
+export function versionName(version: string): string {
+  const v = version.trim()
+  return v.charAt(0).toUpperCase() + v.slice(1)
 }
 
 // The OS's display name and version, or null for a flavor we don't know.
 export function osParts(image: OsImage): { name: string; version: string } | null {
   const name = FLAVORS[image.os_flavor.trim().toLowerCase()]
-  return name ? { name, version: image.os_version.trim() } : null
+  return name ? { name, version: versionName(image.os_version) } : null
 }
 
 // A server's OS label; it has no image when built from a snapshot whose image is gone.

@@ -28,11 +28,16 @@ func TestSSHUser(t *testing.T) {
 	cases := map[string]string{
 		"debian": "debian", "Debian": "debian", "ubuntu": "ubuntu", "rocky": "rocky",
 		"almalinux": "almalinux", "alma": "almalinux", "fedora": "fedora",
-		"centos": "cloud-user", "arch": "root", "": "root",
+		"centos": "cloud-user", "arch": "arch", "gentoo": "root", "": "root",
 	}
 	for in, want := range cases {
-		if got := sshUser(in); got != want {
+		if got := sshUser(in, ""); got != want {
 			t.Errorf("sshUser(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for version, want := range map[string]string{"16.0": "sles", "tumbleweed": "opensuse", "15.6": "opensuse"} {
+		if got := sshUser("opensuse", version); got != want {
+			t.Errorf("sshUser(opensuse %s) = %q, want %q", version, got, want)
 		}
 	}
 }

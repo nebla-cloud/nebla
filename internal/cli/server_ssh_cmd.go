@@ -25,15 +25,20 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// sshUser maps an image os_flavor to its default cloud-init user.
-func sshUser(osFlavor string) string {
+// sshUser maps an image's os_flavor and os_version to its default cloud-init user.
+func sshUser(osFlavor, osVersion string) string {
 	switch f := strings.ToLower(osFlavor); f {
-	case "debian", "ubuntu", "rocky", "fedora":
+	case "debian", "ubuntu", "rocky", "fedora", "arch":
 		return f
 	case "almalinux", "alma":
 		return "almalinux"
 	case "centos":
 		return "cloud-user"
+	case "opensuse":
+		if strings.HasPrefix(osVersion, "16.") {
+			return "sles"
+		}
+		return "opensuse"
 	}
 	return "root"
 }
@@ -82,7 +87,7 @@ func serverSSHCmd(a *app) *cobra.Command {
 			return fmt.Errorf("server %s has no public IP", srv.Name)
 		}
 		if user == "" {
-			user = sshUser(srv.OSFlavor)
+			user = sshUser(srv.OSFlavor, srv.OSVersion)
 		}
 		look := a.env.LookPath
 		if look == nil {
