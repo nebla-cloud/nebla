@@ -110,7 +110,11 @@ func (w *BuildWorker) Work(ctx context.Context, job *river.Job[BuildArgs]) error
 	}
 	b := &build{s: w.s, job: job.JobRow, row: row,
 		log: w.s.o.Logger.With("build_id", row.ID, "catalog_key", row.CatalogKey, "job_id", job.ID, "attempt", job.Attempt)}
-	b.entry, b.known = Lookup(w.s.o.Entries, row.CatalogKey)
+	entries, err := w.s.entries(ctx)
+	if err != nil {
+		return err
+	}
+	b.entry, b.known = Lookup(entries, row.CatalogKey)
 	if code, msg, ok := pendingCleanup(job.JobRow); ok {
 		return b.finish(ctx, code, msg, errors.New(msg))
 	}
@@ -170,7 +174,7 @@ type build struct {
 }
 
 func (b *build) run(ctx context.Context) error {
-	if !b.known {
+	if !b.known || b.entry.Retired {
 		return &stepError{stepNames[b.row.Step+1], permanent("this catalog entry was removed")}
 	}
 	if err := b.connect(ctx); err != nil {

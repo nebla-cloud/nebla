@@ -1,0 +1,212 @@
+// Copyright (C) 2026 The Nebla contributors
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+package osimages
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"time"
+	"unicode/utf8"
+
+	"github.com/nebla-cloud/nebla/internal/db"
+	"github.com/nebla-cloud/nebla/internal/ent"
+	"github.com/nebla-cloud/nebla/internal/ent/catalogbuild"
+	"github.com/nebla-cloud/nebla/internal/settings"
+)
+
+const (
+	KeyOnline = "os_catalog_online" // bool, default true
+	keyList   = "os_catalog_list"   // JSON savedList
+	keyCheck  = "os_catalog_check"  // JSON checkState
+	ListURL   = "https://catalog.nebla.dev/v1/os.json"
+	// maxAhead is how far past the clock a serial, a publish time in Unix seconds, may be.
+	maxAhead = 24 * time.Hour
+)
+
+type savedList struct {
+	List string `json:"list"`
+	Sig  string `json:"sig"`
+}
+
+type checkState struct {
+	CheckedAt *time.Time `json:"checked_at"`
+	Error     string     `json:"error"`
+}
+
+// Source says which OS list is in use and how the last check went.
+type Source struct {
+	Online, BuiltIn, Checking bool // Online is the setting, BuiltIn says which list is in use
+	Serial                    int64
+	PublishedAt               time.Time
+	CheckedAt                 *time.Time
+	Error                     string
+}
+
+// saved reads the saved list; one that is unset, unsigned or unreadable gives ok false.
+func (s *Service) saved(ctx context.Context, st *settings.Store) (l List, ok bool, err error) {
+	v, ok, err := st.Lookup(ctx, keyList)
+	if err != nil || !ok {
+		return List{}, false, err
+	}
+	var sl savedList
+	err = json.Unmarshal([]byte(v), &sl)
+	if err == nil {
+		err = Verify(s.o.Keys, []byte(sl.List), sl.Sig)
+	}
+	if err == nil {
+		l, err = ParseList([]byte(sl.List))
+	}
+	if err != nil {
+		s.o.Logger.Warn("ignoring the saved OS list", "err", err)
+		return List{}, false, nil
+	}
+	return l, true, nil
+}
+
+// current returns the list in use, and whether it is the built-in one.
+func (s *Service) current(ctx context.Context) (l List, builtIn, online bool, err error) {
+	st := settings.New(s.o.Ent)
+	v, set, err := st.Lookup(ctx, KeyOnline)
+	if err != nil {
+		return List{}, false, false, err
+	}
+	online = true
+	if b, perr := strconv.ParseBool(v); set && perr == nil {
+		online = b
+	}
+	saved, ok, err := s.saved(ctx, st)
+	if err != nil {
+		return List{}, false, false, err
+	}
+	use := ok && online && saved.Serial > s.builtin.Serial
+	l, extra := s.builtin, []Entry(nil)
+	switch {
+	case use:
+		// Built-in entries the saved list can't provide stay available.
+		l, extra = saved, s.builtin.Entries
+	case ok && !online:
+		if extra, err = s.withRows(ctx, saved.Entries); err != nil {
+			return List{}, false, false, err
+		}
+	}
+	l.Entries = slices.Clip(l.Entries)
+	for _, e := range extra {
+		if _, have := Lookup(l.Entries, e.Key); !have {
+			l.Entries = append(l.Entries, e)
+		}
+	}
+	return l, !use, online, nil
+}
+
+// withRows returns the entries that have build rows.
+func (s *Service) withRows(ctx context.Context, entries []Entry) ([]Entry, error) {
+	keys, err := s.o.Ent.CatalogBuild.Query().Unique(true).Select(catalogbuild.FieldCatalogKey).Strings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []Entry
+	for _, e := range entries {
+		if slices.Contains(keys, e.Key) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+// entries returns the entries in use, retired ones included.
+func (s *Service) entries(ctx context.Context) ([]Entry, error) {
+	l, _, _, err := s.current(ctx)
+	return l.Entries, err
+}
+
+// Source reports the list in use and the last check.
+func (s *Service) Source(ctx context.Context) (Source, error) {
+	l, builtIn, online, err := s.current(ctx)
+	if err != nil {
+		return Source{}, err
+	}
+	out := Source{Online: online, BuiltIn: builtIn, Serial: l.Serial, PublishedAt: l.PublishedAt}
+	v, ok, err := settings.New(s.o.Ent).Lookup(ctx, keyCheck)
+	if err != nil || !ok {
+		return out, err
+	}
+	var c checkState
+	if err := json.Unmarshal([]byte(v), &c); err != nil {
+		s.o.Logger.Warn("ignoring the OS list check state", "err", err)
+		return out, nil
+	}
+	out.CheckedAt, out.Error = c.CheckedAt, c.Error
+	return out, nil
+}
+
+// saveList stores a downloaded list; saved is false, with no error, when its serial isn't above the current one.
+func (s *Service) saveList(ctx context.Context, body []byte, sig string) (saved bool, err error) {
+	if err := Verify(s.o.Keys, body, sig); err != nil {
+		return false, err
+	}
+	// Stored as a JSON string, which would alter other bytes and break the signature.
+	if !utf8.Valid(body) {
+		return false, errors.New("osimages: list is not UTF-8")
+	}
+	next, err := ParseList(body)
+	if err != nil {
+		return false, err
+	}
+	v, err := json.Marshal(savedList{List: string(body), Sig: sig})
+	if err != nil {
+		return false, err
+	}
+	err = db.WithTx(ctx, s.o.SQL, func(tx *sql.Tx, etx *ent.Client) error {
+		// Another panel process must not write between the serial check and the write.
+		if _, err := tx.ExecContext(ctx, `select pg_advisory_xact_lock(hashtext($1))`, keyList); err != nil {
+			return err
+		}
+		st := settings.New(etx)
+		old, ok, err := s.saved(ctx, st)
+		if err != nil {
+			return err
+		}
+		if next.Serial <= s.builtin.Serial || ok && next.Serial <= old.Serial {
+			return nil
+		}
+		if next.Serial > s.o.Now().Add(maxAhead).Unix() {
+			return fmt.Errorf("osimages: list serial %d is ahead of the clock", next.Serial)
+		}
+		// Cleanup needs every key and its format, so neither may go away.
+		if err := CheckSuccessor(s.builtin, next); err != nil {
+			return err
+		}
+		if ok {
+			if err := CheckSuccessor(old, next); err != nil {
+				return err
+			}
+		}
+		saved = true
+		return st.SetString(ctx, keyList, string(v))
+	})
+	if err != nil {
+		return false, err
+	}
+	if saved && len(next.Skipped) > 0 {
+		s.o.Logger.Warn("the OS list has entries this version can't use", "serial", next.Serial, "err", errors.Join(next.Skipped...))
+	}
+	return saved, nil
+}

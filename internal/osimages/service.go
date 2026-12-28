@@ -17,6 +17,7 @@ package osimages
 
 import (
 	"context"
+	"crypto/ed25519"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -75,22 +76,38 @@ type Options struct {
 	Ent     *ent.Client
 	Catalog *catalog.Service
 	// Jobs may be nil until SetJobs; actions fail with 503 until then.
-	Jobs    *jobs.Jobs
+	Jobs *jobs.Jobs
+	// Entries, when set, stands in for the built-in entries with serial 0.
 	Entries []Entry
 	HTTP    *http.Client
 	Logger  *slog.Logger
+	// Zero values mean ListURL, ListKeys and time.Now.
+	ListURL string
+	Keys    []ed25519.PublicKey
+	Now     func() time.Time
 }
 
 type Service struct {
-	o    Options
-	jobs atomic.Pointer[jobs.Jobs]
+	o       Options
+	builtin List
+	jobs    atomic.Pointer[jobs.Jobs]
 	// afterStep is a test hook run after each build step is saved.
 	afterStep func(buildID int64, step int)
 }
 
 func New(o Options) *Service {
+	builtin := List{Entries: o.Entries}
 	if o.Entries == nil {
-		o.Entries = Entries()
+		builtin = Builtin()
+	}
+	if o.ListURL == "" {
+		o.ListURL = ListURL
+	}
+	if o.Keys == nil {
+		o.Keys = ListKeys
+	}
+	if o.Now == nil {
+		o.Now = time.Now
 	}
 	if o.HTTP == nil {
 		hc := *http.DefaultClient
@@ -100,7 +117,7 @@ func New(o Options) *Service {
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}
-	s := &Service{o: o}
+	s := &Service{o: o, builtin: builtin}
 	s.jobs.Store(o.Jobs)
 	return s
 }
@@ -227,8 +244,11 @@ func (s *Service) known(ctx context.Context, key string) (bool, error) {
 }
 
 // entry returns the catalog entry for an Enable or Refresh, or not_found / catalog_retired.
-func (s *Service) entry(ctx context.Context, key string) (Entry, error) {
-	if e, ok := Lookup(s.o.Entries, key); ok {
+func (s *Service) entry(ctx context.Context, entries []Entry, key string) (Entry, error) {
+	if e, ok := Lookup(entries, key); ok {
+		if e.Retired {
+			return Entry{}, errRetired
+		}
 		return e, nil
 	}
 	ok, err := s.known(ctx, key)
@@ -320,7 +340,11 @@ func isUniqueViolation(err error) bool {
 
 // Enable inserts building rows for targets without one and retries failed rows; ready rows are left alone.
 func (s *Service) Enable(ctx context.Context, key string, locationID int64) (LocationState, error) {
-	if _, err := s.entry(ctx, key); err != nil {
+	entries, err := s.entries(ctx)
+	if err != nil {
+		return LocationState{}, err
+	}
+	if _, err := s.entry(ctx, entries, key); err != nil {
 		return LocationState{}, err
 	}
 	loc, av, j, err := s.prepare(ctx, locationID)
@@ -353,7 +377,7 @@ func (s *Service) Enable(ctx context.Context, key string, locationID int64) (Loc
 					return errBuilding
 				}
 			case r.Status == catalogbuild.StatusFailed:
-				if a, ok := cleanupArgs(s.o.Entries, loc, r); ok {
+				if a, ok := cleanupArgs(entries, loc, r); ok {
 					if _, err := j.InsertTx(ctx, tx, a, nil); err != nil {
 						return err
 					}
@@ -383,7 +407,11 @@ func (s *Service) Enable(ctx context.Context, key string, locationID int64) (Loc
 
 // Refresh rebuilds every ready row; the live template keeps serving until the build swaps it.
 func (s *Service) Refresh(ctx context.Context, key string, locationID int64) (LocationState, error) {
-	if _, err := s.entry(ctx, key); err != nil {
+	entries, err := s.entries(ctx)
+	if err != nil {
+		return LocationState{}, err
+	}
+	if _, err := s.entry(ctx, entries, key); err != nil {
 		return LocationState{}, err
 	}
 	loc, av, j, err := s.prepare(ctx, locationID)
@@ -421,7 +449,12 @@ func (s *Service) Refresh(ctx context.Context, key string, locationID int64) (Lo
 
 // Disable drops the entry from a location, retires its template VMs and deletes the image once unused.
 func (s *Service) Disable(ctx context.Context, key string, locationID int64) (LocationState, error) {
-	_, inCatalog := Lookup(s.o.Entries, key)
+	entries, err := s.entries(ctx)
+	if err != nil {
+		return LocationState{}, err
+	}
+	e, found := Lookup(entries, key)
+	inCatalog := found && !e.Retired
 	if !inCatalog {
 		ok, err := s.known(ctx, key)
 		if err != nil {
@@ -469,7 +502,7 @@ func (s *Service) Disable(ctx context.Context, key string, locationID int64) (Lo
 			return err
 		}
 		for _, r := range rows {
-			if a, ok := cleanupArgs(s.o.Entries, loc, r); ok {
+			if a, ok := cleanupArgs(entries, loc, r); ok {
 				if _, err := j.InsertTx(ctx, tx, a, nil); err != nil {
 					return err
 				}
@@ -561,6 +594,10 @@ func buildState(locationID int64, av availability, rows []*ent.CatalogBuild, ret
 
 // List gives every catalog entry, then retired keys that still have build rows, with each location's state.
 func (s *Service) List(ctx context.Context) ([]EntryState, error) {
+	entries, err := s.entries(ctx)
+	if err != nil {
+		return nil, err
+	}
 	ids, err := s.o.Ent.Location.Query().Order(location.ByID()).IDs(ctx)
 	if err != nil {
 		return nil, err
@@ -589,18 +626,24 @@ func (s *Service) List(ctx context.Context) ([]EntryState, error) {
 	var retired []string
 	for _, r := range all {
 		byCell[cell{r.CatalogKey, r.LocationID}] = append(byCell[cell{r.CatalogKey, r.LocationID}], r)
-		if _, ok := Lookup(s.o.Entries, r.CatalogKey); !ok && !slices.Contains(retired, r.CatalogKey) {
+		if e, ok := Lookup(entries, r.CatalogKey); (!ok || e.Retired) && !slices.Contains(retired, r.CatalogKey) {
 			retired = append(retired, r.CatalogKey)
 		}
 	}
 	slices.Sort(retired)
 
-	out := make([]EntryState, 0, len(s.o.Entries)+len(retired))
-	for _, e := range s.o.Entries {
+	out := make([]EntryState, 0, len(entries)+len(retired))
+	for _, e := range entries {
+		if e.Retired {
+			continue
+		}
 		out = append(out, EntryState{Key: e.Key, Description: e.Description, OSFlavor: e.OSFlavor, OSVersion: e.OSVersion})
 	}
 	for _, key := range retired {
 		es := EntryState{Key: key, Retired: true}
+		if e, ok := Lookup(entries, key); ok {
+			es.Description, es.OSFlavor, es.OSVersion = e.Description, e.OSFlavor, e.OSVersion
+		}
 		img, err := s.o.Ent.Image.Query().Where(image.CatalogKey(key)).Only(ctx)
 		switch {
 		case err == nil:

@@ -17,6 +17,7 @@ package osimages_test
 
 import (
 	"context"
+	"crypto/ed25519"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -123,6 +124,7 @@ func buildEnvWith(t *testing.T, run bool, tweak func(*catalog.Options)) *env {
 	}
 	cat := catalog.New(sqlDB, client, opts)
 	svc := osimages.New(osimages.Options{SQL: sqlDB, Ent: client, Catalog: cat, Entries: e.up.entries, HTTP: e.up.client,
+		Keys:   []ed25519.PublicKey{testPub},
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	var j *jobs.Jobs
 	if run {

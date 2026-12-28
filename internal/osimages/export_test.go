@@ -27,6 +27,16 @@ var ParseChecksums = parseChecksums
 
 var TemplateTag = templateTag
 
+var (
+	SaveList       = (*Service).saveList
+	CurrentEntries = (*Service).entries
+)
+
+const (
+	KeyList  = keyList
+	KeyCheck = keyCheck
+)
+
 const (
 	StepResolve  = stepResolve
 	StepDownload = stepDownload
