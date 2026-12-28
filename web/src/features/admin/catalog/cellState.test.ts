@@ -82,6 +82,20 @@ describe('cellView', () => {
     expect(v.detail).not.toContain('failed')
   })
 
+  it('partial mentions a newer version and offers Update', () => {
+    for (const [nodes, where] of [
+      [[node('ready'), node('failed', 'pve2')], 'the node where it is ready'],
+      [[node('ready'), node('ready', 'pve2')], 'the nodes where it is ready'],
+    ] as const) {
+      const input = loc('partial', { nodes: [...nodes], update_available: true })
+      expect(cellView(input).detail).toContain(
+        `A newer version is available. Update rebuilds it on ${where}.`,
+      )
+      expect(cellActions(input)).toEqual(['retry', 'refresh'])
+      expect(cellView({ ...input, update_available: false }).detail).not.toContain('newer')
+    }
+  })
+
   it('partial offers refresh only when a node is ready', () => {
     expect(cellActions(loc('partial', { nodes: [node('ready'), node('failed', 'pve2')] }))).toEqual(
       ['retry', 'refresh'],

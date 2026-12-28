@@ -108,14 +108,17 @@ function baseView(loc: CatalogLocationState, retired: boolean): CellView {
         primary: 'retry',
         detail: 'The build failed. Retry builds it again.',
       }
-    case 'partial':
+    case 'partial': {
+      const update = loc.update_available
+        ? ` A newer version is available. Update rebuilds it on the ${ready === 1 ? 'node' : 'nodes'} where it is ready.`
+        : ''
       if (failed === 0) {
         return {
           label: 'Not on every node',
           tone: 'neutral',
           pulse: false,
           primary: 'retry',
-          detail: `Ready on ${plural(ready, 'node')}, but not built on every node yet. Retry builds the missing ones.`,
+          detail: `Ready on ${plural(ready, 'node')}, but not built on every node yet. Retry builds the missing ones.${update}`,
         }
       }
       return {
@@ -123,8 +126,9 @@ function baseView(loc: CatalogLocationState, retired: boolean): CellView {
         tone: 'neutral',
         pulse: false,
         primary: 'retry',
-        detail: `Ready on ${ready} of ${plural(nodes, 'node')}. Retry rebuilds the ${failed === 1 ? 'one that failed' : 'ones that failed'}.`,
+        detail: `Ready on ${ready} of ${plural(nodes, 'node')}. Retry rebuilds the ${failed === 1 ? 'one that failed' : 'ones that failed'}.${update}`,
       }
+    }
     case 'retired':
       return {
         label: 'Retired',

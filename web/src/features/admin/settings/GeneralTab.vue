@@ -154,7 +154,7 @@ async function saveRetention() {
         :model-value="osListOnline"
         :disabled="save.isPending.value"
         label="Get the OS list from nebla.dev"
-        description="Nebla checks once a day for new systems. The request says nothing about your installation. When off, only the list built into this version is used."
+        description="Nebla checks once a day for new systems. The request says nothing about your installation. When off, only the list built into this version is used, but Nebla still checks the distributions' sites daily for new images of installed systems."
         @update:model-value="changeOsList"
       />
     </Panel>
