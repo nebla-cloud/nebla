@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { expect, test } from '@playwright/test'
-import { adminState } from './helpers'
+import { addFromStore, adminState } from './helpers'
 
 const harness = JSON.parse(process.env.NEBLA_E2E_HARNESS ?? '{}') as { fail_checksum: string }
 
@@ -36,10 +36,12 @@ test('failed build can be retried', async ({ page, request }) => {
   await expect(page.getByRole('heading', { name: 'Nothing installed yet' })).toBeVisible({
     timeout: 60_000,
   })
+  // Its row is gone, so focus moves to what replaced it.
+  await expect(page.getByRole('link', { name: 'Open the store' })).toBeFocused()
 
   expect((await request.post(harness.fail_checksum)).status()).toBe(204)
   await tab('Store').click()
-  await page.getByRole('button', { name: 'Add Debian 13 in home' }).click()
+  await addFromStore(page, 'Debian')
   await tab('Installed').click()
   await expect(cell('Failed')).toBeVisible({ timeout: 60_000 })
 

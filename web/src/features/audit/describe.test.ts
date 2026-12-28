@@ -49,11 +49,13 @@ suite('describe', () => {
         }
   })
 
-  it("doesn't claim a queued rebuild is done", () => {
+  it('words system image events as the buttons do', () => {
     const resources = [{ type: 'os_template', id: 0, name: 'debian-13' }]
-    expect(describe(entry({ event: 'os_template.refresh', resources })).text).toBe(
-      'Started rebuilding system image debian-13',
-    )
+    const text = (event: 'enable' | 'refresh' | 'disable') =>
+      describe(entry({ event: `os_template.${event}`, resources })).text
+    expect(text('enable')).toBe('Added system image debian-13')
+    expect(text('refresh')).toBe('Updated system image debian-13')
+    expect(text('disable')).toBe('Removed system image debian-13')
   })
 
   it('names placement groups, and the groups a server moved between', () => {

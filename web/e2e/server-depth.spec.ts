@@ -35,12 +35,8 @@ test.beforeAll(async ({ browser }) => {
   test.setTimeout(240_000)
   page = await adminPage(browser)
 
-  await page.goto('/admin/os-images/store')
-  await page.getByRole('button', { name: 'Add Ubuntu 24.04 in home' }).click()
-  await page
-    .getByRole('navigation', { name: 'OS image sections' })
-    .getByRole('link', { name: 'Installed' })
-    .click()
+  // Added from the store by os-store.
+  await page.goto('/admin/os-images')
   await expect(
     page.getByRole('button', { name: 'Ubuntu 24.04 in home: Ready. Show details' }),
   ).toBeVisible({ timeout: 60_000 })

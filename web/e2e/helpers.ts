@@ -42,6 +42,14 @@ export async function adminPage(browser: Browser): Promise<Page> {
   return (await browser.newContext({ storageState: adminState() })).newPage()
 }
 
+// On the Store tab. The lab has one location, which the dialog has already ticked.
+export async function addFromStore(page: Page, system: string) {
+  await page.getByRole('button', { name: `Add ${system}`, exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: `Add ${system}` })
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(dialog).toBeHidden()
+}
+
 export function serverHeader(page: Page) {
   return page.locator('header').filter({ has: page.getByRole('heading', { level: 1 }) })
 }

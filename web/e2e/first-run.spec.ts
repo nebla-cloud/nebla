@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { expect, test } from '@playwright/test'
-import { createServer, expectNoLeaks, serverHeader } from './helpers'
+import { addFromStore, createServer, expectNoLeaks, serverHeader } from './helpers'
 
 const harness = JSON.parse(process.env.NEBLA_E2E_HARNESS ?? '{}') as {
   pve: { url: string; token_id: string; token_secret: string; ca_fingerprint: string }
@@ -55,7 +55,7 @@ test('first run to first server', async ({ page }) => {
   await step('Add OS images').getByRole('link', { name: 'Choose images' }).click()
   // Nothing is installed yet, so the section opens on the store.
   await expect(page).toHaveURL(/\/admin\/os-images\/store$/)
-  await page.getByRole('button', { name: 'Add Debian 13 in home' }).click()
+  await addFromStore(page, 'Debian')
   await page
     .getByRole('navigation', { name: 'OS image sections' })
     .getByRole('link', { name: 'Installed' })

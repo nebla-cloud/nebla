@@ -139,7 +139,7 @@ test('core pages have no serious or critical accessibility violations', async ({
     { path: `${servers}/new`, heading: 'Create server', ready: 'Cloud-init' },
     { path: '/admin/locations', heading: 'Locations', ready: 'home' },
     { path: '/admin/os-images', heading: 'OS images', ready: 'Your own images' },
-    { path: '/admin/os-images/store', heading: 'OS images', ready: 'Add a system' },
+    { path: '/admin/os-images/store', heading: 'OS images', ready: 'Popular, long-term support' },
     { path: servers.replace(/servers$/, 'audit-log'), heading: 'Audit log', ready: 'Today' },
     { path: '/admin/audit-log', heading: 'Audit log', ready: 'Today' },
     {
@@ -184,6 +184,27 @@ test('core pages have no serious or critical accessibility violations', async ({
             await checkAccessibility(page)
           })
         }
+      }
+    } finally {
+      await context.close()
+    }
+  }
+})
+
+test('add system dialog is accessible on desktop and mobile', async ({ browser }) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    const context = await browser.newContext({ colorScheme, storageState: adminState() })
+    try {
+      const page = await context.newPage()
+      await page.goto('/admin/os-images/store')
+      await page.getByRole('button', { name: 'Add Ubuntu' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Add Ubuntu' })
+      await expect(dialog.getByRole('radio', { name: '24.04' })).toBeChecked()
+      // Contrast is wrong while the dialog still fades in.
+      await dialog.evaluate((d) => Promise.all(d.getAnimations().map((a) => a.finished)))
+      for (const width of [1440, 360]) {
+        await page.setViewportSize({ width, height: 844 })
+        await checkAccessibility(page)
       }
     } finally {
       await context.close()

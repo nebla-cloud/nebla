@@ -265,7 +265,7 @@ describe('CatalogShell', () => {
   it('does not redirect later in a visit that began on the store', async () => {
     serve({ entries: [entry('off')] })
     const { router } = await open('/admin/os-images/store')
-    await vi.waitFor(() => expect(text()).toContain('Debian 13'))
+    await vi.waitFor(() => expect(document.querySelector('[data-system="Debian"]')).not.toBeNull())
     await router.push({ name: 'admin-catalog' })
     await vi.waitFor(() => expect(text()).toContain('Nothing installed yet'))
     expect(router.currentRoute.value.name).toBe('admin-catalog')
@@ -275,7 +275,7 @@ describe('CatalogShell', () => {
     serve({ entries: [entry('off')] })
     await open('/admin/os-images/store')
     await vi.waitFor(() =>
-      expect(document.querySelector('button[aria-label="Add Debian 13 in home"]')).not.toBeNull(),
+      expect(document.querySelector('button[aria-label="Add Debian"]')).not.toBeNull(),
     )
   })
 

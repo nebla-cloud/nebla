@@ -216,10 +216,10 @@ func TestUIHarness(t *testing.T) {
 		}
 	}))
 	t.Cleanup(up.Close)
-	entries := []osimages.Entry{{Key: "debian-13", Description: "Debian 13", OSFlavor: "debian", OSVersion: "13",
+	entries := []osimages.Entry{{Key: "debian-13", System: "Debian", Summary: "Stable, general purpose", Description: "Debian 13", OSFlavor: "debian", OSVersion: "13",
 		Dirs: []string{up.URL + "/debian/"}, ChecksumName: "SHA512SUMS", File: regexp.MustCompile(`^debian\.qcow2$`),
 		Algorithm: "sha512", Format: "qcow2"},
-		{Key: "ubuntu-24.04", Description: "Ubuntu 24.04", OSFlavor: "ubuntu", OSVersion: "24.04",
+		{Key: "ubuntu-24.04", System: "Ubuntu", Summary: "Popular, long-term support", Description: "Ubuntu 24.04", OSFlavor: "ubuntu", OSVersion: "24.04",
 			Dirs: []string{up.URL + "/ubuntu/"}, ChecksumName: "SHA256SUMS", File: regexp.MustCompile(`^ubuntu\.qcow2$`),
 			Algorithm: "sha256", Format: "qcow2"}}
 	var sender *webhooks.Sender

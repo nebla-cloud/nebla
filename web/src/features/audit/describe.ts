@@ -277,16 +277,16 @@ const events = {
   'image.update': ['Changed image[ {image}]', 'changing image[ {image}]'],
   'image.delete': ['Deleted image[ {image}]', 'deleting image[ {image}]'],
   'os_template.enable': [
-    'Turned on system image[ {os_template}][ in {location}]',
-    'turning on system image[ {os_template}][ in {location}]',
+    'Added system image[ {os_template}][ in {location}]',
+    'adding system image[ {os_template}][ in {location}]',
   ],
   'os_template.refresh': [
-    'Started rebuilding system image[ {os_template}][ in {location}]',
-    'rebuilding system image[ {os_template}][ in {location}]',
+    'Updated system image[ {os_template}][ in {location}]',
+    'updating system image[ {os_template}][ in {location}]',
   ],
   'os_template.disable': [
-    'Turned off system image[ {os_template}][ in {location}]',
-    'turning off system image[ {os_template}][ in {location}]',
+    'Removed system image[ {os_template}][ in {location}]',
+    'removing system image[ {os_template}][ in {location}]',
   ],
   'os_catalog.check': [
     'Asked for a check for system image updates',

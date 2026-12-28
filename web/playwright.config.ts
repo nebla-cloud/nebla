@@ -39,10 +39,12 @@ export default defineConfig({
       dependencies: ['first-run'],
     },
     { name: 'catalog', testMatch: /catalog\.spec\.ts/, dependencies: ['admin-session'] },
+    // Adds Ubuntu, which the specs after it build servers from.
+    { name: 'os-store', testMatch: /os-store\.spec\.ts/, dependencies: ['catalog'] },
     {
       name: 'server-depth',
       testMatch: /server-depth\.spec\.ts/,
-      dependencies: ['catalog'],
+      dependencies: ['os-store'],
     },
     { name: 'firewalls', testMatch: /firewalls\.spec\.ts/, dependencies: ['server-depth'] },
     // Attaches a volume to the server server-depth leaves behind.
