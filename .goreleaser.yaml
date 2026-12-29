@@ -6,6 +6,7 @@ project_name: nebla
 git:
   ignore_tags:
     - "rescue-v*"
+    - "sdk/v*"
 
 before:
   hooks:

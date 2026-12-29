@@ -21,7 +21,7 @@ func TestRequestHeaders(t *testing.T) {
 	require.NoError(t, c.do(t.Context(), "POST", "/servers/1", nil, map[string]string{"a": "b"}, &out))
 	r, body := f.last()
 	assert.Equal(t, "Bearer tok", r.Header.Get("Authorization"))
-	assert.Equal(t, "tf/1 nebla-go/0.4.0", r.Header.Get("User-Agent"))
+	assert.Equal(t, "tf/1 nebla-go/0.7.0", r.Header.Get("User-Agent"))
 	assert.Equal(t, "application/json", r.Header.Get("Content-Type"))
 	assert.JSONEq(t, `{"a":"b"}`, string(body))
 	assert.Equal(t, 1, out.ID)
@@ -33,7 +33,7 @@ func TestNoBodyNoContentType(t *testing.T) {
 	require.NoError(t, c.do(t.Context(), "GET", "/servers/1", nil, nil, nil))
 	r, _ := f.last()
 	assert.Empty(t, r.Header.Get("Content-Type"))
-	assert.Equal(t, "nebla-go/0.4.0", r.Header.Get("User-Agent"))
+	assert.Equal(t, "nebla-go/0.7.0", r.Header.Get("User-Agent"))
 }
 
 func TestEndpointNormalisation(t *testing.T) {

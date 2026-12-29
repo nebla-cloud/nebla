@@ -20,7 +20,7 @@ import (
 )
 
 // Version is the SDK version.
-const Version = "0.4.0"
+const Version = "0.7.0"
 
 // Client talks to a Nebla panel.
 type Client struct {
