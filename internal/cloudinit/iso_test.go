@@ -388,3 +388,104 @@ func TestAgentBlockMultipart(t *testing.T) {
 	require.Equal(t, []any{"qemu-guest-agent"}, got["packages"])
 	require.Equal(t, []any{agentCmd}, got["runcmd"])
 }
+
+const sshdDropIn = "/etc/ssh/sshd_config.d/00-nebla.conf"
+
+var rootChpasswd = map[string]any{"expire": true, "users": []any{map[string]any{"name": "root", "password": "$y$h", "type": "hash"}}}
+
+var rootLoginFile = map[string]any{"path": sshdDropIn, "permissions": "0600", "content": "PermitRootLogin yes\nPasswordAuthentication yes\n"}
+
+func withPassword(ud string) cloudinit.Input {
+	in := input()
+	in.UserData = ud
+	in.RootPasswordHash = "$y$h"
+	return in
+}
+
+func multipartBodies(t *testing.T, ud string) []string {
+	t.Helper()
+	header, rest, ok := strings.Cut(ud, "\n\n")
+	require.True(t, ok, ud)
+	_, params, err := mime.ParseMediaType(strings.TrimPrefix(strings.Split(header, "\n")[0], "Content-Type: "))
+	require.NoError(t, err)
+	mr := multipart.NewReader(strings.NewReader(rest), params["boundary"])
+	var bodies []string
+	for {
+		p, err := mr.NextPart()
+		if err == io.EOF {
+			return bodies
+		}
+		require.NoError(t, err)
+		b, err := io.ReadAll(p)
+		require.NoError(t, err)
+		bodies = append(bodies, string(b))
+	}
+}
+
+func TestRootPasswordEmptyUserData(t *testing.T) {
+	for _, ud := range []string{"", "#cloud-config\n", "#cloud-config\nnull\n"} {
+		got := parseCfg(t, userData(t, withPassword(ud)))
+		require.Equal(t, rootChpasswd, got["chpasswd"], ud)
+		require.Equal(t, true, got["ssh_pwauth"], ud)
+		require.Equal(t, []any{rootLoginFile}, got["write_files"], ud)
+	}
+}
+
+func TestRootPasswordMergesCloudConfig(t *testing.T) {
+	got := parseCfg(t, userData(t, withPassword("#cloud-config\nwrite_files:\n  - path: /etc/motd\n    content: hi\nruncmd: [\"echo hi\"]\n")))
+	require.Equal(t, []any{map[string]any{"path": "/etc/motd", "content": "hi"}, rootLoginFile}, got["write_files"])
+	require.Equal(t, []any{"echo hi", agentCmd}, got["runcmd"])
+	require.Equal(t, rootChpasswd, got["chpasswd"])
+	require.Equal(t, true, got["ssh_pwauth"])
+}
+
+func TestRootPasswordKeepsMemberKeys(t *testing.T) {
+	got := parseCfg(t, userData(t, withPassword("#cloud-config\nchpasswd: {expire: false}\nssh_pwauth: false\nwrite_files: nope\n")))
+	require.Equal(t, map[string]any{"expire": false}, got["chpasswd"])
+	require.Equal(t, false, got["ssh_pwauth"])
+	require.Equal(t, "nope", got["write_files"])
+}
+
+func TestRootPasswordMultipart(t *testing.T) {
+	script := "#!/bin/sh\necho hi\n"
+	bodies := multipartBodies(t, userData(t, withPassword(script)))
+	require.Len(t, bodies, 2)
+	got := parseCfg(t, bodies[0])
+	require.Equal(t, rootChpasswd, got["chpasswd"])
+	require.Equal(t, true, got["ssh_pwauth"])
+	require.Equal(t, []any{rootLoginFile}, got["write_files"])
+	require.Equal(t, script, bodies[1])
+}
+
+func TestNoRootPasswordUnchanged(t *testing.T) {
+	for _, ud := range []string{"", "#cloud-config\npackages: [htop]\n", "#!/bin/sh\necho hi\n"} {
+		in := input()
+		in.UserData = ud
+		got := userData(t, in)
+		for _, key := range []string{"chpasswd", "ssh_pwauth", "write_files"} {
+			require.NotContains(t, got, key, ud)
+		}
+	}
+}
+
+func TestRootPasswordNotInNetHash(t *testing.T) {
+	require.Equal(t, cloudinit.NetHash(input()), cloudinit.NetHash(withPassword("")))
+}
+
+func TestSetsLogin(t *testing.T) {
+	for _, key := range []string{"ssh_authorized_keys", "users", "chpasswd", "password", "ssh_pwauth"} {
+		require.True(t, cloudinit.SetsLogin("#cloud-config\npackages: [htop]\n"+key+": x\n"), key)
+	}
+	for _, ud := range []string{
+		"",
+		"#!/bin/sh\npassword: x\n",
+		"password: x\n",
+		"#cloud-config\n",
+		"#cloud-config\npackages: [htop]\n",
+		"#cloud-config\nphone_home: {password: x}\n",
+		"#cloud-config\n- password\n",
+		"#cloud-config\npassword: [\n",
+	} {
+		require.False(t, cloudinit.SetsLogin(ud), ud)
+	}
+}

@@ -51,6 +51,8 @@ type Input struct {
 	Private []PrivateNIC
 	// NetRefresh writes vendor-data that re-applies network-config on boot.
 	NetRefresh bool
+	// RootPasswordHash lets root log in with this password, to be changed at first login; "" sets none.
+	RootPasswordHash string
 }
 
 // PrivateNIC is one private NIC: matched by MAC, addressed inside its network's range.
@@ -91,7 +93,7 @@ func Build(in Input) (io.Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	ud, err := userData(in.UserData, in.SSHKeys)
+	ud, err := userData(in.UserData, in.SSHKeys, in.RootPasswordHash)
 	if err != nil {
 		return nil, err
 	}
@@ -198,27 +200,44 @@ func isCloudConfig(ud string) bool {
 
 // ValidateUserData checks user data builds; #cloud-config must be a YAML mapping.
 func ValidateUserData(ud string) error {
-	_, err := userData(ud, nil)
+	_, err := userData(ud, nil, "")
 	return err
 }
 
-func userData(ud string, keys []string) ([]byte, error) {
+// SetsLogin reports whether #cloud-config user data already says how to log in.
+func SetsLogin(userData string) bool {
+	var doc map[string]any
+	if !isCloudConfig(userData) || yaml.Unmarshal([]byte(userData), &doc) != nil {
+		return false
+	}
+	for _, key := range []string{"ssh_authorized_keys", "users", "chpasswd", "password", "ssh_pwauth"} {
+		if _, ok := doc[key]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func userData(ud string, keys []string, hash string) ([]byte, error) {
 	switch {
 	case strings.TrimSpace(ud) == "":
-		return keysConfig(keys)
+		return keysConfig(keys, hash)
 	case isCloudConfig(ud):
-		return mergeKeys(ud, keys)
+		return mergeKeys(ud, keys, hash)
 	default:
-		return multipartUserData(ud, keys)
+		return multipartUserData(ud, keys, hash)
 	}
 }
 
-func keysConfig(keys []string) ([]byte, error) {
+func keysConfig(keys []string, hash string) ([]byte, error) {
 	var doc yaml.Node
 	if err := doc.Encode(map[string][]string{"ssh_authorized_keys": append([]string{}, keys...)}); err != nil {
 		return nil, err
 	}
 	addAgent(&doc)
+	if err := addRootPassword(&doc, hash); err != nil {
+		return nil, err
+	}
 	b, err := yaml.Marshal(&doc)
 	if err != nil {
 		return nil, err
@@ -232,34 +251,51 @@ func strNode(v string) *yaml.Node {
 	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v}
 }
 
-// addAgent makes cloud-init install and start the guest agent; non-list keys are left alone.
-func addAgent(root *yaml.Node) {
+// mapping is the top-level mapping of root, or nil.
+func mapping(root *yaml.Node) *yaml.Node {
 	if root.Kind == yaml.DocumentNode && len(root.Content) == 1 {
 		root = root.Content[0]
 	}
 	if root.Kind != yaml.MappingNode {
+		return nil
+	}
+	return root
+}
+
+func lookup(root *yaml.Node, key string) *yaml.Node {
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == key {
+			return root.Content[i+1]
+		}
+	}
+	return nil
+}
+
+// listAt is the list under key, added if missing; nil if key holds something else.
+func listAt(root *yaml.Node, key string) *yaml.Node {
+	if v := lookup(root, key); v != nil {
+		if v.Kind != yaml.SequenceNode {
+			return nil
+		}
+		return v
+	}
+	list := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+	root.Content = append(root.Content, strNode(key), list)
+	return list
+}
+
+// addAgent makes cloud-init install and start the guest agent; non-list keys are left alone.
+func addAgent(root *yaml.Node) {
+	if root = mapping(root); root == nil {
 		return
 	}
-	agentList := func(key string) *yaml.Node {
-		for i := 0; i+1 < len(root.Content); i += 2 {
-			if root.Content[i].Value == key {
-				if root.Content[i+1].Kind != yaml.SequenceNode {
-					return nil
-				}
-				return root.Content[i+1]
-			}
-		}
-		list := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
-		root.Content = append(root.Content, strNode(key), list)
-		return list
-	}
-	if pkgs := agentList("packages"); pkgs != nil {
+	if pkgs := listAt(root, "packages"); pkgs != nil {
 		pkgs.Style = 0
 		if !slices.ContainsFunc(pkgs.Content, func(n *yaml.Node) bool { return n.Value == agentPackage }) {
 			pkgs.Content = append(pkgs.Content, strNode(agentPackage))
 		}
 	}
-	if cmds := agentList("runcmd"); cmds != nil {
+	if cmds := listAt(root, "runcmd"); cmds != nil {
 		cmds.Style = 0
 		cmd := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Style: yaml.FlowStyle}
 		for _, w := range []string{"systemctl", "enable", "--now", agentPackage} {
@@ -269,20 +305,61 @@ func addAgent(root *yaml.Node) {
 	}
 }
 
+// addRootPassword lets root log in over SSH with the hashed password; keys already set are left alone.
+func addRootPassword(root *yaml.Node, hash string) error {
+	if root = mapping(root); root == nil || hash == "" {
+		return nil
+	}
+	set := func(key string, value any) error {
+		if lookup(root, key) != nil {
+			return nil
+		}
+		var n yaml.Node
+		if err := n.Encode(value); err != nil {
+			return err
+		}
+		root.Content = append(root.Content, strNode(key), &n)
+		return nil
+	}
+	users := []map[string]string{{"name": "root", "password": hash, "type": "hash"}}
+	if err := set("chpasswd", map[string]any{"expire": true, "users": users}); err != nil {
+		return err
+	}
+	if err := set("ssh_pwauth", true); err != nil {
+		return err
+	}
+	files := listAt(root, "write_files")
+	if files == nil {
+		return nil
+	}
+	var file yaml.Node
+	// 00- sorts before the drop-ins cloud images ship, and sshd keeps the first value it reads.
+	if err := file.Encode(map[string]string{
+		"path":        "/etc/ssh/sshd_config.d/00-nebla.conf",
+		"permissions": "0600",
+		"content":     "PermitRootLogin yes\nPasswordAuthentication yes\n",
+	}); err != nil {
+		return err
+	}
+	files.Style = 0
+	files.Content = append(files.Content, &file)
+	return nil
+}
+
 var errNotMapping = errors.New("cloudinit: #cloud-config user data must be a YAML mapping")
 
 // mergeKeys adds keys to ssh_authorized_keys, keeping the rest of the document as written.
-func mergeKeys(ud string, keys []string) ([]byte, error) {
+func mergeKeys(ud string, keys []string, hash string) ([]byte, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(ud), &doc); err != nil {
 		return nil, fmt.Errorf("cloudinit: user data is not valid YAML: %w", err)
 	}
 	if doc.Kind == 0 {
-		return keysConfig(keys)
+		return keysConfig(keys, hash)
 	}
 	root := doc.Content[0]
 	if root.Kind == yaml.ScalarNode && root.Tag == "!!null" {
-		return keysConfig(keys)
+		return keysConfig(keys, hash)
 	}
 	if root.Kind != yaml.MappingNode {
 		return nil, errNotMapping
@@ -307,6 +384,9 @@ func mergeKeys(ud string, keys []string) ([]byte, error) {
 		}
 	}
 	addAgent(root)
+	if err := addRootPassword(root, hash); err != nil {
+		return nil, err
+	}
 	b, err := yaml.Marshal(&doc)
 	if err != nil {
 		return nil, err
@@ -332,8 +412,8 @@ func partType(ud string) string {
 	return "text/plain"
 }
 
-func multipartUserData(ud string, keys []string) ([]byte, error) {
-	cfg, err := keysConfig(keys)
+func multipartUserData(ud string, keys []string, hash string) ([]byte, error) {
+	cfg, err := keysConfig(keys, hash)
 	if err != nil {
 		return nil, err
 	}
