@@ -38,6 +38,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/catalog"
+	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/ent/catalogbuild"
 	"github.com/nebla-cloud/nebla/internal/httpapi"
 	"github.com/nebla-cloud/nebla/internal/jobs"
@@ -134,8 +135,10 @@ func newOSStore(t *testing.T) osStore {
 		keys = []ed25519.PublicKey{key}
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	box, err := crypto.NewBox([]byte(testutil.SecretKey))
+	require.NoError(t, err)
 	workers := func(w *river.Workers, d *httpapi.Deps, _ *fake.Server) {
-		servers.RegisterWorkers(w, servers.WorkerOptions{SQL: d.SQL, Ent: d.Ent, Catalog: d.Catalog, Bus: d.Bus, Logger: log,
+		servers.RegisterWorkers(w, servers.WorkerOptions{SQL: d.SQL, Ent: d.Ent, Catalog: d.Catalog, Bus: d.Bus, Logger: log, Box: box,
 			PollInterval: time.Second, Jobs: func() *jobs.Jobs { return d.Jobs }})
 		snapshots.RegisterWorkers(w, snapshots.WorkerOptions{SQL: d.SQL, Ent: d.Ent, Catalog: d.Catalog, Bus: d.Bus, Logger: log,
 			PollInterval: time.Second})
@@ -329,22 +332,30 @@ func (s osStore) dial(ip, user string) (*ssh.Client, error) {
 	return s.dialAuth(ip, user, ssh.PublicKeys(s.signer))
 }
 
-// dialAuth logs in to the guest through the node. Guest host keys are new each run, so none is checked or saved.
-func (s osStore) dialAuth(ip, user string, auth ...ssh.AuthMethod) (*ssh.Client, error) {
-	cmd := exec.Command("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-W", net.JoinHostPort(ip, "22"), s.sh.dest)
+// tunnel connects to addr through the node.
+func (s osStore) tunnel(addr string) (stdioConn, error) {
+	cmd := exec.Command("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-W", addr, s.sh.dest)
 	in, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, err
+		return stdioConn{}, err
 	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, err
+		return stdioConn{}, err
 	}
 	if err := cmd.Start(); err != nil {
+		return stdioConn{}, err
+	}
+	return stdioConn{Reader: out, WriteCloser: in, cmd: cmd}, nil
+}
+
+// dialAuth logs in to the guest through the node. Guest host keys are new each run, so none is checked or saved.
+func (s osStore) dialAuth(ip, user string, auth ...ssh.AuthMethod) (*ssh.Client, error) {
+	conn, err := s.tunnel(net.JoinHostPort(ip, "22"))
+	if err != nil {
 		return nil, err
 	}
-	conn := stdioConn{Reader: out, WriteCloser: in, cmd: cmd}
-	stuck := time.AfterFunc(30*time.Second, func() { _ = cmd.Process.Kill() })
+	stuck := time.AfterFunc(30*time.Second, func() { _ = conn.cmd.Process.Kill() })
 	defer stuck.Stop()
 	c, chans, reqs, err := ssh.NewClientConn(conn, ip, &ssh.ClientConfig{User: user,
 		Auth: auth, HostKeyCallback: ssh.InsecureIgnoreHostKey()})

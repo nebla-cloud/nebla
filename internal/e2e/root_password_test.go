@@ -63,6 +63,7 @@ type keylessServer struct {
 	name string
 	ip   string
 	pw   secret
+	app  secret // the app's admin password
 }
 
 func newSecret(t *testing.T) secret {
@@ -93,6 +94,7 @@ func (s osStore) newServer(t *testing.T, c *testutil.Client, key, prefix string,
 		} `json:"server"`
 		Action       action `json:"action"`
 		RootPassword secret `json:"root_password"`
+		AppPassword  secret `json:"app_password"`
 	}
 	body := map[string]any{"name": name, "server_type": keylessType, "image": key, "location": "e2e-os",
 		"public_net": map[string]bool{"ipv4": true, "ipv6": true}}
@@ -113,7 +115,7 @@ func (s osStore) newServer(t *testing.T, c *testutil.Client, key, prefix string,
 	waitAction(t, s.app, s.c, created.Action.ID)
 	waitStatus(t, s.app, s.c, sid, "running")
 	_, ip := s.publicIP(t, sid)
-	return keylessServer{id: sid, name: name, ip: ip, pw: created.RootPassword}
+	return keylessServer{id: sid, name: name, ip: ip, pw: created.RootPassword, app: created.AppPassword}
 }
 
 // dialPassword offers the methods in the order OpenSSH does: it uses keyboard-interactive if the server has it.
@@ -303,7 +305,7 @@ func (s osStore) changeIP(t *testing.T, sid int64) string {
 	var made struct {
 		PrimaryIP pipOut `json:"primary_ip"`
 	}
-	call(t, s.app, s.c, http.MethodPost, "/v1/primary_ips", map[string]any{"name": "e2e-keyless", "type": "ipv4",
+	call(t, s.app, s.c, http.MethodPost, "/v1/primary_ips", map[string]any{"name": fmt.Sprintf("e2e-moved-%d", sid), "type": "ipv4",
 		"location": "e2e-os"}, http.StatusCreated, &made)
 	pipAct(oldID, "unassign", nil)
 	pipAct(made.PrimaryIP.ID, "assign", map[string]string{"server": strconv.FormatInt(sid, 10)})
