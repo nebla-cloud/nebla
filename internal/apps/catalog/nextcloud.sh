@@ -41,10 +41,11 @@ if [ ! -e "$site/occ" ]; then
 fi
 install -d -m 0750 -o www-data -g www-data /var/lib/nextcloud
 if ! occ status | grep -q 'installed: true'; then
-  # The inner shell reads the password, because runuser logs its own command line.
+  # The password must not reach the log: the inner shell reads it because runuser logs its own command line, and the pipe
+  # is there because the journal keeps the command line of whatever prints to it.
   runuser -u www-data -- sh -c 'php -d apc.enable_cli=1 -d memory_limit=512M /var/www/nextcloud/occ --no-interaction maintenance:install \
     --database=mysql --database-name=app --database-user=www-data --database-pass= --database-host=localhost:/run/mysqld/mysqld.sock \
-    --admin-user=admin --admin-pass="$NEBLA_APP_PASSWORD" --data-dir=/var/lib/nextcloud'
+    --admin-user=admin --admin-pass="$NEBLA_APP_PASSWORD" --data-dir=/var/lib/nextcloud' 2>&1 | cat
 fi
 occ config:system:set trusted_domains 0 --value="$host"
 occ config:system:set overwrite.cli.url --value="https://$host"

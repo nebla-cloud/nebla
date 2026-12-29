@@ -77,9 +77,10 @@ gitea() { runuser -u git -- env HOME=/home/git /usr/local/bin/gitea --config /et
 gitea migrate
 # "admin" is a name Gitea reserves.
 if ! gitea admin user list --admin | awk '{print $2}' | grep -qx nebla; then
-  # The inner shell reads the password, because runuser logs its own command line.
+  # The password must not reach the log: the inner shell reads it because runuser logs its own command line, and the pipe
+  # is there because the journal keeps the command line of whatever prints to it.
   runuser -u git -- sh -c 'HOME=/home/git exec /usr/local/bin/gitea --config /etc/gitea/app.ini admin user create --admin --username nebla \
-    --password "$NEBLA_APP_PASSWORD" --email nebla@example.com --must-change-password=false'
+    --password "$NEBLA_APP_PASSWORD" --email nebla@example.com --must-change-password=false' 2>&1 | cat
 fi
 cat > /etc/systemd/system/gitea.service <<'UNIT'
 [Unit]
