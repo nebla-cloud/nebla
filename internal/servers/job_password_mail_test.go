@@ -26,8 +26,12 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/catalog"
+	"github.com/nebla-cloud/nebla/internal/ent"
+	"github.com/nebla-cloud/nebla/internal/ent/projectmember"
+	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/jobs"
 	"github.com/nebla-cloud/nebla/internal/mail"
+	"github.com/nebla-cloud/nebla/internal/projects"
 	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/nebla-cloud/nebla/internal/servers"
 	"github.com/nebla-cloud/nebla/internal/testutil"
@@ -83,12 +87,23 @@ func mailJob(id int64, attempt int) *river.Job[servers.PasswordMailArgs] {
 	return &river.Job[servers.PasswordMailArgs]{JobRow: &rivertype.JobRow{ID: 1, Attempt: attempt, MaxAttempts: 8}, Args: servers.PasswordMailArgs{ID: id}}
 }
 
+// addMember creates a user with role in the project and returns their id.
+func addMember(t *testing.T, e *testutil.ServerEnv, email, role string) int64 {
+	t.Helper()
+	id := e.App.CreateUser(email, false).ID
+	e.App.Ent.ProjectMember.Create().SetProjectID(e.Project).SetUserID(id).SetRole(role).ExecX(context.Background())
+	return id
+}
+
 // waitingMail creates a keyless server whose password is to be emailed, without building it.
-func waitingMail(t *testing.T, e *testutil.ServerEnv) (servers.Created, int64) {
+func waitingMail(t *testing.T, e *testutil.ServerEnv, mods ...func(*servers.CreateInput)) (servers.Created, int64) {
 	t.Helper()
 	svc, _ := mailService(t, e)
 	in := keyless("web")
-	in.EmailUserID = e.App.CreateUser("maker@example.com", false).ID
+	in.EmailUserID = addMember(t, e, "maker@example.com", projects.RoleMember)
+	for _, m := range mods {
+		m(&in)
+	}
 	c, err := svc.CreateWithPassword(context.Background(), e.Project, in)
 	require.NoError(t, err)
 	rows := mails(t, e)
@@ -117,7 +132,7 @@ func TestPasswordMailSentAfterBuild(t *testing.T) {
 	e := newEnv(t)
 	e.App.PVE.AddTemplate("pve1", 9001, "ceph")
 	e.Admin.CreateImage("debian", e.Location, 9001)
-	c, mailID := waitingMail(t, e)
+	c, mailID := waitingMail(t, e, func(in *servers.CreateInput) { in.IPv6.New = true })
 	require.Empty(t, mailJobs(t, e))
 
 	o := opts(e)
@@ -139,6 +154,8 @@ func TestPasswordMailSentAfterBuild(t *testing.T) {
 	requireHash(t, srvRow(t, e, c.Server.ID).RootPasswordHash, password)
 	require.Equal(t, "Your server web is ready", sent[0].Subject)
 	require.Equal(t, c.Server.IPv4.String(), detailValue(sent[0], "IPv4"))
+	require.Equal(t, "2001:db8::10", detailValue(sent[0], "IPv6"))
+	require.NotContains(t, sent[0].Body, "Start it first")
 	require.Equal(t, fmt.Sprintf("https://panel.example.test/p/%d/servers/%d", e.Project, c.Server.ID), sent[0].URL)
 
 	require.NoError(t, w.Work(ctx, mailJob(mailID, 2)))
@@ -308,4 +325,121 @@ func TestPasswordMailCleanup(t *testing.T) {
 	require.Len(t, rows, 1)
 	require.Equal(t, kept, rows[0].ID)
 	require.NotNil(t, servers.PasswordMailCleanupPeriodicJob())
+}
+
+func TestPasswordMailServerOff(t *testing.T) {
+	e := newEnv(t)
+	c, id := waitingMail(t, e)
+	e.App.Ent.Server.UpdateOneID(c.Server.ID).SetStatus(server.StatusOff).ExecX(t.Context())
+	box := &mailbox{}
+	require.NoError(t, servers.NewPasswordMailWorker(mailOptions(t, e, box)).Work(t.Context(), mailJob(id, 1)))
+	require.Len(t, box.all(), 1)
+	require.Contains(t, box.all()[0].Body, "Start it first")
+}
+
+// Access may be lost between the request and the send.
+func TestPasswordMailNeedsAccess(t *testing.T) {
+	for _, tc := range []struct {
+		role string
+		sent bool
+	}{{"", false}, {projects.RoleReadOnly, false}, {projects.RoleMember, true}, {projects.RoleAdmin, true}, {projects.RoleOwner, true}} {
+		t.Run("role="+tc.role, func(t *testing.T) {
+			e := newEnv(t)
+			_, id := waitingMail(t, e)
+			who := projectmember.UserID(mails(t, e)[0].UserID)
+			if tc.role == "" {
+				e.App.Ent.ProjectMember.Delete().Where(who).ExecX(t.Context())
+			} else {
+				e.App.Ent.ProjectMember.Update().Where(who).SetRole(tc.role).ExecX(t.Context())
+			}
+			box := &mailbox{}
+			require.NoError(t, servers.NewPasswordMailWorker(mailOptions(t, e, box)).Work(t.Context(), mailJob(id, 1)))
+			require.Equal(t, tc.sent, len(box.all()) == 1)
+			require.Empty(t, mails(t, e))
+		})
+	}
+}
+
+// addMail adds a waiting password mail of an earlier action.
+func addMail(t *testing.T, e *testutil.ServerEnv, serverID, actionID int64) *ent.ServerPasswordMail {
+	t.Helper()
+	_, seal := mailService(t, e)
+	user := addMember(t, e, fmt.Sprintf("mail%d@example.com", actionID), projects.RoleMember)
+	return e.App.Ent.ServerPasswordMail.Create().SetServerID(serverID).SetActionID(actionID).SetUserID(user).
+		SetSealed(seal.Seal([]byte("old"))).SaveX(context.Background())
+}
+
+func mailActions(t *testing.T, e *testutil.ServerEnv) []int64 {
+	t.Helper()
+	var ids []int64
+	for _, m := range mails(t, e) {
+		ids = append(ids, m.ActionID)
+	}
+	return ids
+}
+
+func TestRebuildDropsOlderPasswordMail(t *testing.T) {
+	ctx := context.Background()
+	const old, other = 9001, 9002
+	setup := func(t *testing.T) (*testutil.ServerEnv, *servers.RebuildServerWorker, actions.Action) {
+		e, s, w, _ := keylessRebuildEnv(t)
+		addMail(t, e, s.ServerID, old)
+		addMail(t, e, e.CreateServer("other", nil).ServerID, other)
+		svc, _ := mailService(t, e)
+		a, _, err := svc.Rebuild(ctx, e.Project, s.ServerID, servers.RebuildSource{Image: "debian", EmailUserID: addMember(t, e, "maker@example.com", projects.RoleMember)})
+		require.NoError(t, err)
+		return e, w, a
+	}
+	t.Run("swapped", func(t *testing.T) {
+		e, w, a := setup(t)
+		servers.SetRebuildAfterStep(w, func(n int) {
+			switch n {
+			case servers.StepFirewall:
+				require.ElementsMatch(t, []int64{old, other, a.ID}, mailActions(t, e), "the old password still works")
+			case servers.StepSwap:
+				require.ElementsMatch(t, []int64{other, a.ID}, mailActions(t, e))
+			}
+		})
+		finishRebuild(t, e, w, queuedArgs[servers.RebuildServerArgs](t, e, a.ID))
+		require.ElementsMatch(t, []int64{other, a.ID}, mailActions(t, e))
+	})
+	t.Run("failed before the swap", func(t *testing.T) {
+		e, w, a := setup(t)
+		e.App.PVE.FailNext("/resize", http.StatusInternalServerError)
+		require.Error(t, w.Work(ctx, jobOf(queuedArgs[servers.RebuildServerArgs](t, e, a.ID), servers.MaxAttempts)))
+		require.ElementsMatch(t, []int64{old, other}, mailActions(t, e))
+	})
+}
+
+func TestRestoreDropsOlderPasswordMail(t *testing.T) {
+	ctx := context.Background()
+	for _, diskBooted := range []bool{true, false} {
+		t.Run(fmt.Sprintf("disk=%t", diskBooted), func(t *testing.T) {
+			e := newRestoreEnv(t)
+			addMail(t, e.ServerEnv, e.s.ServerID, 9001)
+			_, j := e.request(t, e.backUp(t, e.sameNet(t)).Update().SetPasswordBooted(diskBooted).SaveX(ctx), 1)
+			require.Len(t, mails(t, e.ServerEnv), 1)
+			require.NoError(t, e.w.Work(ctx, j))
+			if diskBooted {
+				require.Empty(t, mails(t, e.ServerEnv))
+			} else {
+				require.Len(t, mails(t, e.ServerEnv), 1, "the restored disk gets that same password")
+			}
+		})
+	}
+}
+
+func TestResetPasswordDropsPasswordMail(t *testing.T) {
+	e := newResetEnv(t)
+	addMail(t, e.ServerEnv, e.srv.ServerID, 9001)
+	e.App.PVE.FailSetUserPassword(http.StatusInternalServerError)
+	_, _, err := e.reset(t.Context())
+	require.Error(t, err)
+	require.Len(t, mails(t, e.ServerEnv), 1, "the old password still works")
+
+	e.App.PVE.FailSetUserPassword(0)
+	_, pw, err := e.reset(t.Context())
+	require.NoError(t, err)
+	require.NotEmpty(t, pw)
+	require.Empty(t, mails(t, e.ServerEnv))
 }

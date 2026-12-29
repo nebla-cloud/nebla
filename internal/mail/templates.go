@@ -98,7 +98,11 @@ func ResetLink(link string) Message {
 }
 
 // ServerMail is what the server ready email shows; IPv4 and IPv6 are "" when not assigned.
-type ServerMail struct{ Server, IPv4, IPv6, Password, Link string }
+type ServerMail struct {
+	Server, IPv4, IPv6, Password, Link string
+	// Off is whether the server has to be started before anyone can log in.
+	Off bool
+}
 
 // ServerReady carries a new server's root password.
 func ServerReady(s ServerMail) Message {
@@ -110,6 +114,9 @@ func ServerReady(s ServerMail) Message {
 		Action:  "Open server",
 		URL:     s.Link,
 		Note:    "Didn’t get in? Use Reset root password on the server page.",
+	}
+	if s.Off {
+		m.Body = "Start it first, then log in with the root password below. You’ll be asked to choose a new one the first time."
 	}
 	if s.IPv4 != "" {
 		m.Details = append(m.Details, detail{"IPv4", s.IPv4})

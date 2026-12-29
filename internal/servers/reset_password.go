@@ -195,6 +195,9 @@ func (s *Service) resetRun(ctx context.Context, row *ent.Server) (string, *failu
 	if err := pc.SetUserPassword(ctx, v.Node, vmid, "root", pw); err != nil {
 		return "", setPasswordFailure(err)
 	}
+	if err := dropStalePasswordMail(ctx, s.o.Ent, row.ID, 0); err != nil {
+		s.o.Logger.Error("reset_password: drop unsent passwords", "server_id", row.ID, "err", err)
+	}
 	return pw, nil
 }
 

@@ -294,7 +294,7 @@ func (c *createRun) cleanup(ctx context.Context, f failure) error {
 				return err
 			}
 		}
-		if err := dropPasswordMail(ctx, etx, c.args.ActionID); err != nil {
+		if err := DropPasswordMail(ctx, etx, c.args.ActionID); err != nil {
 			return err
 		}
 		u := etx.Server.UpdateOneID(c.row.ID).SetStatus(server.Status(StatusError))

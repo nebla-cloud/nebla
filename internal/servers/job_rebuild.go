@@ -373,6 +373,12 @@ func (r *rebuildRun) swap(ctx context.Context) error {
 		if row, err = u.Save(ctx); err != nil {
 			return err
 		}
+		// A restore of a disk that never booted keeps the password.
+		if kept := r.row.RootPasswordHash; kept == "" || kept != row.RootPasswordHash {
+			if err := dropStalePasswordMail(ctx, etx, row.ID, r.actionID); err != nil {
+				return err
+			}
+		}
 		return r.b.raiseApplied(ctx, tx)
 	})
 	if err != nil {
@@ -520,7 +526,7 @@ func (r *rebuildRun) cleanup(ctx context.Context, f failure) error {
 			return err
 		}
 	}
-	if err := dropPasswordMail(ctx, r.o.Ent, r.actionID); err != nil {
+	if err := DropPasswordMail(ctx, r.o.Ent, r.actionID); err != nil {
 		return err
 	}
 	return failAction(ctx, r.o.Ent, r.actionID, f)

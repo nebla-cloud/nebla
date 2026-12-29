@@ -159,6 +159,10 @@ func TestServerReady(t *testing.T) {
 		}
 	}
 
+	_, plain, err = ServerReady(ServerMail{Server: "web-1", Off: true}).render()
+	require.NoError(t, err)
+	require.Contains(t, plain, "Start it first, then log in with the root password below. You’ll be asked to choose a new one the first time.")
+
 	_, plain, err = ServerReady(ServerMail{Server: "web-1", IPv4: "192.0.2.10"}).render()
 	require.NoError(t, err)
 	require.NotContains(t, plain, "IPv6")

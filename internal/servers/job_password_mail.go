@@ -31,10 +31,13 @@ import (
 	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/ipaddress"
+	"github.com/nebla-cloud/nebla/internal/ent/projectmember"
+	"github.com/nebla-cloud/nebla/internal/ent/server"
 	"github.com/nebla-cloud/nebla/internal/ent/serverpasswordmail"
 	"github.com/nebla-cloud/nebla/internal/ipam"
 	"github.com/nebla-cloud/nebla/internal/jobs"
 	"github.com/nebla-cloud/nebla/internal/mail"
+	"github.com/nebla-cloud/nebla/internal/projects"
 )
 
 const (
@@ -141,11 +144,20 @@ func (w *passwordMailWorker) send(ctx context.Context, row *ent.ServerPasswordMa
 	if err != nil {
 		return err
 	}
+	member, err := w.o.Ent.ProjectMember.Query().Where(projectmember.ProjectID(srv.ProjectID), projectmember.UserID(user.ID),
+		projectmember.RoleNEQ(projects.RoleReadOnly)).Exist(ctx)
+	if err != nil {
+		return err
+	}
+	if !member {
+		log.WarnContext(ctx, "root password mail dropped: its recipient can no longer manage the server")
+		return nil
+	}
 	ips, err := w.o.Ent.IPAddress.Query().Where(ipaddress.KindEQ(ipaddress.KindPrimary), ipaddress.ServerID(srv.ID)).All(ctx)
 	if err != nil {
 		return err
 	}
-	m := mail.ServerMail{Server: srv.Name, Password: string(password), Link: fmt.Sprintf("%s/p/%d/servers/%d", w.o.BaseURL, srv.ProjectID, srv.ID)}
+	m := mail.ServerMail{Server: srv.Name, Password: string(password), Off: srv.Status == server.StatusOff, Link: fmt.Sprintf("%s/p/%d/servers/%d", w.o.BaseURL, srv.ProjectID, srv.ID)}
 	for _, ip := range ips {
 		if ip.Family == ipam.FamilyIPv6 {
 			m.IPv6 = ip.IP
@@ -175,8 +187,14 @@ func queuePasswordMailTx(ctx context.Context, tx *sql.Tx, etx *ent.Client, j *jo
 	return err
 }
 
-// dropPasswordMail deletes the unsent password of a failed action.
-func dropPasswordMail(ctx context.Context, c *ent.Client, actionID int64) error {
+// dropStalePasswordMail deletes the server's unsent passwords, which no longer work, but not the one of action keep.
+func dropStalePasswordMail(ctx context.Context, c *ent.Client, serverID, keep int64) error {
+	_, err := c.ServerPasswordMail.Delete().Where(serverpasswordmail.ServerID(serverID), serverpasswordmail.ActionIDNEQ(keep)).Exec(ctx)
+	return err
+}
+
+// DropPasswordMail deletes the unsent password of a failed action.
+func DropPasswordMail(ctx context.Context, c *ent.Client, actionID int64) error {
 	_, err := c.ServerPasswordMail.Delete().Where(serverpasswordmail.ActionID(actionID)).Exec(ctx)
 	return err
 }
