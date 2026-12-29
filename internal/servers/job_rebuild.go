@@ -65,8 +65,8 @@ type RebuildServerArgs struct {
 	InstanceGeneration int `json:"instance_generation,omitempty"`
 	// KeepFingerprint is the network fingerprint InstanceGeneration was chosen for; a change before the ISO is written drops the pin.
 	KeepFingerprint string `json:"keep_fingerprint,omitempty"`
-	// PasswordBooted is whether the new disk has had its first boot under the pinned instance.
-	PasswordBooted bool `json:"password_booted,omitempty"`
+	// DiskUnbooted is whether the new disk has yet to boot under the pinned instance; jobs older than the field count as booted.
+	DiskUnbooted bool `json:"disk_unbooted,omitempty"`
 }
 
 func (RebuildServerArgs) Kind() string                 { return KindRebuildServer }
@@ -104,7 +104,7 @@ func (s *Service) Rebuild(ctx context.Context, projectID, id int64, src RebuildS
 		case row.Vmid == nil || (row.Status != StatusRunning && row.Status != StatusOff):
 			return nil, errNotReady
 		}
-		args := RebuildServerArgs{ServerID: id, StartAfter: row.Status == StatusRunning}
+		args := RebuildServerArgs{ServerID: id, StartAfter: row.Status == StatusRunning, DiskUnbooted: true}
 		upd := etx.Server.UpdateOneID(id).SetStatus(StatusRebuilding).SetRebuildStep(0)
 		if src.Snapshot == "" {
 			tmpls, err := s.o.Catalog.TemplatesFor(ctx, img.ID, row.LocationID)
@@ -147,13 +147,13 @@ func (s *Service) Rebuild(ctx context.Context, projectID, id int64, src RebuildS
 					return nil, err
 				}
 				if fp == snap.NetworkFingerprint {
-					args.InstanceGeneration, args.KeepFingerprint, args.PasswordBooted = snap.InstanceGeneration, fp, snap.PasswordBooted
+					args.InstanceGeneration, args.KeepFingerprint, args.DiskUnbooted = snap.InstanceGeneration, fp, !snap.PasswordBooted
 				}
 			}
 			upd.SetRebuildSnapshotID(snap.ID)
 		}
 		// A disk already booted under the kept instance has its own password, and won't run cloud-init again.
-		if RebuildSetsPassword(row) && !args.PasswordBooted {
+		if RebuildSetsPassword(row) && args.DiskUnbooted {
 			var err error
 			if pw, err = s.makePassword(src.EmailUserID); err != nil {
 				return nil, err
@@ -236,7 +236,7 @@ func (w *RebuildServerWorker) Work(ctx context.Context, job *river.Job[RebuildSe
 	a := job.Args
 	r := &rebuildRun{o: &w.o, afterStep: w.afterStep, name: "rebuild", actionID: a.ActionID, startAfter: a.StartAfter,
 		instGen: a.InstanceGeneration, image: &rebuildImage{id: a.ImageID, snapshotID: a.SnapshotID, tmpl: a.TemplateVMID, osFlavor: a.OSFlavor, osVersion: a.OSVersion},
-		keepFP: a.KeepFingerprint, booted: a.PasswordBooted, row: row}
+		keepFP: a.KeepFingerprint, booted: !a.DiskUnbooted, row: row}
 	return contract{job: job.JobRow, name: "rebuild", finished: act.Finished != nil, log: actionLog(w.o.Logger, act, row.ID),
 		run: r.run, fail: r.cleanup}.work(ctx)
 }

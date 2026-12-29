@@ -799,6 +799,30 @@ func TestRestoreKeyedClearsRootLogin(t *testing.T) {
 	}
 }
 
+// Jobs queued before disk_unbooted existed count as booted.
+func TestOldSwapJobsCountAsBooted(t *testing.T) {
+	ctx := context.Background()
+	t.Run("rebuild", func(t *testing.T) {
+		e, cw := directEnv(t)
+		s, _ := buildKeyless(t, e, cw, false)
+		ownSnapshot(t, e, s.ServerID, true)
+		args, _ := rebuildGold(t, e, s.ServerID)
+		old := servers.RebuildServerArgs{ServerID: args.ServerID, ActionID: args.ActionID, ImageID: args.ImageID, SnapshotID: args.SnapshotID,
+			OSFlavor: args.OSFlavor, OSVersion: args.OSVersion, TemplateVMID: args.TemplateVMID, InstanceGeneration: args.InstanceGeneration, KeepFingerprint: args.KeepFingerprint}
+		require.True(t, finishRebuild(t, e, servers.NewRebuildServerWorker(opts(e)), old).PasswordBooted)
+	})
+	t.Run("restore", func(t *testing.T) {
+		e := newRestoreEnv(t)
+		e.App.PVE.SetVMStatus(vmidOf(t, e.ServerEnv, e.s.ServerID), "stopped")
+		e.App.Ent.Server.UpdateOneID(e.s.ServerID).SetStatus(server.StatusOff).ExecX(ctx)
+		_, j := e.request(t, e.backUp(t, e.sameNet(t)), 1)
+		j.Args = servers.RestoreServerArgs{ServerID: j.Args.ServerID, ActionID: j.Args.ActionID, BackupID: j.Args.BackupID, Archive: j.Args.Archive,
+			InstanceGeneration: j.Args.InstanceGeneration}
+		require.NoError(t, e.w.Work(ctx, j))
+		require.True(t, srvRow(t, e.ServerEnv, e.s.ServerID).PasswordBooted)
+	})
+}
+
 // Once the create is committed, a failed read must not lose the password.
 func TestCreateKeepsPasswordWhenReadFails(t *testing.T) {
 	ctx := context.Background()

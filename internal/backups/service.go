@@ -276,7 +276,7 @@ func (s *Service) Restore(ctx context.Context, projectID, serverID, id int64) (a
 			return err
 		}
 		args := servers.RestoreServerArgs{ServerID: serverID, BackupID: id, Archive: *b.Volid, StartAfter: row.Status == servers.StatusRunning,
-			PasswordBooted: b.PasswordBooted}
+			DiskUnbooted: !b.PasswordBooted}
 		if !resetsIdentity(b, fp) {
 			args.InstanceGeneration = b.InstanceGeneration
 		}
