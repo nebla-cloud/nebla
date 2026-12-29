@@ -351,8 +351,9 @@ read -r allowed _ _ _ _ flags <&3
 exec 3>&-
 f=/run/nebla-passwd.cil
 echo '(optional nebla_passwd (allow sshd_session_t self (passwd (passwd))))' > $f
-# In its own scope, running out of memory can't stop cloud-init.
-timeout 180 systemd-run --quiet --scope -p DefaultDependencies=no semodule -i $f
+# In its own scope, running out of memory can't stop cloud-init. Loading apart from semodule needs less memory at once.
+timeout 180 systemd-run --quiet --scope -p DefaultDependencies=no sh -c 'semodule -n -i "$1" || exit
+for try in 1 2 3; do echo 3 > /proc/sys/vm/drop_caches; load_policy && exit; done; exit 1' sh $f
 r=$?
 rm -f $f
 [ $r = 0 ] || echo "nebla: SELinux may refuse the root password change (status $r); trying again at next boot" >&2
