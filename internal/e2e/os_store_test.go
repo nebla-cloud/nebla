@@ -82,6 +82,7 @@ type osStore struct {
 	app      *testutil.App
 	admin    *testutil.Client
 	c        *testutil.Client
+	proj     int64
 	pc       pve.Client
 	sh       pveShell
 	loc      int64
@@ -175,7 +176,8 @@ func newOSStore(t *testing.T) osStore {
 		"bridge": tg.bridge, "cidr": osCIDR6, "gateway": osGateway6, "dns": []string{osDNS},
 		"range_start": start6, "range_end": end6}, http.StatusCreated, nil)
 
-	s.c = s.admin.WithProject(s.admin.CreateProject("e2e"))
+	s.proj = s.admin.CreateProject("e2e")
+	s.c = s.admin.WithProject(s.proj)
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	s.signer, err = ssh.NewSignerFromKey(priv)
@@ -263,6 +265,13 @@ func (s osStore) post(t *testing.T, key, op string) {
 func (s osStore) enable(t *testing.T, key string) {
 	t.Helper()
 	// Cleanups run last first: disable, then check that nothing is left.
+	s.checkLeftovers(t)
+	s.build(t, key)
+}
+
+// checkLeftovers checks, when the test ends, that no template or import file of this run is left.
+func (s osStore) checkLeftovers(t *testing.T) {
+	t.Helper()
 	t.Cleanup(func() {
 		waitNoTemplateVMs(t, s.pc, s.oldVMs)
 		left := slices.DeleteFunc(s.importFiles(t), func(f string) bool { return slices.Contains(s.oldFiles, f) })
@@ -270,6 +279,11 @@ func (s osStore) enable(t *testing.T, key string) {
 			t.Errorf("import files left on the target: %v", left)
 		}
 	})
+}
+
+// build builds key's template and disables it when the test ends.
+func (s osStore) build(t *testing.T, key string) {
+	t.Helper()
 	t.Cleanup(func() {
 		path := fmt.Sprintf("/v1/admin/catalog/%s/locations/%d/disable", key, s.loc)
 		for deadline := time.Now().Add(3 * time.Minute); time.Now().Before(deadline); time.Sleep(10 * time.Second) {
@@ -307,8 +321,13 @@ func (stdioConn) SetDeadline(time.Time) error      { return nil }
 func (stdioConn) SetReadDeadline(time.Time) error  { return nil }
 func (stdioConn) SetWriteDeadline(time.Time) error { return nil }
 
-// dial logs in to the guest through the node. Guest host keys are new each run, so none is checked or saved.
+// dial logs in to the guest with the run's key.
 func (s osStore) dial(ip, user string) (*ssh.Client, error) {
+	return s.dialAuth(ip, user, ssh.PublicKeys(s.signer))
+}
+
+// dialAuth logs in to the guest through the node. Guest host keys are new each run, so none is checked or saved.
+func (s osStore) dialAuth(ip, user string, auth ...ssh.AuthMethod) (*ssh.Client, error) {
 	cmd := exec.Command("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-W", net.JoinHostPort(ip, "22"), s.sh.dest)
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -325,7 +344,7 @@ func (s osStore) dial(ip, user string) (*ssh.Client, error) {
 	stuck := time.AfterFunc(30*time.Second, func() { _ = cmd.Process.Kill() })
 	defer stuck.Stop()
 	c, chans, reqs, err := ssh.NewClientConn(conn, ip, &ssh.ClientConfig{User: user,
-		Auth: []ssh.AuthMethod{ssh.PublicKeys(s.signer)}, HostKeyCallback: ssh.InsecureIgnoreHostKey()})
+		Auth: auth, HostKeyCallback: ssh.InsecureIgnoreHostKey()})
 	if err != nil {
 		_ = conn.Close()
 		return nil, err
@@ -567,13 +586,19 @@ func (s osStore) lineup(t *testing.T, key string) {
 	require.Empty(t, taggedVMs(t, s.pc, sid))
 }
 
-func TestOSStoreLineup(t *testing.T) {
+// keysFrom reads comma separated catalog keys from an environment variable.
+func keysFrom(name string) []string {
 	var keys []string
-	for _, k := range strings.Split(os.Getenv("E2E_OS_KEYS"), ",") {
+	for _, k := range strings.Split(os.Getenv(name), ",") {
 		if k = strings.TrimSpace(k); k != "" {
 			keys = append(keys, k)
 		}
 	}
+	return keys
+}
+
+func TestOSStoreLineup(t *testing.T) {
+	keys := keysFrom("E2E_OS_KEYS")
 	if len(keys) == 0 {
 		t.Skip("E2E_OS_KEYS is unset")
 	}
