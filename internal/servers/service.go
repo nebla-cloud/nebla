@@ -450,7 +450,7 @@ func (s *Service) CreateWithPassword(ctx context.Context, projectID int64, in Cr
 	if pre != nil && pw.hash == "" {
 		pw.hash = clearLogin
 	}
-	var id int64
+	var made *ent.Server
 	var act actions.Action
 	var created []*ent.IPAddress
 	for range 3 {
@@ -554,7 +554,7 @@ func (s *Service) CreateWithPassword(ctx context.Context, projectID int64, in Cr
 			if err != nil {
 				return err
 			}
-			id = row.ID
+			made = row
 			return pw.storeMail(ctx, etx, row.ID, act.ID)
 		})
 		if !errors.Is(err, errMACTaken) {
@@ -567,8 +567,37 @@ func (s *Service) CreateWithPassword(ctx context.Context, projectID int64, in Cr
 	for _, r := range created {
 		s.publishPrimary(ctx, ext.PrimaryIPCreated, r)
 	}
-	srv, err := s.Get(ctx, projectID, id)
-	return Created{Server: srv, Action: act, Password: pw.RootPassword}, err
+	srv, err := s.Get(ctx, projectID, made.ID)
+	if err != nil {
+		// The server exists, and this may be the only copy of its password.
+		s.o.Logger.ErrorContext(ctx, "read a new server", "server_id", made.ID, "err", err)
+		srv = newServer(made, loc, typ)
+		if pre == nil {
+			srv.Image = &img
+		} else {
+			srv.Snapshot = &SnapshotRef{ID: pre.ID, Name: pre.Name}
+		}
+		for _, r := range created {
+			if ip, err := netip.ParseAddr(r.IP); err == nil && r.Family == ipam.FamilyIPv6 {
+				srv.IPv6, srv.IPv6ID = ip, r.ID
+			} else if err == nil {
+				srv.IPv4, srv.IPv4ID = ip, r.ID
+			}
+		}
+	}
+	return Created{Server: srv, Action: act, Password: pw.RootPassword}, nil
+}
+
+// newServer is r with its location and type; what else a Server shows is left empty.
+func newServer(r *ent.Server, loc catalog.Location, typ catalog.ServerType) Server {
+	s := Server{ID: r.ID, ProjectID: r.ProjectID, Name: r.Name, Status: string(r.Status), Location: loc, Type: typ, OSFlavor: r.OsFlavor, OSVersion: r.OsVersion,
+		Node: r.Node, Labels: r.Labels, DiskGB: r.DiskGB, CreatedAt: r.CreatedAt, IPChangeRerunsCloudInit: !r.NetRefresh, RebuildSetsPassword: RebuildSetsPassword(r),
+		DeleteProtected: r.DeleteProtected, RebuildProtected: r.RebuildProtected, Rescue: rescueStatus(r),
+		Backups: ServerBackups{Enabled: r.BackupsEnabled, Keep: r.BackupKeep}}
+	if s.Labels == nil {
+		s.Labels = map[string]string{}
+	}
+	return s
 }
 
 type keptIP struct {
@@ -1043,12 +1072,8 @@ func (s *Service) hydrate(ctx context.Context, rows []*ent.Server) ([]Server, er
 			}
 			locs[r.LocationID] = loc
 		}
-		out[i] = Server{ID: r.ID, ProjectID: r.ProjectID, Name: r.Name, Status: string(r.Status), Location: loc, Type: t, Image: img, OSFlavor: flavor, OSVersion: version,
-			Node: r.Node, Labels: r.Labels, DiskGB: r.DiskGB, CreatedAt: r.CreatedAt, IPChangeRerunsCloudInit: !r.NetRefresh, RebuildSetsPassword: RebuildSetsPassword(r),
-			DeleteProtected: r.DeleteProtected, RebuildProtected: r.RebuildProtected, Rescue: rescueStatus(r)}
-		if out[i].Labels == nil {
-			out[i].Labels = map[string]string{}
-		}
+		out[i] = newServer(r, loc, t)
+		out[i].Image, out[i].OSFlavor, out[i].OSVersion = img, flavor, version
 		if r.SnapshotID != nil {
 			if name, ok := snaps[*r.SnapshotID]; ok {
 				out[i].Snapshot = &SnapshotRef{ID: *r.SnapshotID, Name: name}
@@ -1070,7 +1095,6 @@ func (s *Service) hydrate(ctx context.Context, rows []*ent.Server) ([]Server, er
 			atts[r.ProjectID] = att
 		}
 		out[i].Firewalls = att.Effective(r.ID, out[i].Labels)
-		out[i].Backups = ServerBackups{Enabled: r.BackupsEnabled, Keep: r.BackupKeep}
 	}
 	if s.o.BackupInfo != nil {
 		info, err := s.o.BackupInfo(ctx, ids)

@@ -18,6 +18,7 @@ package servers_test
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -796,4 +797,32 @@ func TestRestoreKeyedClearsRootLogin(t *testing.T) {
 			requireCleared(t, e.ServerEnv, id, false)
 		})
 	}
+}
+
+// Once the create is committed, a failed read must not lose the password.
+func TestCreateKeepsPasswordWhenReadFails(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	logs := &lockedBuf{}
+	svc := servers.New(servers.Options{SQL: e.App.SQL, Ent: e.App.Ent, Catalog: e.App.Catalog, Projects: projects.New(e.App.Ent, projects.Options{}),
+		Jobs: e.App.Jobs, Logger: slog.New(slog.NewTextHandler(logs, nil))})
+	good, err := svc.CreateWithPassword(ctx, e.Project, keyless("good"))
+	require.NoError(t, err)
+	testutil.FailReadsAfterCreate(t, e.App, "bad", ent.TypeServer)
+
+	c, err := svc.CreateWithPassword(ctx, e.Project, keyless("bad"))
+	require.NoError(t, err)
+	require.Regexp(t, passwordRE, c.Password.Value)
+	require.Contains(t, logs.String(), "read a new server")
+	require.NotContains(t, logs.String(), c.Password.Value)
+	require.NotZero(t, c.Action.ID)
+	want := good.Server
+	want.ID, want.Name, want.Node, want.CreatedAt = c.Server.ID, "bad", c.Server.Node, c.Server.CreatedAt
+	want.IPv4, want.IPv4ID = c.Server.IPv4, c.Server.IPv4ID
+	want.Firewalls = nil
+	c.Server.Firewalls = nil
+	require.Equal(t, want, c.Server)
+	require.NotZero(t, c.Server.ID)
+	require.True(t, c.Server.IPv4.IsValid())
+	require.NotZero(t, c.Server.IPv4ID)
 }

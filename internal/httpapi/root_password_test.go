@@ -17,6 +17,7 @@ package httpapi_test
 
 import (
 	"database/sql"
+	"log/slog"
 	"net/http"
 	"testing"
 
@@ -161,4 +162,19 @@ func TestRootPasswordWhenEmailCheckFails(t *testing.T) {
 		e, c := setup(t)
 		requireRootPassword(t, e, rebuildForPassword(t, e, c, nil), true, false)
 	})
+}
+
+// Once the create is committed, a failed read must not lose the password.
+func TestCreateReturnsPasswordWhenReadFails(t *testing.T) {
+	for _, typ := range []string{ent.TypeServer, ent.TypeServerNetwork} {
+		t.Run(typ, func(t *testing.T) {
+			var logs syncBuffer
+			e := testutil.NewServerEnv(testutil.NewApp(t, testutil.QueueOnlyJobs(t), func(d *httpapi.Deps) { d.Logger = slog.New(slog.NewTextHandler(&logs, nil)) }))
+			testutil.FailReadsAfterCreate(t, e.App, "web", typ)
+			out := createForPassword(t, e, e.C, nil)
+			requireRootPassword(t, e, out, true, false)
+			require.NotZero(t, out.Server.ID)
+			require.NotContains(t, logs.String(), *out.RootPassword)
+		})
+	}
 }

@@ -18,6 +18,7 @@ package testutil
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -25,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	entgo "entgo.io/ent"
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/backups"
 	"github.com/nebla-cloud/nebla/internal/crypto"
@@ -201,4 +203,23 @@ func (e *ServerEnv) RunningServer(name string) CreatedServer {
 		e.App.t.Fatal(err)
 	}
 	return s
+}
+
+// FailReadsAfterCreate fails every ent query for typ once a server called name is committed.
+func FailReadsAfterCreate(t testing.TB, a *App, name, typ string) {
+	t.Helper()
+	a.Ent.Intercept(ent.InterceptFunc(func(next ent.Querier) ent.Querier {
+		return ent.QuerierFunc(func(ctx context.Context, q ent.Query) (ent.Value, error) {
+			if c := entgo.QueryFromContext(ctx); c != nil && c.Type == typ {
+				var made bool
+				if err := a.SQL.QueryRowContext(ctx, `select exists(select 1 from servers where name = $1)`, name).Scan(&made); err != nil {
+					return nil, err
+				}
+				if made {
+					return nil, errors.New("read failed")
+				}
+			}
+			return next.Query(ctx, q)
+		})
+	}))
 }

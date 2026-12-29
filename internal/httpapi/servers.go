@@ -209,7 +209,8 @@ func (s *server) PostServers(ctx context.Context, req apigen.PostServersRequestO
 	srv := c.Server
 	pn, err := s.privateNets(ctx, []int64{srv.ID}, nil)
 	if err != nil {
-		return nil, err
+		// The server exists, and this may be the only copy of its password.
+		s.log.ErrorContext(ctx, "httpapi: read a new server's private networks", "server_id", srv.ID, "err", err)
 	}
 	return apigen.PostServers201JSONResponse{Server: apiServer(srv, nil, nil, pn[srv.ID]), Action: apiAction(c.Action), NextActions: []apigen.Action{},
 		RootPassword: passwordValue(c.Password), RootPasswordEmailed: c.Password.Emailed}, nil
