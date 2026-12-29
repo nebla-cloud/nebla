@@ -276,7 +276,9 @@ func checkCloudInit(t *testing.T, c *ssh.Client) {
 	t.Helper()
 	out, err := guestRun(c, cloudWait, "cloud-init status --wait --long 2>&1 | tr -s '.'")
 	if err != nil || !strings.Contains(out, "status: done") || strings.Contains(out, "degraded") {
-		t.Errorf("cloud-init did not end well (%v):\n%s", err, out)
+		log, _ := guestRun(c, time.Minute, "$(command -v sudo) sh -c 'tail -n 60 /var/log/cloud-init-output.log; journalctl -b -o short-precise --no-pager | "+
+			"grep -E \"apt|dpkg|nebla-app|cloud-final|cloud-init.target|network-online\" | tail -n 60'")
+		t.Errorf("cloud-init did not end well (%v):\n%s\n%s", err, out, log)
 	}
 	out, _ = guestRun(c, time.Minute, "$(command -v sudo) cloud-init schema --system 2>&1")
 	if strings.Contains(out, "Invalid schema: user-data") {
