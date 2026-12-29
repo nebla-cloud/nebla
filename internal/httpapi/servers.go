@@ -354,7 +354,7 @@ func (s *server) RebuildServer(ctx context.Context, req apigen.RebuildServerRequ
 	if err != nil {
 		return nil, err
 	}
-	a, err := s.servers.Rebuild(ctx, sc.ProjectID, req.Id, servers.RebuildSource{Image: deref(req.Body.Image), Snapshot: deref(req.Body.Snapshot)})
+	a, _, err := s.servers.Rebuild(ctx, sc.ProjectID, req.Id, servers.RebuildSource{Image: deref(req.Body.Image), Snapshot: deref(req.Body.Snapshot)})
 	if err != nil {
 		return nil, err
 	}

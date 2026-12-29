@@ -119,7 +119,7 @@ func (s *Service) ChangeType(ctx context.Context, projectID, id int64, typeRef s
 		return func(actionID int64) river.JobArgs {
 			return ChangeTypeArgs{ServerID: id, ActionID: actionID, UpgradeDisk: upgradeDisk, From: from, To: to}
 		}, nil
-	})
+	}, nil)
 }
 
 // targetSpec checks a change to typ; disks never shrink and only grow with upgradeDisk.

@@ -71,21 +71,26 @@ func (RebuildServerArgs) Kind() string                 { return KindRebuildServe
 func (RebuildServerArgs) InsertOpts() river.InsertOpts { return insertOpts() }
 
 // RebuildSource is what a rebuild installs: exactly one of an image or a snapshot, by id or name.
-type RebuildSource struct{ Image, Snapshot string }
+type RebuildSource struct {
+	Image, Snapshot string
+	// EmailUserID is who gets a new root password by email; 0 returns it instead.
+	EmailUserID int64
+}
 
-// Rebuild queues a reinstall from an image or snapshot onto a new VM with the same name, MAC and IPs.
-func (s *Service) Rebuild(ctx context.Context, projectID, id int64, src RebuildSource) (actions.Action, error) {
+// Rebuild queues a reinstall from an image or snapshot onto a new VM with the same name, MAC and IPs, and any new root password.
+func (s *Service) Rebuild(ctx context.Context, projectID, id int64, src RebuildSource) (actions.Action, RootPassword, error) {
 	if (src.Image == "") == (src.Snapshot == "") {
-		return actions.Action{}, invalid("give either image or snapshot")
+		return actions.Action{}, RootPassword{}, invalid("give either image or snapshot")
 	}
 	var img catalog.Image
 	if src.Image != "" {
 		var err error
 		if img, err = s.o.Catalog.ImageByRef(ctx, src.Image); err != nil {
-			return actions.Action{}, err
+			return actions.Action{}, RootPassword{}, err
 		}
 	}
-	return s.queueAfter(ctx, projectID, id, KindRebuildServer, protectedCheck(ctx, projectID, id, func(r *ent.Server) error {
+	var pw madePassword
+	act, err := s.queueAfter(ctx, projectID, id, KindRebuildServer, protectedCheck(ctx, projectID, id, func(r *ent.Server) error {
 		if r.RebuildProtected {
 			return protection.ErrRebuild
 		}
@@ -145,7 +150,14 @@ func (s *Service) Rebuild(ctx context.Context, projectID, id int64, src RebuildS
 			}
 			upd.SetRebuildSnapshotID(snap.ID)
 		}
-		if err := upd.Exec(ctx); err != nil {
+		// A kept instance doesn't run cloud-init again; the snapshot's own password still applies.
+		if RebuildSetsPassword(row) && args.InstanceGeneration == 0 {
+			var err error
+			if pw, err = s.makePassword(src.EmailUserID); err != nil {
+				return nil, err
+			}
+		}
+		if err := upd.SetRebuildPasswordHash(pw.hash).Exec(ctx); err != nil {
 			return nil, err
 		}
 		if err := dropQueuedBackups(ctx, etx, id); err != nil {
@@ -155,7 +167,11 @@ func (s *Service) Rebuild(ctx context.Context, projectID, id int64, src RebuildS
 			args.ActionID = actionID
 			return args
 		}, nil
-	})
+	}, func(etx *ent.Client, actionID int64) error { return pw.storeMail(ctx, etx, id, actionID) })
+	if err != nil {
+		return actions.Action{}, RootPassword{}, err
+	}
+	return act, pw.RootPassword, nil
 }
 
 // RebuildServerWorker builds the new VM beside the old one, swaps them, then retires the old one.
@@ -335,7 +351,8 @@ func (r *rebuildRun) swap(ctx context.Context) error {
 			setSlot(u.SetSnapshotID, u.ClearSnapshotID, zeroNil(r.image.snapshotID))
 		}
 		u.SetIsoGeneration(r.b.isoGen).SetInstanceGeneration(r.b.instGen).SetIsoVolid(r.b.volid()).SetCreateStep(stepDone).SetRebuildStep(stepSwap).
-			SetNetRefresh(!r.b.staleNet).SetInstanceBumpPending(false).SetIsoNetHash(r.b.netHash)
+			SetNetRefresh(!r.b.staleNet).SetInstanceBumpPending(false).SetIsoNetHash(r.b.netHash).
+			SetRootPasswordHash(r.row.RebuildPasswordHash).SetRebuildPasswordHash("").SetPasswordBooted(false)
 		setSlot(u.SetVmid, u.ClearVmid, nu.Vmid)
 		setSlot(u.SetCloneUpid, u.ClearCloneUpid, nu.Upid)
 		setSlot(u.SetCloneNonce, u.ClearCloneNonce, nu.Nonce)
@@ -472,7 +489,11 @@ func (r *rebuildRun) cleanup(ctx context.Context, f failure) error {
 	} else {
 		st = fallback
 	}
-	u := r.o.Ent.Server.UpdateOneID(cur.ID).SetStatus(server.Status(st)).SetRebuildStep(0).ClearRebuildSnapshotID()
+	u := r.o.Ent.Server.UpdateOneID(cur.ID).SetStatus(server.Status(st)).SetRebuildStep(0).ClearRebuildSnapshotID().SetRebuildPasswordHash("")
+	if st == StatusRunning {
+		// A start can fail after the VM came up.
+		u.SetPasswordBooted(true)
+	}
 	if gone {
 		u.ClearRebuildVmid().ClearRebuildCloneUpid().ClearRebuildCloneNonce()
 	}

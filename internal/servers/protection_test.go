@@ -52,7 +52,7 @@ func TestRebuild_Protected(t *testing.T) {
 	e := newEnv(t)
 	s := e.RunningServer("web")
 	e.App.Ent.Server.UpdateOneID(s.ServerID).SetRebuildProtected(true).ExecX(ctx)
-	_, err := busService(e, &fipBus{}).Rebuild(ctx, e.Project, s.ServerID, servers.RebuildSource{Image: "ubuntu"})
+	_, _, err := busService(e, &fipBus{}).Rebuild(ctx, e.Project, s.ServerID, servers.RebuildSource{Image: "ubuntu"})
 	require.ErrorIs(t, err, protection.ErrRebuild)
 	require.Equal(t, servers.StatusRunning, status(t, e, s.ServerID))
 }
@@ -62,7 +62,7 @@ func TestRebuild_ProtectedSnapshotSource(t *testing.T) {
 	e := newEnv(t)
 	s := e.RunningServer("web")
 	e.App.Ent.Server.UpdateOneID(s.ServerID).SetRebuildProtected(true).ExecX(ctx)
-	_, err := busService(e, &fipBus{}).Rebuild(ctx, e.Project, s.ServerID, servers.RebuildSource{Snapshot: "1"})
+	_, _, err := busService(e, &fipBus{}).Rebuild(ctx, e.Project, s.ServerID, servers.RebuildSource{Snapshot: "1"})
 	require.ErrorIs(t, err, protection.ErrRebuild)
 }
 

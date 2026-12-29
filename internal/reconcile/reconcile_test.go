@@ -50,6 +50,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/nebla-cloud/nebla/internal/pve/fake"
 	"github.com/nebla-cloud/nebla/internal/reconcile"
+	"github.com/nebla-cloud/nebla/internal/rescuemode"
 	"github.com/nebla-cloud/nebla/internal/servers"
 	"github.com/nebla-cloud/nebla/internal/snapshots"
 	"github.com/nebla-cloud/nebla/internal/testutil"
@@ -143,6 +144,33 @@ func TestReconcileStatusChange(t *testing.T) {
 	e.App.PVE.SetVMStatus(vmid, "running")
 	require.NoError(t, r.Run(ctx, e.Location))
 	require.Equal(t, server.StatusError, get(t, e, row.ID).Status)
+}
+
+func TestReconcileRunningMarksBooted(t *testing.T) {
+	ctx := context.Background()
+	e := queuedEnv(t)
+	r := newReconciler(e, quiet())
+	id := build(t, e, "web")
+	vmid := *get(t, e, id).Vmid
+	off := func(rescue string) {
+		e.App.PVE.SetVMStatus(vmid, "stopped")
+		require.NoError(t, e.App.Ent.Server.UpdateOneID(id).SetStatus(server.StatusOff).SetPasswordBooted(false).SetRescueState(rescue).Exec(ctx))
+	}
+
+	off(rescuemode.Inactive)
+	require.NoError(t, r.Run(ctx, e.Location))
+	require.False(t, get(t, e, id).PasswordBooted)
+	e.App.PVE.SetVMStatus(vmid, "running")
+	require.NoError(t, r.Run(ctx, e.Location))
+	require.Equal(t, server.StatusRunning, get(t, e, id).Status)
+	require.True(t, get(t, e, id).PasswordBooted)
+
+	// Rescue mode runs another system.
+	off(rescuemode.Active)
+	e.App.PVE.SetVMStatus(vmid, "running")
+	require.NoError(t, r.Run(ctx, e.Location))
+	require.Equal(t, server.StatusRunning, get(t, e, id).Status)
+	require.False(t, get(t, e, id).PasswordBooted)
 }
 
 func TestReconcileMissingVM(t *testing.T) {
@@ -1191,7 +1219,7 @@ func TestRescuedSnapshotRebuildFreesSnapshot(t *testing.T) {
 	snap := e.App.Ent.Snapshot.Create().SetProjectID(e.Project).SetLocationID(e.Location).SetName("gold").SetLabels(map[string]string{}).
 		SetSizeGB(10).SetVmid(9100).SetNode(row.Node).SetStatus(snapshot.StatusAvailable).SaveX(ctx)
 	svc := servers.New(servers.Options{SQL: e.App.SQL, Ent: e.App.Ent, Catalog: e.App.Catalog, Projects: projects.New(e.App.Ent, projects.Options{}), Jobs: e.App.Jobs})
-	a, err := svc.Rebuild(ctx, e.Project, id, servers.RebuildSource{Snapshot: "gold"})
+	a, _, err := svc.Rebuild(ctx, e.Project, id, servers.RebuildSource{Snapshot: "gold"})
 	require.NoError(t, err)
 	require.NotNil(t, get(t, e, id).RebuildSnapshotID)
 	require.Error(t, snapshots.CheckDeletable(ctx, e.App.Ent, snap))
@@ -1219,6 +1247,7 @@ func TestRescuedRebuildIsRepairable(t *testing.T) {
 		} `json:"action"`
 	}
 	decode(t, res, &out)
+	require.NotEmpty(t, get(t, e, id).RebuildPasswordHash)
 	// Lost mid-clone.
 	require.NoError(t, e.App.Ent.Server.UpdateOneID(id).SetRebuildStep(2).Exec(ctx))
 	discard(t, e, out.Action.ID)
@@ -1228,6 +1257,7 @@ func TestRescuedRebuildIsRepairable(t *testing.T) {
 	got := get(t, e, id)
 	require.Equal(t, server.StatusError, got.Status)
 	require.False(t, servers.Building(got), "no job owns the VM after a rescue")
+	require.Empty(t, got.RebuildPasswordHash, "a later restore must not use it")
 
 	// Powered on again, its firewall drift is repaired.
 	require.NoError(t, e.App.Ent.Server.UpdateOneID(id).SetStatus(server.StatusRunning).Exec(ctx))

@@ -189,7 +189,7 @@ func TestCreateFromSnapshotHostFull(t *testing.T) {
 // rebuildFrom queues a rebuild of s from src and returns its job args.
 func rebuildFrom(t *testing.T, e *testutil.ServerEnv, s testutil.CreatedServer, src servers.RebuildSource) (servers.RebuildServerArgs, error) {
 	t.Helper()
-	a, err := serverService(e).Rebuild(context.Background(), e.Project, s.ServerID, src)
+	a, _, err := serverService(e).Rebuild(context.Background(), e.Project, s.ServerID, src)
 	if err != nil {
 		return servers.RebuildServerArgs{}, err
 	}

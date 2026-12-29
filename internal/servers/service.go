@@ -38,6 +38,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/cloudinit"
+	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/backup"
@@ -130,6 +131,8 @@ type Options struct {
 	ResetLimiter *ratelimit.Limiter
 	// Logger nil uses slog.Default.
 	Logger *slog.Logger
+	// Box seals root passwords until they are emailed; nil returns them instead.
+	Box *crypto.Box
 }
 
 type Service struct{ o Options }
@@ -169,7 +172,9 @@ type Server struct {
 	Firewalls      []firewalls.Applied
 	Backups        ServerBackups
 	// IPChangeRerunsCloudInit is true for servers created before IP changes were supported.
-	IPChangeRerunsCloudInit           bool
+	IPChangeRerunsCloudInit bool
+	// RebuildSetsPassword is true when a rebuild makes a new root password.
+	RebuildSetsPassword               bool
 	DeleteProtected, RebuildProtected bool
 }
 
@@ -223,6 +228,8 @@ type CreateInput struct {
 	Networks []networks.CreateRef
 	// DeleteProtected and RebuildProtected set the protection flags at create.
 	DeleteProtected, RebuildProtected bool
+	// EmailUserID is who gets a new root password by email; 0 returns it instead.
+	EmailUserID int64
 }
 
 // IPChoice is a new address, an existing primary IP (id or name), or neither.
@@ -311,80 +318,86 @@ func writeErr(err error) error {
 	return notFound(err)
 }
 
-// Create validates in, places the server and commits it with its IPs, quota and create_server action.
+// Create is CreateWithPassword without the root password.
 func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (Server, actions.Action, error) {
+	c, err := s.CreateWithPassword(ctx, projectID, in)
+	return c.Server, c.Action, err
+}
+
+// CreateWithPassword validates in, places the server and commits it with its IPs, quota, create_server action and any root password.
+func (s *Service) CreateWithPassword(ctx context.Context, projectID int64, in CreateInput) (Created, error) {
 	if s.o.Jobs == nil {
-		return Server{}, actions.Action{}, errNoJobs
+		return Created{}, errNoJobs
 	}
 	if err := validName(in.Name); err != nil {
-		return Server{}, actions.Action{}, err
+		return Created{}, err
 	}
 	if err := validLabels(in.Labels); err != nil {
-		return Server{}, actions.Action{}, err
+		return Created{}, err
 	}
 	if len(in.UserData) > MaxUserData {
-		return Server{}, actions.Action{}, invalid("user_data must be at most %d bytes", MaxUserData)
+		return Created{}, invalid("user_data must be at most %d bytes", MaxUserData)
 	}
 	if err := cloudinit.ValidateUserData(in.UserData); err != nil {
-		return Server{}, actions.Action{}, invalid("user_data: %s", strings.TrimPrefix(err.Error(), "cloudinit: "))
+		return Created{}, invalid("user_data: %s", strings.TrimPrefix(err.Error(), "cloudinit: "))
 	}
 	typ, err := s.o.Catalog.ServerTypeByRef(ctx, in.ServerType)
 	if err != nil {
-		return Server{}, actions.Action{}, err
+		return Created{}, err
 	}
 	if (in.Image == "") == (in.Snapshot == "") {
-		return Server{}, actions.Action{}, invalid("give either image or snapshot")
+		return Created{}, invalid("give either image or snapshot")
 	}
 	var img catalog.Image
 	var pre *ent.Snapshot
 	var loc catalog.Location
 	if in.Snapshot != "" {
 		if pre, err = readSnapshot(ctx, s.o.Ent, projectID, in.Snapshot, false); err != nil {
-			return Server{}, actions.Action{}, err
+			return Created{}, err
 		}
 		if loc, err = s.snapshotLocation(ctx, pre); err != nil {
-			return Server{}, actions.Action{}, err
+			return Created{}, err
 		}
 		if in.Location != "" {
 			want, err := s.o.Catalog.LocationByRef(ctx, in.Location)
 			if err != nil {
-				return Server{}, actions.Action{}, err
+				return Created{}, err
 			}
 			if want.ID != loc.ID {
-				return Server{}, actions.Action{}, invalid("This snapshot is in location %s", loc.Name)
+				return Created{}, invalid("This snapshot is in location %s", loc.Name)
 			}
 		}
 	} else {
 		if in.Location == "" {
-			return Server{}, actions.Action{}, invalid("location is required with an image")
+			return Created{}, invalid("location is required with an image")
 		}
 		if img, err = s.o.Catalog.ImageByRef(ctx, in.Image); err != nil {
-			return Server{}, actions.Action{}, err
+			return Created{}, err
 		}
 		if loc, err = s.o.Catalog.LocationByRef(ctx, in.Location); err != nil {
-			return Server{}, actions.Action{}, err
+			return Created{}, err
 		}
 	}
 	switch {
 	case typ.Deprecated:
-		return Server{}, actions.Action{}, invalid("server type %s is deprecated", typ.Name)
+		return Created{}, invalid("server type %s is deprecated", typ.Name)
 	case !typ.AvailableIn(loc.ID):
-		return Server{}, actions.Action{}, invalid("server type %s is not offered in location %s", typ.Name, loc.Name)
+		return Created{}, invalid("server type %s is not offered in location %s", typ.Name, loc.Name)
 	case pre != nil && typ.DiskGB < pre.SizeGB:
-		return Server{}, actions.Action{}, errSnapshotTooLarge(pre.SizeGB)
+		return Created{}, errSnapshotTooLarge(pre.SizeGB)
 	}
 	var tmpls []catalog.Template
 	if pre == nil {
 		if tmpls, err = s.o.Catalog.TemplatesFor(ctx, img.ID, loc.ID); err != nil {
-			return Server{}, actions.Action{}, err
+			return Created{}, err
 		}
 		if len(tmpls) == 0 {
-			return Server{}, actions.Action{}, invalid("image %s is not available in location %s", img.Name, loc.Name)
+			return Created{}, invalid("image %s is not available in location %s", img.Name, loc.Name)
 		}
 	}
 	keys, err := s.resolveKeys(ctx, projectID, in.SSHKeys)
 	if err != nil {
-		return Server{}, actions.Action{}, err
+		return Created{}, err
 	}
 	var newFamilies []string
 	var kept []keptIP
@@ -394,13 +407,13 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 	}{{ipam.FamilyIPv4, in.IPv4}, {ipam.FamilyIPv6, in.IPv6}} {
 		switch {
 		case c.choice.New && c.choice.Existing != "":
-			return Server{}, actions.Action{}, invalid("choose a new %s address or an existing primary IP, not both", c.family)
+			return Created{}, invalid("choose a new %s address or an existing primary IP, not both", c.family)
 		case c.choice.New:
 			newFamilies = append(newFamilies, c.family)
 		case c.choice.Existing != "":
 			row, err := primaryips.ByRef(ctx, s.o.Ent, projectID, c.choice.Existing)
 			if err != nil {
-				return Server{}, actions.Action{}, err
+				return Created{}, err
 			}
 			kept = append(kept, keptIP{id: row.ID, family: c.family})
 		}
@@ -411,13 +424,13 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 		labels = map[string]string{}
 	}
 	if len(in.Networks) > 0 && s.o.Networks == nil {
-		return Server{}, actions.Action{}, invalid("Private networks aren't available in this location.")
+		return Created{}, invalid("Private networks aren't available in this location.")
 	}
 	fwIDs := slices.Compact(slices.Sorted(slices.Values(in.Firewalls)))
 	delta := projects.Usage{Servers: 1, VCPU: typ.Cores, MemoryMB: typ.MemoryMB, DiskGB: typ.DiskGB, IPs: len(newFamilies)}
 	if in.Backups != nil {
 		if err := s.checkBackups(*in.Backups, loc, false); err != nil {
-			return Server{}, actions.Action{}, err
+			return Created{}, err
 		}
 		if in.Backups.Enabled {
 			delta.BackupsReserved = in.Backups.Keep
@@ -426,7 +439,13 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 
 	disks, err := s.readDisks(ctx, loc)
 	if err != nil {
-		return Server{}, actions.Action{}, err
+		return Created{}, err
+	}
+	var pw madePassword
+	if needsRootPassword(keys, in.UserData) {
+		if pw, err = s.makePassword(in.EmailUserID); err != nil {
+			return Created{}, err
+		}
 	}
 	var id int64
 	var act actions.Action
@@ -487,7 +506,7 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 			create := etx.Server.Create().SetProjectID(projectID).SetName(in.Name).SetLocationID(loc.ID).SetNode(place.Node).SetNillablePlacementGroupID(groupID).
 				SetTemplateVmid(place.TemplateVMID).SetServerTypeID(typ.ID).SetNillableImageID(src.imageID).SetNillableSnapshotID(src.snapshotID).
 				SetOsFlavor(src.flavor).SetOsVersion(src.version).SetMAC(mac).SetIsoKey(newISOKey()).SetLabels(labels).
-				SetCores(typ.Cores).SetMemoryMB(typ.MemoryMB).SetDiskGB(typ.DiskGB).SetUserData(in.UserData).SetSSHKeys(keys).
+				SetCores(typ.Cores).SetMemoryMB(typ.MemoryMB).SetDiskGB(typ.DiskGB).SetUserData(in.UserData).SetSSHKeys(keys).SetRootPasswordHash(pw.hash).
 				SetDeleteProtected(in.DeleteProtected).SetRebuildProtected(in.RebuildProtected)
 			if in.Backups != nil {
 				create.SetBackupsEnabled(in.Backups.Enabled).SetBackupKeep(in.Backups.Keep)
@@ -529,21 +548,24 @@ func (s *Service) Create(ctx context.Context, projectID int64, in CreateInput) (
 				func(actionID int64) river.JobArgs {
 					return CreateServerArgs{ServerID: row.ID, ActionID: actionID, StartAfter: in.StartAfter, KeptIPs: keptIDs(kept)}
 				}, nil)
+			if err != nil {
+				return err
+			}
 			id = row.ID
-			return err
+			return pw.storeMail(ctx, etx, row.ID, act.ID)
 		})
 		if !errors.Is(err, errMACTaken) {
 			break
 		}
 	}
 	if err != nil {
-		return Server{}, actions.Action{}, err
+		return Created{}, err
 	}
 	for _, r := range created {
 		s.publishPrimary(ctx, ext.PrimaryIPCreated, r)
 	}
 	srv, err := s.Get(ctx, projectID, id)
-	return srv, act, err
+	return Created{Server: srv, Action: act, Password: pw.RootPassword}, err
 }
 
 type keptIP struct {
@@ -1019,7 +1041,7 @@ func (s *Service) hydrate(ctx context.Context, rows []*ent.Server) ([]Server, er
 			locs[r.LocationID] = loc
 		}
 		out[i] = Server{ID: r.ID, ProjectID: r.ProjectID, Name: r.Name, Status: string(r.Status), Location: loc, Type: t, Image: img, OSFlavor: flavor, OSVersion: version,
-			Node: r.Node, Labels: r.Labels, DiskGB: r.DiskGB, CreatedAt: r.CreatedAt, IPChangeRerunsCloudInit: !r.NetRefresh,
+			Node: r.Node, Labels: r.Labels, DiskGB: r.DiskGB, CreatedAt: r.CreatedAt, IPChangeRerunsCloudInit: !r.NetRefresh, RebuildSetsPassword: RebuildSetsPassword(r),
 			DeleteProtected: r.DeleteProtected, RebuildProtected: r.RebuildProtected, Rescue: rescueStatus(r)}
 		if out[i].Labels == nil {
 			out[i].Labels = map[string]string{}
@@ -1290,12 +1312,13 @@ func LockServerRow(ctx context.Context, tx *ent.Client, projectID, id int64) (*e
 // queue runs prepare under the server lock and starts the job it returns args for.
 func (s *Service) queue(ctx context.Context, projectID, id int64, command string,
 	prepare func(etx *ent.Client, row *ent.Server) (func(actionID int64) river.JobArgs, error)) (actions.Action, error) {
-	return s.queueAfter(ctx, projectID, id, command, nil, prepare)
+	return s.queueAfter(ctx, projectID, id, command, nil, prepare, nil)
 }
 
-// queueAfter is queue with before run ahead of the server lock, for parent rows and protection checks.
+// queueAfter is queue with before run ahead of the server lock and after run once the action exists; either may be nil.
 func (s *Service) queueAfter(ctx context.Context, projectID, id int64, command string, before func(etx *ent.Client) error,
-	prepare func(etx *ent.Client, row *ent.Server) (func(actionID int64) river.JobArgs, error)) (actions.Action, error) {
+	prepare func(etx *ent.Client, row *ent.Server) (func(actionID int64) river.JobArgs, error),
+	after func(etx *ent.Client, actionID int64) error) (actions.Action, error) {
 	if s.o.Jobs == nil {
 		return actions.Action{}, errNoJobs
 	}
@@ -1320,7 +1343,10 @@ func (s *Service) queueAfter(ctx context.Context, projectID, id int64, command s
 			return err
 		}
 		act, err = s.o.Jobs.StartAction(ctx, tx, etx, projectID, command, []actions.Resource{{ID: id, Type: ResourceType}}, args, nil)
-		return err
+		if err != nil || after == nil {
+			return err
+		}
+		return after(etx, act.ID)
 	})
 	return act, err
 }
@@ -1377,7 +1403,7 @@ func (s *Service) Delete(ctx context.Context, projectID, id int64) (actions.Acti
 			return nil, err
 		}
 		return func(actionID int64) river.JobArgs { return DeleteServerArgs{ServerID: id, ActionID: actionID} }, nil
-	})
+	}, nil)
 }
 
 // Actions lists the server's actions; the server must exist in the project.

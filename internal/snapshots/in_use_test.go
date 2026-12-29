@@ -73,7 +73,7 @@ func TestDeleteSnapshotInUseByRebuild(t *testing.T) {
 	e := newEnv(t)
 	id := e.addAvailable(t, "gold", 9100)
 	s := e.RunningServer("web")
-	_, err := e.servers().Rebuild(ctx, e.Project, s.ServerID, servers.RebuildSource{Snapshot: "gold"})
+	_, _, err := e.servers().Rebuild(ctx, e.Project, s.ServerID, servers.RebuildSource{Snapshot: "gold"})
 	require.NoError(t, err)
 
 	_, err = e.svc.Delete(ctx, e.Project, id)

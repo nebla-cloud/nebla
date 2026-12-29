@@ -128,7 +128,7 @@ func (w *PowerServerWorker) Work(ctx context.Context, job *river.Job[PowerServer
 			pc, _ = w.o.Catalog.ProxmoxFor(ctx, row.LocationID)
 		}
 		st := realStatus(ctx, pc, row.ID, row.Vmid, cmp.Or(a.From, string(row.Status)))
-		if err := w.o.Ent.Server.UpdateOneID(row.ID).SetStatus(server.Status(st)).Exec(ctx); err != nil {
+		if err := setPowerStatus(ctx, w.o.Ent, row, st); err != nil {
 			return err
 		}
 		return failAction(ctx, w.o.Ent, a.ActionID, f)
@@ -171,11 +171,20 @@ func (w *PowerServerWorker) run(ctx context.Context, pc pve.Client, row *ent.Ser
 		status = StatusOff
 	}
 	return db.WithTx(ctx, w.o.SQL, func(_ *sql.Tx, etx *ent.Client) error {
-		if err := etx.Server.UpdateOneID(row.ID).SetStatus(server.Status(status)).Exec(ctx); err != nil {
+		if err := setPowerStatus(ctx, etx, row, status); err != nil {
 			return err
 		}
 		return actions.Succeed(ctx, etx, a.ActionID)
 	})
+}
+
+// setPowerStatus saves the status a power op ended in, and that the password was used if the installed system runs.
+func setPowerStatus(ctx context.Context, c *ent.Client, row *ent.Server, status string) error {
+	u := c.Server.UpdateOneID(row.ID).SetStatus(server.Status(status))
+	if status == StatusRunning && BootsInstalled(row) {
+		u.SetPasswordBooted(true)
+	}
+	return u.Exec(ctx)
 }
 
 // power runs op and waits for its task; a reboot the guest ignores becomes a reset, or a start if it powered off late.

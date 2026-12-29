@@ -185,6 +185,10 @@ func (r *rescueRun) finish(ctx context.Context, cause error) error {
 		u := c.Server.UpdateOneID(row.ID).SetRescueState(state)
 		if r.power == "running" {
 			u.SetStatus(server.StatusRunning)
+			// Out of rescue mode, what runs is the installed system.
+			if state == rm.Inactive {
+				u.SetPasswordBooted(true)
+			}
 		} else if r.power == "stopped" {
 			u.SetStatus(server.StatusOff)
 		}

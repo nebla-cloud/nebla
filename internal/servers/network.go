@@ -47,7 +47,7 @@ func seedInput(ctx context.Context, c *ent.Client, row *ent.Server, assign []ipa
 	}
 	return cloudinit.Input{
 		Hostname: row.Name, SSHKeys: row.SSHKeys, UserData: row.UserData, MAC: row.MAC, IPs: assign, Floating: fips,
-		Private: priv,
+		Private: priv, RootPasswordHash: row.RootPasswordHash,
 	}, nil
 }
 

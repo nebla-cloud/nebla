@@ -516,6 +516,9 @@ func (b *builder) uploadISO(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if b.nextGen {
+			in.RootPasswordHash = b.row.RebuildPasswordHash
+		}
 		iso, err := cloudinit.Build(in)
 		if err != nil {
 			return permanent("%s", err)
@@ -630,7 +633,7 @@ func LockInstalledBoot(ctx context.Context, locks *sql.DB, c *ent.Client, id int
 	return row, release, nil
 }
 
-// startVM starts vmid unless it is running, then waits for it to run.
+// startVM starts vmid unless it is running, waits for it to run and records that its password was used.
 func (o *WorkerOptions) startVM(ctx context.Context, pc pve.Client, id int64, vmid int) error {
 	row, release, err := LockInstalledBoot(ctx, o.BootLocks, o.Ent, id)
 	if err != nil {
@@ -657,7 +660,10 @@ func (o *WorkerOptions) startVM(ctx context.Context, pc pve.Client, id int64, vm
 			return err
 		}
 	}
-	return waitStatus(ctx, pc, vmid, "running", startWait, poll)
+	if err := waitStatus(ctx, pc, vmid, "running", startWait, poll); err != nil {
+		return err
+	}
+	return o.Ent.Server.UpdateOneID(id).SetPasswordBooted(true).Exec(ctx)
 }
 
 // waitStatus polls until vmid reports want, failing permanently after limit.

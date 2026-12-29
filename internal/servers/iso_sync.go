@@ -227,6 +227,11 @@ func (o *WorkerOptions) syncISO(ctx context.Context, pc pve.Client, row *ent.Ser
 		if err != nil {
 			return err
 		}
+		// A new instance-id would set the password again on a guest that already used it.
+		dropPassword := bumpInstance && cur.PasswordBooted
+		if dropPassword {
+			in.RootPasswordHash = ""
+		}
 		hash := cloudinit.NetHash(in)
 		if hash == cur.IsoNetHash && !bumpInstance {
 			return nil
@@ -259,7 +264,11 @@ func (o *WorkerOptions) syncISO(ctx context.Context, pc pve.Client, row *ent.Ser
 			server.InstanceBumpPending(cur.InstanceBumpPending)).
 			SetIsoGeneration(gen).SetIsoVolid(volid).SetIsoNetHash(hash).SetInstanceGeneration(inst).SetInstanceBumpPending(false)
 		if bumpInstance {
-			upd = upd.SetNetRefresh(true)
+			// A server started since cur was read must not keep the hash; the retry drops it.
+			upd = upd.Where(server.PasswordBooted(cur.PasswordBooted)).SetNetRefresh(true)
+		}
+		if dropPassword {
+			upd = upd.SetRootPasswordHash("")
 		}
 		n, err := upd.Save(ctx)
 		if err != nil {

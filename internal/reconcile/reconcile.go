@@ -738,7 +738,11 @@ func (r *Reconciler) apply(ctx context.Context, log *slog.Logger, id int64, vms 
 		}
 		log.Info("reconcile: server changed in proxmox", "server_id", row.ID, "status", st, "was", row.Status,
 			"node", node, "was_node", row.Node)
-		return etx.Server.UpdateOneID(row.ID).SetStatus(st).SetNode(node).Exec(ctx)
+		u := etx.Server.UpdateOneID(row.ID).SetStatus(st).SetNode(node)
+		if st == server.StatusRunning && servers.BootsInstalled(row) {
+			u.SetPasswordBooted(true)
+		}
+		return u.Exec(ctx)
 	})
 }
 
@@ -856,7 +860,7 @@ func (r *Reconciler) rescueOne(ctx context.Context, log *slog.Logger, actionID, 
 		}
 		if command == servers.KindRebuildServer {
 			// No rebuild resumes, so a later power-on must not look like one, and the snapshot is free again.
-			u.SetRebuildStep(0).ClearRebuildSnapshotID()
+			u.SetRebuildStep(0).ClearRebuildSnapshotID().SetRebuildPasswordHash("")
 			dirty = true
 		}
 		if !dirty {
