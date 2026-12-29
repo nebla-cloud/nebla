@@ -393,14 +393,20 @@ const maxAliasBytes = 1 << 20
 
 var errAliases = errors.New("cloudinit: user data has aliases that refer to themselves or repeat too much")
 
+// writtenBytes is at least what n takes in the output, without its children: escaping, and 4 spaces per level on each line.
+func writtenBytes(n *yaml.Node, depth int) int {
+	lines := 1 + strings.Count(n.Value, "\n")
+	return 16 + 3*len(n.Tag) + 4*len(n.Value) + lines*4*(depth+1)
+}
+
 // resolveAliases replaces every alias under root with a copy of what it names and removes all anchors.
 func resolveAliases(root *yaml.Node) error {
 	left := maxAliasBytes
 	open := map[*yaml.Node]bool{}
-	var resolve func(n *yaml.Node, aliased bool) (*yaml.Node, error)
-	resolve = func(n *yaml.Node, aliased bool) (*yaml.Node, error) {
+	var resolve func(n *yaml.Node, depth int, aliased bool) (*yaml.Node, error)
+	resolve = func(n *yaml.Node, depth int, aliased bool) (*yaml.Node, error) {
 		if n.Kind == yaml.AliasNode {
-			return resolve(n.Alias, true)
+			return resolve(n.Alias, depth, true)
 		}
 		if open[n] {
 			return nil, errAliases
@@ -410,14 +416,18 @@ func resolveAliases(root *yaml.Node) error {
 		cp := *n
 		cp.Anchor, cp.Content = "", nil
 		if aliased {
-			if left -= 16 + len(n.Value); left < 0 {
+			if left -= writtenBytes(n, depth); left < 0 {
 				return nil, errAliases
 			}
 			// A comment copied into a [flow] list would hide the rest of it.
 			cp.HeadComment, cp.LineComment, cp.FootComment = "", "", ""
 		}
+		if (aliased || n.Anchor != "") && n.Value == "" && n.ShortTag() == "!!null" {
+			// Without its anchor, an empty null in a [flow] list would be written as ''.
+			cp.Value = "null"
+		}
 		for _, c := range n.Content {
-			child, err := resolve(c, aliased)
+			child, err := resolve(c, depth+1, aliased)
 			if err != nil {
 				return nil, err
 			}
@@ -425,7 +435,7 @@ func resolveAliases(root *yaml.Node) error {
 		}
 		return &cp, nil
 	}
-	cp, err := resolve(root, false)
+	cp, err := resolve(root, 0, false)
 	if err != nil {
 		return err
 	}
@@ -458,13 +468,10 @@ func prepend(root *yaml.Node, key string, items ...any) error {
 	return nil
 }
 
-// addRootLogin sets up or clears root's password login.
+// addRootLogin sets up or clears root's password login; root must have no aliases.
 func addRootLogin(root *yaml.Node, login rootLogin) error {
 	if root = mapping(root); root == nil || login == (rootLogin{}) {
 		return nil
-	}
-	if err := resolveAliases(root); err != nil {
-		return err
 	}
 	content := "# Nebla: no root password on this server\n"
 	if login.hash != "" {
@@ -500,6 +507,12 @@ func mergeKeys(ud string, keys []string, login rootLogin) ([]byte, error) {
 	}
 	if root.Kind != yaml.MappingNode {
 		return nil, errNotMapping
+	}
+	if login != (rootLogin{}) {
+		// Before anything is added, so it counts what ValidateUserData counted.
+		if err := resolveAliases(root); err != nil {
+			return nil, err
+		}
 	}
 	var list *yaml.Node
 	for i := 0; i+1 < len(root.Content); i += 2 {

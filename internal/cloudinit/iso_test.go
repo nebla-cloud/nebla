@@ -25,6 +25,7 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"sort"
 	"strings"
 	"testing"
 
@@ -725,5 +726,62 @@ func TestRootPasswordFailureReported(t *testing.T) {
 			require.Equal(t, tc.status != 0, strings.Contains(string(out), "nebla: root's password was not set up"), string(out))
 			require.NotContains(t, string(out), "$y$h")
 		})
+	}
+}
+
+// nested is a doubly aliased list of items under depth sequences.
+func nested(items, copies, depth int, item string) string {
+	return "#cloud-config\na: &a\n" + strings.Repeat("- "+item+"\n", items) + "b: &b\n" + strings.Repeat("- *a\n", copies) +
+		"c:\n  " + strings.Repeat("- ", depth) + "*b\n"
+}
+
+func TestDeepAliasesRefused(t *testing.T) {
+	for name, ud := range map[string]string{
+		"list": nested(500, 55, 9000, "x"), "lines": nested(1, 200, 5000, `"`+strings.Repeat(`\n`, 500)+`"`),
+	} {
+		require.Less(t, len(ud), 32<<10)
+		require.Error(t, cloudinit.ValidateUserData(ud), name)
+		_, err := cloudinit.Build(withPassword(ud))
+		require.Error(t, err, name)
+	}
+}
+
+// Whatever validation accepts has to build, and to stay within what the alias limit allows.
+func TestAcceptedAliasesStaySmall(t *testing.T) {
+	deep := func(item string, items, depth int) func(int) string {
+		return func(n int) string { return nested(items, n, depth, item) }
+	}
+	for name, shape := range map[string]func(n int) string{
+		"wide": deep("x", 500, 1), "deep": deep("x", 60, 3000), "deeper": deep("x", 5, 8000), "maps": deep("{a: b}", 50, 1000),
+		"lines": deep(`"`+strings.Repeat(`\n`, 50)+`"`, 1, 2000), "literal": deep("|\n   "+strings.Repeat("a\n   ", 50), 1, 2000),
+		"escapes": deep(`"`+strings.Repeat(`\x01`, 500)+`"`, 1, 1), "quotes": deep(`"`+strings.Repeat("'", 500)+`#: "`, 1, 1),
+		"tags":   deep("!<tag:"+strings.Repeat("%01", 300)+"> x", 1, 1),
+		"runcmd": func(n int) string { return "#cloud-config\nruncmd: &r [ls]\ny: [" + strings.Repeat("*r, ", n) + "]\n" },
+		"packages": func(n int) string {
+			return "#cloud-config\npackages: &r [ls]\ny: [" + strings.Repeat("*r, ", n) + "]\n"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			most := sort.Search(32<<10, func(n int) bool {
+				ud := shape(n + 1)
+				return len(ud) > 32<<10 || cloudinit.ValidateUserData(ud) != nil
+			})
+			require.NotZero(t, most)
+			ud := shape(most)
+			for _, in := range []cloudinit.Input{withPassword(ud), withClear(ud)} {
+				out := userData(t, in)
+				t.Logf("%d copies, %d bytes in, %d out", most, len(ud), len(out))
+				require.Less(t, len(out), 1<<20+4*len(ud)+8<<10)
+				requireNoAnchors(t, out)
+			}
+		})
+	}
+}
+
+func TestCopiedNullStaysNull(t *testing.T) {
+	for _, ud := range []string{"x: &n\ny: [*n, a]\n", "y: [&n , a]\nx: *n\n", "x: &n ~\ny: [*n, a]\n"} {
+		got := parseCfg(t, userData(t, withClear("#cloud-config\n"+ud)))
+		require.Equal(t, []any{nil, "a"}, got["y"], ud)
+		require.Nil(t, got["x"], ud)
 	}
 }
