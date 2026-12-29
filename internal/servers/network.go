@@ -45,10 +45,11 @@ func seedInput(ctx context.Context, c *ent.Client, row *ent.Server, assign []ipa
 	if err != nil {
 		return cloudinit.Input{}, err
 	}
-	return cloudinit.Input{
-		Hostname: row.Name, SSHKeys: row.SSHKeys, UserData: row.UserData, MAC: row.MAC, IPs: assign, Floating: fips,
-		Private: priv, RootPasswordHash: row.RootPasswordHash,
-	}, nil
+	in := cloudinit.Input{
+		Hostname: row.Name, SSHKeys: row.SSHKeys, UserData: row.UserData, MAC: row.MAC, IPs: assign, Floating: fips, Private: priv,
+	}
+	setRootLogin(&in, row.RootPasswordHash, !row.PasswordBooted)
+	return in, nil
 }
 
 // privateSeed lists the server's private NICs for cloud-init, leaving out ones being detached.

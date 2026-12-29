@@ -247,7 +247,7 @@ func assignFloating(t *testing.T, e *testutil.ServerEnv, serverID int64, ip stri
 	ctx := context.Background()
 	a := e.App.Ent.IPAllocation.Create().SetPoolID(e.Pool4).SetIP(ip).SetOwner(ipallocation.OwnerFloating).SaveX(ctx)
 	e.App.Ent.IPAddress.Create().SetProjectID(e.Project).SetLocationID(e.Location).SetAllocationID(a.ID).SetFamily("ipv4").SetIP(ip).
-		SetName("fip").SetLabels(map[string]string{}).SetServerID(serverID).SaveX(ctx)
+		SetName("fip-" + ip).SetLabels(map[string]string{}).SetServerID(serverID).SaveX(ctx)
 }
 
 func TestRestoreNetworkChangedNewIdentity(t *testing.T) {

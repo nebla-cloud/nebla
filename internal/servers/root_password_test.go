@@ -645,3 +645,155 @@ func TestPasswordNeverPersisted(t *testing.T) {
 		}
 	}
 }
+
+// addTestKey adds an SSH key to the project and returns its name.
+func addTestKey(t *testing.T, e *testutil.ServerEnv) string {
+	t.Helper()
+	e.App.Ent.SSHKey.Create().SetProjectID(e.Project).SetName("laptop").SetPublicKey("ssh-ed25519 AAAA me").SetFingerprint("fp").SaveX(context.Background())
+	return "laptop"
+}
+
+// requireCleared checks whether the server's ISO turns off a root login the disk may carry; it never sets a password.
+func requireCleared(t *testing.T, e *testutil.ServerEnv, id int64, want bool) {
+	t.Helper()
+	ud := userDataOf(t, e, id)
+	require.Equal(t, want, strings.Contains(ud, "00-nebla.conf"), ud)
+	require.NotContains(t, ud, "PermitRootLogin yes")
+	require.NotContains(t, ud, "nebla-root-password")
+}
+
+func TestCreateKeyedFromSnapshotClearsRootLogin(t *testing.T) {
+	ctx := context.Background()
+	create := func(t *testing.T, e *testutil.ServerEnv, cw *servers.CreateServerWorker, in servers.CreateInput) int64 {
+		t.Helper()
+		c, err := serverService(e).CreateWithPassword(ctx, e.Project, in)
+		require.NoError(t, err)
+		require.NoError(t, cw.Work(ctx, jobOf(queuedArgs[servers.CreateServerArgs](t, e, c.Action.ID), 1)))
+		return c.Server.ID
+	}
+	t.Run("snapshot", func(t *testing.T) {
+		e, cw := directEnv(t)
+		snap := addSnapshot(t, e, "gold", "pve1", 10)
+		in := snapIn("gold")
+		in.SSHKeys, in.StartAfter = []string{addTestKey(t, e)}, false
+		id := create(t, e, cw, in)
+		requireCleared(t, e, id, true)
+
+		// Still so when the snapshot is gone and the IPs change before the first boot.
+		e.App.Ent.Snapshot.DeleteOneID(snap.ID).ExecX(ctx)
+		assignFloating(t, e, id, "10.0.0.15")
+		require.True(t, syncNow(t, opts(e), id, false))
+		requireCleared(t, e, id, true)
+
+		power(t, e, id, "poweron")
+		for _, bump := range []bool{false, true} {
+			assignFloating(t, e, id, map[bool]string{false: "10.0.0.16", true: "10.0.0.17"}[bump])
+			require.True(t, syncNow(t, opts(e), id, bump))
+			requireCleared(t, e, id, false)
+		}
+	})
+	t.Run("own login", func(t *testing.T) {
+		e, cw := directEnv(t)
+		addSnapshot(t, e, "gold", "pve1", 10)
+		in := snapIn("gold")
+		in.UserData = "#cloud-config\nssh_pwauth: true\n"
+		requireCleared(t, e, create(t, e, cw, in), true)
+	})
+	t.Run("keyless", func(t *testing.T) {
+		e, cw := directEnv(t)
+		addSnapshot(t, e, "gold", "pve1", 10)
+		id := create(t, e, cw, snapIn("gold"))
+		requirePassword(t, e, id, srvRow(t, e, id).RootPasswordHash)
+		require.Contains(t, userDataOf(t, e, id), "PermitRootLogin yes")
+	})
+	t.Run("image", func(t *testing.T) {
+		e, cw := directEnv(t)
+		in := keyless("web")
+		in.SSHKeys = []string{addTestKey(t, e)}
+		id := create(t, e, cw, in)
+		requireCleared(t, e, id, false)
+		require.Empty(t, srvRow(t, e, id).RootPasswordHash)
+	})
+}
+
+func TestRebuildKeyedClearsRootLogin(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name                       string
+		pinned, diskBooted, change bool
+		want                       bool
+	}{
+		{name: "unpinned", diskBooted: true, want: true},
+		{name: "pinned", pinned: true, diskBooted: true},
+		{name: "pinned before its first boot", pinned: true, want: true},
+		{name: "pin dropped", pinned: true, diskBooted: true, change: true, want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, cw := directEnv(t)
+			s, _ := buildKeyless(t, e, cw, false)
+			id := s.ServerID
+			e.App.Ent.Server.UpdateOneID(id).SetSSHKeys([]string{"ssh-ed25519 AAAA me"}).ExecX(ctx)
+			ownSnapshot(t, e, id, tc.diskBooted)
+			if !tc.pinned {
+				assignFloating(t, e, id, "10.0.0.15")
+			}
+			args, pw := rebuildGold(t, e, id)
+			require.Zero(t, pw)
+			require.Equal(t, tc.pinned, args.InstanceGeneration > 0)
+			if tc.change {
+				assignFloating(t, e, id, "10.0.0.16")
+			}
+			finishRebuild(t, e, servers.NewRebuildServerWorker(opts(e)), args)
+			requireCleared(t, e, id, tc.want)
+
+			// The server is still off, so an IP change must not lose it.
+			assignFloating(t, e, id, "10.0.0.17")
+			require.True(t, syncNow(t, opts(e), id, false))
+			requireCleared(t, e, id, tc.want)
+		})
+	}
+	t.Run("image", func(t *testing.T) {
+		e, s, w, _ := keylessRebuildEnv(t)
+		e.App.Ent.Server.UpdateOneID(s.ServerID).SetSSHKeys([]string{"ssh-ed25519 AAAA me"}).ExecX(ctx)
+		a, _, err := serverService(e).Rebuild(ctx, e.Project, s.ServerID, servers.RebuildSource{Image: "debian"})
+		require.NoError(t, err)
+		finishRebuild(t, e, w, queuedArgs[servers.RebuildServerArgs](t, e, a.ID))
+		requireCleared(t, e, s.ServerID, false)
+	})
+}
+
+func TestRestoreKeyedClearsRootLogin(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct{ pinned, keyed, want bool }{
+		{pinned: false, keyed: true, want: true},
+		{pinned: true, keyed: true},
+		// The password on the disk stays the way in.
+		{pinned: false, keyed: false},
+	} {
+		t.Run(fmt.Sprintf("pinned=%t keyed=%t", tc.pinned, tc.keyed), func(t *testing.T) {
+			e := newRestoreEnv(t)
+			id := e.s.ServerID
+			e.App.PVE.SetVMStatus(vmidOf(t, e.ServerEnv, id), "stopped")
+			u := e.App.Ent.Server.UpdateOneID(id).SetStatus(server.StatusOff)
+			if tc.keyed {
+				u.SetSSHKeys([]string{"ssh-ed25519 AAAA me"})
+			}
+			u.ExecX(ctx)
+			fp := ""
+			if tc.pinned {
+				fp = e.sameNet(t)
+			}
+			_, j := e.request(t, e.backUp(t, fp).Update().SetPasswordBooted(true).SaveX(ctx), 1)
+			require.NoError(t, e.w.Work(ctx, j))
+			requireCleared(t, e.ServerEnv, id, tc.want)
+
+			assignFloating(t, e.ServerEnv, id, "10.0.0.15")
+			require.True(t, syncNow(t, opts(e.ServerEnv), id, false))
+			requireCleared(t, e.ServerEnv, id, tc.want)
+			power(t, e.ServerEnv, id, "poweron")
+			assignFloating(t, e.ServerEnv, id, "10.0.0.16")
+			require.True(t, syncNow(t, opts(e.ServerEnv), id, false))
+			requireCleared(t, e.ServerEnv, id, false)
+		})
+	}
+}

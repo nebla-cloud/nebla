@@ -83,6 +83,8 @@ type builder struct {
 	nextGen bool
 	// pinInst pins instGen under nextGen; 0 follows the new ISO generation.
 	pinInst int
+	// booted is whether the new disk has booted under the pinned instance-id.
+	booted bool
 	// netHash is the network config hash of the ISO this run wrote; "" when unknown.
 	netHash string
 	// staleNet marks a restored disk whose cloud-init instance never saw the network refresh opt-in;
@@ -517,7 +519,7 @@ func (b *builder) uploadISO(ctx context.Context) error {
 			return err
 		}
 		if b.nextGen {
-			in.RootPasswordHash = b.row.RebuildPasswordHash
+			setRootLogin(&in, b.row.RebuildPasswordHash, b.pinInst == 0 || !b.booted)
 		}
 		iso, err := cloudinit.Build(in)
 		if err != nil {

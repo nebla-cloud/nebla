@@ -159,7 +159,11 @@ func (s *Service) Rebuild(ctx context.Context, projectID, id int64, src RebuildS
 				return nil, err
 			}
 		}
-		if err := upd.SetRebuildPasswordHash(pw.hash).Exec(ctx); err != nil {
+		hash := pw.hash
+		if src.Snapshot != "" {
+			hash = copiedHash(row, hash)
+		}
+		if err := upd.SetRebuildPasswordHash(hash).Exec(ctx); err != nil {
 			return nil, err
 		}
 		if err := dropQueuedBackups(ctx, etx, id); err != nil {
@@ -247,7 +251,7 @@ func (r *rebuildRun) load(ctx context.Context) error {
 		tmpl = r.image.tmpl
 	}
 	r.b = &builder{pc: pc, loc: loc, assign: assign, row: r.row, tmpl: tmpl, archive: r.archive, isoGen: r.row.IsoGeneration + 1, nextGen: true,
-		instGen: cmp.Or(r.instGen, r.row.IsoGeneration+1), pinInst: r.instGen, keepFP: r.keepFP,
+		instGen: cmp.Or(r.instGen, r.row.IsoGeneration+1), pinInst: r.instGen, keepFP: r.keepFP, booted: r.booted,
 		st:   buildState{Vmid: r.row.RebuildVmid, Upid: r.row.RebuildCloneUpid, Nonce: r.row.RebuildCloneNonce, Step: r.row.RebuildStep},
 		save: r.save, poll: r.o.PollInterval, o: r.o, afterClonePost: r.afterPost, afterUpidSave: r.afterUpid,
 		staleNet: r.staleNet()}
@@ -342,6 +346,8 @@ func (r *rebuildRun) swap(ctx context.Context) error {
 	}
 	old := buildState{Vmid: r.row.Vmid, Upid: r.row.CloneUpid, Nonce: r.row.CloneNonce, Step: stepSwap}
 	nu := r.b.st
+	// With a new instance-id, a disk whose login is cleared at first boot has that boot ahead of it.
+	booted := r.booted && (r.b.pinInst != 0 || r.row.RebuildPasswordHash != clearLogin)
 	var row *ent.Server
 	err := db.WithTx(ctx, r.o.SQL, func(tx *sql.Tx, etx *ent.Client) error {
 		u := etx.Server.UpdateOneID(r.row.ID).ClearRebuildSnapshotID()
@@ -356,7 +362,7 @@ func (r *rebuildRun) swap(ctx context.Context) error {
 		}
 		u.SetIsoGeneration(r.b.isoGen).SetInstanceGeneration(r.b.instGen).SetIsoVolid(r.b.volid()).SetCreateStep(stepDone).SetRebuildStep(stepSwap).
 			SetNetRefresh(!r.b.staleNet).SetInstanceBumpPending(false).SetIsoNetHash(r.b.netHash).
-			SetRootPasswordHash(r.row.RebuildPasswordHash).SetRebuildPasswordHash("").SetPasswordBooted(r.booted)
+			SetRootPasswordHash(r.row.RebuildPasswordHash).SetRebuildPasswordHash("").SetPasswordBooted(booted)
 		setSlot(u.SetVmid, u.ClearVmid, nu.Vmid)
 		setSlot(u.SetCloneUpid, u.ClearCloneUpid, nu.Upid)
 		setSlot(u.SetCloneNonce, u.ClearCloneNonce, nu.Nonce)

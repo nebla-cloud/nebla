@@ -56,6 +56,36 @@ func needsRootPassword(keys []string, userData string) bool {
 	return len(keys) == 0 && !cloudinit.SetsLogin(userData)
 }
 
+// clearLogin is kept as the hash of a server whose disk is a copy that no new password goes on: first boot turns off any
+// root password login the copy carries.
+const clearLogin = "clear"
+
+// copiedHash is the hash to keep for a disk copied from a snapshot; hash is the new password's, "" when none was made.
+func copiedHash(row *ent.Server, hash string) string {
+	if !RebuildSetsPassword(row) {
+		return clearLogin
+	}
+	return hash
+}
+
+// RestoredHash is the hash to keep when b is restored onto row.
+func RestoredHash(row *ent.Server, b *ent.Backup) string {
+	hash := row.RootPasswordHash
+	if b.PasswordBooted {
+		// The password is on the disk.
+		hash = ""
+	}
+	return copiedHash(row, hash)
+}
+
+// setRootLogin puts a kept hash in in; firstBoot is whether the disk has yet to boot under in's instance-id.
+func setRootLogin(in *cloudinit.Input, kept string, firstBoot bool) {
+	in.RootPasswordHash, in.ClearRootLogin = kept, false
+	if kept == clearLogin {
+		in.RootPasswordHash, in.ClearRootLogin = "", firstBoot
+	}
+}
+
 // RebuildSetsPassword reports whether a rebuild of row makes a new root password.
 func RebuildSetsPassword(row *ent.Server) bool { return needsRootPassword(row.SSHKeys, row.UserData) }
 

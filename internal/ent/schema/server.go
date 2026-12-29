@@ -75,7 +75,8 @@ func (Server) Fields() []ent.Field {
 		// user_data and ssh_keys feed cloud-init and are never returned by the API.
 		field.Text("user_data").Default("").Sensitive(),
 		field.JSON("ssh_keys", []string{}).Sensitive(),
-		// The root password hashes of the server and of a queued or running rebuild; "" means none.
+		// The root password hashes of the server and of a queued or running rebuild; "" means none, "clear" that first boot turns
+		// off a copied root password login.
 		field.Text("root_password_hash").Default("").Sensitive(),
 		field.Text("rebuild_password_hash").Default("").Sensitive(),
 		// password_booted: the server has started since root_password_hash was set.

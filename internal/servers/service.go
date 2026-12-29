@@ -447,6 +447,9 @@ func (s *Service) CreateWithPassword(ctx context.Context, projectID int64, in Cr
 			return Created{}, err
 		}
 	}
+	if pre != nil && pw.hash == "" {
+		pw.hash = clearLogin
+	}
 	var id int64
 	var act actions.Action
 	var created []*ent.IPAddress
