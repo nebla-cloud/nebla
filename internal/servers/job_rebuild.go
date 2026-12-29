@@ -436,6 +436,9 @@ func (r *rebuildRun) finish(ctx context.Context) error {
 		if err := queueISOSyncTx(ctx, tx, r.o.jobs(), r.row.ID); err != nil {
 			return err
 		}
+		if err := queuePasswordMailTx(ctx, tx, etx, r.o.jobs(), r.actionID); err != nil {
+			return err
+		}
 		if r.finishTx != nil {
 			if err := r.finishTx(ctx, etx); err != nil {
 				return err
@@ -510,6 +513,9 @@ func (r *rebuildRun) cleanup(ctx context.Context, f failure) error {
 		if err := r.onFail(ctx); err != nil {
 			return err
 		}
+	}
+	if err := dropPasswordMail(ctx, r.o.Ent, r.actionID); err != nil {
+		return err
 	}
 	return failAction(ctx, r.o.Ent, r.actionID, f)
 }

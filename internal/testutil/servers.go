@@ -52,6 +52,8 @@ func ServerWorkers(w *river.Workers, deps *httpapi.Deps, _ *fake.Server) {
 	servers.RegisterWorkers(w, servers.WorkerOptions{SQL: deps.SQL, Ent: deps.Ent, Catalog: deps.Catalog, Bus: deps.Bus,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), PollInterval: 20 * time.Millisecond,
 		Jobs: func() *jobs.Jobs { return deps.Jobs }})
+	servers.RegisterPasswordMail(w, servers.PasswordMailOptions{Ent: deps.Ent, Box: box, Mail: deps.MailSettings, BaseURL: deps.Config.BaseURL,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	snapshots.RegisterWorkers(w, snapshots.WorkerOptions{SQL: deps.SQL, Ent: deps.Ent, Catalog: deps.Catalog, Bus: deps.Bus,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), PollInterval: 20 * time.Millisecond,
 		Box: box, Settings: settings.New(deps.Ent)})

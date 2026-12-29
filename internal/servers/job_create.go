@@ -237,6 +237,9 @@ func (c *createRun) finish(ctx context.Context) error {
 		if err := queueISOSyncTx(ctx, tx, c.w.o.jobs(), c.row.ID); err != nil {
 			return err
 		}
+		if err := queuePasswordMailTx(ctx, tx, etx, c.w.o.jobs(), c.args.ActionID); err != nil {
+			return err
+		}
 		return actions.Succeed(ctx, etx, c.args.ActionID)
 	})
 	if err != nil {
@@ -290,6 +293,9 @@ func (c *createRun) cleanup(ctx context.Context, f failure) error {
 			if err := w.cleanupTxHook(); err != nil {
 				return err
 			}
+		}
+		if err := dropPasswordMail(ctx, etx, c.args.ActionID); err != nil {
+			return err
 		}
 		u := etx.Server.UpdateOneID(c.row.ID).SetStatus(server.Status(StatusError))
 		if gone {

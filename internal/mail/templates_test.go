@@ -140,3 +140,29 @@ func TestAlert(t *testing.T) {
 	a.Kind, a.Lasting, a.Project = "triggered", "", ""
 	require.Equal(t, "CPU went above 90% on 7 servers.", Alert(a).Body)
 }
+
+func TestServerReady(t *testing.T) {
+	const link = "https://panel.test/p/1/servers/2"
+	m := ServerReady(ServerMail{Server: "web-1", IPv4: "192.0.2.10", IPv6: "2001:db8::10", Password: "abcde-fghij-kmnpq-rstuv", Link: link})
+	require.Equal(t, "Your server web-1 is ready", m.Subject)
+	require.Equal(t, "Your server web-1 is ready", m.Title)
+	require.Equal(t, []detail{{"Server", "web-1"}, {"IPv4", "192.0.2.10"}, {"IPv6", "2001:db8::10"}, {"User", "root"},
+		{"Password", "abcde-fghij-kmnpq-rstuv"}}, m.Details)
+	html, plain, err := m.render()
+	require.NoError(t, err)
+	require.Contains(t, html, `href="`+link+`"`)
+	for _, part := range []string{html, plain} {
+		for _, value := range []string{"Log in with the root password below. You’ll be asked to choose a new one the first time.",
+			"Server", "web-1", "IPv4", "192.0.2.10", "IPv6", "2001:db8::10", "User", "root", "Password", "abcde-fghij-kmnpq-rstuv",
+			"Open server", link, "Didn’t get in? Use Reset root password on the server page."} {
+			require.Contains(t, part, value)
+		}
+	}
+
+	_, plain, err = ServerReady(ServerMail{Server: "web-1", IPv4: "192.0.2.10"}).render()
+	require.NoError(t, err)
+	require.NotContains(t, plain, "IPv6")
+	_, plain, err = ServerReady(ServerMail{Server: "web-1", IPv6: "2001:db8::10"}).render()
+	require.NoError(t, err)
+	require.NotContains(t, plain, "IPv4")
+}

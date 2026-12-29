@@ -25,6 +25,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/servermove"
 	"github.com/nebla-cloud/nebla/internal/pve"
+	"github.com/riverqueue/river"
 )
 
 // TestISOKey is every server's iso_key in tests, so ISO names are predictable.
@@ -34,6 +35,11 @@ const TestISOKey = "testkey"
 var NewISOKey = newISOKey
 
 func init() { newISOKey = func() string { return TestISOKey } }
+
+// NewPasswordMailWorker is the worker RegisterPasswordMail adds, for calling Work by hand.
+func NewPasswordMailWorker(o PasswordMailOptions) river.Worker[PasswordMailArgs] {
+	return newPasswordMailWorker(o)
+}
 
 // SetAfterStep installs a hook called after each create step is persisted.
 func SetAfterStep(w *CreateServerWorker, f func(step int)) { w.afterStep = f }

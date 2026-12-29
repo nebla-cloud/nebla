@@ -124,6 +124,7 @@ func run() error {
 	}
 	mailSettings := mailsettings.New(mailsettings.Options{Settings: settings.New(client), Box: box, Env: envMailCfg,
 		BaseURL: cfg.BaseURL, Logger: log})
+	servers.RegisterPasswordMail(workers, servers.PasswordMailOptions{Ent: client, Box: box, Mail: mailSettings, BaseURL: cfg.BaseURL, Logger: log})
 	snapOpts := snapshots.WorkerOptions{SQL: sqlDB, Ent: client, Catalog: cat, Bus: bus, Logger: log,
 		Box: box, Settings: settings.New(client)}
 	uploads := snapshots.NewUploads(snapOpts, snapshots.UploadIdle)
@@ -164,7 +165,7 @@ func run() error {
 	runner, err = jobs.New(pool, sqlDB, workers, jobs.WithLogger(log),
 		jobs.WithPeriodicJobs(reconcile.PeriodicJob(), servers.UsagePeriodicJob(), volumes.UsagePeriodicJob(), snapshots.UsagePeriodicJob(), enroll.SweepPeriodicJob(),
 			auth.ChallengeCleanupPeriodicJob(), auth.ResetCleanupPeriodicJob(), retention.PeriodicJob(), webhooks.CleanupPeriodicJob(), alerts.PeriodicJob(), alerts.CleanupPeriodicJob(), backups.SchedulePeriodicJob(), backups.UsagePeriodicJob(),
-			osimages.CheckPeriodicJob()))
+			servers.PasswordMailCleanupPeriodicJob(), osimages.CheckPeriodicJob()))
 	if err != nil {
 		return err
 	}
