@@ -80,18 +80,25 @@ func TestJSONMatchesWire_Server(t *testing.T) {
 
 // createdWire mirrors the anonymous 201 body struct in ServersService.Create (servers.go).
 type createdWire struct {
-	Action      wire.Action   `json:"action"`
-	NextActions []wire.Action `json:"next_actions"`
-	Server      wire.Server   `json:"server"`
+	Action              wire.Action   `json:"action"`
+	NextActions         []wire.Action `json:"next_actions"`
+	RootPassword        *string       `json:"root_password"`
+	RootPasswordEmailed bool          `json:"root_password_emailed"`
+	Server              wire.Server   `json:"server"`
 }
 
 func TestJSONMatchesWire_ServerCreateResult(t *testing.T) {
 	conv := func(w createdWire) ServerCreateResult {
-		return ServerCreateResult{Server: serverFromWire(w.Server), Action: actionFromWire(w.Action), NextActions: mapSlice(w.NextActions, actionFromWire)}
+		return ServerCreateResult{Server: serverFromWire(w.Server), Action: actionFromWire(w.Action), NextActions: mapSlice(w.NextActions, actionFromWire),
+			RootPassword: w.RootPassword, RootPasswordEmailed: w.RootPasswordEmailed}
 	}
 	for _, f := range []string{"postServers", "postServers_empty", "postServers_null"} {
 		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, nil, conv) })
 	}
+}
+
+func TestJSONMatchesWire_ServerRebuildResult(t *testing.T) {
+	assertWireJSON(t, "rebuildServer", nil, rebuildResultFromWire)
 }
 
 func TestJSONMatchesWire_ServerPasswordReset(t *testing.T) {

@@ -66,7 +66,36 @@ type serverRebuildBody struct {
 	Snapshot string `json:"snapshot,omitempty"`
 }
 
+// ServerRebuildResult is a queued rebuild and any new root password.
+type ServerRebuildResult struct {
+	Action Action `json:"action"`
+	// RootPassword is shown once and must be changed at first login; nil when none was made or it was emailed.
+	RootPassword        *string `json:"root_password"`
+	RootPasswordEmailed bool    `json:"root_password_emailed"`
+}
+
+// String redacts the root password; JSON still carries it.
+func (ServerRebuildResult) String() string { return "ServerRebuildResult{password redacted}" }
+
+// GoString redacts the root password.
+func (r ServerRebuildResult) GoString() string { return r.String() }
+
+func rebuildResultFromWire(w wire.RebuildResponse) ServerRebuildResult {
+	return ServerRebuildResult{Action: actionFromWire(w.Action), RootPassword: w.RootPassword, RootPasswordEmailed: w.RootPasswordEmailed}
+}
+
+// RebuildWithPassword is Rebuild that also returns the new root password of a server without SSH keys.
+func (s *ServersService) RebuildWithPassword(ctx context.Context, id int64, opts ServerRebuildOpts) (ServerRebuildResult, error) {
+	var w wire.RebuildResponse
+	body := serverRebuildBody{Image: opts.Image, Snapshot: opts.Snapshot}
+	if err := s.c.do(ctx, "POST", serverPath(id, "/actions/rebuild"), nil, body, &w); err != nil {
+		return ServerRebuildResult{}, err
+	}
+	return rebuildResultFromWire(w), nil
+}
+
 // Rebuild reinstalls a server from an image or snapshot, keeping its IPs and MAC.
+// It drops any new root password; use RebuildWithPassword to receive it.
 func (s *ServersService) Rebuild(ctx context.Context, id int64, opts ServerRebuildOpts) (*Action, error) {
 	return actionReply(ctx, s.c, "POST", serverPath(id, "/actions/rebuild"), serverRebuildBody{Image: opts.Image, Snapshot: opts.Snapshot})
 }

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
+	"github.com/nebla-cloud/nebla/internal/ent/action"
 	"github.com/nebla-cloud/nebla/sdk/nebla"
 )
 
@@ -162,15 +163,16 @@ func TestServerDelete(t *testing.T) {
 	}
 }
 
-func TestServerCreateWaitFailureNamesServer(t *testing.T) {
-	h := newHarnessQueueOnly(t)
+// failRunningActions fails the first running action that shows up, until the returned stop is called.
+func failRunningActions(t *testing.T, h *harness) (stop func()) {
+	t.Helper()
 	ctx := context.Background()
-	stop := make(chan struct{})
+	quit := make(chan struct{})
 	finished := make(chan struct{})
 	go func() {
 		defer close(finished)
 		for {
-			ids, _ := h.Env.App.Ent.Action.Query().IDs(ctx)
+			ids, _ := h.Env.App.Ent.Action.Query().Where(action.StatusEQ(action.StatusRunning)).IDs(ctx)
 			if len(ids) > 0 {
 				for _, id := range ids {
 					_ = actions.Fail(ctx, h.Env.App.Ent, id, actions.CodeFailed, "boom")
@@ -178,16 +180,114 @@ func TestServerCreateWaitFailureNamesServer(t *testing.T) {
 				return
 			}
 			select {
-			case <-stop:
+			case <-quit:
 				return
 			case <-time.After(20 * time.Millisecond):
 			}
 		}
 	}()
+	return func() { close(quit); <-finished }
+}
+
+func TestServerCreateWaitFailureNamesServer(t *testing.T) {
+	h := newHarnessQueueOnly(t)
+	stop := failRunningActions(t, h)
 	_, errOut, code := h.run(createArgs("web1")...)
-	close(stop)
-	<-finished
+	stop()
 	if code != 1 || !regexp.MustCompile(`server \d+ was created, but:`).MatchString(errOut) || !strings.Contains(errOut, "Couldn't create the server") {
 		t.Fatalf("got %d %q", code, errOut)
+	}
+}
+
+const shownOnce = "Shown once. Save it now.\n"
+
+var rootPasswordLine = regexp.MustCompile(`(?m)^Root password: \S+$`)
+
+// requirePasswordShown checks table output has the password once, warned about before any waiting.
+func requirePasswordShown(t *testing.T, out, errOut string) {
+	t.Helper()
+	if len(rootPasswordLine.FindAllString(out, -1)) != 1 || strings.Count(errOut, shownOnce) != 1 || waitedBefore(errOut, shownOnce) {
+		t.Fatalf("password not shown first: %q %q", out, errOut)
+	}
+}
+
+func waitedBefore(errOut, s string) bool {
+	i := strings.Index(errOut, "Waiting for")
+	return i >= 0 && i < strings.Index(errOut, s)
+}
+
+// requirePasswordJSON checks stdout is one JSON object with a root password and nothing else mentions it.
+func requirePasswordJSON(t *testing.T, out, errOut string) map[string]any {
+	t.Helper()
+	var doc map[string]any
+	dec := json.NewDecoder(strings.NewReader(out))
+	if err := dec.Decode(&doc); err != nil || dec.More() {
+		t.Fatalf("stdout is not one JSON document: %v %q %q", err, out, errOut)
+	}
+	pw, _ := doc["root_password"].(string)
+	if pw == "" || doc["root_password_emailed"] != false || strings.Contains(errOut, pw) || strings.Contains(errOut, shownOnce) {
+		t.Fatalf("bad password output: %q %q", out, errOut)
+	}
+	return doc
+}
+
+func TestServerCreateRootPassword(t *testing.T) {
+	for name, extra := range map[string][]string{"wait": nil, "no wait": {"--no-wait"}} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			out, errOut, code := h.run(createArgs("web1", extra...)...)
+			if code != 0 {
+				t.Fatalf("create: %d %q", code, errOut)
+			}
+			requirePasswordShown(t, out, errOut)
+			if !strings.HasPrefix(out, "Root password: ") {
+				t.Fatalf("password not first: %q", out)
+			}
+			out, errOut, code = h.run(append([]string{"-o", "json"}, createArgs("web2", extra...)...)...)
+			if code != 0 {
+				t.Fatalf("create: %d %q", code, errOut)
+			}
+			requirePasswordJSON(t, out, errOut)
+		})
+	}
+}
+
+func TestServerCreateRootPasswordSurvivesFailedWait(t *testing.T) {
+	h := newHarnessQueueOnly(t)
+	stop := failRunningActions(t, h)
+	out, errOut, code := h.run(createArgs("web1")...)
+	stop()
+	if code != 1 {
+		t.Fatalf("create: %d %q", code, errOut)
+	}
+	requirePasswordShown(t, out, errOut)
+
+	stop = failRunningActions(t, h)
+	out, errOut, code = h.run(append([]string{"-o", "json"}, createArgs("web2")...)...)
+	stop()
+	if code != 1 || !strings.Contains(errOut, "was created, but:") {
+		t.Fatalf("create: %d %q", code, errOut)
+	}
+	requirePasswordJSON(t, out, errOut)
+}
+
+func TestServerCreateWithSSHKeyPrintsNoPassword(t *testing.T) {
+	h := newHarness(t)
+	addCLISSHKey(t, h)
+	out, errOut, code := h.run(createArgs("web1", "--ssh-key", "laptop")...)
+	if code != 0 || strings.Contains(out, "password") || strings.Contains(errOut, "Shown once") {
+		t.Fatalf("create: %d %q %q", code, out, errOut)
+	}
+	out, errOut, code = h.run("server", "rebuild", "web1", "--image", "ubuntu")
+	if code != 0 || strings.Contains(out, "password") || strings.Contains(errOut, "Shown once") {
+		t.Fatalf("rebuild: %d %q %q", code, out, errOut)
+	}
+}
+
+func addCLISSHKey(t *testing.T, h *harness) {
+	t.Helper()
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEitjHs2CVYuPRJOo7j82cP3igjHJ0mw8PdzbkSu+IJr test"
+	if _, errOut, code := h.run("ssh-key", "create", "--name", "laptop", "--public-key", key); code != 0 {
+		t.Fatalf("ssh key: %d %q", code, errOut)
 	}
 }

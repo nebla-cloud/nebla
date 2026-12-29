@@ -3355,13 +3355,20 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [server, action, next_actions]
+                required: [server, action, next_actions, root_password, root_password_emailed]
                 properties:
                   server: { $ref: "#/components/schemas/Server" }
                   action: { $ref: "#/components/schemas/Action" }
                   next_actions:
                     type: array
                     items: { $ref: "#/components/schemas/Action" }
+                  root_password:
+                    type: string
+                    nullable: true
+                    description: "The new root password, shown once; change it at first login. Null when an SSH key was given, when the user data sets up its own login, or when it was emailed"
+                  root_password_emailed:
+                    type: boolean
+                    description: True when the new root password was emailed instead of returned
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -3619,7 +3626,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/RebuildInput" }
       responses:
-        "201": { $ref: "#/components/responses/ActionCreated" }
+        "201": { $ref: "#/components/responses/RebuildCreated" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -5012,6 +5019,12 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/RescueResponse" }
+    RebuildCreated:
+      description: The action, and the new root password when one was made and not emailed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/RebuildResponse"
     ResetPasswordCreated:
       description: The finished action and the new root password
       content:
@@ -5920,6 +5933,16 @@ components:
       properties:
         action: { $ref: "#/components/schemas/Action" }
         root_password: { type: string, description: "Shown once; Nebla does not store it" }
+    RebuildResponse:
+      type: object
+      required: [action, root_password, root_password_emailed]
+      properties:
+        action: { $ref: "#/components/schemas/Action" }
+        root_password:
+          type: string
+          nullable: true
+          description: "The new root password, shown once; change it at first login. Null when an SSH key was given, when the user data sets up its own login, or when it was emailed"
+        root_password_emailed: { type: boolean, description: True when the new root password was emailed instead of returned }
     Action:
       type: object
       required: [id, command, status, progress, resources, error, started, finished]
@@ -6860,7 +6883,7 @@ components:
         ip: { type: string }
     Server:
       type: object
-      required: [rescue, protection, id, name, status, location, server_type, image, snapshot, os_flavor, os_version, public_net, labels, disk_gb, firewalls, volumes, backups, private_net, placement_group, created, ip_change_reruns_cloud_init]
+      required: [rescue, protection, id, name, status, location, server_type, image, snapshot, os_flavor, os_version, public_net, labels, disk_gb, firewalls, volumes, backups, private_net, placement_group, created, ip_change_reruns_cloud_init, rebuild_sets_root_password]
       properties:
         rescue: { $ref: "#/components/schemas/ServerRescue" }
         protection: { $ref: "#/components/schemas/ServerProtection" }
@@ -6938,6 +6961,9 @@ components:
         ip_change_reruns_cloud_init:
           type: boolean
           description: True for a server created before IP changes were supported; its first IP change re-runs its cloud-init user data and gives it new SSH host keys, and later changes do not
+        rebuild_sets_root_password:
+          type: boolean
+          description: True when a rebuild from an image makes a new root password, because the server has no SSH keys and its user data sets up no login
     VolumeInput:
       type: object
       required: [name, size]

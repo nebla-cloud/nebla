@@ -173,6 +173,25 @@ func TestSnapshotRestoreWarnsIdentity(t *testing.T) {
 	}
 }
 
+func TestSnapshotRestoreRootPassword(t *testing.T) {
+	for _, format := range []string{"table", "json"} {
+		t.Run(format, func(t *testing.T) {
+			h := newHarnessQueueOnly(t)
+			web := h.Env.RunningServer("web1")
+			addCLISnapshot(t, h, "before", web.ServerID, "")
+			out, errOut, code := h.run("-o", format, "snapshot", "restore", "before", "--no-wait")
+			if code != 0 {
+				t.Fatalf("restore: %d %q", code, errOut)
+			}
+			if format == "json" {
+				requirePasswordJSON(t, out, errOut)
+				return
+			}
+			requirePasswordShown(t, out, errOut)
+		})
+	}
+}
+
 func TestSnapshotRestoreSourceGone(t *testing.T) {
 	h := newHarnessQueueOnly(t)
 	web := h.Env.RunningServer("web1")

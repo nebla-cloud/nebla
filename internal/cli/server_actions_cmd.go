@@ -24,8 +24,40 @@ import (
 
 type serverActionCall func(api *API, cmd *cobra.Command, id int64) (*nebla.Action, error)
 
+// rebuildOutput is a rebuild's JSON and YAML output: the action's fields plus any new root password.
+type rebuildOutput struct {
+	nebla.Action
+	RootPassword        *string `json:"root_password"`
+	RootPasswordEmailed bool    `json:"root_password_emailed"`
+}
+
+// printRootPassword shows a new root password in table output; nil means there is none to show.
+func (a *app) printRootPassword(password *string) {
+	if password == nil || a.flags.output != "table" {
+		return
+	}
+	fmt.Fprintf(a.env.Stdout, "Root password: %s\n", *password)
+	fmt.Fprintln(a.env.Stderr, "Shown once. Save it now.")
+}
+
+// runRebuild is runServerAction for a rebuild, which may make a new root password.
+func runRebuild(a *app, cmd *cobra.Command, wo *waitOpts, ref string, opts nebla.ServerRebuildOpts, done string) error {
+	out := &rebuildOutput{}
+	call := func(api *API, c *cobra.Command, id int64) (*nebla.Action, error) {
+		res, err := api.C.Servers.RebuildWithPassword(c.Context(), id, opts)
+		if err != nil {
+			return nil, err
+		}
+		out.RootPassword, out.RootPasswordEmailed = res.RootPassword, res.RootPasswordEmailed
+		a.printRootPassword(res.RootPassword)
+		return &res.Action, nil
+	}
+	return runServerAction(a, cmd, wo, ref, call, done, out)
+}
+
 // runServerAction resolves the server, starts the action and waits unless --no-wait.
-func runServerAction(a *app, cmd *cobra.Command, wo *waitOpts, ref string, call serverActionCall, done string) error {
+// rebuild is nil for every action but a rebuild.
+func runServerAction(a *app, cmd *cobra.Command, wo *waitOpts, ref string, call serverActionCall, done string, rebuild *rebuildOutput) error {
 	api, err := a.api()
 	if err != nil {
 		return err
@@ -40,9 +72,18 @@ func runServerAction(a *app, cmd *cobra.Command, wo *waitOpts, ref string, call 
 	}
 	act, err := a.waitAction(cmd, api, wo, *v)
 	if err != nil {
+		// JSON and YAML have printed nothing yet, so the password would be lost.
+		if rebuild != nil && rebuild.RootPassword != nil && a.flags.output != "table" {
+			rebuild.Action = act
+			_ = a.printer().Object(rebuild)
+		}
 		return err
 	}
 	if a.flags.output != "table" {
+		if rebuild != nil {
+			rebuild.Action = act
+			return a.printer().Object(rebuild)
+		}
 		return a.printer().Object(act)
 	}
 	if wo.NoWait {
@@ -80,7 +121,7 @@ func serverActionCmds(a *app) []*cobra.Command {
 		cmd := &cobra.Command{Use: e.use + " <ref>", Short: e.short, Args: cobra.ExactArgs(1)}
 		wo := addWaitFlags(cmd)
 		cmd.RunE = func(cmd *cobra.Command, args []string) error {
-			return runServerAction(a, cmd, wo, args[0], e.call, e.past)
+			return runServerAction(a, cmd, wo, args[0], e.call, e.past, nil)
 		}
 		cmds = append(cmds, cmd)
 	}
@@ -103,10 +144,7 @@ func serverRebuildCmd(a *app) *cobra.Command {
 		if snapshot != "" {
 			body, from = nebla.ServerRebuildOpts{Snapshot: snapshot}, snapshot
 		}
-		call := func(api *API, c *cobra.Command, id int64) (*nebla.Action, error) {
-			return api.C.Servers.Rebuild(c.Context(), id, body)
-		}
-		return runServerAction(a, cmd, wo, args[0], call, "rebuilt from "+from)
+		return runRebuild(a, cmd, wo, args[0], body, "rebuilt from "+from)
 	}
 	return cmd
 }
@@ -123,7 +161,7 @@ func serverChangeTypeCmd(a *app) *cobra.Command {
 		call := func(api *API, c *cobra.Command, id int64) (*nebla.Action, error) {
 			return api.C.Servers.ChangeType(c.Context(), id, nebla.ServerChangeTypeOpts{ServerType: typ, UpgradeDisk: upgrade})
 		}
-		return runServerAction(a, cmd, wo, args[0], call, "changed to "+typ)
+		return runServerAction(a, cmd, wo, args[0], call, "changed to "+typ, nil)
 	}
 	return cmd
 }
@@ -153,8 +191,7 @@ func serverResetPasswordCmd(a *app) *cobra.Command {
 		if a.flags.output != "table" {
 			return a.printer().Object(v)
 		}
-		fmt.Fprintf(a.env.Stdout, "Root password: %s\n", v.RootPassword)
-		fmt.Fprintln(a.env.Stderr, "Shown once. Save it now.")
+		a.printRootPassword(&v.RootPassword)
 		return nil
 	}
 	return cmd

@@ -467,10 +467,7 @@ func snapshotRestoreCmd(a *app) *cobra.Command {
 				return err
 			}
 		}
-		call := func(api *API, c *cobra.Command, id int64) (*nebla.Action, error) {
-			return api.C.Servers.Rebuild(c.Context(), id, nebla.ServerRebuildOpts{Snapshot: id64(snap.ID)})
-		}
-		return runServerAction(a, cmd, wo, id64(srv.ID), call, "restored from "+snap.Name)
+		return runRebuild(a, cmd, wo, id64(srv.ID), nebla.ServerRebuildOpts{Snapshot: id64(snap.ID)}, "restored from "+snap.Name)
 	}
 	return cmd
 }

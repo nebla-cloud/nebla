@@ -84,7 +84,7 @@ first.
 | `ServerTypes` | `List`, `All`, `Get`, `GetByName` |
 | `Images` | `List`, `All`, `Get`, `GetByName` |
 | `SSHKeys` | `List`, `All`, `Get`, `GetByName`, `Create`, `Update`, `Delete` |
-| `Servers` | `List`, `All`, `Get`, `GetByName`, `Create`, `Update`, `Delete`, `Actions`, `AllActions`, `PowerOn`, `PowerOff`, `Shutdown`, `Reboot`, `Reset`, `ResetPassword`, `Rebuild`, `ChangeType`, `RestoreBackup`, `AttachToNetwork`, `DetachFromNetwork`, `RequestConsole`, `Metrics` |
+| `Servers` | `List`, `All`, `Get`, `GetByName`, `Create`, `Update`, `Delete`, `Actions`, `AllActions`, `PowerOn`, `PowerOff`, `Shutdown`, `Reboot`, `Reset`, `ResetPassword`, `Rebuild`, `RebuildWithPassword`, `ChangeType`, `RestoreBackup`, `AttachToNetwork`, `DetachFromNetwork`, `RequestConsole`, `Metrics` |
 | `Backups` | `List`, `Get`, `Create`, `Delete` |
 | `Volumes` | `List`, `All`, `Get`, `GetByName`, `Create`, `Update`, `Delete`, `Actions`, `AllActions`, `Attach`, `Detach`, `Resize` |
 | `Snapshots` | `List`, `All`, `Get`, `GetByName`, `Create`, `Import`, `Update`, `Delete`, `Actions`, `AllActions` |

@@ -3594,6 +3594,17 @@ type RebuildInput struct {
 	Snapshot *string `json:"snapshot,omitempty"`
 }
 
+// RebuildResponse defines model for RebuildResponse.
+type RebuildResponse struct {
+	Action Action `json:"action"`
+
+	// RootPassword The new root password, shown once; change it at first login. Null when an SSH key was given, when the user data sets up its own login, or when it was emailed
+	RootPassword *string `json:"root_password"`
+
+	// RootPasswordEmailed True when the new root password was emailed instead of returned
+	RootPasswordEmailed bool `json:"root_password_emailed"`
+}
+
 // RescueResponse defines model for RescueResponse.
 type RescueResponse struct {
 	Action Action `json:"action"`
@@ -3664,8 +3675,11 @@ type Server struct {
 		Ipv4 *ServerIp `json:"ipv4"`
 		Ipv6 *ServerIp `json:"ipv6"`
 	} `json:"public_net"`
-	Rescue     ServerRescue `json:"rescue"`
-	ServerType ServerType   `json:"server_type"`
+
+	// RebuildSetsRootPassword True when a rebuild from an image makes a new root password, because the server has no SSH keys and its user data sets up no login
+	RebuildSetsRootPassword bool         `json:"rebuild_sets_root_password"`
+	Rescue                  ServerRescue `json:"rescue"`
+	ServerType              ServerType   `json:"server_type"`
 
 	// Snapshot The snapshot the server was built from, if any
 	Snapshot *struct {
@@ -4359,6 +4373,9 @@ type PrimaryIpActionCreated struct {
 	Action   Action   `json:"action"`
 	Warnings []string `json:"warnings"`
 }
+
+// RebuildCreated defines model for RebuildCreated.
+type RebuildCreated = RebuildResponse
 
 // RescueCreated defines model for RescueCreated.
 type RescueCreated = RescueResponse
@@ -15989,6 +16006,8 @@ type PrimaryIpActionCreatedJSONResponse struct {
 	Action   Action   `json:"action"`
 	Warnings []string `json:"warnings"`
 }
+
+type RebuildCreatedJSONResponse RebuildResponse
 
 type RescueCreatedJSONResponse RescueResponse
 
@@ -32450,7 +32469,13 @@ type PostServersResponseObject interface {
 type PostServers201JSONResponse struct {
 	Action      Action   `json:"action"`
 	NextActions []Action `json:"next_actions"`
-	Server      Server   `json:"server"`
+
+	// RootPassword The new root password, shown once; change it at first login. Null when an SSH key was given, when the user data sets up its own login, or when it was emailed
+	RootPassword *string `json:"root_password"`
+
+	// RootPasswordEmailed True when the new root password was emailed instead of returned
+	RootPasswordEmailed bool   `json:"root_password_emailed"`
+	Server              Server `json:"server"`
 }
 
 func (response PostServers201JSONResponse) VisitPostServersResponse(w http.ResponseWriter) error {
@@ -33871,7 +33896,7 @@ type RebuildServerResponseObject interface {
 	VisitRebuildServerResponse(w http.ResponseWriter) error
 }
 
-type RebuildServer201JSONResponse struct{ ActionCreatedJSONResponse }
+type RebuildServer201JSONResponse struct{ RebuildCreatedJSONResponse }
 
 func (response RebuildServer201JSONResponse) VisitRebuildServerResponse(w http.ResponseWriter) error {
 

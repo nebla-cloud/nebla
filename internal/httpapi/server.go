@@ -238,7 +238,7 @@ func New(deps Deps) http.Handler {
 		osimages:    deps.OSImages,
 		ipam:        ipam.New(deps.SQL, deps.Ent),
 		sshkeys:     sshkeys.New(deps.Ent),
-		servers:     newServers(deps, proj, bk, nets),
+		servers:     newServers(deps, proj, bk, nets, box),
 		firewalls:   firewalls.New(firewalls.Options{Ent: deps.Ent, SQL: deps.SQL, Jobs: deps.Jobs}),
 		backups:     bk,
 		volumes:     volumes.New(volumes.Options{SQL: deps.SQL, Ent: deps.Ent, Catalog: deps.Catalog, Projects: proj, Jobs: deps.Jobs, Logger: log}),
@@ -408,9 +408,9 @@ func newPrimaryIPs(deps Deps, proj *projects.Service, log *slog.Logger) *primary
 	return primaryips.New(o)
 }
 
-func newServers(deps Deps, proj *projects.Service, bk *backups.Service, nets *networks.Service) *servers.Service {
+func newServers(deps Deps, proj *projects.Service, bk *backups.Service, nets *networks.Service, box *crypto.Box) *servers.Service {
 	o := servers.Options{SQL: deps.SQL, Ent: deps.Ent, Catalog: deps.Catalog, Projects: proj, Jobs: deps.Jobs, BackupInfo: bk.BackupInfo,
-		Networks: nets}
+		Networks: nets, Box: box}
 	if deps.Bus != nil {
 		o.Bus = deps.Bus
 	}

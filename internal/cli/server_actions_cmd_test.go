@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nebla-cloud/nebla/internal/testutil"
 	"github.com/nebla-cloud/nebla/sdk/nebla"
@@ -91,7 +92,7 @@ func TestServerRebuild(t *testing.T) {
 	h := runningServer(t)
 	h.Env.Admin.CreateImage("debian", h.Env.Location, testutil.TemplateVMID)
 	out, errOut, code := h.run("server", "rebuild", "web1", "--image", "debian")
-	if code != 0 || strings.TrimSpace(out) != "Server web1 rebuilt from debian" {
+	if code != 0 || !strings.HasSuffix(out, "\nServer web1 rebuilt from debian\n") {
 		t.Fatalf("rebuild: %d %q %q", code, out, errOut)
 	}
 	out, _, _ = h.run("server", "describe", "web1")
@@ -100,6 +101,58 @@ func TestServerRebuild(t *testing.T) {
 	}
 	if a := actionJSON(t, h, "rebuild", "web1", "--image", "ubuntu"); a.Command != "rebuild_server" {
 		t.Fatalf("command %q", a.Command)
+	}
+}
+
+func TestServerRebuildRootPassword(t *testing.T) {
+	h := runningServer(t)
+	for _, extra := range [][]string{nil, {"--no-wait"}} {
+		args := append([]string{"server", "rebuild", "web1", "--image", "ubuntu"}, extra...)
+		out, errOut, code := h.run(args...)
+		if code != 0 {
+			t.Fatalf("rebuild: %d %q", code, errOut)
+		}
+		requirePasswordShown(t, out, errOut)
+		waitRebuilt(t, h)
+		out, errOut, code = h.run(append([]string{"-o", "json"}, args...)...)
+		if code != 0 {
+			t.Fatalf("rebuild: %d %q", code, errOut)
+		}
+		// Scripts read the action's fields at the top level.
+		if doc := requirePasswordJSON(t, out, errOut); doc["command"] != "rebuild_server" || doc["id"] == nil {
+			t.Fatalf("not an action: %q", out)
+		}
+		waitRebuilt(t, h)
+	}
+}
+
+// waitRebuilt blocks until web1 is running again after a --no-wait rebuild.
+func waitRebuilt(t *testing.T, h *harness) {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); statusOf(t, h) != "running"; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("web1 did not finish rebuilding")
+		}
+	}
+}
+
+func TestServerRebuildRootPasswordSurvivesFailedWait(t *testing.T) {
+	for _, format := range []string{"table", "json"} {
+		t.Run(format, func(t *testing.T) {
+			h := newHarnessQueueOnly(t)
+			h.Env.RunningServer("web1")
+			stop := failRunningActions(t, h)
+			out, errOut, code := h.run("-o", format, "server", "rebuild", "web1", "--image", "ubuntu")
+			stop()
+			if code != 1 {
+				t.Fatalf("rebuild: %d %q", code, errOut)
+			}
+			if format == "json" {
+				requirePasswordJSON(t, out, errOut)
+				return
+			}
+			requirePasswordShown(t, out, errOut)
+		})
 	}
 }
 

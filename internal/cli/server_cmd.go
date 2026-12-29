@@ -220,6 +220,8 @@ func serverCreateCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
+		// Shown before any waiting, so a failure can't lose it.
+		a.printRootPassword(created.RootPassword)
 		out := a.env.Stdout
 		if wo.NoWait {
 			if a.flags.output != "table" {
@@ -233,6 +235,10 @@ func serverCreateCmd(a *app) *cobra.Command {
 			ids = append(ids, n.ID)
 		}
 		after := func(err error) error {
+			// JSON and YAML have printed nothing yet, so print what holds the password.
+			if a.flags.output != "table" && created.RootPassword != nil {
+				_ = a.printer().Object(created)
+			}
 			return fmt.Errorf("server %s was created, but: %w", id64(created.Server.ID), err)
 		}
 		api.Timeout = wo.Timeout
@@ -245,7 +251,8 @@ func serverCreateCmd(a *app) *cobra.Command {
 			return after(err)
 		}
 		if a.flags.output != "table" {
-			return a.printer().Object(map[string]any{"server": srv, "action": done[0], "next_actions": done[1:]})
+			return a.printer().Object(map[string]any{"server": srv, "action": done[0], "next_actions": done[1:],
+				"root_password": created.RootPassword, "root_password_emailed": created.RootPasswordEmailed})
 		}
 		fmt.Fprintf(out, "Server %s created\n", id64(srv.ID))
 		if srv.PublicNet.IPv4 != nil {

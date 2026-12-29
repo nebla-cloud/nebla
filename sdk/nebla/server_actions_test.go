@@ -62,6 +62,20 @@ func TestServerRebuild(t *testing.T) {
 	assert.JSONEq(t, `{"snapshot":"snap"}`, string(b))
 }
 
+func TestServerRebuildWithPassword(t *testing.T) {
+	c, f := newFake(t)
+	f.handle("POST", "/v1/servers/7/actions/rebuild", 201, "rebuildServer")
+	res, err := c.Servers.RebuildWithPassword(context.Background(), 7, ServerRebuildOpts{Image: "ubuntu-24.04"})
+	require.NoError(t, err)
+	assert.Equal(t, int64(42), res.Action.ID)
+	require.NotNil(t, res.RootPassword)
+	assert.Equal(t, "q7Vfx-Xk2pa-9RmTe-wL4zh", *res.RootPassword)
+	assert.False(t, res.RootPasswordEmailed)
+	_, b := f.last()
+	assert.JSONEq(t, `{"image":"ubuntu-24.04"}`, string(b))
+	requireRedacted(t, res, *res.RootPassword)
+}
+
 func TestServerChangeType(t *testing.T) {
 	c, f := newFake(t)
 	f.handle("POST", "/v1/servers/7/actions/change_type", 201, "changeServerType")

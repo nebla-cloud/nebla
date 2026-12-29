@@ -3886,6 +3886,13 @@ export interface components {
             /** @description Shown once; Nebla does not store it */
             root_password: string;
         };
+        RebuildResponse: {
+            action: components["schemas"]["Action"];
+            /** @description The new root password, shown once; change it at first login. Null when an SSH key was given, when the user data sets up its own login, or when it was emailed */
+            root_password: string | null;
+            /** @description True when the new root password was emailed instead of returned */
+            root_password_emailed: boolean;
+        };
         Action: {
             /** Format: int64 */
             id: number;
@@ -4817,6 +4824,8 @@ export interface components {
             created: string;
             /** @description True for a server created before IP changes were supported; its first IP change re-runs its cloud-init user data and gives it new SSH host keys, and later changes do not */
             ip_change_reruns_cloud_init: boolean;
+            /** @description True when a rebuild from an image makes a new root password, because the server has no SSH keys and its user data sets up no login */
+            rebuild_sets_root_password: boolean;
         };
         VolumeInput: {
             protection?: components["schemas"]["ProtectionInput"];
@@ -5187,6 +5196,15 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["RescueResponse"];
+            };
+        };
+        /** @description The action, and the new root password when one was made and not emailed */
+        RebuildCreated: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["RebuildResponse"];
             };
         };
         /** @description The finished action and the new root password */
@@ -10091,6 +10109,10 @@ export interface operations {
                         server: components["schemas"]["Server"];
                         action: components["schemas"]["Action"];
                         next_actions: components["schemas"]["Action"][];
+                        /** @description The new root password, shown once; change it at first login. Null when an SSH key was given, when the user data sets up its own login, or when it was emailed */
+                        root_password: string | null;
+                        /** @description True when the new root password was emailed instead of returned */
+                        root_password_emailed: boolean;
                     };
                 };
             };
@@ -10412,7 +10434,7 @@ export interface operations {
             };
         };
         responses: {
-            201: components["responses"]["ActionCreated"];
+            201: components["responses"]["RebuildCreated"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

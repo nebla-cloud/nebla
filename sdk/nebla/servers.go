@@ -124,11 +124,13 @@ type Server struct {
 	PrivateNet              []ServerPrivateNet `json:"private_net"`
 	Protection              ServerProtection   `json:"protection"`
 	PublicNet               ServerPublicNet    `json:"public_net"`
-	Rescue                  ServerRescue       `json:"rescue"`
-	ServerType              ServerType         `json:"server_type"`
-	Snapshot                *ServerSnapshot    `json:"snapshot"`
-	Status                  ServerStatus       `json:"status"`
-	Volumes                 []int64            `json:"volumes"`
+	// RebuildSetsRootPassword is true when a rebuild from an image makes a new root password.
+	RebuildSetsRootPassword bool            `json:"rebuild_sets_root_password"`
+	Rescue                  ServerRescue    `json:"rescue"`
+	ServerType              ServerType      `json:"server_type"`
+	Snapshot                *ServerSnapshot `json:"snapshot"`
+	Status                  ServerStatus    `json:"status"`
+	Volumes                 []int64         `json:"volumes"`
 }
 
 func guestConfigFromWire(w *wire.NetworkGuestConfig) *NetworkGuestConfig {
@@ -158,6 +160,7 @@ func serverFromWire(w wire.Server) Server {
 		Protection:              ServerProtection{Delete: w.Protection.Delete, Rebuild: w.Protection.Rebuild},
 		Created:                 w.Created,
 		IPChangeRerunsCloudInit: w.IPChangeRerunsCloudInit,
+		RebuildSetsRootPassword: w.RebuildSetsRootPassword,
 	}
 	if w.Image != nil {
 		img := imageFromWire(*w.Image)
@@ -229,8 +232,17 @@ type ServerCreateOpts struct {
 type ServerCreateResult struct {
 	Action      Action   `json:"action"`
 	NextActions []Action `json:"next_actions"`
-	Server      Server   `json:"server"`
+	// RootPassword is shown once and must be changed at first login; nil when none was made or it was emailed.
+	RootPassword        *string `json:"root_password"`
+	RootPasswordEmailed bool    `json:"root_password_emailed"`
+	Server              Server  `json:"server"`
 }
+
+// String redacts the root password; JSON still carries it.
+func (ServerCreateResult) String() string { return "ServerCreateResult{password redacted}" }
+
+// GoString redacts the root password.
+func (r ServerCreateResult) GoString() string { return r.String() }
 
 // ServerUpdateOpts changes a server; nil fields are not sent, and a non-nil empty Labels clears them.
 type ServerUpdateOpts struct {
@@ -366,14 +378,17 @@ func (s *ServersService) GetByName(ctx context.Context, name string) (*Server, e
 // Create creates a server; the returned actions run in the background.
 func (s *ServersService) Create(ctx context.Context, opts ServerCreateOpts) (ServerCreateResult, error) {
 	var w struct {
-		Server      wire.Server   `json:"server"`
-		Action      wire.Action   `json:"action"`
-		NextActions []wire.Action `json:"next_actions"`
+		Server              wire.Server   `json:"server"`
+		Action              wire.Action   `json:"action"`
+		NextActions         []wire.Action `json:"next_actions"`
+		RootPassword        *string       `json:"root_password"`
+		RootPasswordEmailed bool          `json:"root_password_emailed"`
 	}
 	if err := s.c.do(ctx, "POST", "/servers", nil, opts.body(), &w); err != nil {
 		return ServerCreateResult{}, err
 	}
-	return ServerCreateResult{Server: serverFromWire(w.Server), Action: actionFromWire(w.Action), NextActions: mapSlice(w.NextActions, actionFromWire)}, nil
+	return ServerCreateResult{Server: serverFromWire(w.Server), Action: actionFromWire(w.Action), NextActions: mapSlice(w.NextActions, actionFromWire),
+		RootPassword: w.RootPassword, RootPasswordEmailed: w.RootPasswordEmailed}, nil
 }
 
 // Update renames a server, replaces its labels, or changes its backup settings or protection.
