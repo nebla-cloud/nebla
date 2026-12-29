@@ -18,6 +18,7 @@ package cloudinit_test
 import (
 	"bytes"
 	"encoding/base64"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -406,10 +407,13 @@ const sshdDropIn = "/etc/ssh/sshd_config.d/00-nebla.conf"
 func requireRootPassword(t *testing.T, got map[string]any, ud string) {
 	t.Helper()
 	cmds, _ := got["bootcmd"].([]any)
-	require.GreaterOrEqual(t, len(cmds), 2, ud)
-	require.Equal(t, []any{"cloud-init-per", "instance", "nebla-root-password", "sh", "-c",
-		`printf 'root:%s\n' "$1" | chpasswd -e && passwd --expire root`, "sh", "$y$h"}, cmds[0], ud)
-	allow, _ := cmds[1].([]any)
+	require.GreaterOrEqual(t, len(cmds), 3, ud)
+	set, _ := cmds[0].([]any)
+	require.Len(t, set, 8, ud)
+	require.Equal(t, []any{"cloud-init-per", "instance", "nebla-root-password", "sh", "-c"}, set[:5], ud)
+	require.Equal(t, []any{"sh", "$y$h"}, set[6:], ud)
+	require.Equal(t, "export NEBLA_STATUS=$?", cmds[1], ud)
+	allow, _ := cmds[2].([]any)
 	require.Len(t, allow, 3, ud)
 	require.Equal(t, []any{"sh", "-c"}, allow[:2], ud)
 	require.NotContains(t, got, "ssh_pwauth", ud)
@@ -457,8 +461,8 @@ func TestRootPasswordMergesCloudConfig(t *testing.T) {
 	got := parseCfg(t, userData(t, withPassword("#cloud-config\nwrite_files:\n  - path: /etc/motd\n    content: hi\nruncmd: [\"echo hi\"]\nbootcmd: [\"echo boot\"]\n")))
 	require.Equal(t, []any{rootLoginFile, map[string]any{"path": "/etc/motd", "content": "hi"}}, got["write_files"])
 	require.Equal(t, []any{"echo hi", agentCmd}, got["runcmd"])
-	require.Len(t, got["bootcmd"], 3)
-	require.Equal(t, "echo boot", got["bootcmd"].([]any)[2])
+	require.Len(t, got["bootcmd"], 4)
+	require.Equal(t, "echo boot", got["bootcmd"].([]any)[3])
 	requireRootPassword(t, got, "")
 }
 
@@ -494,7 +498,7 @@ func TestNoRootPasswordUnchanged(t *testing.T) {
 func TestRootPasswordScriptsParse(t *testing.T) {
 	got := parseCfg(t, userData(t, withPassword("")))
 	cmds := got["bootcmd"].([]any)
-	for _, script := range []string{cmds[0].([]any)[5].(string), cmds[1].([]any)[2].(string)} {
+	for _, script := range []string{cmds[0].([]any)[5].(string), cmds[2].([]any)[2].(string)} {
 		out, err := exec.Command("sh", "-n", "-c", script).CombinedOutput()
 		require.NoError(t, err, "%s\n%s", out, script)
 	}
@@ -615,5 +619,111 @@ func TestNoRootLoginMatchesBase(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, string(want), got, path)
 		}
+	}
+}
+
+// requireNoAnchors checks that nothing in ud is an anchor or alias, so none can be repeated or missing.
+func requireNoAnchors(t *testing.T, ud string) {
+	t.Helper()
+	var doc yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(ud), &doc), ud)
+	var walk func(n *yaml.Node)
+	walk = func(n *yaml.Node) {
+		require.Empty(t, n.Anchor, ud)
+		require.NotEqual(t, yaml.AliasNode, n.Kind, ud)
+		for _, c := range n.Content {
+			walk(c)
+		}
+	}
+	walk(&doc)
+}
+
+func TestRootLoginResolvesAnchors(t *testing.T) {
+	motd := map[string]any{"path": "/etc/motd", "content": "hi"}
+	for name, tc := range map[string]struct {
+		ud, key string
+		want    []any
+	}{
+		"own list":     {"write_files: &a [&b {path: /etc/motd, content: hi}]\ny: *a\nz: *b\n", "write_files", []any{motd}},
+		"aliased list": {"x: &a [&b {path: /etc/motd, content: hi}, *b]\nwrite_files: *a\n", "write_files", []any{motd, motd}},
+		"bootcmd":      {"x: &a [&b [echo, &c hi], *c]\nbootcmd: *a\nz: *b\n", "bootcmd", []any{[]any{"echo", "hi"}, "hi"}},
+		"merged":       {"x: &m {write_files: &a [&b {path: /etc/motd, content: hi}]}\n<<: *m\ny: *a\nz: *b\n", "write_files", []any{motd}},
+		"merged list":  {"x: &m {write_files: [&b {path: /etc/motd, content: hi}]}\ny: &n {z: *b}\n<<: [*n, *m]\n", "write_files", []any{motd}},
+		"comments":     {"x: &a\n  # one\n  - echo hi # two\nbootcmd: *a\ny: [*a, *a]\n", "bootcmd", []any{"echo hi"}},
+		"redefined":    {"x: &a [one]\ny: &a [two]\nbootcmd: *a\n", "bootcmd", []any{"two"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ud := "#cloud-config\n" + tc.ud
+			require.NoError(t, cloudinit.ValidateUserData(ud))
+			before := parseCfg(t, ud)
+			for _, in := range []cloudinit.Input{withPassword(ud), withClear(ud)} {
+				out := userData(t, in)
+				requireNoAnchors(t, out)
+				got := parseCfg(t, out)
+				if in.RootPasswordHash != "" {
+					requireRootPassword(t, got, ud)
+				} else {
+					require.Equal(t, []any{keyA}, got["ssh_authorized_keys"])
+				}
+				if in.RootPasswordHash != "" || tc.key == "write_files" {
+					list := got[tc.key].([]any)
+					require.Equal(t, tc.want, list[len(list)-len(tc.want):])
+				}
+				for _, k := range []string{"x", "y", "z"} {
+					require.Equal(t, before[k], got[k], k)
+				}
+			}
+		})
+	}
+}
+
+func TestExcessiveAliasesRefused(t *testing.T) {
+	bomb := "#cloud-config\na0: &a0 [x, x]\n"
+	for i := 1; i < 40; i++ {
+		bomb += fmt.Sprintf("a%d: &a%d [*a%d, *a%d]\n", i, i, i-1, i-1)
+	}
+	big := "#cloud-config\nx: &a " + strings.Repeat("x", 20000) + "\ny: [" + strings.Repeat("*a, ", 5000) + "]\n"
+	for name, ud := range map[string]string{
+		"self": "#cloud-config\nx: &a [*a]\n", "nested self": "#cloud-config\nbootcmd: &a [{b: *a}]\n", "bomb": bomb, "big": big,
+	} {
+		require.Error(t, cloudinit.ValidateUserData(ud), name)
+		_, err := cloudinit.Build(withPassword(ud))
+		require.Error(t, err, name)
+		in := input()
+		in.UserData = ud
+		_, err = cloudinit.Build(in)
+		require.NoError(t, err, "saved user data still builds without a root login: %s", name)
+	}
+}
+
+// TestRootPasswordFailureReported runs the boot commands as cloud-init does, with stand-ins for the guest's tools.
+func TestRootPasswordFailureReported(t *testing.T) {
+	for name, tc := range map[string]struct {
+		chpasswd, passwd string
+		status           int
+	}{"works": {"exit 0", "exit 0", 0}, "chpasswd": {"exit 3", "exit 0", 3}, "passwd": {"exit 0", "exit 4", 4}} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			for tool, body := range map[string]string{"cloud-init-per": `shift 2; "$@"`, "chpasswd": "cat >/dev/null; " + tc.chpasswd, "passwd": tc.passwd} {
+				require.NoError(t, os.WriteFile(dir+"/"+tool, []byte("#!/bin/sh\n"+body+"\n"), 0o755))
+			}
+			script := "#!/bin/sh\n"
+			for _, c := range parseCfg(t, userData(t, withPassword("")))["bootcmd"].([]any) {
+				if line, ok := c.(string); ok {
+					script += line + "\n"
+					continue
+				}
+				for _, w := range c.([]any) {
+					script += "'" + strings.ReplaceAll(w.(string), "'", `'"'"'`) + "' "
+				}
+				script += "\n"
+			}
+			cmd := exec.Command("sh", "-c", script)
+			cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"))
+			out, _ := cmd.CombinedOutput()
+			require.Equal(t, tc.status, cmd.ProcessState.ExitCode(), string(out))
+			require.Equal(t, tc.status != 0, strings.Contains(string(out), "nebla: root's password was not set up"), string(out))
+			require.NotContains(t, string(out), "$y$h")
+		})
 	}
 }

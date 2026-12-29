@@ -223,6 +223,9 @@ func ValidateUserData(ud string) error {
 	if root == nil {
 		return nil
 	}
+	if err := resolveAliases(root); err != nil {
+		return err
+	}
 	for _, key := range []string{"bootcmd", "write_files"} {
 		if v := value(root, key); v != nil && v.Kind != yaml.SequenceNode && v.ShortTag() != "!!null" {
 			return fmt.Errorf("cloudinit: %s must be a list", key)
@@ -338,16 +341,19 @@ func addAgent(root *yaml.Node) {
 }
 
 // rootPasswordScript replaces cloud-init's chpasswd, which on Ubuntu 22.04 doesn't expire hashed passwords.
-const rootPasswordScript = `printf 'root:%s\n' "$1" | chpasswd -e && passwd --expire root`
+const rootPasswordScript = `printf 'root:%s\n' "$1" | chpasswd -e && passwd --expire root
+r=$?
+[ $r = 0 ] || echo "nebla: root's password was not set up (status $r)" >&2
+exit $r`
 
-// allowPasswdScript lets sshd run the forced password change where the SELinux policy forbids it, as on Fedora 45.
-const allowPasswdScript = `d=/sys/fs/selinux; c=system_u:system_r:sshd_session_t:s0
-[ "$(cat $d/enforce 2>/dev/null)" = 1 ] || exit 0
+// allowPasswdScript allows the forced password change where SELinux forbids it, as on Fedora 45, and passes on NEBLA_STATUS.
+const allowPasswdScript = `s=${NEBLA_STATUS:-0}; d=/sys/fs/selinux; c=system_u:system_r:sshd_session_t:s0
+[ "$(cat $d/enforce 2>/dev/null)" = 1 ] || exit $s
 exec 3<>$d/access
-echo "$c $c $(cat $d/class/passwd/index)" 2>/dev/null >&3 || exit 0
+echo "$c $c $(cat $d/class/passwd/index)" 2>/dev/null >&3 || exit $s
 read -r allowed _ _ _ _ flags <&3
-[ $((0x$flags & 1)) = 0 ] || exit 0 # permissive
-[ $((0x$allowed >> ($(cat $d/class/passwd/perms/passwd) - 1) & 1)) = 0 ] || exit 0
+[ $((0x$flags & 1)) = 0 ] || exit $s # permissive
+[ $((0x$allowed >> ($(cat $d/class/passwd/perms/passwd) - 1) & 1)) = 0 ] || exit $s
 exec 3>&-
 f=/run/nebla-passwd.cil
 echo '(optional nebla_passwd (allow sshd_session_t self (passwd (passwd))))' > $f
@@ -356,7 +362,8 @@ timeout 180 systemd-run --quiet --scope -p DefaultDependencies=no sh -c 'semodul
 for try in 1 2 3; do echo 3 > /proc/sys/vm/drop_caches; load_policy && exit; done; exit 1' sh $f
 r=$?
 rm -f $f
-[ $r = 0 ] || echo "nebla: SELinux may refuse the root password change (status $r); trying again at next boot" >&2
+[ $r = 0 ] && exit $s
+echo "nebla: SELinux may refuse the root password change (status $r); trying again at next boot" >&2
 exit $r`
 
 // value is what cloud-init reads under key: the last one written, or one merged in with <<.
@@ -378,23 +385,52 @@ func value(root *yaml.Node, key string) *yaml.Node {
 		}
 		v = &n
 	}
-	if v.Kind == yaml.AliasNode {
-		v = v.Alias
-	}
 	return v
 }
 
-// inline replaces aliases of target with copies, so target can be taken out of the document.
-func inline(n, target *yaml.Node) {
-	for i, c := range n.Content {
-		if c.Kind == yaml.AliasNode && c.Alias == target {
-			cp := *target
-			cp.Anchor = ""
-			n.Content[i] = &cp
-			continue
+// maxAliasBytes bounds what aliases may add to a document.
+const maxAliasBytes = 1 << 20
+
+var errAliases = errors.New("cloudinit: user data has aliases that refer to themselves or repeat too much")
+
+// resolveAliases replaces every alias under root with a copy of what it names and removes all anchors.
+func resolveAliases(root *yaml.Node) error {
+	left := maxAliasBytes
+	open := map[*yaml.Node]bool{}
+	var resolve func(n *yaml.Node, aliased bool) (*yaml.Node, error)
+	resolve = func(n *yaml.Node, aliased bool) (*yaml.Node, error) {
+		if n.Kind == yaml.AliasNode {
+			return resolve(n.Alias, true)
 		}
-		inline(c, target)
+		if open[n] {
+			return nil, errAliases
+		}
+		open[n] = true
+		defer delete(open, n)
+		cp := *n
+		cp.Anchor, cp.Content = "", nil
+		if aliased {
+			if left -= 16 + len(n.Value); left < 0 {
+				return nil, errAliases
+			}
+			// A comment copied into a [flow] list would hide the rest of it.
+			cp.HeadComment, cp.LineComment, cp.FootComment = "", "", ""
+		}
+		for _, c := range n.Content {
+			child, err := resolve(c, aliased)
+			if err != nil {
+				return nil, err
+			}
+			cp.Content = append(cp.Content, child)
+		}
+		return &cp, nil
 	}
+	cp, err := resolve(root, false)
+	if err != nil {
+		return err
+	}
+	*root = *cp
+	return nil
 }
 
 // prepend puts items first in the list under key; anything else there, which cloud-init can't use, is replaced.
@@ -407,11 +443,8 @@ func prepend(root *yaml.Node, key string, items ...any) error {
 		}
 		list.Content = append(list.Content, &n)
 	}
-	if v := value(root, key); v != nil {
-		inline(root, v)
-		if v.Kind == yaml.SequenceNode {
-			list.Content = append(list.Content, v.Content...)
-		}
+	if v := value(root, key); v != nil && v.Kind == yaml.SequenceNode {
+		list.Content = append(list.Content, v.Content...)
 	}
 	found := false
 	for i := 0; i+1 < len(root.Content); i += 2 {
@@ -430,12 +463,16 @@ func addRootLogin(root *yaml.Node, login rootLogin) error {
 	if root = mapping(root); root == nil || login == (rootLogin{}) {
 		return nil
 	}
+	if err := resolveAliases(root); err != nil {
+		return err
+	}
 	content := "# Nebla: no root password on this server\n"
 	if login.hash != "" {
 		// Keyboard-interactive is off because the forced password change fails through it on some distributions.
 		content = "PermitRootLogin yes\nPasswordAuthentication yes\nKbdInteractiveAuthentication no\n"
 		if err := prepend(root, "bootcmd",
 			[]string{"cloud-init-per", "instance", "nebla-root-password", "sh", "-c", rootPasswordScript, "sh", login.hash},
+			"export NEBLA_STATUS=$?",
 			[]string{"sh", "-c", allowPasswdScript},
 		); err != nil {
 			return err
