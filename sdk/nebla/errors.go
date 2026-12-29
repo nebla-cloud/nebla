@@ -15,6 +15,7 @@ type ErrorCode string
 const (
 	CodeAlreadyMember              ErrorCode = "already_member"
 	CodeAlreadySetup               ErrorCode = "already_setup"
+	CodeAppNotSupported            ErrorCode = "app_not_supported"
 	CodeBackupBusy                 ErrorCode = "backup_busy"
 	CodeBackupInProgress           ErrorCode = "backup_in_progress"
 	CodeBackupNotFound             ErrorCode = "backup_not_found"
@@ -175,6 +176,7 @@ var (
 	ErrUnsupportedOS              = &Error{Code: CodeUnsupportedOS}
 	ErrAlreadyMember              = &Error{Code: CodeAlreadyMember}
 	ErrAlreadySetup               = &Error{Code: CodeAlreadySetup}
+	ErrAppNotSupported            = &Error{Code: CodeAppNotSupported}
 	ErrBackupBusy                 = &Error{Code: CodeBackupBusy}
 	ErrBackupInProgress           = &Error{Code: CodeBackupInProgress}
 	ErrBackupNotFound             = &Error{Code: CodeBackupNotFound}
@@ -325,6 +327,7 @@ func KnownCodes() []ErrorCode {
 		CodeUnsupportedOS,
 		CodeAlreadyMember,
 		CodeAlreadySetup,
+		CodeAppNotSupported,
 		CodeBackupBusy,
 		CodeBackupInProgress,
 		CodeBackupNotFound,

@@ -62,6 +62,7 @@ var calls = map[string]call{
 	"getImages": func(ctx context.Context, c *nebla.Client) error {
 		return two(c.Images.List(ctx, nebla.ImageListOpts{}))
 	},
+	"getApps":    func(ctx context.Context, c *nebla.Client) error { return one(c.Apps.All(ctx)) },
 	"getImage":   func(ctx context.Context, c *nebla.Client) error { return one(c.Images.Get(ctx, 1)) },
 	"getSshKeys": func(ctx context.Context, c *nebla.Client) error { return two(c.SSHKeys.List(ctx, nebla.ListOpts{})) },
 	"postSshKeys": func(ctx context.Context, c *nebla.Client) error {
@@ -109,7 +110,7 @@ var calls = map[string]call{
 		return two(c.Servers.List(ctx, nebla.ServerListOpts{}))
 	},
 	"postServers": func(ctx context.Context, c *nebla.Client) error {
-		return one(c.Servers.Create(ctx, nebla.ServerCreateOpts{Name: "s", ServerType: "small", Image: "ubuntu", Location: "eu-1",
+		return one(c.Servers.Create(ctx, nebla.ServerCreateOpts{Name: "s", ServerType: "small", Image: "ubuntu", App: "docker", Location: "eu-1",
 			SSHKeys: []string{"k"}, PublicIPv4: nebla.NewPublicIP(), PublicIPv6: nebla.NoPublicIP(), Labels: map[string]string{"a": "b"},
 			StartAfterCreate: nebla.Ptr(true), Backups: &nebla.BackupSettings{Enabled: true, Keep: 3}}))
 	},
@@ -138,7 +139,7 @@ var calls = map[string]call{
 		return one(c.Servers.ExitRescue(ctx, 1, nebla.ServerExitRescueOpts{}))
 	},
 	"rebuildServer": func(ctx context.Context, c *nebla.Client) error {
-		return one(c.Servers.Rebuild(ctx, 1, nebla.ServerRebuildOpts{Image: "ubuntu"}))
+		return one(c.Servers.Rebuild(ctx, 1, nebla.ServerRebuildOpts{Image: "ubuntu", DropApp: true}))
 	},
 	"restoreServerBackup": func(ctx context.Context, c *nebla.Client) error {
 		return one(c.Servers.RestoreBackup(ctx, 1, nebla.ServerRestoreBackupOpts{Backup: 2}))
