@@ -3888,7 +3888,7 @@ export interface components {
         };
         RebuildResponse: {
             action: components["schemas"]["Action"];
-            /** @description The new root password, shown once; change it at first login. Null when an SSH key was given, when the user data sets up its own login, or when it was emailed */
+            /** @description The new root password, shown once; change it at first login. Null when an SSH key was given, when the user data sets up its own login, when the server went back to its own snapshot with its identity kept, or when it was emailed */
             root_password: string | null;
             /** @description True when the new root password was emailed instead of returned */
             root_password_emailed: boolean;
