@@ -319,7 +319,8 @@ const allowPasswdScript = `d=/sys/fs/selinux; c=system_u:system_r:sshd_session_t
 [ "$(cat $d/enforce 2>/dev/null)" = 1 ] || exit 0
 exec 3<>$d/access
 echo "$c $c $(cat $d/class/passwd/index)" 2>/dev/null >&3 || exit 0
-read -r allowed _ <&3
+read -r allowed _ _ _ _ flags <&3
+[ $((0x$flags & 1)) = 0 ] || exit 0 # permissive
 [ $((0x$allowed >> ($(cat $d/class/passwd/perms/passwd) - 1) & 1)) = 0 ] || exit 0
 echo '(allow sshd_session_t self (passwd (passwd)))' > /run/nebla-passwd.cil
 semodule -i /run/nebla-passwd.cil
