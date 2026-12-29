@@ -35,6 +35,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/apps"
 	"github.com/nebla-cloud/nebla/internal/audit"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/cloudinit"
@@ -133,6 +134,8 @@ type Options struct {
 	Logger *slog.Logger
 	// Box seals root passwords until they are emailed; nil returns them instead.
 	Box *crypto.Box
+	// Apps nil uses the built-in list.
+	Apps []apps.App
 }
 
 type Service struct{ o Options }
@@ -143,6 +146,9 @@ func New(o Options) *Service {
 	}
 	if o.Logger == nil {
 		o.Logger = slog.Default()
+	}
+	if o.Apps == nil {
+		o.Apps = apps.Builtin()
 	}
 	return &Service{o: o}
 }
@@ -176,6 +182,8 @@ type Server struct {
 	// RebuildSetsPassword is true when a rebuild makes a new root password.
 	RebuildSetsPassword               bool
 	DeleteProtected, RebuildProtected bool
+	// App is nil when the server was made without one.
+	App *AppRef
 }
 
 // ServerBackups is a server's backup settings and state.
@@ -230,6 +238,8 @@ type CreateInput struct {
 	DeleteProtected, RebuildProtected bool
 	// EmailUserID is who gets a new root password by email; 0 returns it instead.
 	EmailUserID int64
+	// App is the key of an app to install at first boot, or ""; it needs an image.
+	App string
 }
 
 // IPChoice is a new address, an existing primary IP (id or name), or neither.
@@ -386,6 +396,15 @@ func (s *Service) CreateWithPassword(ctx context.Context, projectID int64, in Cr
 	case pre != nil && typ.DiskGB < pre.SizeGB:
 		return Created{}, errSnapshotTooLarge(pre.SizeGB)
 	}
+	var app *apps.App
+	if in.App != "" {
+		if pre != nil {
+			return Created{}, invalid("an app needs an image, not a snapshot")
+		}
+		if app, err = s.pickApp(in.App, img, typ); err != nil {
+			return Created{}, err
+		}
+	}
 	var tmpls []catalog.Template
 	if pre == nil {
 		if tmpls, err = s.o.Catalog.TemplatesFor(ctx, img.ID, loc.ID); err != nil {
@@ -449,6 +468,10 @@ func (s *Service) CreateWithPassword(ctx context.Context, projectID int64, in Cr
 	}
 	if pre != nil && pw.hash == "" {
 		pw.hash = clearLogin
+	}
+	appPw, appSecret, err := s.makeAppPassword(app)
+	if err != nil {
+		return Created{}, err
 	}
 	var made *ent.Server
 	var act actions.Action
@@ -516,6 +539,12 @@ func (s *Service) CreateWithPassword(ctx context.Context, projectID int64, in Cr
 				if in.Backups.Enabled {
 					create.SetBackupsEnabledAt(time.Now())
 				}
+			}
+			if app != nil {
+				create.SetApp(app)
+			}
+			if appSecret != nil {
+				create.SetAppSecret(appSecret)
 			}
 			row, err := create.Save(ctx)
 			if err != nil {
@@ -585,14 +614,14 @@ func (s *Service) CreateWithPassword(ctx context.Context, projectID int64, in Cr
 			}
 		}
 	}
-	return Created{Server: srv, Action: act, Password: pw.RootPassword}, nil
+	return Created{Server: srv, Action: act, Password: pw.RootPassword, AppPassword: appPw}, nil
 }
 
 // newServer is r with its location and type; what else a Server shows is left empty.
 func newServer(r *ent.Server, loc catalog.Location, typ catalog.ServerType) Server {
 	s := Server{ID: r.ID, ProjectID: r.ProjectID, Name: r.Name, Status: string(r.Status), Location: loc, Type: typ, OSFlavor: r.OsFlavor, OSVersion: r.OsVersion,
 		Node: r.Node, Labels: r.Labels, DiskGB: r.DiskGB, CreatedAt: r.CreatedAt, IPChangeRerunsCloudInit: !r.NetRefresh, RebuildSetsPassword: RebuildSetsPassword(r),
-		DeleteProtected: r.DeleteProtected, RebuildProtected: r.RebuildProtected, Rescue: rescueStatus(r),
+		DeleteProtected: r.DeleteProtected, RebuildProtected: r.RebuildProtected, Rescue: rescueStatus(r), App: appRef(r),
 		Backups: ServerBackups{Enabled: r.BackupsEnabled, Keep: r.BackupKeep}}
 	if s.Labels == nil {
 		s.Labels = map[string]string{}

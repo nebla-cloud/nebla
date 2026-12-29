@@ -57,17 +57,19 @@ func vendorParts(t *testing.T, vd string) (types, bodies []string) {
 func TestAppInVendorData(t *testing.T) {
 	in := input()
 	_, plain := readISO(t, in)
-	in.AppScript = appScript
+	in.AppScript, in.AppPassword = appScript, "abc-DEF-123"
 	_, files := readISO(t, in)
 	types, bodies := vendorParts(t, files["vendor-data"])
 	require.Equal(t, []string{"text/x-shellscript"}, types)
 	require.Equal(t, plain["user-data"], files["user-data"], "an app leaves user data alone")
 
-	m := regexp.MustCompile(`echo (\S+) \| base64 -d`).FindStringSubmatch(bodies[0])
+	m := regexp.MustCompile(`echo (\S+) \| base64 -d`).FindAllStringSubmatch(bodies[0], -1)
 	require.Len(t, m, 2)
-	got, err := base64.StdEncoding.DecodeString(m[1])
-	require.NoError(t, err)
-	require.Equal(t, appScript, string(got))
+	for i, want := range []string{appScript, "NEBLA_APP_PASSWORD=abc-DEF-123\n"} {
+		got, err := base64.StdEncoding.DecodeString(m[i][1])
+		require.NoError(t, err)
+		require.Equal(t, want, string(got))
+	}
 
 	cmd := exec.Command("sh", "-n")
 	cmd.Stdin = strings.NewReader(bodies[0])

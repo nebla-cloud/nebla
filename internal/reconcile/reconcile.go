@@ -35,6 +35,7 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/catalog"
+	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
@@ -74,6 +75,8 @@ type Options struct {
 	Logger *slog.Logger
 	// BootLocks supplies the advisory lock sessions for settling moves. Defaults to SQL for tests.
 	BootLocks *sql.DB
+	// Box opens app passwords when a move's setup disk is written again.
+	Box *crypto.Box
 	// VolumeRescue repairs orphaned volume actions; it runs at the end of every pass.
 	VolumeRescue func(ctx context.Context) error
 	// FloatingIPResume restarts floating and primary IP changes left without an action; it runs once per pass.
@@ -286,7 +289,7 @@ func (r *Reconciler) repairMoves(ctx context.Context, pc pve.Client, locationID 
 	ctx, cancel := context.WithTimeout(ctx, movesTimeout)
 	defer cancel()
 	o := &servers.WorkerOptions{SQL: r.o.SQL, BootLocks: r.o.BootLocks, Ent: r.o.Ent, Catalog: r.o.Catalog,
-		Logger: r.o.Logger, Jobs: r.jobs.Load, WaitLog: &r.moveWaits}
+		Logger: r.o.Logger, Jobs: r.jobs.Load, WaitLog: &r.moveWaits, Box: r.o.Box}
 	return errors.Join(servers.RepairEmpties(ctx, o, locationID), servers.RepairMoves(ctx, o, pc, locationID))
 }
 
@@ -776,7 +779,7 @@ func (r *Reconciler) apply(ctx context.Context, log *slog.Logger, id int64, vms 
 			u.SetStatus(st).SetNode(node)
 		}
 		if mark {
-			u.SetPasswordBooted(true)
+			servers.MarkBooted(u)
 		}
 		return u.Exec(ctx)
 	})
@@ -899,7 +902,7 @@ func (r *Reconciler) rescueOne(ctx context.Context, log *slog.Logger, actionID, 
 		}
 		if command == servers.KindRebuildServer {
 			// No rebuild resumes, so a later power-on must not look like one, and the snapshot is free again.
-			u.SetRebuildStep(0).ClearRebuildSnapshotID().SetRebuildPasswordHash("")
+			u.SetRebuildStep(0).ClearRebuildSnapshotID().SetRebuildPasswordHash("").ClearRebuildAppSecret()
 			dirty = true
 		}
 		if !dirty {

@@ -20,9 +20,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/nebla-cloud/nebla/internal/actions"
+	"github.com/nebla-cloud/nebla/internal/apierr"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
@@ -67,6 +69,8 @@ type RebuildServerArgs struct {
 	KeepFingerprint string `json:"keep_fingerprint,omitempty"`
 	// DiskUnbooted is whether the new disk has yet to boot under the pinned instance; jobs older than the field count as booted.
 	DiskUnbooted bool `json:"disk_unbooted,omitempty"`
+	// DropApp forgets the server's app: the new disk comes without it.
+	DropApp bool `json:"drop_app,omitempty"`
 }
 
 func (RebuildServerArgs) Kind() string                 { return KindRebuildServer }
@@ -77,21 +81,43 @@ type RebuildSource struct {
 	Image, Snapshot string
 	// EmailUserID is who gets a new root password by email; 0 returns it instead.
 	EmailUserID int64
+	// DropApp rebuilds without the server's app.
+	DropApp bool
 }
 
-// Rebuild queues a reinstall from an image or snapshot onto a new VM with the same name, MAC and IPs, and any new root password.
+// Rebuilt is what a rebuild request made.
+type Rebuilt struct {
+	Action      actions.Action
+	Password    RootPassword
+	AppPassword AppPassword
+}
+
+func errAppImage(app, image string) error {
+	return apierr.New(http.StatusUnprocessableEntity, "app_not_supported",
+		app+" can't be installed on image "+image+". Pick another image, or rebuild without the app.")
+}
+
+// Rebuild is RebuildWithApp without the app password.
 func (s *Service) Rebuild(ctx context.Context, projectID, id int64, src RebuildSource) (actions.Action, RootPassword, error) {
+	r, err := s.RebuildWithApp(ctx, projectID, id, src)
+	return r.Action, r.Password, err
+}
+
+// RebuildWithApp queues a reinstall from an image or snapshot onto a new VM with the same name, MAC and IPs, any new root
+// password, and the server's app with a new password.
+func (s *Service) RebuildWithApp(ctx context.Context, projectID, id int64, src RebuildSource) (Rebuilt, error) {
 	if (src.Image == "") == (src.Snapshot == "") {
-		return actions.Action{}, RootPassword{}, invalid("give either image or snapshot")
+		return Rebuilt{}, invalid("give either image or snapshot")
 	}
 	var img catalog.Image
 	if src.Image != "" {
 		var err error
 		if img, err = s.o.Catalog.ImageByRef(ctx, src.Image); err != nil {
-			return actions.Action{}, RootPassword{}, err
+			return Rebuilt{}, err
 		}
 	}
 	var pw madePassword
+	var appPw AppPassword
 	act, err := s.queueAfter(ctx, projectID, id, KindRebuildServer, protectedCheck(ctx, projectID, id, func(r *ent.Server) error {
 		if r.RebuildProtected {
 			return protection.ErrRebuild
@@ -120,6 +146,19 @@ func (s *Service) Rebuild(ctx context.Context, projectID, id int64, src RebuildS
 				return nil, invalid("image %s is not available on this server's node", img.Name)
 			}
 			args.ImageID, args.OSFlavor, args.OSVersion = img.ID, img.OSFlavor, img.OSVersion
+			args.DropApp = src.DropApp
+			if row.App != nil && !src.DropApp {
+				if !row.App.Supports(img.OSFlavor, img.OSVersion) {
+					return nil, errAppImage(row.App.Name, img.Name)
+				}
+				var sealed []byte
+				if appPw, sealed, err = s.makeAppPassword(row.App); err != nil {
+					return nil, err
+				}
+				if sealed != nil {
+					upd.SetRebuildAppSecret(sealed)
+				}
+			}
 		} else {
 			snap, err := lockSnapshot(ctx, etx, row.ProjectID, src.Snapshot)
 			if err != nil {
@@ -150,6 +189,8 @@ func (s *Service) Rebuild(ctx context.Context, projectID, id int64, src RebuildS
 					args.InstanceGeneration, args.KeepFingerprint, args.DiskUnbooted = snap.InstanceGeneration, fp, !snap.PasswordBooted
 				}
 			}
+			// Only a snapshot of this server, taken after its first start, holds its app.
+			args.DropApp = src.DropApp || snap.ServerID == nil || *snap.ServerID != id || !snap.PasswordBooted
 			upd.SetRebuildSnapshotID(snap.ID)
 		}
 		// A disk already booted under the kept instance has its own password, and won't run cloud-init again.
@@ -175,9 +216,9 @@ func (s *Service) Rebuild(ctx context.Context, projectID, id int64, src RebuildS
 		}, nil
 	}, func(etx *ent.Client, actionID int64) error { return pw.storeMail(ctx, etx, id, actionID) })
 	if err != nil {
-		return actions.Action{}, RootPassword{}, err
+		return Rebuilt{}, err
 	}
-	return act, pw.RootPassword, nil
+	return Rebuilt{Action: act, Password: pw.RootPassword, AppPassword: appPw}, nil
 }
 
 // RebuildServerWorker builds the new VM beside the old one, swaps them, then retires the old one.
@@ -226,6 +267,7 @@ type rebuildImage struct {
 	id, snapshotID      int64
 	tmpl                int
 	osFlavor, osVersion string
+	dropApp             bool
 }
 
 func (w *RebuildServerWorker) Work(ctx context.Context, job *river.Job[RebuildServerArgs]) error {
@@ -235,7 +277,7 @@ func (w *RebuildServerWorker) Work(ctx context.Context, job *river.Job[RebuildSe
 	}
 	a := job.Args
 	r := &rebuildRun{o: &w.o, afterStep: w.afterStep, name: "rebuild", actionID: a.ActionID, startAfter: a.StartAfter,
-		instGen: a.InstanceGeneration, image: &rebuildImage{id: a.ImageID, snapshotID: a.SnapshotID, tmpl: a.TemplateVMID, osFlavor: a.OSFlavor, osVersion: a.OSVersion},
+		instGen: a.InstanceGeneration, image: &rebuildImage{id: a.ImageID, snapshotID: a.SnapshotID, tmpl: a.TemplateVMID, osFlavor: a.OSFlavor, osVersion: a.OSVersion, dropApp: a.DropApp},
 		keepFP: a.KeepFingerprint, booted: !a.DiskUnbooted, row: row}
 	return contract{job: job.JobRow, name: "rebuild", finished: act.Finished != nil, log: actionLog(w.o.Logger, act, row.ID),
 		run: r.run, fail: r.cleanup}.work(ctx)
@@ -255,6 +297,12 @@ func (r *rebuildRun) load(ctx context.Context) error {
 		st:   buildState{Vmid: r.row.RebuildVmid, Upid: r.row.RebuildCloneUpid, Nonce: r.row.RebuildCloneNonce, Step: r.row.RebuildStep},
 		save: r.save, poll: r.o.PollInterval, o: r.o, afterClonePost: r.afterPost, afterUpidSave: r.afterUpid,
 		staleNet: r.staleNet()}
+	switch {
+	case r.image != nil && r.image.snapshotID == 0 && !r.image.dropApp:
+		r.b.app, r.b.appSecret = r.row.App, r.row.RebuildAppSecret
+	case r.image == nil && !r.booted:
+		r.b.app, r.b.appSecret = r.row.App, r.row.AppSecret
+	}
 	return nil
 }
 
@@ -363,6 +411,17 @@ func (r *rebuildRun) swap(ctx context.Context) error {
 		u.SetIsoGeneration(r.b.isoGen).SetInstanceGeneration(r.b.instGen).SetIsoVolid(r.b.volid()).SetCreateStep(stepDone).SetRebuildStep(stepSwap).
 			SetNetRefresh(!r.b.staleNet).SetInstanceBumpPending(false).SetIsoNetHash(r.b.netHash).
 			SetRootPasswordHash(r.row.RebuildPasswordHash).SetRebuildPasswordHash("").SetPasswordBooted(booted)
+		switch {
+		case r.image != nil && len(r.row.RebuildAppSecret) > 0:
+			u.SetAppSecret(r.row.RebuildAppSecret)
+		case r.image != nil || booted:
+			u.ClearAppSecret()
+		}
+		u.ClearRebuildAppSecret()
+		// A restored disk that never booted can't get an app whose password is gone.
+		if r.image != nil && r.image.dropApp || r.image == nil && !r.booted && !appInstalls(r.row.App, r.row.AppSecret) {
+			u.ClearApp()
+		}
 		setSlot(u.SetVmid, u.ClearVmid, nu.Vmid)
 		setSlot(u.SetCloneUpid, u.ClearCloneUpid, nu.Upid)
 		setSlot(u.SetCloneNonce, u.ClearCloneNonce, nu.Nonce)
@@ -506,10 +565,10 @@ func (r *rebuildRun) cleanup(ctx context.Context, f failure) error {
 	if r.b != nil {
 		st, seen = realStatus(ctx, r.b.pc, cur.ID, cur.Vmid, fallback)
 	}
-	u := r.o.Ent.Server.UpdateOneID(cur.ID).SetStatus(server.Status(st)).SetRebuildStep(0).ClearRebuildSnapshotID().SetRebuildPasswordHash("")
+	u := r.o.Ent.Server.UpdateOneID(cur.ID).SetStatus(server.Status(st)).SetRebuildStep(0).ClearRebuildSnapshotID().SetRebuildPasswordHash("").ClearRebuildAppSecret()
 	if seen && st == StatusRunning {
 		// A start can fail after the VM came up.
-		u.SetPasswordBooted(true)
+		MarkBooted(u)
 	}
 	if gone {
 		u.ClearRebuildVmid().ClearRebuildCloneUpid().ClearRebuildCloneNonce()

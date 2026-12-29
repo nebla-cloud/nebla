@@ -21,6 +21,7 @@ import (
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
+	"github.com/nebla-cloud/nebla/internal/apps"
 	"github.com/nebla-cloud/nebla/internal/rescuemode"
 )
 
@@ -81,6 +82,11 @@ func (Server) Fields() []ent.Field {
 		field.Text("rebuild_password_hash").Default("").Sensitive(),
 		// password_booted: the server has started since root_password_hash was set.
 		field.Bool("password_booted").Default(false),
+		// app is the app installed at first boot, as it was in the list then. app_secret is its sealed password, erased at the
+		// first start; rebuild_app_secret is the one of a queued or running rebuild.
+		field.JSON("app", &apps.App{}).Optional().Sensitive(),
+		field.Bytes("app_secret").Optional().Sensitive(),
+		field.Bytes("rebuild_app_secret").Optional().Sensitive(),
 		// firewall_gen_* track the desired and applied firewall generation; the lease marks a worker apply in flight.
 		field.Int64("firewall_gen_desired").Default(0),
 		field.Int64("firewall_gen_applied").Default(0),

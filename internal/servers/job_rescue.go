@@ -147,7 +147,7 @@ func (r *rescueRun) save(ctx context.Context) error {
 		u := c.Server.UpdateOneID(row.ID).SetRescueSession(r.j)
 		// The last start used the original boot configuration, so the installed system booted.
 		if r.j.Step == "started" && r.j.Original != nil && maps.Equal(r.j.Before, r.j.Original) {
-			u.SetPasswordBooted(true)
+			MarkBooted(u)
 		}
 		return u.Exec(ctx)
 	})
@@ -192,7 +192,7 @@ func (r *rescueRun) finish(ctx context.Context, cause error) error {
 			u.SetStatus(server.StatusRunning)
 			// Out of rescue mode, what runs is the installed system.
 			if state == rm.Inactive {
-				u.SetPasswordBooted(true)
+				MarkBooted(u)
 			}
 		} else if r.power == "stopped" {
 			u.SetStatus(server.StatusOff)

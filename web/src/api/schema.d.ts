@@ -1663,6 +1663,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the apps a server can be created with */
+        get: operations["getApps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/server_types": {
         parameters: {
             query?: never;
@@ -3892,6 +3909,8 @@ export interface components {
             root_password: string | null;
             /** @description True when the new root password was emailed instead of returned */
             root_password_emailed: boolean;
+            /** @description The app's new admin password, shown once. Null unless an app that has a login is installed again */
+            app_password: string | null;
         };
         Action: {
             /** Format: int64 */
@@ -4506,6 +4525,32 @@ export interface components {
             os_version: string;
             locations: number[];
         };
+        App: {
+            key: string;
+            name: string;
+            summary: string;
+            website: string;
+            /** @description The systems it installs on, matching an image's os_flavor and os_version */
+            os: {
+                flavor: string;
+                version: string;
+            }[];
+            min_memory_mb: number;
+            min_disk_gb: number;
+            /** @description The HTTPS port of its web page; null when it has none */
+            port: number | null;
+            /** @description Its admin user; null when it has no login */
+            username: string | null;
+        };
+        ServerApp: {
+            key: string;
+            name: string;
+            website: string;
+            /** @description The HTTPS port of its web page; null when it has none */
+            port: number | null;
+            /** @description Its admin user; null when it has no login */
+            username: string | null;
+        };
         IpPoolInput: {
             /** Format: int64 */
             location_id: number;
@@ -4693,6 +4738,8 @@ export interface components {
             ssh_keys?: string[];
             /** @description Cloud-init user data, at most 32 KiB */
             user_data?: string;
+            /** @description Key of an app to install at first boot; needs image, and one the app supports */
+            app?: string;
             public_net?: {
                 /**
                  * @description true allocates a new address, false none, a string uses that unassigned primary IP (id or name)
@@ -4738,6 +4785,8 @@ export interface components {
             image?: string;
             /** @description Snapshot id or name */
             snapshot?: string;
+            /** @description Rebuild without the server's app. Without it, an image the app can't be installed on is refused with app_not_supported */
+            drop_app?: boolean;
         };
         ConsoleGrant: {
             wss_url: string;
@@ -4813,6 +4862,8 @@ export interface components {
                 ip: string;
                 guest_config: components["schemas"]["NetworkGuestConfig"] | null;
             }[];
+            /** @description The app the server was created with. Nebla installs it at first boot and doesn't track it after that */
+            app: components["schemas"]["ServerApp"] | null;
             labels: components["schemas"]["Labels"];
             disk_gb: number;
             /** @description Firewalls in effect on the server and why each applies */
@@ -8721,6 +8772,31 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getApps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        apps: components["schemas"]["App"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     getServerTypes: {
         parameters: {
             query?: {
@@ -10113,6 +10189,8 @@ export interface operations {
                         root_password: string | null;
                         /** @description True when the new root password was emailed instead of returned */
                         root_password_emailed: boolean;
+                        /** @description The app's admin password, shown once; change it after the first login. Null without an app that has a login */
+                        app_password: string | null;
                     };
                 };
             };

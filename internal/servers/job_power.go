@@ -182,7 +182,7 @@ func (w *PowerServerWorker) run(ctx context.Context, pc pve.Client, row *ent.Ser
 func setPowerStatus(ctx context.Context, c *ent.Client, row *ent.Server, status string, seen bool) error {
 	u := c.Server.UpdateOneID(row.ID).SetStatus(server.Status(status))
 	if seen && status == StatusRunning && BootsInstalled(row) {
-		u.SetPasswordBooted(true)
+		MarkBooted(u)
 	}
 	return u.Exec(ctx)
 }

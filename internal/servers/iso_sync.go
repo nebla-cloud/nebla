@@ -236,6 +236,11 @@ func (o *WorkerOptions) syncISO(ctx context.Context, pc pve.Client, row *ent.Ser
 		if hash == cur.IsoNetHash && !bumpInstance {
 			return nil
 		}
+		if !cur.PasswordBooted {
+			if err := setApp(&in, o.Box, cur.App, cur.AppSecret); err != nil {
+				return err
+			}
+		}
 		iso, err := cloudinit.Build(in)
 		if err != nil {
 			return permanent("%s", err)

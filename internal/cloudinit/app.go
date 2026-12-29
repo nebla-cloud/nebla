@@ -28,6 +28,7 @@ set -e
 mkdir -p /var/lib/nebla
 umask 077
 echo @SCRIPT@ | base64 -d > /var/lib/nebla/app.sh
+echo @ENV@ | base64 -d > /var/lib/nebla/app.env
 umask 022
 cat > /etc/systemd/system/nebla-app.service <<'UNIT'
 [Unit]
@@ -40,7 +41,9 @@ ConditionPathExists=!/var/lib/nebla/app-done
 Type=oneshot
 RemainAfterExit=yes
 Environment=HOME=/root
+EnvironmentFile=-/var/lib/nebla/app.env
 ExecStart=/bin/bash /var/lib/nebla/app.sh
+ExecStartPost=/bin/rm -f /var/lib/nebla/app.env
 ExecStartPost=/bin/touch /var/lib/nebla/app-done
 
 [Install]
@@ -51,8 +54,13 @@ systemctl enable nebla-app.service
 systemctl start --no-block nebla-app.service
 `
 
-func launcher(script string) []byte {
-	return []byte(strings.Replace(appLauncher, "@SCRIPT@", base64.StdEncoding.EncodeToString([]byte(script)), 1))
+func launcher(script, password string) []byte {
+	env := ""
+	if password != "" {
+		env = "NEBLA_APP_PASSWORD=" + password + "\n"
+	}
+	b64 := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+	return []byte(strings.NewReplacer("@SCRIPT@", b64(script), "@ENV@", b64(env)).Replace(appLauncher))
 }
 
 // seedVendorData is the vendor-data Build writes: the network settings, plus the app's launcher if there is an app.
@@ -65,5 +73,5 @@ func (in Input) seedVendorData() ([]byte, error) {
 	if vd != nil {
 		parts = append(parts, part{typ: "text/cloud-config", name: "nebla-network.cfg", data: vd})
 	}
-	return writeMultipart(append(parts, part{typ: "text/x-shellscript", name: "nebla-app.sh", data: launcher(in.AppScript)}))
+	return writeMultipart(append(parts, part{typ: "text/x-shellscript", name: "nebla-app.sh", data: launcher(in.AppScript, in.AppPassword)}))
 }

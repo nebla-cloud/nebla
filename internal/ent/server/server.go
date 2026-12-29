@@ -87,6 +87,12 @@ const (
 	FieldRebuildPasswordHash = "rebuild_password_hash"
 	// FieldPasswordBooted holds the string denoting the password_booted field in the database.
 	FieldPasswordBooted = "password_booted"
+	// FieldApp holds the string denoting the app field in the database.
+	FieldApp = "app"
+	// FieldAppSecret holds the string denoting the app_secret field in the database.
+	FieldAppSecret = "app_secret"
+	// FieldRebuildAppSecret holds the string denoting the rebuild_app_secret field in the database.
+	FieldRebuildAppSecret = "rebuild_app_secret"
 	// FieldFirewallGenDesired holds the string denoting the firewall_gen_desired field in the database.
 	FieldFirewallGenDesired = "firewall_gen_desired"
 	// FieldFirewallGenApplied holds the string denoting the firewall_gen_applied field in the database.
@@ -223,6 +229,9 @@ var Columns = []string{
 	FieldRootPasswordHash,
 	FieldRebuildPasswordHash,
 	FieldPasswordBooted,
+	FieldApp,
+	FieldAppSecret,
+	FieldRebuildAppSecret,
 	FieldFirewallGenDesired,
 	FieldFirewallGenApplied,
 	FieldFirewallLeaseUntil,

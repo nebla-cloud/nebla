@@ -12,6 +12,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
+	"github.com/nebla-cloud/nebla/internal/apps"
 	"github.com/nebla-cloud/nebla/internal/ent/image"
 	"github.com/nebla-cloud/nebla/internal/ent/placementgroup"
 	"github.com/nebla-cloud/nebla/internal/ent/predicate"
@@ -621,6 +622,42 @@ func (_u *ServerUpdate) SetNillablePasswordBooted(v *bool) *ServerUpdate {
 	return _u
 }
 
+// SetApp sets the "app" field.
+func (_u *ServerUpdate) SetApp(v *apps.App) *ServerUpdate {
+	_u.mutation.SetApp(v)
+	return _u
+}
+
+// ClearApp clears the value of the "app" field.
+func (_u *ServerUpdate) ClearApp() *ServerUpdate {
+	_u.mutation.ClearApp()
+	return _u
+}
+
+// SetAppSecret sets the "app_secret" field.
+func (_u *ServerUpdate) SetAppSecret(v []byte) *ServerUpdate {
+	_u.mutation.SetAppSecret(v)
+	return _u
+}
+
+// ClearAppSecret clears the value of the "app_secret" field.
+func (_u *ServerUpdate) ClearAppSecret() *ServerUpdate {
+	_u.mutation.ClearAppSecret()
+	return _u
+}
+
+// SetRebuildAppSecret sets the "rebuild_app_secret" field.
+func (_u *ServerUpdate) SetRebuildAppSecret(v []byte) *ServerUpdate {
+	_u.mutation.SetRebuildAppSecret(v)
+	return _u
+}
+
+// ClearRebuildAppSecret clears the value of the "rebuild_app_secret" field.
+func (_u *ServerUpdate) ClearRebuildAppSecret() *ServerUpdate {
+	_u.mutation.ClearRebuildAppSecret()
+	return _u
+}
+
 // SetFirewallGenDesired sets the "firewall_gen_desired" field.
 func (_u *ServerUpdate) SetFirewallGenDesired(v int64) *ServerUpdate {
 	_u.mutation.ResetFirewallGenDesired()
@@ -943,6 +980,11 @@ func (_u *ServerUpdate) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Server.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.App(); ok {
+		if err := v.Validate(); err != nil {
+			return &ValidationError{Name: "app", err: fmt.Errorf(`ent: validator failed for field "Server.app": %w`, err)}
+		}
+	}
 	if _u.mutation.ProjectCleared() && len(_u.mutation.ProjectIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Server.project"`)
 	}
@@ -1115,6 +1157,24 @@ func (_u *ServerUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.PasswordBooted(); ok {
 		_spec.SetField(server.FieldPasswordBooted, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.App(); ok {
+		_spec.SetField(server.FieldApp, field.TypeJSON, value)
+	}
+	if _u.mutation.AppCleared() {
+		_spec.ClearField(server.FieldApp, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.AppSecret(); ok {
+		_spec.SetField(server.FieldAppSecret, field.TypeBytes, value)
+	}
+	if _u.mutation.AppSecretCleared() {
+		_spec.ClearField(server.FieldAppSecret, field.TypeBytes)
+	}
+	if value, ok := _u.mutation.RebuildAppSecret(); ok {
+		_spec.SetField(server.FieldRebuildAppSecret, field.TypeBytes, value)
+	}
+	if _u.mutation.RebuildAppSecretCleared() {
+		_spec.ClearField(server.FieldRebuildAppSecret, field.TypeBytes)
 	}
 	if value, ok := _u.mutation.FirewallGenDesired(); ok {
 		_spec.SetField(server.FieldFirewallGenDesired, field.TypeInt64, value)
@@ -1929,6 +1989,42 @@ func (_u *ServerUpdateOne) SetNillablePasswordBooted(v *bool) *ServerUpdateOne {
 	return _u
 }
 
+// SetApp sets the "app" field.
+func (_u *ServerUpdateOne) SetApp(v *apps.App) *ServerUpdateOne {
+	_u.mutation.SetApp(v)
+	return _u
+}
+
+// ClearApp clears the value of the "app" field.
+func (_u *ServerUpdateOne) ClearApp() *ServerUpdateOne {
+	_u.mutation.ClearApp()
+	return _u
+}
+
+// SetAppSecret sets the "app_secret" field.
+func (_u *ServerUpdateOne) SetAppSecret(v []byte) *ServerUpdateOne {
+	_u.mutation.SetAppSecret(v)
+	return _u
+}
+
+// ClearAppSecret clears the value of the "app_secret" field.
+func (_u *ServerUpdateOne) ClearAppSecret() *ServerUpdateOne {
+	_u.mutation.ClearAppSecret()
+	return _u
+}
+
+// SetRebuildAppSecret sets the "rebuild_app_secret" field.
+func (_u *ServerUpdateOne) SetRebuildAppSecret(v []byte) *ServerUpdateOne {
+	_u.mutation.SetRebuildAppSecret(v)
+	return _u
+}
+
+// ClearRebuildAppSecret clears the value of the "rebuild_app_secret" field.
+func (_u *ServerUpdateOne) ClearRebuildAppSecret() *ServerUpdateOne {
+	_u.mutation.ClearRebuildAppSecret()
+	return _u
+}
+
 // SetFirewallGenDesired sets the "firewall_gen_desired" field.
 func (_u *ServerUpdateOne) SetFirewallGenDesired(v int64) *ServerUpdateOne {
 	_u.mutation.ResetFirewallGenDesired()
@@ -2264,6 +2360,11 @@ func (_u *ServerUpdateOne) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "Server.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.App(); ok {
+		if err := v.Validate(); err != nil {
+			return &ValidationError{Name: "app", err: fmt.Errorf(`ent: validator failed for field "Server.app": %w`, err)}
+		}
+	}
 	if _u.mutation.ProjectCleared() && len(_u.mutation.ProjectIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Server.project"`)
 	}
@@ -2453,6 +2554,24 @@ func (_u *ServerUpdateOne) sqlSave(ctx context.Context) (_node *Server, err erro
 	}
 	if value, ok := _u.mutation.PasswordBooted(); ok {
 		_spec.SetField(server.FieldPasswordBooted, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.App(); ok {
+		_spec.SetField(server.FieldApp, field.TypeJSON, value)
+	}
+	if _u.mutation.AppCleared() {
+		_spec.ClearField(server.FieldApp, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.AppSecret(); ok {
+		_spec.SetField(server.FieldAppSecret, field.TypeBytes, value)
+	}
+	if _u.mutation.AppSecretCleared() {
+		_spec.ClearField(server.FieldAppSecret, field.TypeBytes)
+	}
+	if value, ok := _u.mutation.RebuildAppSecret(); ok {
+		_spec.SetField(server.FieldRebuildAppSecret, field.TypeBytes, value)
+	}
+	if _u.mutation.RebuildAppSecretCleared() {
+		_spec.ClearField(server.FieldRebuildAppSecret, field.TypeBytes)
 	}
 	if value, ok := _u.mutation.FirewallGenDesired(); ok {
 		_spec.SetField(server.FieldFirewallGenDesired, field.TypeInt64, value)

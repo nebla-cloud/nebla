@@ -39,9 +39,10 @@ func (RootPassword) GoString() string { return redactedPassword }
 
 // Created is what a create made.
 type Created struct {
-	Server   Server
-	Action   actions.Action
-	Password RootPassword
+	Server      Server
+	Action      actions.Action
+	Password    RootPassword
+	AppPassword AppPassword
 }
 
 // madePassword is a new root password's hash and, when it is to be emailed, its sealed copy.

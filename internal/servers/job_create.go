@@ -24,6 +24,7 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/catalog"
+	"github.com/nebla-cloud/nebla/internal/crypto"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	"github.com/nebla-cloud/nebla/internal/ent/ipaddress"
@@ -76,6 +77,8 @@ type WorkerOptions struct {
 	Jobs func() *jobs.Jobs
 	// WaitLog remembers which waiting moves were logged; a new one when nil.
 	WaitLog *WaitLog
+	// Box opens app passwords for the setup disk; without it, creating an app that has a login fails.
+	Box *crypto.Box
 }
 
 // RegisterWorkers adds the server job workers; they follow the jobs.StartAction worker contract.
@@ -164,7 +167,8 @@ func (c *createRun) load(ctx context.Context) error {
 		return err
 	}
 	c.b = &builder{pc: pc, loc: loc, assign: assign, row: c.row, tmpl: c.row.TemplateVmid, isoGen: c.row.IsoGeneration, instGen: InstanceGeneration(c.row),
-		st:   buildState{Vmid: c.row.Vmid, Upid: c.row.CloneUpid, Nonce: c.row.CloneNonce, Step: c.row.CreateStep},
+		st:  buildState{Vmid: c.row.Vmid, Upid: c.row.CloneUpid, Nonce: c.row.CloneNonce, Step: c.row.CreateStep},
+		app: c.row.App, appSecret: c.row.AppSecret,
 		save: c.save, afterClonePost: c.w.afterClonePost, poll: c.w.o.PollInterval, o: &c.w.o}
 	return nil
 }

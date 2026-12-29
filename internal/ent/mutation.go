@@ -12,6 +12,7 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/nebla-cloud/nebla/internal/apps"
 	"github.com/nebla-cloud/nebla/internal/ent/action"
 	"github.com/nebla-cloud/nebla/internal/ent/alert"
 	"github.com/nebla-cloud/nebla/internal/ent/alertincident"
@@ -33021,6 +33022,9 @@ type ServerMutation struct {
 	root_password_hash      *string
 	rebuild_password_hash   *string
 	password_booted         *bool
+	app                     **apps.App
+	app_secret              *[]byte
+	rebuild_app_secret      *[]byte
 	firewall_gen_desired    *int64
 	addfirewall_gen_desired *int64
 	firewall_gen_applied    *int64
@@ -34833,6 +34837,153 @@ func (m *ServerMutation) ResetPasswordBooted() {
 	m.password_booted = nil
 }
 
+// SetApp sets the "app" field.
+func (m *ServerMutation) SetApp(a *apps.App) {
+	m.app = &a
+}
+
+// App returns the value of the "app" field in the mutation.
+func (m *ServerMutation) App() (r *apps.App, exists bool) {
+	v := m.app
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldApp returns the old "app" field's value of the Server entity.
+// If the Server object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMutation) OldApp(ctx context.Context) (v *apps.App, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldApp is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldApp requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldApp: %w", err)
+	}
+	return oldValue.App, nil
+}
+
+// ClearApp clears the value of the "app" field.
+func (m *ServerMutation) ClearApp() {
+	m.app = nil
+	m.clearedFields[server.FieldApp] = struct{}{}
+}
+
+// AppCleared returns if the "app" field was cleared in this mutation.
+func (m *ServerMutation) AppCleared() bool {
+	_, ok := m.clearedFields[server.FieldApp]
+	return ok
+}
+
+// ResetApp resets all changes to the "app" field.
+func (m *ServerMutation) ResetApp() {
+	m.app = nil
+	delete(m.clearedFields, server.FieldApp)
+}
+
+// SetAppSecret sets the "app_secret" field.
+func (m *ServerMutation) SetAppSecret(b []byte) {
+	m.app_secret = &b
+}
+
+// AppSecret returns the value of the "app_secret" field in the mutation.
+func (m *ServerMutation) AppSecret() (r []byte, exists bool) {
+	v := m.app_secret
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAppSecret returns the old "app_secret" field's value of the Server entity.
+// If the Server object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMutation) OldAppSecret(ctx context.Context) (v []byte, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAppSecret is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAppSecret requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAppSecret: %w", err)
+	}
+	return oldValue.AppSecret, nil
+}
+
+// ClearAppSecret clears the value of the "app_secret" field.
+func (m *ServerMutation) ClearAppSecret() {
+	m.app_secret = nil
+	m.clearedFields[server.FieldAppSecret] = struct{}{}
+}
+
+// AppSecretCleared returns if the "app_secret" field was cleared in this mutation.
+func (m *ServerMutation) AppSecretCleared() bool {
+	_, ok := m.clearedFields[server.FieldAppSecret]
+	return ok
+}
+
+// ResetAppSecret resets all changes to the "app_secret" field.
+func (m *ServerMutation) ResetAppSecret() {
+	m.app_secret = nil
+	delete(m.clearedFields, server.FieldAppSecret)
+}
+
+// SetRebuildAppSecret sets the "rebuild_app_secret" field.
+func (m *ServerMutation) SetRebuildAppSecret(b []byte) {
+	m.rebuild_app_secret = &b
+}
+
+// RebuildAppSecret returns the value of the "rebuild_app_secret" field in the mutation.
+func (m *ServerMutation) RebuildAppSecret() (r []byte, exists bool) {
+	v := m.rebuild_app_secret
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRebuildAppSecret returns the old "rebuild_app_secret" field's value of the Server entity.
+// If the Server object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMutation) OldRebuildAppSecret(ctx context.Context) (v []byte, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRebuildAppSecret is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRebuildAppSecret requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRebuildAppSecret: %w", err)
+	}
+	return oldValue.RebuildAppSecret, nil
+}
+
+// ClearRebuildAppSecret clears the value of the "rebuild_app_secret" field.
+func (m *ServerMutation) ClearRebuildAppSecret() {
+	m.rebuild_app_secret = nil
+	m.clearedFields[server.FieldRebuildAppSecret] = struct{}{}
+}
+
+// RebuildAppSecretCleared returns if the "rebuild_app_secret" field was cleared in this mutation.
+func (m *ServerMutation) RebuildAppSecretCleared() bool {
+	_, ok := m.clearedFields[server.FieldRebuildAppSecret]
+	return ok
+}
+
+// ResetRebuildAppSecret resets all changes to the "rebuild_app_secret" field.
+func (m *ServerMutation) ResetRebuildAppSecret() {
+	m.rebuild_app_secret = nil
+	delete(m.clearedFields, server.FieldRebuildAppSecret)
+}
+
 // SetFirewallGenDesired sets the "firewall_gen_desired" field.
 func (m *ServerMutation) SetFirewallGenDesired(i int64) {
 	m.firewall_gen_desired = &i
@@ -35715,7 +35866,7 @@ func (m *ServerMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ServerMutation) Fields() []string {
-	fields := make([]string, 0, 51)
+	fields := make([]string, 0, 54)
 	if m.project != nil {
 		fields = append(fields, server.FieldProjectID)
 	}
@@ -35823,6 +35974,15 @@ func (m *ServerMutation) Fields() []string {
 	}
 	if m.password_booted != nil {
 		fields = append(fields, server.FieldPasswordBooted)
+	}
+	if m.app != nil {
+		fields = append(fields, server.FieldApp)
+	}
+	if m.app_secret != nil {
+		fields = append(fields, server.FieldAppSecret)
+	}
+	if m.rebuild_app_secret != nil {
+		fields = append(fields, server.FieldRebuildAppSecret)
 	}
 	if m.firewall_gen_desired != nil {
 		fields = append(fields, server.FieldFirewallGenDesired)
@@ -35949,6 +36109,12 @@ func (m *ServerMutation) Field(name string) (ent.Value, bool) {
 		return m.RebuildPasswordHash()
 	case server.FieldPasswordBooted:
 		return m.PasswordBooted()
+	case server.FieldApp:
+		return m.App()
+	case server.FieldAppSecret:
+		return m.AppSecret()
+	case server.FieldRebuildAppSecret:
+		return m.RebuildAppSecret()
 	case server.FieldFirewallGenDesired:
 		return m.FirewallGenDesired()
 	case server.FieldFirewallGenApplied:
@@ -36060,6 +36226,12 @@ func (m *ServerMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldRebuildPasswordHash(ctx)
 	case server.FieldPasswordBooted:
 		return m.OldPasswordBooted(ctx)
+	case server.FieldApp:
+		return m.OldApp(ctx)
+	case server.FieldAppSecret:
+		return m.OldAppSecret(ctx)
+	case server.FieldRebuildAppSecret:
+		return m.OldRebuildAppSecret(ctx)
 	case server.FieldFirewallGenDesired:
 		return m.OldFirewallGenDesired(ctx)
 	case server.FieldFirewallGenApplied:
@@ -36350,6 +36522,27 @@ func (m *ServerMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetPasswordBooted(v)
+		return nil
+	case server.FieldApp:
+		v, ok := value.(*apps.App)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetApp(v)
+		return nil
+	case server.FieldAppSecret:
+		v, ok := value.([]byte)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAppSecret(v)
+		return nil
+	case server.FieldRebuildAppSecret:
+		v, ok := value.([]byte)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRebuildAppSecret(v)
 		return nil
 	case server.FieldFirewallGenDesired:
 		v, ok := value.(int64)
@@ -36693,6 +36886,15 @@ func (m *ServerMutation) ClearedFields() []string {
 	if m.FieldCleared(server.FieldRebuildCloneNonce) {
 		fields = append(fields, server.FieldRebuildCloneNonce)
 	}
+	if m.FieldCleared(server.FieldApp) {
+		fields = append(fields, server.FieldApp)
+	}
+	if m.FieldCleared(server.FieldAppSecret) {
+		fields = append(fields, server.FieldAppSecret)
+	}
+	if m.FieldCleared(server.FieldRebuildAppSecret) {
+		fields = append(fields, server.FieldRebuildAppSecret)
+	}
 	if m.FieldCleared(server.FieldFirewallLeaseUntil) {
 		fields = append(fields, server.FieldFirewallLeaseUntil)
 	}
@@ -36751,6 +36953,15 @@ func (m *ServerMutation) ClearField(name string) error {
 		return nil
 	case server.FieldRebuildCloneNonce:
 		m.ClearRebuildCloneNonce()
+		return nil
+	case server.FieldApp:
+		m.ClearApp()
+		return nil
+	case server.FieldAppSecret:
+		m.ClearAppSecret()
+		return nil
+	case server.FieldRebuildAppSecret:
+		m.ClearRebuildAppSecret()
 		return nil
 	case server.FieldFirewallLeaseUntil:
 		m.ClearFirewallLeaseUntil()
@@ -36876,6 +37087,15 @@ func (m *ServerMutation) ResetField(name string) error {
 		return nil
 	case server.FieldPasswordBooted:
 		m.ResetPasswordBooted()
+		return nil
+	case server.FieldApp:
+		m.ResetApp()
+		return nil
+	case server.FieldAppSecret:
+		m.ResetAppSecret()
+		return nil
+	case server.FieldRebuildAppSecret:
+		m.ResetRebuildAppSecret()
 		return nil
 	case server.FieldFirewallGenDesired:
 		m.ResetFirewallGenDesired()

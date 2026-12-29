@@ -152,6 +152,11 @@ func (o *WorkerOptions) writeISO(ctx context.Context, pc pve.Client, l *isoLease
 	if err != nil {
 		return err
 	}
+	if !cur.PasswordBooted {
+		if err := setApp(&in, o.Box, cur.App, cur.AppSecret); err != nil {
+			return err
+		}
+	}
 	iso, err := cloudinit.Build(in)
 	if err != nil {
 		return permanent("%s", err)

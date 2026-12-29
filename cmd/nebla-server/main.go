@@ -109,15 +109,15 @@ func run() error {
 	locks := stdlib.OpenDB(*lockConfig)
 	locks.SetMaxOpenConns(2 * jobs.MaxWorkers)
 	defer locks.Close()
-	servers.RegisterWorkers(workers, servers.WorkerOptions{SQL: sqlDB, BootLocks: locks, Ent: client, Catalog: cat, Bus: bus, Logger: log,
-		Jobs: func() *jobs.Jobs { return runner }})
-	volumes.RegisterWorkers(workers, volumes.WorkerOptions{SQL: sqlDB, Ent: client, Catalog: cat, Bus: bus, Logger: log})
-	backups.RegisterWorkers(workers, backups.WorkerOptions{SQL: sqlDB, Ent: client, Catalog: cat, Bus: bus, Logger: log,
-		Jobs: func() *jobs.Jobs { return runner }})
 	box, err := crypto.NewBox(cfg.SecretKey)
 	if err != nil {
 		return err
 	}
+	servers.RegisterWorkers(workers, servers.WorkerOptions{SQL: sqlDB, BootLocks: locks, Ent: client, Catalog: cat, Bus: bus, Logger: log, Box: box,
+		Jobs: func() *jobs.Jobs { return runner }})
+	volumes.RegisterWorkers(workers, volumes.WorkerOptions{SQL: sqlDB, Ent: client, Catalog: cat, Bus: bus, Logger: log})
+	backups.RegisterWorkers(workers, backups.WorkerOptions{SQL: sqlDB, Ent: client, Catalog: cat, Bus: bus, Logger: log,
+		Jobs: func() *jobs.Jobs { return runner }})
 	var envMailCfg *mail.Config
 	if haveEnvMail {
 		envMailCfg = &envMail
@@ -135,7 +135,7 @@ func run() error {
 	var nets *networks.Service
 	var pips *primaryips.Service
 	resumeIPs := func(ctx context.Context) error { return errors.Join(fips.ResumeStuck(ctx), pips.ResumeStuck(ctx)) }
-	rec := reconcile.New(reconcile.Options{SQL: sqlDB, BootLocks: locks, Ent: client, Catalog: cat, Logger: log,
+	rec := reconcile.New(reconcile.Options{SQL: sqlDB, BootLocks: locks, Ent: client, Catalog: cat, Logger: log, Box: box,
 		VolumeRescue: func(ctx context.Context) error {
 			_, verr := volumes.RescueOrphaned(ctx, client, sqlDB, bus)
 			_, serr := snapshots.RescueOrphaned(ctx, client, sqlDB, bus)

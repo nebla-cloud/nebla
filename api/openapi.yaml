@@ -2336,6 +2336,26 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /apps:
+    get:
+      operationId: getApps
+      x-nebla-scope: project
+      summary: List the apps a server can be created with
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [apps]
+                properties:
+                  apps:
+                    type: array
+                    items: { $ref: "#/components/schemas/App" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /server_types:
     get:
       operationId: getServerTypes
@@ -3355,7 +3375,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [server, action, next_actions, root_password, root_password_emailed]
+                required: [server, action, next_actions, root_password, root_password_emailed, app_password]
                 properties:
                   server: { $ref: "#/components/schemas/Server" }
                   action: { $ref: "#/components/schemas/Action" }
@@ -3369,6 +3389,10 @@ paths:
                   root_password_emailed:
                     type: boolean
                     description: True when the new root password was emailed instead of returned
+                  app_password:
+                    type: string
+                    nullable: true
+                    description: "The app's admin password, shown once; change it after the first login. Null without an app that has a login"
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -5935,7 +5959,7 @@ components:
         root_password: { type: string, description: "Shown once; Nebla does not store it" }
     RebuildResponse:
       type: object
-      required: [action, root_password, root_password_emailed]
+      required: [action, root_password, root_password_emailed, app_password]
       properties:
         action: { $ref: "#/components/schemas/Action" }
         root_password:
@@ -5943,6 +5967,10 @@ components:
           nullable: true
           description: "The new root password, shown once; change it at first login. Null when an SSH key was given, when the user data sets up its own login, when the server went back to its own snapshot with its identity kept, or when it was emailed"
         root_password_emailed: { type: boolean, description: True when the new root password was emailed instead of returned }
+        app_password:
+          type: string
+          nullable: true
+          description: "The app's new admin password, shown once. Null unless an app that has a login is installed again"
     Action:
       type: object
       required: [id, command, status, progress, resources, error, started, finished]
@@ -6582,6 +6610,36 @@ components:
         locations:
           type: array
           items: { type: integer, format: int64 }
+    App:
+      type: object
+      required: [key, name, summary, website, os, min_memory_mb, min_disk_gb, port, username]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        summary: { type: string }
+        website: { type: string }
+        os:
+          type: array
+          description: The systems it installs on, matching an image's os_flavor and os_version
+          items:
+            type: object
+            required: [flavor, version]
+            properties:
+              flavor: { type: string }
+              version: { type: string }
+        min_memory_mb: { type: integer }
+        min_disk_gb: { type: integer }
+        port: { type: integer, nullable: true, description: The HTTPS port of its web page; null when it has none }
+        username: { type: string, nullable: true, description: Its admin user; null when it has no login }
+    ServerApp:
+      type: object
+      required: [key, name, website, port, username]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        website: { type: string }
+        port: { type: integer, nullable: true, description: The HTTPS port of its web page; null when it has none }
+        username: { type: string, nullable: true, description: Its admin user; null when it has no login }
     IpPoolInput:
       type: object
       required: [location_id, family, bridge, cidr, gateway, dns, range_start, range_end]
@@ -6792,6 +6850,7 @@ components:
           description: The project's SSH key ids or names
           items: { type: string }
         user_data: { type: string, description: "Cloud-init user data, at most 32 KiB" }
+        app: { type: string, description: "Key of an app to install at first boot; needs image, and one the app supports" }
         public_net:
           type: object
           properties:
@@ -6842,6 +6901,7 @@ components:
       properties:
         image: { type: string, description: Image id or name }
         snapshot: { type: string, description: Snapshot id or name }
+        drop_app: { type: boolean, description: "Rebuild without the server's app. Without it, an image the app can't be installed on is refused with app_not_supported" }
     ConsoleGrant:
       type: object
       required: [wss_url, password]
@@ -6883,7 +6943,7 @@ components:
         ip: { type: string }
     Server:
       type: object
-      required: [rescue, protection, id, name, status, location, server_type, image, snapshot, os_flavor, os_version, public_net, labels, disk_gb, firewalls, volumes, backups, private_net, placement_group, created, ip_change_reruns_cloud_init, rebuild_sets_root_password]
+      required: [rescue, protection, id, name, status, location, server_type, image, snapshot, os_flavor, os_version, public_net, labels, disk_gb, firewalls, volumes, backups, private_net, placement_group, created, ip_change_reruns_cloud_init, rebuild_sets_root_password, app]
       properties:
         rescue: { $ref: "#/components/schemas/ServerRescue" }
         protection: { $ref: "#/components/schemas/ServerProtection" }
@@ -6946,6 +7006,11 @@ components:
                 nullable: true
                 allOf:
                   - $ref: "#/components/schemas/NetworkGuestConfig"
+        app:
+          nullable: true
+          description: The app the server was created with. Nebla installs it at first boot and doesn't track it after that
+          allOf:
+            - $ref: "#/components/schemas/ServerApp"
         labels: { $ref: "#/components/schemas/Labels" }
         disk_gb: { type: integer }
         firewalls:

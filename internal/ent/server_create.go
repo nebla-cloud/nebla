@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
+	"github.com/nebla-cloud/nebla/internal/apps"
 	"github.com/nebla-cloud/nebla/internal/ent/image"
 	"github.com/nebla-cloud/nebla/internal/ent/location"
 	"github.com/nebla-cloud/nebla/internal/ent/placementgroup"
@@ -434,6 +435,24 @@ func (_c *ServerCreate) SetNillablePasswordBooted(v *bool) *ServerCreate {
 	if v != nil {
 		_c.SetPasswordBooted(*v)
 	}
+	return _c
+}
+
+// SetApp sets the "app" field.
+func (_c *ServerCreate) SetApp(v *apps.App) *ServerCreate {
+	_c.mutation.SetApp(v)
+	return _c
+}
+
+// SetAppSecret sets the "app_secret" field.
+func (_c *ServerCreate) SetAppSecret(v []byte) *ServerCreate {
+	_c.mutation.SetAppSecret(v)
+	return _c
+}
+
+// SetRebuildAppSecret sets the "rebuild_app_secret" field.
+func (_c *ServerCreate) SetRebuildAppSecret(v []byte) *ServerCreate {
+	_c.mutation.SetRebuildAppSecret(v)
 	return _c
 }
 
@@ -901,6 +920,11 @@ func (_c *ServerCreate) check() error {
 	if _, ok := _c.mutation.PasswordBooted(); !ok {
 		return &ValidationError{Name: "password_booted", err: errors.New(`ent: missing required field "Server.password_booted"`)}
 	}
+	if v, ok := _c.mutation.App(); ok {
+		if err := v.Validate(); err != nil {
+			return &ValidationError{Name: "app", err: fmt.Errorf(`ent: validator failed for field "Server.app": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.FirewallGenDesired(); !ok {
 		return &ValidationError{Name: "firewall_gen_desired", err: errors.New(`ent: missing required field "Server.firewall_gen_desired"`)}
 	}
@@ -1085,6 +1109,18 @@ func (_c *ServerCreate) createSpec() (*Server, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.PasswordBooted(); ok {
 		_spec.SetField(server.FieldPasswordBooted, field.TypeBool, value)
 		_node.PasswordBooted = value
+	}
+	if value, ok := _c.mutation.App(); ok {
+		_spec.SetField(server.FieldApp, field.TypeJSON, value)
+		_node.App = value
+	}
+	if value, ok := _c.mutation.AppSecret(); ok {
+		_spec.SetField(server.FieldAppSecret, field.TypeBytes, value)
+		_node.AppSecret = value
+	}
+	if value, ok := _c.mutation.RebuildAppSecret(); ok {
+		_spec.SetField(server.FieldRebuildAppSecret, field.TypeBytes, value)
+		_node.RebuildAppSecret = value
 	}
 	if value, ok := _c.mutation.FirewallGenDesired(); ok {
 		_spec.SetField(server.FieldFirewallGenDesired, field.TypeInt64, value)
@@ -1842,6 +1878,60 @@ func (u *ServerUpsert) SetPasswordBooted(v bool) *ServerUpsert {
 // UpdatePasswordBooted sets the "password_booted" field to the value that was provided on create.
 func (u *ServerUpsert) UpdatePasswordBooted() *ServerUpsert {
 	u.SetExcluded(server.FieldPasswordBooted)
+	return u
+}
+
+// SetApp sets the "app" field.
+func (u *ServerUpsert) SetApp(v *apps.App) *ServerUpsert {
+	u.Set(server.FieldApp, v)
+	return u
+}
+
+// UpdateApp sets the "app" field to the value that was provided on create.
+func (u *ServerUpsert) UpdateApp() *ServerUpsert {
+	u.SetExcluded(server.FieldApp)
+	return u
+}
+
+// ClearApp clears the value of the "app" field.
+func (u *ServerUpsert) ClearApp() *ServerUpsert {
+	u.SetNull(server.FieldApp)
+	return u
+}
+
+// SetAppSecret sets the "app_secret" field.
+func (u *ServerUpsert) SetAppSecret(v []byte) *ServerUpsert {
+	u.Set(server.FieldAppSecret, v)
+	return u
+}
+
+// UpdateAppSecret sets the "app_secret" field to the value that was provided on create.
+func (u *ServerUpsert) UpdateAppSecret() *ServerUpsert {
+	u.SetExcluded(server.FieldAppSecret)
+	return u
+}
+
+// ClearAppSecret clears the value of the "app_secret" field.
+func (u *ServerUpsert) ClearAppSecret() *ServerUpsert {
+	u.SetNull(server.FieldAppSecret)
+	return u
+}
+
+// SetRebuildAppSecret sets the "rebuild_app_secret" field.
+func (u *ServerUpsert) SetRebuildAppSecret(v []byte) *ServerUpsert {
+	u.Set(server.FieldRebuildAppSecret, v)
+	return u
+}
+
+// UpdateRebuildAppSecret sets the "rebuild_app_secret" field to the value that was provided on create.
+func (u *ServerUpsert) UpdateRebuildAppSecret() *ServerUpsert {
+	u.SetExcluded(server.FieldRebuildAppSecret)
+	return u
+}
+
+// ClearRebuildAppSecret clears the value of the "rebuild_app_secret" field.
+func (u *ServerUpsert) ClearRebuildAppSecret() *ServerUpsert {
+	u.SetNull(server.FieldRebuildAppSecret)
 	return u
 }
 
@@ -2719,6 +2809,69 @@ func (u *ServerUpsertOne) SetPasswordBooted(v bool) *ServerUpsertOne {
 func (u *ServerUpsertOne) UpdatePasswordBooted() *ServerUpsertOne {
 	return u.Update(func(s *ServerUpsert) {
 		s.UpdatePasswordBooted()
+	})
+}
+
+// SetApp sets the "app" field.
+func (u *ServerUpsertOne) SetApp(v *apps.App) *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetApp(v)
+	})
+}
+
+// UpdateApp sets the "app" field to the value that was provided on create.
+func (u *ServerUpsertOne) UpdateApp() *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdateApp()
+	})
+}
+
+// ClearApp clears the value of the "app" field.
+func (u *ServerUpsertOne) ClearApp() *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.ClearApp()
+	})
+}
+
+// SetAppSecret sets the "app_secret" field.
+func (u *ServerUpsertOne) SetAppSecret(v []byte) *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetAppSecret(v)
+	})
+}
+
+// UpdateAppSecret sets the "app_secret" field to the value that was provided on create.
+func (u *ServerUpsertOne) UpdateAppSecret() *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdateAppSecret()
+	})
+}
+
+// ClearAppSecret clears the value of the "app_secret" field.
+func (u *ServerUpsertOne) ClearAppSecret() *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.ClearAppSecret()
+	})
+}
+
+// SetRebuildAppSecret sets the "rebuild_app_secret" field.
+func (u *ServerUpsertOne) SetRebuildAppSecret(v []byte) *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetRebuildAppSecret(v)
+	})
+}
+
+// UpdateRebuildAppSecret sets the "rebuild_app_secret" field to the value that was provided on create.
+func (u *ServerUpsertOne) UpdateRebuildAppSecret() *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdateRebuildAppSecret()
+	})
+}
+
+// ClearRebuildAppSecret clears the value of the "rebuild_app_secret" field.
+func (u *ServerUpsertOne) ClearRebuildAppSecret() *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.ClearRebuildAppSecret()
 	})
 }
 
@@ -3795,6 +3948,69 @@ func (u *ServerUpsertBulk) SetPasswordBooted(v bool) *ServerUpsertBulk {
 func (u *ServerUpsertBulk) UpdatePasswordBooted() *ServerUpsertBulk {
 	return u.Update(func(s *ServerUpsert) {
 		s.UpdatePasswordBooted()
+	})
+}
+
+// SetApp sets the "app" field.
+func (u *ServerUpsertBulk) SetApp(v *apps.App) *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetApp(v)
+	})
+}
+
+// UpdateApp sets the "app" field to the value that was provided on create.
+func (u *ServerUpsertBulk) UpdateApp() *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdateApp()
+	})
+}
+
+// ClearApp clears the value of the "app" field.
+func (u *ServerUpsertBulk) ClearApp() *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.ClearApp()
+	})
+}
+
+// SetAppSecret sets the "app_secret" field.
+func (u *ServerUpsertBulk) SetAppSecret(v []byte) *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetAppSecret(v)
+	})
+}
+
+// UpdateAppSecret sets the "app_secret" field to the value that was provided on create.
+func (u *ServerUpsertBulk) UpdateAppSecret() *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdateAppSecret()
+	})
+}
+
+// ClearAppSecret clears the value of the "app_secret" field.
+func (u *ServerUpsertBulk) ClearAppSecret() *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.ClearAppSecret()
+	})
+}
+
+// SetRebuildAppSecret sets the "rebuild_app_secret" field.
+func (u *ServerUpsertBulk) SetRebuildAppSecret(v []byte) *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetRebuildAppSecret(v)
+	})
+}
+
+// UpdateRebuildAppSecret sets the "rebuild_app_secret" field to the value that was provided on create.
+func (u *ServerUpsertBulk) UpdateRebuildAppSecret() *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdateRebuildAppSecret()
+	})
+}
+
+// ClearRebuildAppSecret clears the value of the "rebuild_app_secret" field.
+func (u *ServerUpsertBulk) ClearRebuildAppSecret() *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.ClearRebuildAppSecret()
 	})
 }
 

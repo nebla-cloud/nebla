@@ -1438,6 +1438,9 @@ var (
 		{Name: "root_password_hash", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "rebuild_password_hash", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "password_booted", Type: field.TypeBool, Default: false},
+		{Name: "app", Type: field.TypeJSON, Nullable: true},
+		{Name: "app_secret", Type: field.TypeBytes, Nullable: true},
+		{Name: "rebuild_app_secret", Type: field.TypeBytes, Nullable: true},
 		{Name: "firewall_gen_desired", Type: field.TypeInt64, Default: 0},
 		{Name: "firewall_gen_applied", Type: field.TypeInt64, Default: 0},
 		{Name: "firewall_lease_until", Type: field.TypeTime, Nullable: true},
@@ -1469,43 +1472,43 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "servers_projects_project",
-				Columns:    []*schema.Column{ServersColumns[45]},
+				Columns:    []*schema.Column{ServersColumns[48]},
 				RefColumns: []*schema.Column{ProjectsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "servers_locations_location",
-				Columns:    []*schema.Column{ServersColumns[46]},
+				Columns:    []*schema.Column{ServersColumns[49]},
 				RefColumns: []*schema.Column{LocationsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "servers_server_types_server_type",
-				Columns:    []*schema.Column{ServersColumns[47]},
+				Columns:    []*schema.Column{ServersColumns[50]},
 				RefColumns: []*schema.Column{ServerTypesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "servers_images_image",
-				Columns:    []*schema.Column{ServersColumns[48]},
+				Columns:    []*schema.Column{ServersColumns[51]},
 				RefColumns: []*schema.Column{ImagesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "servers_snapshots_snapshot",
-				Columns:    []*schema.Column{ServersColumns[49]},
+				Columns:    []*schema.Column{ServersColumns[52]},
 				RefColumns: []*schema.Column{SnapshotsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "servers_placement_groups_placement_group",
-				Columns:    []*schema.Column{ServersColumns[50]},
+				Columns:    []*schema.Column{ServersColumns[53]},
 				RefColumns: []*schema.Column{PlacementGroupsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "servers_snapshots_rebuild_snapshot",
-				Columns:    []*schema.Column{ServersColumns[51]},
+				Columns:    []*schema.Column{ServersColumns[54]},
 				RefColumns: []*schema.Column{SnapshotsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
@@ -1514,7 +1517,7 @@ var (
 			{
 				Name:    "servers_project_name_key",
 				Unique:  true,
-				Columns: []*schema.Column{ServersColumns[45], ServersColumns[1]},
+				Columns: []*schema.Column{ServersColumns[48], ServersColumns[1]},
 			},
 			{
 				Name:    "servers_mac_key",
@@ -1524,22 +1527,22 @@ var (
 			{
 				Name:    "servers_location_node_idx",
 				Unique:  false,
-				Columns: []*schema.Column{ServersColumns[46], ServersColumns[2]},
+				Columns: []*schema.Column{ServersColumns[49], ServersColumns[2]},
 			},
 			{
 				Name:    "servers_server_type_id_idx",
 				Unique:  false,
-				Columns: []*schema.Column{ServersColumns[47]},
+				Columns: []*schema.Column{ServersColumns[50]},
 			},
 			{
 				Name:    "servers_image_id_idx",
 				Unique:  false,
-				Columns: []*schema.Column{ServersColumns[48]},
+				Columns: []*schema.Column{ServersColumns[51]},
 			},
 			{
 				Name:    "servers_placement_group_id_idx",
 				Unique:  false,
-				Columns: []*schema.Column{ServersColumns[50]},
+				Columns: []*schema.Column{ServersColumns[53]},
 			},
 		},
 	}

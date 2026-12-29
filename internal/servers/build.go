@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nebla-cloud/nebla/internal/apps"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/cloudinit"
 	"github.com/nebla-cloud/nebla/internal/db"
@@ -85,6 +86,9 @@ type builder struct {
 	pinInst int
 	// booted is whether the new disk has booted under the pinned instance-id.
 	booted bool
+	// app is installed at first boot, with the sealed password in appSecret; nil for none.
+	app       *apps.App
+	appSecret []byte
 	// netHash is the network config hash of the ISO this run wrote; "" when unknown.
 	netHash string
 	// staleNet marks a restored disk whose cloud-init instance never saw the network refresh opt-in;
@@ -521,6 +525,9 @@ func (b *builder) uploadISO(ctx context.Context) error {
 		if b.nextGen {
 			setRootLogin(&in, b.row.RebuildPasswordHash, b.pinInst == 0 || !b.booted)
 		}
+		if err := setApp(&in, b.o.Box, b.app, b.appSecret); err != nil {
+			return err
+		}
 		iso, err := cloudinit.Build(in)
 		if err != nil {
 			return permanent("%s", err)
@@ -665,7 +672,7 @@ func (o *WorkerOptions) startVM(ctx context.Context, pc pve.Client, id int64, vm
 	if err := waitStatus(ctx, pc, vmid, "running", startWait, poll); err != nil {
 		return err
 	}
-	return o.Ent.Server.UpdateOneID(id).SetPasswordBooted(true).Exec(ctx)
+	return MarkBooted(o.Ent.Server.UpdateOneID(id)).Exec(ctx)
 }
 
 // waitStatus polls until vmid reports want, failing permanently after limit.

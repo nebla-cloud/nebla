@@ -57,6 +57,8 @@ type Input struct {
 	ClearRootLogin bool
 	// AppScript is a bash script that installs an app once, after first boot; "" for none. It is not part of NetHash.
 	AppScript string
+	// AppPassword reaches the script as NEBLA_APP_PASSWORD; "" for none.
+	AppPassword string
 }
 
 func (in Input) rootLogin() rootLogin {

@@ -58,6 +58,9 @@ func apiServer(s servers.Server, vols []int64, fips []floatingips.Ref, pn []priv
 			Name string `json:"name"`
 		}{Id: s.Snapshot.ID, Name: s.Snapshot.Name}
 	}
+	if a := s.App; a != nil {
+		out.App = &apigen.ServerApp{Key: a.Key, Name: a.Name, Website: a.Website, Port: nonZero(a.Port), Username: nonEmpty(a.Username)}
+	}
 	if s.PlacementGroup != nil {
 		out.PlacementGroup = &struct {
 			Id   int64  `json:"id"`
@@ -197,7 +200,7 @@ func (s *server) PostServers(ctx context.Context, req apigen.PostServersRequestO
 	for _, n := range deref(b.Networks) {
 		in.Networks = append(in.Networks, networks.CreateRef{Network: n.Network, IP: deref(n.Ip)})
 	}
-	in.PlacementGroup = deref(b.PlacementGroup)
+	in.PlacementGroup, in.App = deref(b.PlacementGroup), deref(b.App)
 	if b.StartAfterCreate != nil {
 		in.StartAfter = *b.StartAfterCreate
 	}
@@ -213,7 +216,8 @@ func (s *server) PostServers(ctx context.Context, req apigen.PostServersRequestO
 		s.log.ErrorContext(ctx, "httpapi: read a new server's private networks", "server_id", srv.ID, "err", err)
 	}
 	return apigen.PostServers201JSONResponse{Server: apiServer(srv, nil, nil, pn[srv.ID]), Action: apiAction(c.Action), NextActions: []apigen.Action{},
-		RootPassword: passwordValue(c.Password), RootPasswordEmailed: c.Password.Emailed}, nil
+		RootPassword: passwordValue(c.Password), RootPasswordEmailed: c.Password.Emailed,
+		AppPassword: nonEmpty(c.AppPassword.Value)}, nil
 }
 
 // passwordEmailUser is who a new root password is emailed to; 0 returns it instead.
@@ -384,13 +388,13 @@ func (s *server) RebuildServer(ctx context.Context, req apigen.RebuildServerRequ
 	if err != nil {
 		return nil, err
 	}
-	a, pw, err := s.servers.Rebuild(ctx, sc.ProjectID, req.Id, servers.RebuildSource{Image: deref(req.Body.Image), Snapshot: deref(req.Body.Snapshot),
-		EmailUserID: s.passwordEmailUser(ctx, sc)})
+	r, err := s.servers.RebuildWithApp(ctx, sc.ProjectID, req.Id, servers.RebuildSource{Image: deref(req.Body.Image), Snapshot: deref(req.Body.Snapshot),
+		EmailUserID: s.passwordEmailUser(ctx, sc), DropApp: deref(req.Body.DropApp)})
 	if err != nil {
 		return nil, err
 	}
-	return apigen.RebuildServer201JSONResponse{RebuildCreatedJSONResponse: apigen.RebuildCreatedJSONResponse{Action: apiAction(a),
-		RootPassword: passwordValue(pw), RootPasswordEmailed: pw.Emailed}}, nil
+	return apigen.RebuildServer201JSONResponse{RebuildCreatedJSONResponse: apigen.RebuildCreatedJSONResponse{Action: apiAction(r.Action),
+		RootPassword: passwordValue(r.Password), RootPasswordEmailed: r.Password.Emailed, AppPassword: nonEmpty(r.AppPassword.Value)}}, nil
 }
 
 func (s *server) ChangeServerType(ctx context.Context, req apigen.ChangeServerTypeRequestObject) (apigen.ChangeServerTypeResponseObject, error) {

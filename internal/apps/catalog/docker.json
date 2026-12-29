@@ -1,0 +1,8 @@
+{
+  "name": "Docker",
+  "summary": "Run apps in containers, with Docker Compose",
+  "website": "https://www.docker.com",
+  "os": [{ "flavor": "debian", "version": "13" }],
+  "min_memory_mb": 1024,
+  "min_disk_gb": 10
+}

@@ -215,6 +215,16 @@ func PasswordBooted(v bool) predicate.Server {
 	return predicate.Server(sql.FieldEQ(FieldPasswordBooted, v))
 }
 
+// AppSecret applies equality check predicate on the "app_secret" field. It's identical to AppSecretEQ.
+func AppSecret(v []byte) predicate.Server {
+	return predicate.Server(sql.FieldEQ(FieldAppSecret, v))
+}
+
+// RebuildAppSecret applies equality check predicate on the "rebuild_app_secret" field. It's identical to RebuildAppSecretEQ.
+func RebuildAppSecret(v []byte) predicate.Server {
+	return predicate.Server(sql.FieldEQ(FieldRebuildAppSecret, v))
+}
+
 // FirewallGenDesired applies equality check predicate on the "firewall_gen_desired" field. It's identical to FirewallGenDesiredEQ.
 func FirewallGenDesired(v int64) predicate.Server {
 	return predicate.Server(sql.FieldEQ(FieldFirewallGenDesired, v))
@@ -1888,6 +1898,116 @@ func PasswordBootedEQ(v bool) predicate.Server {
 // PasswordBootedNEQ applies the NEQ predicate on the "password_booted" field.
 func PasswordBootedNEQ(v bool) predicate.Server {
 	return predicate.Server(sql.FieldNEQ(FieldPasswordBooted, v))
+}
+
+// AppIsNil applies the IsNil predicate on the "app" field.
+func AppIsNil() predicate.Server {
+	return predicate.Server(sql.FieldIsNull(FieldApp))
+}
+
+// AppNotNil applies the NotNil predicate on the "app" field.
+func AppNotNil() predicate.Server {
+	return predicate.Server(sql.FieldNotNull(FieldApp))
+}
+
+// AppSecretEQ applies the EQ predicate on the "app_secret" field.
+func AppSecretEQ(v []byte) predicate.Server {
+	return predicate.Server(sql.FieldEQ(FieldAppSecret, v))
+}
+
+// AppSecretNEQ applies the NEQ predicate on the "app_secret" field.
+func AppSecretNEQ(v []byte) predicate.Server {
+	return predicate.Server(sql.FieldNEQ(FieldAppSecret, v))
+}
+
+// AppSecretIn applies the In predicate on the "app_secret" field.
+func AppSecretIn(vs ...[]byte) predicate.Server {
+	return predicate.Server(sql.FieldIn(FieldAppSecret, vs...))
+}
+
+// AppSecretNotIn applies the NotIn predicate on the "app_secret" field.
+func AppSecretNotIn(vs ...[]byte) predicate.Server {
+	return predicate.Server(sql.FieldNotIn(FieldAppSecret, vs...))
+}
+
+// AppSecretGT applies the GT predicate on the "app_secret" field.
+func AppSecretGT(v []byte) predicate.Server {
+	return predicate.Server(sql.FieldGT(FieldAppSecret, v))
+}
+
+// AppSecretGTE applies the GTE predicate on the "app_secret" field.
+func AppSecretGTE(v []byte) predicate.Server {
+	return predicate.Server(sql.FieldGTE(FieldAppSecret, v))
+}
+
+// AppSecretLT applies the LT predicate on the "app_secret" field.
+func AppSecretLT(v []byte) predicate.Server {
+	return predicate.Server(sql.FieldLT(FieldAppSecret, v))
+}
+
+// AppSecretLTE applies the LTE predicate on the "app_secret" field.
+func AppSecretLTE(v []byte) predicate.Server {
+	return predicate.Server(sql.FieldLTE(FieldAppSecret, v))
+}
+
+// AppSecretIsNil applies the IsNil predicate on the "app_secret" field.
+func AppSecretIsNil() predicate.Server {
+	return predicate.Server(sql.FieldIsNull(FieldAppSecret))
+}
+
+// AppSecretNotNil applies the NotNil predicate on the "app_secret" field.
+func AppSecretNotNil() predicate.Server {
+	return predicate.Server(sql.FieldNotNull(FieldAppSecret))
+}
+
+// RebuildAppSecretEQ applies the EQ predicate on the "rebuild_app_secret" field.
+func RebuildAppSecretEQ(v []byte) predicate.Server {
+	return predicate.Server(sql.FieldEQ(FieldRebuildAppSecret, v))
+}
+
+// RebuildAppSecretNEQ applies the NEQ predicate on the "rebuild_app_secret" field.
+func RebuildAppSecretNEQ(v []byte) predicate.Server {
+	return predicate.Server(sql.FieldNEQ(FieldRebuildAppSecret, v))
+}
+
+// RebuildAppSecretIn applies the In predicate on the "rebuild_app_secret" field.
+func RebuildAppSecretIn(vs ...[]byte) predicate.Server {
+	return predicate.Server(sql.FieldIn(FieldRebuildAppSecret, vs...))
+}
+
+// RebuildAppSecretNotIn applies the NotIn predicate on the "rebuild_app_secret" field.
+func RebuildAppSecretNotIn(vs ...[]byte) predicate.Server {
+	return predicate.Server(sql.FieldNotIn(FieldRebuildAppSecret, vs...))
+}
+
+// RebuildAppSecretGT applies the GT predicate on the "rebuild_app_secret" field.
+func RebuildAppSecretGT(v []byte) predicate.Server {
+	return predicate.Server(sql.FieldGT(FieldRebuildAppSecret, v))
+}
+
+// RebuildAppSecretGTE applies the GTE predicate on the "rebuild_app_secret" field.
+func RebuildAppSecretGTE(v []byte) predicate.Server {
+	return predicate.Server(sql.FieldGTE(FieldRebuildAppSecret, v))
+}
+
+// RebuildAppSecretLT applies the LT predicate on the "rebuild_app_secret" field.
+func RebuildAppSecretLT(v []byte) predicate.Server {
+	return predicate.Server(sql.FieldLT(FieldRebuildAppSecret, v))
+}
+
+// RebuildAppSecretLTE applies the LTE predicate on the "rebuild_app_secret" field.
+func RebuildAppSecretLTE(v []byte) predicate.Server {
+	return predicate.Server(sql.FieldLTE(FieldRebuildAppSecret, v))
+}
+
+// RebuildAppSecretIsNil applies the IsNil predicate on the "rebuild_app_secret" field.
+func RebuildAppSecretIsNil() predicate.Server {
+	return predicate.Server(sql.FieldIsNull(FieldRebuildAppSecret))
+}
+
+// RebuildAppSecretNotNil applies the NotNil predicate on the "rebuild_app_secret" field.
+func RebuildAppSecretNotNil() predicate.Server {
+	return predicate.Server(sql.FieldNotNull(FieldRebuildAppSecret))
 }
 
 // FirewallGenDesiredEQ applies the EQ predicate on the "firewall_gen_desired" field.

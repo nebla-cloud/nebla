@@ -1,4 +1,4 @@
-h1:dt0B70eklbt1PWvW1f+GqcMTZsNfn/CeNg40MrsJMv0=
+h1:fAQ2tIRu3QwN+VMAdiNksagPKCfZ8DJMXgdkX5zHEK0=
 20261119105548_init.sql h1:EL0wlRJaIZf26vclFT/BsRYrEFStJzVJhaltQ0wTkz4=
 20261119110230_projects.sql h1:FWVokMkt36i6NSMVGFL2FScgdnpsAMivd1GnRyMlz8o=
 20261119111342_invite_created_by.sql h1:Sp/jQJ0Ph3MBWu6cAp6yetOszMZefiSu3lyEFfFp728=
@@ -58,3 +58,4 @@ h1:dt0B70eklbt1PWvW1f+GqcMTZsNfn/CeNg40MrsJMv0=
 20261229000819_server_root_password.sql h1:pezjo5xrOkoXgPBXTGiVxqeaRr2N3jTjr6WxyKIfaM4=
 20261229004725_copy_password_booted.sql h1:RV9CQENd7OtBZ6/8UOkBzgsYVa4Ch/8dWiZU6xR6QXs=
 20261229004947_server_password_booted_data.sql h1:zGVatT3LV9KwyLjIFGcp7pyxLGGKe5lwkfKYvJVfveI=
+20261229161447_server_apps.sql h1:JTtd5VMeOyXRhU0lU4J1X0LjBKxkaUdUU00Cqg/MFyg=

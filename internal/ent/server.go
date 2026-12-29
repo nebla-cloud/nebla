@@ -10,6 +10,7 @@ import (
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
+	"github.com/nebla-cloud/nebla/internal/apps"
 	"github.com/nebla-cloud/nebla/internal/ent/image"
 	"github.com/nebla-cloud/nebla/internal/ent/location"
 	"github.com/nebla-cloud/nebla/internal/ent/placementgroup"
@@ -97,6 +98,12 @@ type Server struct {
 	RebuildPasswordHash string `json:"-"`
 	// PasswordBooted holds the value of the "password_booted" field.
 	PasswordBooted bool `json:"password_booted,omitempty"`
+	// App holds the value of the "app" field.
+	App *apps.App `json:"-"`
+	// AppSecret holds the value of the "app_secret" field.
+	AppSecret []byte `json:"-"`
+	// RebuildAppSecret holds the value of the "rebuild_app_secret" field.
+	RebuildAppSecret []byte `json:"-"`
 	// FirewallGenDesired holds the value of the "firewall_gen_desired" field.
 	FirewallGenDesired int64 `json:"firewall_gen_desired,omitempty"`
 	// FirewallGenApplied holds the value of the "firewall_gen_applied" field.
@@ -236,7 +243,7 @@ func (*Server) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case server.FieldRescueSession, server.FieldLabels, server.FieldSSHKeys:
+		case server.FieldRescueSession, server.FieldLabels, server.FieldSSHKeys, server.FieldApp, server.FieldAppSecret, server.FieldRebuildAppSecret:
 			values[i] = new([]byte)
 		case server.FieldPasswordBooted, server.FieldBackupsEnabled, server.FieldNetRefresh, server.FieldInstanceBumpPending, server.FieldDeleteProtected, server.FieldRebuildProtected:
 			values[i] = new(sql.NullBool)
@@ -499,6 +506,26 @@ func (_m *Server) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field password_booted", values[i])
 			} else if value.Valid {
 				_m.PasswordBooted = value.Bool
+			}
+		case server.FieldApp:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field app", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.App); err != nil {
+					return fmt.Errorf("unmarshal field app: %w", err)
+				}
+			}
+		case server.FieldAppSecret:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field app_secret", values[i])
+			} else if value != nil {
+				_m.AppSecret = *value
+			}
+		case server.FieldRebuildAppSecret:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field rebuild_app_secret", values[i])
+			} else if value != nil {
+				_m.RebuildAppSecret = *value
 			}
 		case server.FieldFirewallGenDesired:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -788,6 +815,12 @@ func (_m *Server) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("password_booted=")
 	builder.WriteString(fmt.Sprintf("%v", _m.PasswordBooted))
+	builder.WriteString(", ")
+	builder.WriteString("app=<sensitive>")
+	builder.WriteString(", ")
+	builder.WriteString("app_secret=<sensitive>")
+	builder.WriteString(", ")
+	builder.WriteString("rebuild_app_secret=<sensitive>")
 	builder.WriteString(", ")
 	builder.WriteString("firewall_gen_desired=")
 	builder.WriteString(fmt.Sprintf("%v", _m.FirewallGenDesired))

@@ -2283,6 +2283,28 @@ type APIToken struct {
 	Permission TokenPermission `json:"permission"`
 }
 
+// App defines model for App.
+type App struct {
+	Key         string `json:"key"`
+	MinDiskGb   int    `json:"min_disk_gb"`
+	MinMemoryMb int    `json:"min_memory_mb"`
+	Name        string `json:"name"`
+
+	// Os The systems it installs on, matching an image's os_flavor and os_version
+	Os []struct {
+		Flavor  string `json:"flavor"`
+		Version string `json:"version"`
+	} `json:"os"`
+
+	// Port The HTTPS port of its web page; null when it has none
+	Port    *int   `json:"port"`
+	Summary string `json:"summary"`
+
+	// Username Its admin user; null when it has no login
+	Username *string `json:"username"`
+	Website  string  `json:"website"`
+}
+
 // AuditActor defines model for AuditActor.
 type AuditActor struct {
 	// ID Null for the system and for sign-ins to an unknown account
@@ -3580,6 +3602,9 @@ type QuotaInput struct {
 
 // RebuildInput Give image or snapshot, not both
 type RebuildInput struct {
+	// DropApp Rebuild without the server's app. Without it, an image the app can't be installed on is refused with app_not_supported
+	DropApp *bool `json:"drop_app,omitempty"`
+
 	// Image Image id or name
 	Image *string `json:"image,omitempty"`
 
@@ -3590,6 +3615,9 @@ type RebuildInput struct {
 // RebuildResponse defines model for RebuildResponse.
 type RebuildResponse struct {
 	Action Action `json:"action"`
+
+	// AppPassword The app's new admin password, shown once. Null unless an app that has a login is installed again
+	AppPassword *string `json:"app_password"`
 
 	// RootPassword The new root password, shown once; change it at first login. Null when an SSH key was given, when the user data sets up its own login, when the server went back to its own snapshot with its identity kept, or when it was emailed
 	RootPassword *string `json:"root_password"`
@@ -3624,6 +3652,8 @@ type Role string
 
 // Server defines model for Server.
 type Server struct {
+	// App The app the server was created with. Nebla installs it at first boot and doesn't track it after that
+	App     *ServerApp    `json:"app"`
 	Backups ServerBackups `json:"backups"`
 	Created time.Time     `json:"created"`
 	DiskGb  int           `json:"disk_gb"`
@@ -3688,6 +3718,19 @@ type Server struct {
 // ServerStatus defines model for Server.Status.
 type ServerStatus string
 
+// ServerApp defines model for ServerApp.
+type ServerApp struct {
+	Key  string `json:"key"`
+	Name string `json:"name"`
+
+	// Port The HTTPS port of its web page; null when it has none
+	Port *int `json:"port"`
+
+	// Username Its admin user; null when it has no login
+	Username *string `json:"username"`
+	Website  string  `json:"website"`
+}
+
 // ServerBackups defines model for ServerBackups.
 type ServerBackups struct {
 	// Count Stored backups
@@ -3711,6 +3754,8 @@ type ServerFirewall struct {
 
 // ServerInput defines model for ServerInput.
 type ServerInput struct {
+	// App Key of an app to install at first boot; needs image, and one the app supports
+	App     *string         `json:"app,omitempty"`
 	Backups *BackupSettings `json:"backups,omitempty"`
 
 	// Firewalls The project's firewalls to apply directly; the server boots with their rules in place
