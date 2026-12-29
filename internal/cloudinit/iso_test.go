@@ -780,6 +780,40 @@ func TestAcceptedAliasesStaySmall(t *testing.T) {
 	}
 }
 
+// commented is n comment lines in each place a comment can go, under depth sequences.
+func commented(depth, n int) map[string]string {
+	lines := strings.Repeat("#\n", n)
+	open := "#cloud-config\nc:\n  " + strings.Repeat("- ", depth)
+	pad := strings.Repeat(" ", 2*depth+2)
+	return map[string]string{
+		"head":     open + "\n" + lines + pad + "a\n",
+		"foot":     open + "a\n" + strings.Repeat(pad+"#\n", n),
+		"map head": open + "k: v\n" + lines + pad + "l: v\n",
+		"map foot": open + "k: v\n" + lines + "\n" + pad + "l: v\n",
+		"line":     open + "a #" + strings.Repeat("x", n) + "\n",
+	}
+}
+
+func TestDeepCommentsRefusedOrSmall(t *testing.T) {
+	for _, depth := range []int{1, 100, 500, 650} {
+		for _, n := range []int{1, 100, 1000, 14000} {
+			for name, ud := range commented(depth, n) {
+				if len(ud) > 32<<10 || cloudinit.ValidateUserData(ud) != nil {
+					continue
+				}
+				for _, in := range []cloudinit.Input{input(), withPassword(""), withClear("")} {
+					in.UserData = ud
+					require.Less(t, len(userData(t, in)), 2<<20+8<<10, "%s: depth %d, %d lines", name, depth, n)
+				}
+			}
+		}
+	}
+	require.Error(t, cloudinit.ValidateUserData(commented(500, 14000)["head"]))
+	require.NoError(t, cloudinit.ValidateUserData(commented(1, 14000)["head"]), "ordinary comments are fine")
+	require.NoError(t, cloudinit.ValidateUserData("#cloud-config\nx: &a\n  # "+strings.Repeat("c", 1000)+"\n  - b\ny: ["+
+		strings.Repeat("*a, ", 2000)+"]\n"), "copies lose their comments, so those don't count")
+}
+
 func TestCopiedNullStaysNull(t *testing.T) {
 	for _, ud := range []string{"x: &n\ny: [*n, a]\n", "y: [&n , a]\nx: *n\n", "x: &n ~\ny: [*n, a]\n"} {
 		got := parseCfg(t, userData(t, withClear("#cloud-config\n"+ud)))

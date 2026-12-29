@@ -393,10 +393,16 @@ const maxWritten = 2 << 20
 
 var errTooLarge = errors.New("cloudinit: user data has aliases that refer to themselves, or repeats or nests too much")
 
-// writtenBytes is at least what n takes in the output, without its children: escaping, and 4 spaces per level on each line.
+// writtenBytes is at least what n takes in the output, without its children: escaping, comments, and
+// 4 spaces per level on each line.
 func writtenBytes(n *yaml.Node, depth int) int {
-	lines := 1 + strings.Count(n.Value, "\n")
-	return 16 + 3*len(n.Tag) + 4*len(n.Value) + lines*4*(depth+1)
+	size, lines := 16+3*len(n.Tag)+4*len(n.Value), 1+strings.Count(n.Value, "\n")
+	for _, c := range []string{n.HeadComment, n.LineComment, n.FootComment} {
+		if c != "" {
+			size, lines = size+len(c)+2, lines+2+strings.Count(c, "\n")
+		}
+	}
+	return size + lines*4*(depth+1)
 }
 
 // resolveAliases replaces every alias under root with a copy of what it names and removes all anchors.
@@ -415,12 +421,12 @@ func resolveAliases(root *yaml.Node) error {
 		defer delete(open, n)
 		cp := *n
 		cp.Anchor, cp.Content = "", nil
-		if left -= writtenBytes(n, depth); left < 0 {
-			return nil, errTooLarge
-		}
 		if aliased {
 			// A comment copied into a [flow] list would hide the rest of it.
 			cp.HeadComment, cp.LineComment, cp.FootComment = "", "", ""
+		}
+		if left -= writtenBytes(&cp, depth); left < 0 {
+			return nil, errTooLarge
 		}
 		if (aliased || n.Anchor != "") && n.Value == "" && n.ShortTag() == "!!null" {
 			// Without its anchor, an empty null in a [flow] list would be written as ''.
