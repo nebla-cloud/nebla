@@ -153,6 +153,15 @@ func TestUserDataMergesKeys(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestNoKeysNoKeyList(t *testing.T) {
+	for _, ud := range []string{"", "#cloud-config\n", "#cloud-config\npackages: [htop]\n", "#!/bin/sh\necho hi\n"} {
+		in := input()
+		in.SSHKeys = nil
+		in.UserData = ud
+		require.NotContains(t, userData(t, in), "ssh_authorized_keys", ud)
+	}
+}
+
 func TestUserDataScriptBecomesMultipart(t *testing.T) {
 	in := input()
 	in.UserData = "#!/bin/sh\necho hi\n"

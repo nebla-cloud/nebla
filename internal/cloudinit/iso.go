@@ -230,9 +230,14 @@ func userData(ud string, keys []string, hash string) ([]byte, error) {
 }
 
 func keysConfig(keys []string, hash string) ([]byte, error) {
-	var doc yaml.Node
-	if err := doc.Encode(map[string][]string{"ssh_authorized_keys": append([]string{}, keys...)}); err != nil {
-		return nil, err
+	doc := yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	// cloud-init reports an empty list as an error.
+	if len(keys) > 0 {
+		var list yaml.Node
+		if err := list.Encode(keys); err != nil {
+			return nil, err
+		}
+		doc.Content = append(doc.Content, strNode("ssh_authorized_keys"), &list)
 	}
 	addAgent(&doc)
 	if err := addRootPassword(&doc, hash); err != nil {
@@ -388,7 +393,9 @@ func mergeKeys(ud string, keys []string, hash string) ([]byte, error) {
 	}
 	if list == nil {
 		list = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
-		root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "ssh_authorized_keys"}, list)
+		if len(keys) > 0 {
+			root.Content = append(root.Content, strNode("ssh_authorized_keys"), list)
+		}
 	}
 	if list.Kind != yaml.SequenceNode {
 		return nil, errors.New("cloudinit: ssh_authorized_keys must be a list")
