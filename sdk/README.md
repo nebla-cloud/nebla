@@ -12,7 +12,7 @@ Runnable examples for each service are in [`nebla/example_test.go`](nebla/exampl
 ## Install
 
 ```sh
-go get github.com/nebla-cloud/nebla/sdk
+go get github.com/nebla-cloud/nebla/sdk/nebla
 ```
 
 The import path is `github.com/nebla-cloud/nebla/sdk/nebla`. The SDK needs Go
