@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/nebla-cloud/nebla v0.0.0-00010101000000-000000000000
-	github.com/nebla-cloud/nebla/sdk v0.7.1-0.20261229091520-62658601979a
+	github.com/nebla-cloud/nebla/sdk v0.7.2-0.20261229172739-fe30c0c1fe33
 	github.com/riverqueue/river v0.51.3
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/crypto v0.62.0
