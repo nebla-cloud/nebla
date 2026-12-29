@@ -210,10 +210,25 @@ func isCloudConfig(ud string) bool {
 	return strings.TrimSpace(first) == cloudConfigHeader
 }
 
-// ValidateUserData checks user data builds; #cloud-config must be a YAML mapping.
+// ValidateUserData checks user data builds; #cloud-config must be a YAML mapping with lists where Nebla adds items.
 func ValidateUserData(ud string) error {
-	_, err := userData(ud, nil, rootLogin{})
-	return err
+	if _, err := userData(ud, nil, rootLogin{}); err != nil || !isCloudConfig(ud) {
+		return err
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(ud), &doc); err != nil {
+		return err
+	}
+	root := mapping(&doc)
+	if root == nil {
+		return nil
+	}
+	for _, key := range []string{"bootcmd", "write_files"} {
+		if v := value(root, key); v != nil && v.Kind != yaml.SequenceNode && v.ShortTag() != "!!null" {
+			return fmt.Errorf("cloudinit: %s must be a list", key)
+		}
+	}
+	return nil
 }
 
 // SetsLogin reports whether #cloud-config user data already says how to log in.
@@ -322,8 +337,7 @@ func addAgent(root *yaml.Node) {
 	}
 }
 
-// rootPasswordScript sets root's password hash, $1, and expires it. cloud-init's own chpasswd is not used: on Ubuntu
-// 22.04 it doesn't expire hashed passwords.
+// rootPasswordScript replaces cloud-init's chpasswd, which on Ubuntu 22.04 doesn't expire hashed passwords.
 const rootPasswordScript = `printf 'root:%s\n' "$1" | chpasswd -e && passwd --expire root`
 
 // allowPasswdScript lets sshd run the forced password change where the SELinux policy forbids it, as on Fedora 45.
@@ -334,10 +348,15 @@ echo "$c $c $(cat $d/class/passwd/index)" 2>/dev/null >&3 || exit 0
 read -r allowed _ _ _ _ flags <&3
 [ $((0x$flags & 1)) = 0 ] || exit 0 # permissive
 [ $((0x$allowed >> ($(cat $d/class/passwd/perms/passwd) - 1) & 1)) = 0 ] || exit 0
-echo '(allow sshd_session_t self (passwd (passwd)))' > /run/nebla-passwd.cil
-semodule -i /run/nebla-passwd.cil
-rm -f /run/nebla-passwd.cil
-exit 0`
+exec 3>&-
+f=/run/nebla-passwd.cil
+echo '(optional nebla_passwd (allow sshd_session_t self (passwd (passwd))))' > $f
+# In its own scope, running out of memory can't stop cloud-init.
+timeout 180 systemd-run --quiet --scope -p DefaultDependencies=no semodule -i $f
+r=$?
+rm -f $f
+[ $r = 0 ] || echo "nebla: SELinux may refuse the root password change (status $r); trying again at next boot" >&2
+exit $r`
 
 // value is what cloud-init reads under key: the last one written, or one merged in with <<.
 func value(root *yaml.Node, key string) *yaml.Node {
@@ -415,8 +434,8 @@ func addRootLogin(root *yaml.Node, login rootLogin) error {
 		// Keyboard-interactive is off because the forced password change fails through it on some distributions.
 		content = "PermitRootLogin yes\nPasswordAuthentication yes\nKbdInteractiveAuthentication no\n"
 		if err := prepend(root, "bootcmd",
-			[]string{"cloud-init-per", "instance", "nebla-allow-passwd", "sh", "-c", allowPasswdScript},
 			[]string{"cloud-init-per", "instance", "nebla-root-password", "sh", "-c", rootPasswordScript, "sh", login.hash},
+			[]string{"sh", "-c", allowPasswdScript},
 		); err != nil {
 			return err
 		}

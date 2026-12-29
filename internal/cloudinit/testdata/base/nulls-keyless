@@ -1,0 +1,6 @@
+#cloud-config
+#cloud-config
+bootcmd:
+write_files: ~
+packages:
+runcmd:

@@ -1,0 +1,15 @@
+#cloud-config
+#cloud-config
+# note
+users: [default]
+packages:
+    - htop
+    - qemu-guest-agent
+bootcmd: ["echo hi"]
+write_files:
+    - {path: /etc/motd, content: hi}
+ssh_authorized_keys:
+    - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA a@example
+    - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB b@example
+runcmd:
+    - [systemctl, enable, --now, qemu-guest-agent]

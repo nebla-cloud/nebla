@@ -1,0 +1,24 @@
+Content-Type: multipart/mixed; boundary="BOUNDARY"
+MIME-Version: 1.0
+
+--BOUNDARY
+Content-Disposition: attachment; filename="nebla-keys.cfg"
+Content-Type: text/cloud-config; charset="utf-8"
+Mime-Version: 1.0
+
+#cloud-config
+packages:
+    - qemu-guest-agent
+runcmd:
+    - [systemctl, enable, --now, qemu-guest-agent]
+
+--BOUNDARY
+Content-Disposition: attachment; filename="user-data"
+Content-Type: text/jinja2; charset="utf-8"
+Mime-Version: 1.0
+
+## template: jinja
+#cloud-config
+bootcmd: [hi]
+
+--BOUNDARY--

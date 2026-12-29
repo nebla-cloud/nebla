@@ -1,0 +1,26 @@
+Content-Type: multipart/mixed; boundary="BOUNDARY"
+MIME-Version: 1.0
+
+--BOUNDARY
+Content-Disposition: attachment; filename="nebla-keys.cfg"
+Content-Type: text/cloud-config; charset="utf-8"
+Mime-Version: 1.0
+
+#cloud-config
+ssh_authorized_keys:
+    - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA a@example
+    - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB b@example
+packages:
+    - qemu-guest-agent
+runcmd:
+    - [systemctl, enable, --now, qemu-guest-agent]
+
+--BOUNDARY
+Content-Disposition: attachment; filename="user-data"
+Content-Type: text/x-shellscript; charset="utf-8"
+Mime-Version: 1.0
+
+#!/bin/sh
+echo hi
+
+--BOUNDARY--

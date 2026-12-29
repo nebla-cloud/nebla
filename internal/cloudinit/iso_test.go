@@ -22,6 +22,7 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/netip"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -406,8 +407,11 @@ func requireRootPassword(t *testing.T, got map[string]any, ud string) {
 	t.Helper()
 	cmds, _ := got["bootcmd"].([]any)
 	require.GreaterOrEqual(t, len(cmds), 2, ud)
-	require.Contains(t, cmds[:2], []any{"cloud-init-per", "instance", "nebla-root-password", "sh", "-c",
-		`printf 'root:%s\n' "$1" | chpasswd -e && passwd --expire root`, "sh", "$y$h"}, ud)
+	require.Equal(t, []any{"cloud-init-per", "instance", "nebla-root-password", "sh", "-c",
+		`printf 'root:%s\n' "$1" | chpasswd -e && passwd --expire root`, "sh", "$y$h"}, cmds[0], ud)
+	allow, _ := cmds[1].([]any)
+	require.Len(t, allow, 3, ud)
+	require.Equal(t, []any{"sh", "-c"}, allow[:2], ud)
 	require.NotContains(t, got, "ssh_pwauth", ud)
 	require.Contains(t, got["write_files"], rootLoginFile, ud)
 }
@@ -487,11 +491,10 @@ func TestNoRootPasswordUnchanged(t *testing.T) {
 	}
 }
 
-// The guests' sh is not bash everywhere, so the scripts have to parse as plain sh.
 func TestRootPasswordScriptsParse(t *testing.T) {
 	got := parseCfg(t, userData(t, withPassword("")))
-	for _, c := range got["bootcmd"].([]any) {
-		script := c.([]any)[5].(string)
+	cmds := got["bootcmd"].([]any)
+	for _, script := range []string{cmds[0].([]any)[5].(string), cmds[1].([]any)[2].(string)} {
 		out, err := exec.Command("sh", "-n", "-c", script).CombinedOutput()
 		require.NoError(t, err, "%s\n%s", out, script)
 	}
@@ -567,5 +570,50 @@ func TestSetsLogin(t *testing.T) {
 		"#cloud-config\npassword: [\n",
 	} {
 		require.False(t, cloudinit.SetsLogin(ud), ud)
+	}
+}
+
+func TestValidateUserDataLists(t *testing.T) {
+	for _, key := range []string{"bootcmd", "write_files"} {
+		for _, v := range []string{"echo hi", "{a: b}", "3"} {
+			require.EqualError(t, cloudinit.ValidateUserData("#cloud-config\n"+key+": "+v+"\n"), "cloudinit: "+key+" must be a list")
+		}
+		require.Error(t, cloudinit.ValidateUserData("#cloud-config\nx: &a hi\n"+key+": *a\n"))
+		for _, v := range []string{"", "~", "[]", "[a]"} {
+			require.NoError(t, cloudinit.ValidateUserData("#cloud-config\n"+key+": "+v+"\n"), v)
+		}
+		require.NoError(t, cloudinit.ValidateUserData("#cloud-config\nx: &a [a]\n"+key+": *a\n"))
+	}
+	require.NoError(t, cloudinit.ValidateUserData("## template: jinja\n#cloud-config\nbootcmd: hi\n"))
+}
+
+// normalized drops what may differ from the base commit: the random boundary and an empty key list.
+func normalized(ud string) string {
+	if first, _, _ := strings.Cut(ud, "\n"); strings.HasPrefix(first, "Content-Type: multipart/") {
+		_, params, _ := mime.ParseMediaType(strings.TrimPrefix(first, "Content-Type: "))
+		ud = strings.ReplaceAll(ud, params["boundary"], "BOUNDARY")
+	}
+	return strings.ReplaceAll(ud, "ssh_authorized_keys: []\n", "")
+}
+
+// testdata/base holds what commit 85b00ca0, before root passwords, wrote for these inputs.
+func TestNoRootLoginMatchesBase(t *testing.T) {
+	for name, ud := range map[string]string{
+		"empty": "", "null": "#cloud-config\nnull\n", "script": "#!/bin/sh\necho hi\n",
+		"jinja":   "## template: jinja\n#cloud-config\nbootcmd: [hi]\n",
+		"config":  "#cloud-config\n# note\nusers: [default]\npackages: [htop]\nbootcmd: [\"echo hi\"]\nwrite_files:\n  - {path: /etc/motd, content: hi}\n",
+		"nulls":   "#cloud-config\nbootcmd:\nwrite_files: ~\npackages:\nruncmd:\n",
+		"scalars": "#cloud-config\nbootcmd: hi\nwrite_files: hi\npackages: hi\nruncmd: hi\n",
+		"anchors": "#cloud-config\nx: &a [\"echo hi\"]\nbootcmd: *a\nruncmd: *a\n",
+	} {
+		for suffix, keys := range map[string][]string{"keyed": {keyA, keyB}, "keyless": nil} {
+			in := input()
+			in.UserData, in.SSHKeys = ud, keys
+			got := normalized(userData(t, in))
+			path := "testdata/base/" + name + "-" + suffix
+			want, err := os.ReadFile(path)
+			require.NoError(t, err)
+			require.Equal(t, string(want), got, path)
+		}
 	}
 }

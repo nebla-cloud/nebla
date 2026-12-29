@@ -1,0 +1,7 @@
+#cloud-config
+#cloud-config
+x: &a ["echo hi"]
+bootcmd: *a
+runcmd: *a
+packages:
+    - qemu-guest-agent

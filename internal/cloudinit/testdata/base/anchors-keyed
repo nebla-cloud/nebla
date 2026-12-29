@@ -1,0 +1,10 @@
+#cloud-config
+#cloud-config
+x: &a ["echo hi"]
+bootcmd: *a
+runcmd: *a
+ssh_authorized_keys:
+    - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA a@example
+    - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB b@example
+packages:
+    - qemu-guest-agent
