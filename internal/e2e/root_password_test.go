@@ -38,11 +38,13 @@ import (
 // The keyless login test reads, besides the variables of the OS store tests:
 //
 //	E2E_KEYLESS_KEYS  comma separated catalog keys to run instead of keylessImages
+//	E2E_KEYLESS_MB    memory of the servers, osMemoryMB when unset
 const (
 	keylessAtOnce = 2 // guests running on the node at the same time
 	// sshd blocks an address that fails too often, so logins are not retried faster.
 	passwordRetry = 7 * time.Second
 	keylessLong   = "debian-13"
+	keylessType   = "e2e-keyless"
 )
 
 var keylessImages = []string{
@@ -82,7 +84,7 @@ func (s osStore) publicIP(t *testing.T, sid int64) (id int64, ip string) {
 }
 
 // newServer creates a server with an API token and waits until it runs; it is deleted when the test ends.
-func (s osStore) newServer(t *testing.T, c *testutil.Client, key, prefix string, sshKeys []string) keylessServer {
+func (s osStore) newServer(t *testing.T, c *testutil.Client, key, prefix string, extra map[string]any) keylessServer {
 	t.Helper()
 	name := fmt.Sprintf("nebla-e2e-%s-%s-%d", prefix, strings.ReplaceAll(key, ".", "-"), time.Now().Unix()%100000)
 	var created struct {
@@ -92,10 +94,13 @@ func (s osStore) newServer(t *testing.T, c *testutil.Client, key, prefix string,
 		Action       action `json:"action"`
 		RootPassword secret `json:"root_password"`
 	}
-	body := map[string]any{"name": name, "server_type": osType, "image": key, "location": "e2e-os",
+	body := map[string]any{"name": name, "server_type": keylessType, "image": key, "location": "e2e-os",
 		"public_net": map[string]bool{"ipv4": true, "ipv6": true}}
-	if len(sshKeys) > 0 {
-		body["ssh_keys"] = sshKeys
+	for k, v := range extra {
+		body[k] = v
+	}
+	if body["snapshot"] != nil {
+		delete(body, "image")
 	}
 	call(t, s.app, c, http.MethodPost, "/v1/servers", body, http.StatusCreated, &created)
 	sid := created.Server.ID
@@ -122,6 +127,7 @@ func (s osStore) dialPassword(ip string, pw secret) (*ssh.Client, error) {
 	}), ssh.Password(string(pw)))
 }
 
+// waitPassword waits for sshd to answer; it never retries a refused password.
 func (s osStore) waitPassword(t *testing.T, ip string, pw secret) *ssh.Client {
 	t.Helper()
 	start := time.Now()
@@ -130,6 +136,9 @@ func (s osStore) waitPassword(t *testing.T, ip string, pw secret) *ssh.Client {
 		if err == nil {
 			t.Logf("root password accepted after %s", time.Since(start).Round(time.Second))
 			return c
+		}
+		if strings.Contains(err.Error(), "unable to authenticate") {
+			t.Fatalf("root password refused after %s", time.Since(start).Round(time.Second))
 		}
 		if time.Since(start) > sshWait {
 			t.Fatalf("no password login as root after %s: %v", sshWait, err)
@@ -204,8 +213,7 @@ func changePassword(c *ssh.Client, old, chosen secret) (string, error) {
 	}
 }
 
-// refused checks that root can't log in with pw. A dropped connection is retried: sshd drops an address for a while
-// after failed logins, which says nothing about pw.
+// refused checks that root can't log in with pw; a dropped connection says nothing about pw and is retried.
 func (s osStore) refused(t *testing.T, ip string, pw secret) {
 	t.Helper()
 	for start := time.Now(); ; time.Sleep(passwordRetry) {
@@ -238,7 +246,8 @@ func (s osStore) firstLogin(t *testing.T, srv keylessServer) secret {
 	c := s.waitPassword(t, srv.ip, srv.pw)
 	out, err := guestRun(c, time.Minute, "id -u")
 	_ = c.Close()
-	require.Error(t, err, "a command ran before the password change: %s", out)
+	var exit *ssh.ExitError
+	require.ErrorAs(t, err, &exit, "a command was not refused before the password change: %s", out)
 
 	chosen := newSecret(t)
 	c = s.waitPassword(t, srv.ip, srv.pw)
@@ -260,11 +269,13 @@ func (s osStore) firstLogin(t *testing.T, srv keylessServer) secret {
 	return chosen
 }
 
-// checkCloudInit waits for first boot to end, logs its status and checks that the user data was valid.
+// checkCloudInit waits for first boot to end, and checks that it had nothing to report.
 func checkCloudInit(t *testing.T, c *ssh.Client) {
 	t.Helper()
 	out, err := guestRun(c, cloudWait, "cloud-init status --wait --long 2>&1 | tr -s '.'")
-	t.Logf("cloud-init (%v):\n%s", err, out)
+	if err != nil || !strings.Contains(out, "status: done") || strings.Contains(out, "degraded") {
+		t.Errorf("cloud-init did not end well (%v):\n%s", err, out)
+	}
 	out, _ = guestRun(c, time.Minute, "$(command -v sudo) cloud-init schema --system 2>&1")
 	if strings.Contains(out, "Invalid schema: user-data") {
 		t.Errorf("cloud-init rejects the user data:\n%s", out)
@@ -329,21 +340,81 @@ func (s osStore) changesKeepPassword(t *testing.T, token *testutil.Client, key s
 // keyedRefusesPasswords checks that a server with an SSH key gets no password and doesn't offer password login.
 func (s osStore) keyedRefusesPasswords(t *testing.T, token *testutil.Client, key string) {
 	t.Helper()
-	srv := s.newServer(t, token, key, "keyed", []string{"e2e"})
+	srv := s.newServer(t, token, key, "keyed", map[string]any{"ssh_keys": []string{"e2e"}})
 	require.True(t, srv.pw == "", "a keyed server returned a root_password")
 	family, _, _ := strings.Cut(key, "-")
 	c, _ := s.waitSSH(t, srv.ip, guestUsers[family])
 	defer c.Close()
 	checkCloudInit(t, c)
+	s.offersNoPassword(t, srv.ip)
+	t.Log("the keyed server offers no password login")
+}
+
+// offersNoPassword checks that sshd at ip names no password method.
+func (s osStore) offersNoPassword(t *testing.T, ip string) {
+	t.Helper()
 	for _, auth := range []ssh.AuthMethod{
 		ssh.Password("not-asked-for"),
 		ssh.KeyboardInteractive(func(string, string, []string, []bool) ([]string, error) { return nil, nil }),
 	} {
-		_, err := s.dialAuth(srv.ip, "root", auth)
+		_, err := s.dialAuth(ip, "root", auth)
 		// "none" alone means the server never offered the method.
 		require.ErrorContains(t, err, "attempted methods [none]")
 	}
-	t.Log("the keyed server offers no password login")
+}
+
+// keylessUserData are member configs that write to the same lists as Nebla.
+var keylessUserData = map[string]string{
+	"exits": "#cloud-config\nbootcmd:\n  - touch /root/member-boot\n  - set -e\n  - exit 0\nwrite_files:\n  - {path: /root/member-file, content: hi}\n",
+	"jinja": "## template: jinja\n#cloud-config\nbootcmd:\n  - touch /root/member-boot\nwrite_files:\n  - {path: /root/member-file, content: \"{{ v1.local_hostname }}\"}\n",
+	"archive": "#cloud-config-archive\n- type: text/cloud-config\n  content: |\n    bootcmd:\n      - touch /root/member-boot\n" +
+		"    write_files:\n      - {path: /root/member-file, content: hi}\n",
+}
+
+// userDataKeepsPassword checks that root's password and the member's own settings both take effect.
+func (s osStore) userDataKeepsPassword(t *testing.T, token *testutil.Client, key, name, userData string) {
+	t.Helper()
+	srv := s.newServer(t, token, key, name, map[string]any{"user_data": userData})
+	c := s.login(t, srv.ip, s.firstLogin(t, srv))
+	defer c.Close()
+	out, err := guestRun(c, time.Minute, "ls /root/member-boot /root/member-file")
+	require.NoError(t, err, out)
+}
+
+const catDropIn = "$(command -v sudo) cat /etc/ssh/sshd_config.d/00-nebla.conf"
+
+// snapshotClearsLogin checks that a keyed server made from a keyless server's snapshot offers no password login.
+func (s osStore) snapshotClearsLogin(t *testing.T, token *testutil.Client, key string) {
+	t.Helper()
+	src := s.newServer(t, token, key, "source", nil)
+	c := s.login(t, src.ip, s.firstLogin(t, src))
+	out, err := guestRun(c, time.Minute, catDropIn+"; sync")
+	_ = c.Close()
+	require.NoError(t, err, out)
+	require.Contains(t, out, "PermitRootLogin yes")
+
+	var made struct {
+		Snapshot snapshotOut `json:"snapshot"`
+		Action   action      `json:"action"`
+	}
+	call(t, s.app, s.c, http.MethodPost, "/v1/snapshots", map[string]any{"server": strconv.FormatInt(src.id, 10),
+		"name": "e2e-keyless"}, http.StatusCreated, &made)
+	t.Cleanup(func() { cleanupSnapshot(t, fipEnv{app: s.app, c: s.c}, made.Snapshot.ID) })
+	waitAction(t, s.app, s.c, made.Action.ID)
+	cleanupServer(t, s.app, s.c, src.id)
+
+	srv := s.newServer(t, token, key, "copy", map[string]any{"snapshot": strconv.FormatInt(made.Snapshot.ID, 10),
+		"ssh_keys": []string{"e2e"}})
+	require.True(t, srv.pw == "", "a keyed server returned a root_password")
+	family, _, _ := strings.Cut(key, "-")
+	c, _ = s.waitSSH(t, srv.ip, guestUsers[family])
+	defer c.Close()
+	checkCloudInit(t, c)
+	out, err = guestRun(c, time.Minute, catDropIn)
+	require.NoError(t, err, out)
+	require.True(t, strings.HasPrefix(out, "#") && !strings.Contains(out, "\n"), out)
+	s.offersNoPassword(t, srv.ip)
+	t.Log("the copy takes the key and offers no password login")
 }
 
 func TestKeylessLogin(t *testing.T) {
@@ -352,8 +423,21 @@ func TestKeylessLogin(t *testing.T) {
 		keys = keylessImages
 	}
 	s := newOSStore(t)
+	memory, err := strconv.Atoi(envOr("E2E_KEYLESS_MB", strconv.Itoa(osMemoryMB)))
+	require.NoError(t, err, "E2E_KEYLESS_MB")
+	call(t, s.app, s.admin, http.MethodPost, "/v1/admin/server_types", map[string]any{"name": keylessType, "cores": osCores,
+		"memory_mb": memory, "disk_gb": osDiskGB}, http.StatusCreated, nil)
 	token := s.app.TokenClient(s.admin.CreateToken(s.proj, "read_write"))
 	s.checkLeftovers(t)
+	oldSnapshots := map[int]bool{}
+	for _, v := range snapshotVMs(t, s.pc, nil) {
+		oldSnapshots[v.VMID] = true
+	}
+	t.Cleanup(func() {
+		if left := snapshotVMs(t, s.pc, oldSnapshots); len(left) > 0 {
+			t.Errorf("snapshot VMs left on the target: %+v", left)
+		}
+	})
 	slots := make(chan struct{}, keylessAtOnce)
 	for _, key := range keys {
 		t.Run(key, func(t *testing.T) {
@@ -375,6 +459,10 @@ func TestKeylessLogin(t *testing.T) {
 			})
 			if key == keylessLong {
 				t.Run("keyed", func(t *testing.T) { s.keyedRefusesPasswords(t, token, key) })
+				for name, ud := range keylessUserData {
+					t.Run(name, func(t *testing.T) { s.userDataKeepsPassword(t, token, key, name, ud) })
+				}
+				t.Run("snapshot", func(t *testing.T) { s.snapshotClearsLogin(t, token, key) })
 			}
 		})
 	}

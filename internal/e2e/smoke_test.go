@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -112,14 +113,17 @@ func (tg target) conn() pve.Conn {
 		InsecureTLS: tg.insecure && tg.fingerprint == ""}
 }
 
+var rootPasswordRe = regexp.MustCompile(`("root_password"\s*:\s*)"[^"]*"`)
+
 // call sends a JSON request and decodes the response, failing unless the status is want.
 func call(t *testing.T, app *testutil.App, c *testutil.Client, method, path string, body any, want int, out any) {
 	t.Helper()
 	res := c.Send(method, path, body)
 	b := app.Body(res)
-	require.Equal(t, want, res.StatusCode, "%s %s: %s", method, path, b)
+	shown := rootPasswordRe.ReplaceAllString(b, `$1"[secret]"`)
+	require.Equal(t, want, res.StatusCode, "%s %s: %s", method, path, shown)
 	if out != nil {
-		require.NoError(t, json.Unmarshal([]byte(b), out), b)
+		require.NoError(t, json.Unmarshal([]byte(b), out), shown)
 	}
 }
 
