@@ -400,23 +400,20 @@ func TestRebuildFailureWithNewVMRunningMarksBooted(t *testing.T) {
 	require.True(t, row.PasswordBooted)
 }
 
-// ownSnapshot records a snapshot of the server as it is now.
-func ownSnapshot(t *testing.T, e *testutil.ServerEnv, id int64) {
+// ownSnapshot records a snapshot of the server as it is now; booted is whether its disk had been booted.
+func ownSnapshot(t *testing.T, e *testutil.ServerEnv, id int64, booted bool) {
 	t.Helper()
 	addSnapshot(t, e, "gold", "pve1", 10, func(c *ent.SnapshotCreate) {
-		c.SetServerID(id).SetInstanceGeneration(1).SetNetworkFingerprint(fingerprintOf(t, e, id))
+		c.SetServerID(id).SetInstanceGeneration(1).SetNetworkFingerprint(fingerprintOf(t, e, id)).SetPasswordBooted(booted)
 	})
 }
 
-// queuePinned queues a rebuild from the server's own snapshot that keeps its instance-id.
-func queuePinned(t *testing.T, e *testutil.ServerEnv, id int64) servers.RebuildServerArgs {
+// rebuildGold queues a rebuild from the server's own snapshot.
+func rebuildGold(t *testing.T, e *testutil.ServerEnv, id int64) (servers.RebuildServerArgs, servers.RootPassword) {
 	t.Helper()
 	a, pw, err := serverService(e).Rebuild(context.Background(), e.Project, id, servers.RebuildSource{Snapshot: "gold"})
 	require.NoError(t, err)
-	require.Zero(t, pw, "no new password")
-	args := queuedArgs[servers.RebuildServerArgs](t, e, a.ID)
-	require.Equal(t, 1, args.InstanceGeneration)
-	return args
+	return queuedArgs[servers.RebuildServerArgs](t, e, a.ID), pw
 }
 
 // requirePassword checks that the row holds hash and that its ISO carries the same; "" means neither has one.
@@ -432,47 +429,70 @@ func requirePassword(t *testing.T, e *testutil.ServerEnv, id int64, hash string)
 	require.Contains(t, userDataOf(t, e, id), hash)
 }
 
-func TestRebuildOwnSnapshotNeverStartedKeepsPassword(t *testing.T) {
-	e, cw := directEnv(t)
-	s, pw := buildKeyless(t, e, cw, false)
-	hash := srvRow(t, e, s.ServerID).RootPasswordHash
-	ownSnapshot(t, e, s.ServerID)
-	row := finishRebuild(t, e, servers.NewRebuildServerWorker(opts(e)), queuePinned(t, e, s.ServerID))
-	require.Equal(t, 1, row.InstanceGeneration)
-	requirePassword(t, e, s.ServerID, hash)
-	requireHash(t, row.RootPasswordHash, pw.Value)
-	require.False(t, row.PasswordBooted)
+func TestRebuildSnapshotPassword(t *testing.T) {
+	for _, tc := range []struct{ pinned, diskBooted, fresh bool }{
+		{pinned: true, diskBooted: true},
+		{pinned: true, diskBooted: false, fresh: true},
+		{pinned: false, diskBooted: true, fresh: true},
+		{pinned: false, diskBooted: false, fresh: true},
+	} {
+		// The server's own flag must not matter.
+		for _, booted := range []bool{true, false} {
+			t.Run(fmt.Sprintf("pinned=%t disk=%t server=%t", tc.pinned, tc.diskBooted, booted), func(t *testing.T) {
+				e, cw := directEnv(t)
+				s, _ := buildKeyless(t, e, cw, false)
+				id := s.ServerID
+				e.App.Ent.Server.UpdateOneID(id).SetPasswordBooted(booted).ExecX(context.Background())
+				ownSnapshot(t, e, id, tc.diskBooted)
+				if !tc.pinned {
+					assignFloating(t, e, id, "10.0.0.15")
+				}
+				args, pw := rebuildGold(t, e, id)
+				require.Equal(t, tc.pinned, args.InstanceGeneration > 0)
+				row := finishRebuild(t, e, servers.NewRebuildServerWorker(opts(e)), args)
+				if tc.fresh {
+					requireHash(t, row.RootPasswordHash, pw.Value)
+				} else {
+					require.Zero(t, pw)
+					require.Empty(t, row.RootPasswordHash)
+				}
+				requirePassword(t, e, id, row.RootPasswordHash)
+				require.Equal(t, !tc.fresh, row.PasswordBooted)
+			})
+		}
+	}
 }
 
-func TestRebuildOwnSnapshotStartedKeepsPassword(t *testing.T) {
-	e, s, w, hash := keylessRebuildEnv(t)
-	ownSnapshot(t, e, s.ServerID)
-	servers.SetRebuildAfterStep(w, func(n int) {
-		if n == servers.StepSwap {
-			require.True(t, srvRow(t, e, s.ServerID).PasswordBooted, "the swap leaves it alone")
-		}
-	})
-	row := finishRebuild(t, e, w, queuePinned(t, e, s.ServerID))
-	requirePassword(t, e, s.ServerID, hash)
-	require.True(t, row.PasswordBooted)
+// A server rebuilt while off and put back on a disk that had booted must not get the rebuild's password there.
+func TestBumpAfterReturningToBootedDisk(t *testing.T) {
+	ctx := context.Background()
+	e, s, w, _ := keylessRebuildEnv(t)
+	id := s.ServerID
+	ownSnapshot(t, e, id, true)
+	power(t, e, id, "poweroff")
+	a, pw, err := serverService(e).Rebuild(ctx, e.Project, id, servers.RebuildSource{Image: "debian"})
+	require.NoError(t, err)
+	row := finishRebuild(t, e, w, queuedArgs[servers.RebuildServerArgs](t, e, a.ID))
+	requireHash(t, row.RootPasswordHash, pw.Value)
+	require.False(t, row.PasswordBooted)
 
-	require.True(t, syncNow(t, opts(e), s.ServerID, true))
-	requirePassword(t, e, s.ServerID, "")
+	args, _ := rebuildGold(t, e, id)
+	require.Equal(t, 1, args.InstanceGeneration)
+	finishRebuild(t, e, w, args)
+	require.True(t, syncNow(t, opts(e), id, true))
+	requirePassword(t, e, id, "")
 }
 
 func TestRebuildPasswordAfterDroppedPin(t *testing.T) {
-	for _, started := range []bool{true, false} {
+	for _, diskBooted := range []bool{true, false} {
 		// resumed changes the network only after a first attempt wrote the pinned ISO.
 		for _, resumed := range []bool{false, true} {
-			t.Run(fmt.Sprintf("started=%t resumed=%t", started, resumed), func(t *testing.T) {
+			t.Run(fmt.Sprintf("disk=%t resumed=%t", diskBooted, resumed), func(t *testing.T) {
 				e, cw := directEnv(t)
-				s, _ := buildKeyless(t, e, cw, started)
-				want := ""
-				if !started {
-					want = srvRow(t, e, s.ServerID).RootPasswordHash
-				}
-				ownSnapshot(t, e, s.ServerID)
-				args := queuePinned(t, e, s.ServerID)
+				s, _ := buildKeyless(t, e, cw, false)
+				ownSnapshot(t, e, s.ServerID, diskBooted)
+				args, pw := rebuildGold(t, e, s.ServerID)
+				require.Equal(t, 1, args.InstanceGeneration)
 				w := servers.NewRebuildServerWorker(opts(e))
 				if resumed {
 					ctx, crash := context.WithCancel(context.Background())
@@ -487,58 +507,123 @@ func TestRebuildPasswordAfterDroppedPin(t *testing.T) {
 				assignFloating(t, e, s.ServerID, "10.0.0.15")
 				row := finishRebuild(t, e, w, args)
 				require.Equal(t, 2, row.InstanceGeneration, "the pin was dropped")
-				requirePassword(t, e, s.ServerID, want)
-				require.Equal(t, started, row.PasswordBooted)
+				if diskBooted {
+					require.Empty(t, row.RootPasswordHash)
+				} else {
+					requireHash(t, row.RootPasswordHash, pw.Value)
+				}
+				requirePassword(t, e, s.ServerID, row.RootPasswordHash)
+				require.Equal(t, diskBooted, row.PasswordBooted)
 			})
 		}
 	}
 }
 
 func TestRestorePassword(t *testing.T) {
-	for _, tc := range []struct {
-		name                 string
-		pinned, booted, kept bool
-	}{
-		{"pinned, started", true, true, true},
-		{"pinned, never started", true, false, true},
-		{"new instance, started", false, true, false},
-		{"new instance, never started", false, false, true},
-	} {
-		// resumed interrupts the job between the ISO and the swap.
-		for _, resumed := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s, resumed=%t", tc.name, resumed), func(t *testing.T) {
-				ctx := context.Background()
-				e := newRestoreEnv(t)
-				id := e.s.ServerID
-				e.App.PVE.SetVMStatus(vmidOf(t, e.ServerEnv, id), "stopped")
-				e.App.Ent.Server.UpdateOneID(id).SetStatus(server.StatusOff).SetPasswordBooted(tc.booted).ExecX(ctx)
-				want := ""
-				if tc.kept {
-					want = srvRow(t, e.ServerEnv, id).RootPasswordHash
-					require.NotEmpty(t, want)
-				}
-				fp := ""
-				if tc.pinned {
-					fp = e.sameNet(t)
-				}
-				_, j := e.request(t, e.backUp(t, fp), 1)
-				require.Equal(t, tc.pinned, j.Args.InstanceGeneration > 0)
-				if resumed {
-					run, crash := context.WithCancel(ctx)
-					servers.SetRestoreAfterStep(e.w, func(n int) {
-						if n == servers.StepFirewall {
-							crash()
-						}
-					})
-					require.Error(t, e.w.Work(run, j))
-					servers.SetRestoreAfterStep(e.w, nil)
-				}
-				require.NoError(t, e.w.Work(ctx, j))
-				requirePassword(t, e.ServerEnv, id, want)
-				require.Equal(t, tc.pinned && tc.booted, srvRow(t, e.ServerEnv, id).PasswordBooted)
-			})
+	for _, pinned := range []bool{true, false} {
+		for _, diskBooted := range []bool{true, false} {
+			// resumed interrupts the job between the ISO and the swap.
+			for _, resumed := range []bool{false, true} {
+				t.Run(fmt.Sprintf("pinned=%t disk=%t resumed=%t", pinned, diskBooted, resumed), func(t *testing.T) {
+					ctx := context.Background()
+					e := newRestoreEnv(t)
+					id := e.s.ServerID
+					e.App.PVE.SetVMStatus(vmidOf(t, e.ServerEnv, id), "stopped")
+					// The server's own flag is the opposite: only the backup's counts.
+					e.App.Ent.Server.UpdateOneID(id).SetStatus(server.StatusOff).SetPasswordBooted(!diskBooted).ExecX(ctx)
+					want := ""
+					if !diskBooted {
+						want = srvRow(t, e.ServerEnv, id).RootPasswordHash
+						require.NotEmpty(t, want)
+					}
+					fp := ""
+					if pinned {
+						fp = e.sameNet(t)
+					}
+					b := e.backUp(t, fp).Update().SetPasswordBooted(diskBooted).SaveX(ctx)
+					_, j := e.request(t, b, 1)
+					require.Equal(t, pinned, j.Args.InstanceGeneration > 0)
+					if resumed {
+						run, crash := context.WithCancel(ctx)
+						servers.SetRestoreAfterStep(e.w, func(n int) {
+							if n == servers.StepFirewall {
+								crash()
+							}
+						})
+						require.Error(t, e.w.Work(run, j))
+						servers.SetRestoreAfterStep(e.w, nil)
+					}
+					require.NoError(t, e.w.Work(ctx, j))
+					requirePassword(t, e.ServerEnv, id, want)
+					require.Equal(t, diskBooted, srvRow(t, e.ServerEnv, id).PasswordBooted)
+				})
+			}
 		}
 	}
+}
+
+// lostAfterStart refuses the start and then stops answering.
+type lostAfterStart struct {
+	pve.Client
+	lost bool
+}
+
+func (c *lostAfterStart) Power(ctx context.Context, node string, vmid int, op pve.PowerOp) (pve.UPID, error) {
+	if op != pve.PowerStart {
+		return c.Client.Power(ctx, node, vmid, op)
+	}
+	c.lost = true
+	return "", &pve.Error{Status: http.StatusInternalServerError, Message: "start failed"}
+}
+
+func (c *lostAfterStart) VMs(ctx context.Context) ([]pve.VM, error) {
+	if c.lost {
+		return nil, &pve.Error{Status: http.StatusBadGateway}
+	}
+	return c.Client.VMs(ctx)
+}
+
+func TestRebuildFailureWithUnknownPowerKeepsUnbooted(t *testing.T) {
+	ctx := context.Background()
+	e, s, _, _ := keylessRebuildEnv(t)
+	pc, err := e.App.Catalog.ProxmoxFor(ctx, e.Location)
+	require.NoError(t, err)
+	hook := &lostAfterStart{Client: pc}
+	o := opts(e)
+	o.Catalog = catalog.New(o.SQL, o.Ent, catalog.Options{SecretKey: []byte(testutil.SecretKey), NewClient: func(pve.Conn) pve.Client { return hook }})
+	a, _, err := serverService(e).Rebuild(ctx, e.Project, s.ServerID, servers.RebuildSource{Image: "debian"})
+	require.NoError(t, err)
+	require.Error(t, servers.NewRebuildServerWorker(o).Work(ctx, jobOf(queuedArgs[servers.RebuildServerArgs](t, e, a.ID), 1)))
+	row := srvRow(t, e, s.ServerID)
+	require.Equal(t, servers.StatusRunning, string(row.Status), "the fallback")
+	require.False(t, row.PasswordBooted)
+}
+
+// The installed system starts on exit but is off again before the job ends.
+func TestRescueExitStoppedAfterStartMarksBooted(t *testing.T) {
+	ctx := context.Background()
+	e, cw := directEnv(t)
+	s, _ := buildKeyless(t, e, cw, false)
+	id := s.ServerID
+	vmid := vmidOf(t, e, id)
+	vm, _ := e.App.PVE.VM(vmid)
+	e.App.PVE.SetNodeVersion(vm.Node, "9.3.1")
+	pc, err := e.App.Catalog.ProxmoxFor(ctx, e.Location)
+	require.NoError(t, err)
+	hook := &powerFault{Client: pc, stopped: func() { e.App.PVE.SetVMStatus(vmid, "stopped") }}
+	o := opts(e)
+	o.Catalog = catalog.New(o.SQL, o.Ent, catalog.Options{SecretKey: []byte(testutil.SecretKey), NewClient: func(pve.Conn) pve.Client { return hook }})
+	work := func(op string, start bool) {
+		a := startAction(t, e, id, op, map[string]any{"start": start})
+		require.NoError(t, servers.NewRescueWorker(o).Work(ctx, jobOf(queuedArgs[servers.RescueArgs](t, e, a), 1)))
+	}
+	work("enter_rescue", true)
+	require.False(t, srvRow(t, e, id).PasswordBooted)
+	hook.fault = "stopped"
+	work("exit_rescue", true)
+	row := srvRow(t, e, id)
+	require.Equal(t, servers.StatusOff, string(row.Status))
+	require.True(t, row.PasswordBooted)
 }
 
 func TestPasswordNeverPersisted(t *testing.T) {

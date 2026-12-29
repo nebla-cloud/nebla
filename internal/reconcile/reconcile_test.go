@@ -173,6 +173,47 @@ func TestReconcileRunningMarksBooted(t *testing.T) {
 	require.False(t, get(t, e, id).PasswordBooted)
 }
 
+// A job may have written running without marking the server.
+func TestReconcileMarksUnmarkedRunning(t *testing.T) {
+	ctx := context.Background()
+	e := queuedEnv(t)
+	r := newReconciler(e, quiet())
+	id := build(t, e, "web")
+	unmark := func(st server.Status, rescue string) {
+		require.NoError(t, e.App.Ent.Server.UpdateOneID(id).SetStatus(st).SetPasswordBooted(false).SetRescueState(rescue).Exec(ctx))
+	}
+	version := func() (v string) {
+		require.NoError(t, e.App.SQL.QueryRow(`select xmin::text from servers where id = $1`, id).Scan(&v))
+		return v
+	}
+
+	for _, st := range []server.Status{server.StatusRunning, server.StatusError} {
+		unmark(st, rescuemode.Inactive)
+		require.NoError(t, r.Run(ctx, e.Location))
+		require.Equal(t, st, get(t, e, id).Status)
+		require.True(t, get(t, e, id).PasswordBooted, st)
+	}
+	before := version()
+	require.NoError(t, r.Run(ctx, e.Location))
+	require.Equal(t, before, version(), "a marked server isn't written again")
+
+	unmark(server.StatusRunning, rescuemode.Active)
+	require.NoError(t, r.Run(ctx, e.Location))
+	require.False(t, get(t, e, id).PasswordBooted, "rescue mode runs another system")
+
+	// Proxmox's list may still show the rescue system for a moment after an exit.
+	unmark(server.StatusOff, rescuemode.Inactive)
+	a, err := actions.Create(ctx, e.App.Ent, e.Project, rescuemode.Exit, []actions.Resource{{ID: id, Type: servers.ResourceType}})
+	require.NoError(t, err)
+	require.NoError(t, actions.Succeed(ctx, e.App.Ent, a.ID))
+	require.NoError(t, r.Run(ctx, e.Location))
+	require.Equal(t, server.StatusRunning, get(t, e, id).Status)
+	require.False(t, get(t, e, id).PasswordBooted)
+	require.NoError(t, e.App.Ent.Action.UpdateOneID(a.ID).SetFinished(time.Now().Add(-time.Minute)).Exec(ctx))
+	require.NoError(t, r.Run(ctx, e.Location))
+	require.True(t, get(t, e, id).PasswordBooted)
+}
+
 func TestReconcileMissingVM(t *testing.T) {
 	ctx := context.Background()
 	e := workerEnv(t)

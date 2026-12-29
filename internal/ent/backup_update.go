@@ -155,6 +155,20 @@ func (_u *BackupUpdate) SetNillableNetworkFingerprint(v *string) *BackupUpdate {
 	return _u
 }
 
+// SetPasswordBooted sets the "password_booted" field.
+func (_u *BackupUpdate) SetPasswordBooted(v bool) *BackupUpdate {
+	_u.mutation.SetPasswordBooted(v)
+	return _u
+}
+
+// SetNillablePasswordBooted sets the "password_booted" field if the given value is not nil.
+func (_u *BackupUpdate) SetNillablePasswordBooted(v *bool) *BackupUpdate {
+	if v != nil {
+		_u.SetPasswordBooted(*v)
+	}
+	return _u
+}
+
 // SetSizeBytes sets the "size_bytes" field.
 func (_u *BackupUpdate) SetSizeBytes(v int64) *BackupUpdate {
 	_u.mutation.ResetSizeBytes()
@@ -307,6 +321,9 @@ func (_u *BackupUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.NetworkFingerprint(); ok {
 		_spec.SetField(backup.FieldNetworkFingerprint, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.PasswordBooted(); ok {
+		_spec.SetField(backup.FieldPasswordBooted, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.SizeBytes(); ok {
 		_spec.SetField(backup.FieldSizeBytes, field.TypeInt64, value)
@@ -496,6 +513,20 @@ func (_u *BackupUpdateOne) SetNillableNetworkFingerprint(v *string) *BackupUpdat
 	return _u
 }
 
+// SetPasswordBooted sets the "password_booted" field.
+func (_u *BackupUpdateOne) SetPasswordBooted(v bool) *BackupUpdateOne {
+	_u.mutation.SetPasswordBooted(v)
+	return _u
+}
+
+// SetNillablePasswordBooted sets the "password_booted" field if the given value is not nil.
+func (_u *BackupUpdateOne) SetNillablePasswordBooted(v *bool) *BackupUpdateOne {
+	if v != nil {
+		_u.SetPasswordBooted(*v)
+	}
+	return _u
+}
+
 // SetSizeBytes sets the "size_bytes" field.
 func (_u *BackupUpdateOne) SetSizeBytes(v int64) *BackupUpdateOne {
 	_u.mutation.ResetSizeBytes()
@@ -678,6 +709,9 @@ func (_u *BackupUpdateOne) sqlSave(ctx context.Context) (_node *Backup, err erro
 	}
 	if value, ok := _u.mutation.NetworkFingerprint(); ok {
 		_spec.SetField(backup.FieldNetworkFingerprint, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.PasswordBooted(); ok {
+		_spec.SetField(backup.FieldPasswordBooted, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.SizeBytes(); ok {
 		_spec.SetField(backup.FieldSizeBytes, field.TypeInt64, value)

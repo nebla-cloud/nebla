@@ -51,6 +51,8 @@ type RestoreServerArgs struct {
 	StartAfter bool `json:"start_after"`
 	// InstanceGeneration pins the cloud-init instance-id generation; 0 uses the new ISO generation.
 	InstanceGeneration int `json:"instance_generation,omitempty"`
+	// PasswordBooted is whether the backup's disk had had its first boot.
+	PasswordBooted bool `json:"password_booted,omitempty"`
 }
 
 func (RestoreServerArgs) Kind() string                 { return KindRestoreBackup }
@@ -90,7 +92,7 @@ func (w *RestoreServerWorker) Work(ctx context.Context, job *river.Job[RestoreSe
 	}
 	a := job.Args
 	r := &rebuildRun{o: &w.o, afterStep: w.afterStep, afterPost: w.afterPost, afterUpid: w.afterUpid, name: "restore", actionID: a.ActionID,
-		startAfter: a.StartAfter, instGen: a.InstanceGeneration, archive: a.Archive, row: row,
+		startAfter: a.StartAfter, instGen: a.InstanceGeneration, booted: a.PasswordBooted, archive: a.Archive, row: row,
 		finishTx:    func(ctx context.Context, etx *ent.Client) error { return backupAvailable(ctx, etx, a.BackupID) },
 		afterFinish: func(ctx context.Context) { w.publishRestored(ctx, a.BackupID) },
 		onFail:      func(ctx context.Context) error { return backupAvailable(ctx, w.o.Ent, a.BackupID) }}

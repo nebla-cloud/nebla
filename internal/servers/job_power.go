@@ -127,8 +127,8 @@ func (w *PowerServerWorker) Work(ctx context.Context, job *river.Job[PowerServer
 		if pc == nil {
 			pc, _ = w.o.Catalog.ProxmoxFor(ctx, row.LocationID)
 		}
-		st := realStatus(ctx, pc, row.ID, row.Vmid, cmp.Or(a.From, string(row.Status)))
-		if err := setPowerStatus(ctx, w.o.Ent, row, st); err != nil {
+		st, seen := realStatus(ctx, pc, row.ID, row.Vmid, cmp.Or(a.From, string(row.Status)))
+		if err := setPowerStatus(ctx, w.o.Ent, row, st, seen); err != nil {
 			return err
 		}
 		return failAction(ctx, w.o.Ent, a.ActionID, f)
@@ -171,17 +171,17 @@ func (w *PowerServerWorker) run(ctx context.Context, pc pve.Client, row *ent.Ser
 		status = StatusOff
 	}
 	return db.WithTx(ctx, w.o.SQL, func(_ *sql.Tx, etx *ent.Client) error {
-		if err := setPowerStatus(ctx, etx, row, status); err != nil {
+		if err := setPowerStatus(ctx, etx, row, status, true); err != nil {
 			return err
 		}
 		return actions.Succeed(ctx, etx, a.ActionID)
 	})
 }
 
-// setPowerStatus saves the status a power op ended in, and that the password was used if the installed system runs.
-func setPowerStatus(ctx context.Context, c *ent.Client, row *ent.Server, status string) error {
+// setPowerStatus saves the status a power op ended in, and that the password was used if the installed system was seen running.
+func setPowerStatus(ctx context.Context, c *ent.Client, row *ent.Server, status string, seen bool) error {
 	u := c.Server.UpdateOneID(row.ID).SetStatus(server.Status(status))
-	if status == StatusRunning && BootsInstalled(row) {
+	if seen && status == StatusRunning && BootsInstalled(row) {
 		u.SetPasswordBooted(true)
 	}
 	return u.Exec(ctx)

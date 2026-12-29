@@ -95,6 +95,11 @@ func NetworkFingerprint(v string) predicate.Backup {
 	return predicate.Backup(sql.FieldEQ(FieldNetworkFingerprint, v))
 }
 
+// PasswordBooted applies equality check predicate on the "password_booted" field. It's identical to PasswordBootedEQ.
+func PasswordBooted(v bool) predicate.Backup {
+	return predicate.Backup(sql.FieldEQ(FieldPasswordBooted, v))
+}
+
 // SizeBytes applies equality check predicate on the "size_bytes" field. It's identical to SizeBytesEQ.
 func SizeBytes(v int64) predicate.Backup {
 	return predicate.Backup(sql.FieldEQ(FieldSizeBytes, v))
@@ -518,6 +523,16 @@ func NetworkFingerprintEqualFold(v string) predicate.Backup {
 // NetworkFingerprintContainsFold applies the ContainsFold predicate on the "network_fingerprint" field.
 func NetworkFingerprintContainsFold(v string) predicate.Backup {
 	return predicate.Backup(sql.FieldContainsFold(FieldNetworkFingerprint, v))
+}
+
+// PasswordBootedEQ applies the EQ predicate on the "password_booted" field.
+func PasswordBootedEQ(v bool) predicate.Backup {
+	return predicate.Backup(sql.FieldEQ(FieldPasswordBooted, v))
+}
+
+// PasswordBootedNEQ applies the NEQ predicate on the "password_booted" field.
+func PasswordBootedNEQ(v bool) predicate.Backup {
+	return predicate.Backup(sql.FieldNEQ(FieldPasswordBooted, v))
 }
 
 // SizeBytesEQ applies the EQ predicate on the "size_bytes" field.

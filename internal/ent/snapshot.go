@@ -48,6 +48,8 @@ type Snapshot struct {
 	InstanceGeneration int `json:"instance_generation,omitempty"`
 	// NetworkFingerprint holds the value of the "network_fingerprint" field.
 	NetworkFingerprint string `json:"network_fingerprint,omitempty"`
+	// PasswordBooted holds the value of the "password_booted" field.
+	PasswordBooted bool `json:"password_booted,omitempty"`
 	// Vmid holds the value of the "vmid" field.
 	Vmid *int `json:"vmid,omitempty"`
 	// Node holds the value of the "node" field.
@@ -162,7 +164,7 @@ func (*Snapshot) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case snapshot.FieldLabels, snapshot.FieldImportURL:
 			values[i] = new([]byte)
-		case snapshot.FieldWasRunning, snapshot.FieldForceStop, snapshot.FieldDeleteProtected:
+		case snapshot.FieldPasswordBooted, snapshot.FieldWasRunning, snapshot.FieldForceStop, snapshot.FieldDeleteProtected:
 			values[i] = new(sql.NullBool)
 		case snapshot.FieldID, snapshot.FieldProjectID, snapshot.FieldLocationID, snapshot.FieldServerID, snapshot.FieldImageID, snapshot.FieldSizeGB, snapshot.FieldInstanceGeneration, snapshot.FieldVmid, snapshot.FieldStep, snapshot.FieldImportUploadSize:
 			values[i] = new(sql.NullInt64)
@@ -272,6 +274,12 @@ func (_m *Snapshot) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field network_fingerprint", values[i])
 			} else if value.Valid {
 				_m.NetworkFingerprint = value.String
+			}
+		case snapshot.FieldPasswordBooted:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field password_booted", values[i])
+			} else if value.Valid {
+				_m.PasswordBooted = value.Bool
 			}
 		case snapshot.FieldVmid:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -504,6 +512,9 @@ func (_m *Snapshot) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("network_fingerprint=")
 	builder.WriteString(_m.NetworkFingerprint)
+	builder.WriteString(", ")
+	builder.WriteString("password_booted=")
+	builder.WriteString(fmt.Sprintf("%v", _m.PasswordBooted))
 	builder.WriteString(", ")
 	if v := _m.Vmid; v != nil {
 		builder.WriteString("vmid=")

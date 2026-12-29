@@ -334,6 +334,7 @@ var (
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"queued", "creating", "available", "restoring", "deleting", "error", "missing"}, Default: "queued"},
 		{Name: "instance_generation", Type: field.TypeInt},
 		{Name: "network_fingerprint", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "password_booted", Type: field.TypeBool, Default: true},
 		{Name: "size_bytes", Type: field.TypeInt64, Default: 0},
 		{Name: "created_at", Type: field.TypeTime, Default: schema.Expr("now()")},
 		{Name: "completed_at", Type: field.TypeTime, Nullable: true},
@@ -349,19 +350,19 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "backups_projects_project",
-				Columns:    []*schema.Column{BackupsColumns[11]},
+				Columns:    []*schema.Column{BackupsColumns[12]},
 				RefColumns: []*schema.Column{ProjectsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "backups_servers_server",
-				Columns:    []*schema.Column{BackupsColumns[12]},
+				Columns:    []*schema.Column{BackupsColumns[13]},
 				RefColumns: []*schema.Column{ServersColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "backups_locations_location",
-				Columns:    []*schema.Column{BackupsColumns[13]},
+				Columns:    []*schema.Column{BackupsColumns[14]},
 				RefColumns: []*schema.Column{LocationsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -370,7 +371,7 @@ var (
 			{
 				Name:    "backups_server_pending_key",
 				Unique:  true,
-				Columns: []*schema.Column{BackupsColumns[12]},
+				Columns: []*schema.Column{BackupsColumns[13]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "status IN ('queued', 'creating')",
 				},
@@ -378,12 +379,12 @@ var (
 			{
 				Name:    "backups_server_created_idx",
 				Unique:  false,
-				Columns: []*schema.Column{BackupsColumns[12], BackupsColumns[9]},
+				Columns: []*schema.Column{BackupsColumns[13], BackupsColumns[10]},
 			},
 			{
 				Name:    "backups_location_node_status_idx",
 				Unique:  false,
-				Columns: []*schema.Column{BackupsColumns[13], BackupsColumns[2], BackupsColumns[5]},
+				Columns: []*schema.Column{BackupsColumns[14], BackupsColumns[2], BackupsColumns[5]},
 			},
 		},
 	}
@@ -1801,6 +1802,7 @@ var (
 		{Name: "size_gb", Type: field.TypeInt},
 		{Name: "instance_generation", Type: field.TypeInt, Default: 0},
 		{Name: "network_fingerprint", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "password_booted", Type: field.TypeBool, Default: true},
 		{Name: "vmid", Type: field.TypeInt, Nullable: true},
 		{Name: "node", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "storage", Type: field.TypeString, Size: 2147483647, Default: ""},
@@ -1835,25 +1837,25 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "snapshots_projects_project",
-				Columns:    []*schema.Column{SnapshotsColumns[31]},
+				Columns:    []*schema.Column{SnapshotsColumns[32]},
 				RefColumns: []*schema.Column{ProjectsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "snapshots_locations_location",
-				Columns:    []*schema.Column{SnapshotsColumns[32]},
+				Columns:    []*schema.Column{SnapshotsColumns[33]},
 				RefColumns: []*schema.Column{LocationsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "snapshots_servers_server",
-				Columns:    []*schema.Column{SnapshotsColumns[33]},
+				Columns:    []*schema.Column{SnapshotsColumns[34]},
 				RefColumns: []*schema.Column{ServersColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "snapshots_images_image",
-				Columns:    []*schema.Column{SnapshotsColumns[34]},
+				Columns:    []*schema.Column{SnapshotsColumns[35]},
 				RefColumns: []*schema.Column{ImagesColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
@@ -1862,22 +1864,22 @@ var (
 			{
 				Name:    "snapshots_project_name_key",
 				Unique:  true,
-				Columns: []*schema.Column{SnapshotsColumns[31], SnapshotsColumns[1]},
+				Columns: []*schema.Column{SnapshotsColumns[32], SnapshotsColumns[1]},
 			},
 			{
 				Name:    "snapshots_location_node_idx",
 				Unique:  false,
-				Columns: []*schema.Column{SnapshotsColumns[32], SnapshotsColumns[11]},
+				Columns: []*schema.Column{SnapshotsColumns[33], SnapshotsColumns[12]},
 			},
 			{
 				Name:    "snapshots_server_id_idx",
 				Unique:  false,
-				Columns: []*schema.Column{SnapshotsColumns[33]},
+				Columns: []*schema.Column{SnapshotsColumns[34]},
 			},
 			{
 				Name:    "snapshots_location_vmid_key",
 				Unique:  true,
-				Columns: []*schema.Column{SnapshotsColumns[32], SnapshotsColumns[10]},
+				Columns: []*schema.Column{SnapshotsColumns[33], SnapshotsColumns[11]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "vmid IS NOT NULL",
 				},

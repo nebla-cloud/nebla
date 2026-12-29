@@ -234,7 +234,7 @@ func (r *Reconciler) sync(ctx context.Context, log *slog.Logger, locationID int6
 		}
 	}
 	for _, row := range rows {
-		if _, _, ok := desired(row, vms); !ok {
+		if _, _, ok := desired(row, vms); !ok && !unmarked(row, vms) {
 			continue
 		}
 		if err := r.apply(ctx, log, row.ID, vms, listedAt); err != nil {
@@ -691,6 +691,15 @@ func desired(row *ent.Server, w view) (server.Status, string, bool) {
 	return st, node, st != row.Status || node != row.Node
 }
 
+// unmarked reports a server whose installed system runs in Proxmox without password_booted.
+func unmarked(row *ent.Server, w view) bool {
+	if row.PasswordBooted || !servers.BootsInstalled(row) || !slices.Contains(steady, row.Status) {
+		return false
+	}
+	st, _, known := w.observe(row)
+	return known && st == server.StatusRunning
+}
+
 // mapStatus maps a Proxmox VM status; paused and suspended VMs still hold their resources, so they count as running.
 func mapStatus(s string) (server.Status, bool) {
 	switch s {
@@ -732,14 +741,27 @@ func (r *Reconciler) apply(ctx context.Context, log *slog.Logger, id int64, vms 
 		if err != nil || moving {
 			return err
 		}
-		st, node, ok := desired(row, vms)
-		if !ok {
+		st, node, changed := desired(row, vms)
+		mark := unmarked(row, vms)
+		if mark {
+			// The list may still show the rescue system that an exit has just stopped.
+			left, err := etx.Action.Query().Where(servers.ActionsOf(row.ProjectID, row.ID), action.CommandEQ(rescuemode.Exit),
+				action.FinishedGTE(listedAt.Add(-listLag))).Exist(ctx)
+			if err != nil {
+				return err
+			}
+			mark = !left
+		}
+		if !changed && !mark {
 			return nil
 		}
-		log.Info("reconcile: server changed in proxmox", "server_id", row.ID, "status", st, "was", row.Status,
-			"node", node, "was_node", row.Node)
-		u := etx.Server.UpdateOneID(row.ID).SetStatus(st).SetNode(node)
-		if st == server.StatusRunning && servers.BootsInstalled(row) {
+		u := etx.Server.UpdateOneID(row.ID)
+		if changed {
+			log.Info("reconcile: server changed in proxmox", "server_id", row.ID, "status", st, "was", row.Status,
+				"node", node, "was_node", row.Node)
+			u.SetStatus(st).SetNode(node)
+		}
+		if mark {
 			u.SetPasswordBooted(true)
 		}
 		return u.Exec(ctx)

@@ -203,6 +203,20 @@ func (_u *SnapshotUpdate) SetNillableNetworkFingerprint(v *string) *SnapshotUpda
 	return _u
 }
 
+// SetPasswordBooted sets the "password_booted" field.
+func (_u *SnapshotUpdate) SetPasswordBooted(v bool) *SnapshotUpdate {
+	_u.mutation.SetPasswordBooted(v)
+	return _u
+}
+
+// SetNillablePasswordBooted sets the "password_booted" field if the given value is not nil.
+func (_u *SnapshotUpdate) SetNillablePasswordBooted(v *bool) *SnapshotUpdate {
+	if v != nil {
+		_u.SetPasswordBooted(*v)
+	}
+	return _u
+}
+
 // SetVmid sets the "vmid" field.
 func (_u *SnapshotUpdate) SetVmid(v int) *SnapshotUpdate {
 	_u.mutation.ResetVmid()
@@ -651,6 +665,9 @@ func (_u *SnapshotUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.NetworkFingerprint(); ok {
 		_spec.SetField(snapshot.FieldNetworkFingerprint, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.PasswordBooted(); ok {
+		_spec.SetField(snapshot.FieldPasswordBooted, field.TypeBool, value)
+	}
 	if value, ok := _u.mutation.Vmid(); ok {
 		_spec.SetField(snapshot.FieldVmid, field.TypeInt, value)
 	}
@@ -989,6 +1006,20 @@ func (_u *SnapshotUpdateOne) SetNetworkFingerprint(v string) *SnapshotUpdateOne 
 func (_u *SnapshotUpdateOne) SetNillableNetworkFingerprint(v *string) *SnapshotUpdateOne {
 	if v != nil {
 		_u.SetNetworkFingerprint(*v)
+	}
+	return _u
+}
+
+// SetPasswordBooted sets the "password_booted" field.
+func (_u *SnapshotUpdateOne) SetPasswordBooted(v bool) *SnapshotUpdateOne {
+	_u.mutation.SetPasswordBooted(v)
+	return _u
+}
+
+// SetNillablePasswordBooted sets the "password_booted" field if the given value is not nil.
+func (_u *SnapshotUpdateOne) SetNillablePasswordBooted(v *bool) *SnapshotUpdateOne {
+	if v != nil {
+		_u.SetPasswordBooted(*v)
 	}
 	return _u
 }
@@ -1470,6 +1501,9 @@ func (_u *SnapshotUpdateOne) sqlSave(ctx context.Context) (_node *Snapshot, err 
 	}
 	if value, ok := _u.mutation.NetworkFingerprint(); ok {
 		_spec.SetField(snapshot.FieldNetworkFingerprint, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.PasswordBooted(); ok {
+		_spec.SetField(snapshot.FieldPasswordBooted, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.Vmid(); ok {
 		_spec.SetField(snapshot.FieldVmid, field.TypeInt, value)

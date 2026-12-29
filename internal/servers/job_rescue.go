@@ -144,7 +144,12 @@ func (r *rescueRun) update(ctx context.Context, fn func(*ent.Client, *ent.Server
 
 func (r *rescueRun) save(ctx context.Context) error {
 	return r.update(ctx, func(c *ent.Client, row *ent.Server) error {
-		return c.Server.UpdateOneID(row.ID).SetRescueSession(r.j).Exec(ctx)
+		u := c.Server.UpdateOneID(row.ID).SetRescueSession(r.j)
+		// The last start used the original boot configuration, so the installed system booted.
+		if r.j.Step == "started" && r.j.Original != nil && maps.Equal(r.j.Before, r.j.Original) {
+			u.SetPasswordBooted(true)
+		}
+		return u.Exec(ctx)
 	})
 }
 

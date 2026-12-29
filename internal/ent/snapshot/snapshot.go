@@ -41,6 +41,8 @@ const (
 	FieldInstanceGeneration = "instance_generation"
 	// FieldNetworkFingerprint holds the string denoting the network_fingerprint field in the database.
 	FieldNetworkFingerprint = "network_fingerprint"
+	// FieldPasswordBooted holds the string denoting the password_booted field in the database.
+	FieldPasswordBooted = "password_booted"
 	// FieldVmid holds the string denoting the vmid field in the database.
 	FieldVmid = "vmid"
 	// FieldNode holds the string denoting the node field in the database.
@@ -139,6 +141,7 @@ var Columns = []string{
 	FieldSizeGB,
 	FieldInstanceGeneration,
 	FieldNetworkFingerprint,
+	FieldPasswordBooted,
 	FieldVmid,
 	FieldNode,
 	FieldStorage,
@@ -185,6 +188,8 @@ var (
 	DefaultInstanceGeneration int
 	// DefaultNetworkFingerprint holds the default value on creation for the "network_fingerprint" field.
 	DefaultNetworkFingerprint string
+	// DefaultPasswordBooted holds the default value on creation for the "password_booted" field.
+	DefaultPasswordBooted bool
 	// DefaultNode holds the default value on creation for the "node" field.
 	DefaultNode string
 	// DefaultStorage holds the default value on creation for the "storage" field.
@@ -330,6 +335,11 @@ func ByInstanceGeneration(opts ...sql.OrderTermOption) OrderOption {
 // ByNetworkFingerprint orders the results by the network_fingerprint field.
 func ByNetworkFingerprint(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldNetworkFingerprint, opts...).ToFunc()
+}
+
+// ByPasswordBooted orders the results by the password_booted field.
+func ByPasswordBooted(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPasswordBooted, opts...).ToFunc()
 }
 
 // ByVmid orders the results by the vmid field.

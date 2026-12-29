@@ -109,6 +109,20 @@ func (_c *BackupCreate) SetNillableNetworkFingerprint(v *string) *BackupCreate {
 	return _c
 }
 
+// SetPasswordBooted sets the "password_booted" field.
+func (_c *BackupCreate) SetPasswordBooted(v bool) *BackupCreate {
+	_c.mutation.SetPasswordBooted(v)
+	return _c
+}
+
+// SetNillablePasswordBooted sets the "password_booted" field if the given value is not nil.
+func (_c *BackupCreate) SetNillablePasswordBooted(v *bool) *BackupCreate {
+	if v != nil {
+		_c.SetPasswordBooted(*v)
+	}
+	return _c
+}
+
 // SetSizeBytes sets the "size_bytes" field.
 func (_c *BackupCreate) SetSizeBytes(v int64) *BackupCreate {
 	_c.mutation.SetSizeBytes(v)
@@ -215,6 +229,10 @@ func (_c *BackupCreate) defaults() {
 		v := backup.DefaultNetworkFingerprint
 		_c.mutation.SetNetworkFingerprint(v)
 	}
+	if _, ok := _c.mutation.PasswordBooted(); !ok {
+		v := backup.DefaultPasswordBooted
+		_c.mutation.SetPasswordBooted(v)
+	}
 	if _, ok := _c.mutation.SizeBytes(); !ok {
 		v := backup.DefaultSizeBytes
 		_c.mutation.SetSizeBytes(v)
@@ -263,6 +281,9 @@ func (_c *BackupCreate) check() error {
 	}
 	if _, ok := _c.mutation.NetworkFingerprint(); !ok {
 		return &ValidationError{Name: "network_fingerprint", err: errors.New(`ent: missing required field "Backup.network_fingerprint"`)}
+	}
+	if _, ok := _c.mutation.PasswordBooted(); !ok {
+		return &ValidationError{Name: "password_booted", err: errors.New(`ent: missing required field "Backup.password_booted"`)}
 	}
 	if _, ok := _c.mutation.SizeBytes(); !ok {
 		return &ValidationError{Name: "size_bytes", err: errors.New(`ent: missing required field "Backup.size_bytes"`)}
@@ -336,6 +357,10 @@ func (_c *BackupCreate) createSpec() (*Backup, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.NetworkFingerprint(); ok {
 		_spec.SetField(backup.FieldNetworkFingerprint, field.TypeString, value)
 		_node.NetworkFingerprint = value
+	}
+	if value, ok := _c.mutation.PasswordBooted(); ok {
+		_spec.SetField(backup.FieldPasswordBooted, field.TypeBool, value)
+		_node.PasswordBooted = value
 	}
 	if value, ok := _c.mutation.SizeBytes(); ok {
 		_spec.SetField(backup.FieldSizeBytes, field.TypeInt64, value)
@@ -560,6 +585,18 @@ func (u *BackupUpsert) UpdateNetworkFingerprint() *BackupUpsert {
 	return u
 }
 
+// SetPasswordBooted sets the "password_booted" field.
+func (u *BackupUpsert) SetPasswordBooted(v bool) *BackupUpsert {
+	u.Set(backup.FieldPasswordBooted, v)
+	return u
+}
+
+// UpdatePasswordBooted sets the "password_booted" field to the value that was provided on create.
+func (u *BackupUpsert) UpdatePasswordBooted() *BackupUpsert {
+	u.SetExcluded(backup.FieldPasswordBooted)
+	return u
+}
+
 // SetSizeBytes sets the "size_bytes" field.
 func (u *BackupUpsert) SetSizeBytes(v int64) *BackupUpsert {
 	u.Set(backup.FieldSizeBytes, v)
@@ -776,6 +813,20 @@ func (u *BackupUpsertOne) SetNetworkFingerprint(v string) *BackupUpsertOne {
 func (u *BackupUpsertOne) UpdateNetworkFingerprint() *BackupUpsertOne {
 	return u.Update(func(s *BackupUpsert) {
 		s.UpdateNetworkFingerprint()
+	})
+}
+
+// SetPasswordBooted sets the "password_booted" field.
+func (u *BackupUpsertOne) SetPasswordBooted(v bool) *BackupUpsertOne {
+	return u.Update(func(s *BackupUpsert) {
+		s.SetPasswordBooted(v)
+	})
+}
+
+// UpdatePasswordBooted sets the "password_booted" field to the value that was provided on create.
+func (u *BackupUpsertOne) UpdatePasswordBooted() *BackupUpsertOne {
+	return u.Update(func(s *BackupUpsert) {
+		s.UpdatePasswordBooted()
 	})
 }
 
@@ -1167,6 +1218,20 @@ func (u *BackupUpsertBulk) SetNetworkFingerprint(v string) *BackupUpsertBulk {
 func (u *BackupUpsertBulk) UpdateNetworkFingerprint() *BackupUpsertBulk {
 	return u.Update(func(s *BackupUpsert) {
 		s.UpdateNetworkFingerprint()
+	})
+}
+
+// SetPasswordBooted sets the "password_booted" field.
+func (u *BackupUpsertBulk) SetPasswordBooted(v bool) *BackupUpsertBulk {
+	return u.Update(func(s *BackupUpsert) {
+		s.SetPasswordBooted(v)
+	})
+}
+
+// UpdatePasswordBooted sets the "password_booted" field to the value that was provided on create.
+func (u *BackupUpsertBulk) UpdatePasswordBooted() *BackupUpsertBulk {
+	return u.Update(func(s *BackupUpsert) {
+		s.UpdatePasswordBooted()
 	})
 }
 

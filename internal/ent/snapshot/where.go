@@ -115,6 +115,11 @@ func NetworkFingerprint(v string) predicate.Snapshot {
 	return predicate.Snapshot(sql.FieldEQ(FieldNetworkFingerprint, v))
 }
 
+// PasswordBooted applies equality check predicate on the "password_booted" field. It's identical to PasswordBootedEQ.
+func PasswordBooted(v bool) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldPasswordBooted, v))
+}
+
 // Vmid applies equality check predicate on the "vmid" field. It's identical to VmidEQ.
 func Vmid(v int) predicate.Snapshot {
 	return predicate.Snapshot(sql.FieldEQ(FieldVmid, v))
@@ -778,6 +783,16 @@ func NetworkFingerprintEqualFold(v string) predicate.Snapshot {
 // NetworkFingerprintContainsFold applies the ContainsFold predicate on the "network_fingerprint" field.
 func NetworkFingerprintContainsFold(v string) predicate.Snapshot {
 	return predicate.Snapshot(sql.FieldContainsFold(FieldNetworkFingerprint, v))
+}
+
+// PasswordBootedEQ applies the EQ predicate on the "password_booted" field.
+func PasswordBootedEQ(v bool) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldEQ(FieldPasswordBooted, v))
+}
+
+// PasswordBootedNEQ applies the NEQ predicate on the "password_booted" field.
+func PasswordBootedNEQ(v bool) predicate.Snapshot {
+	return predicate.Snapshot(sql.FieldNEQ(FieldPasswordBooted, v))
 }
 
 // VmidEQ applies the EQ predicate on the "vmid" field.

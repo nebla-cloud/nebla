@@ -7348,6 +7348,7 @@ type BackupMutation struct {
 	instance_generation    *int
 	addinstance_generation *int
 	network_fingerprint    *string
+	password_booted        *bool
 	size_bytes             *int64
 	addsize_bytes          *int64
 	created_at             *time.Time
@@ -7861,6 +7862,42 @@ func (m *BackupMutation) ResetNetworkFingerprint() {
 	m.network_fingerprint = nil
 }
 
+// SetPasswordBooted sets the "password_booted" field.
+func (m *BackupMutation) SetPasswordBooted(b bool) {
+	m.password_booted = &b
+}
+
+// PasswordBooted returns the value of the "password_booted" field in the mutation.
+func (m *BackupMutation) PasswordBooted() (r bool, exists bool) {
+	v := m.password_booted
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPasswordBooted returns the old "password_booted" field's value of the Backup entity.
+// If the Backup object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BackupMutation) OldPasswordBooted(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPasswordBooted is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPasswordBooted requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPasswordBooted: %w", err)
+	}
+	return oldValue.PasswordBooted, nil
+}
+
+// ResetPasswordBooted resets all changes to the "password_booted" field.
+func (m *BackupMutation) ResetPasswordBooted() {
+	m.password_booted = nil
+}
+
 // SetSizeBytes sets the "size_bytes" field.
 func (m *BackupMutation) SetSizeBytes(i int64) {
 	m.size_bytes = &i
@@ -8117,7 +8154,7 @@ func (m *BackupMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *BackupMutation) Fields() []string {
-	fields := make([]string, 0, 13)
+	fields := make([]string, 0, 14)
 	if m.project != nil {
 		fields = append(fields, backup.FieldProjectID)
 	}
@@ -8147,6 +8184,9 @@ func (m *BackupMutation) Fields() []string {
 	}
 	if m.network_fingerprint != nil {
 		fields = append(fields, backup.FieldNetworkFingerprint)
+	}
+	if m.password_booted != nil {
+		fields = append(fields, backup.FieldPasswordBooted)
 	}
 	if m.size_bytes != nil {
 		fields = append(fields, backup.FieldSizeBytes)
@@ -8185,6 +8225,8 @@ func (m *BackupMutation) Field(name string) (ent.Value, bool) {
 		return m.InstanceGeneration()
 	case backup.FieldNetworkFingerprint:
 		return m.NetworkFingerprint()
+	case backup.FieldPasswordBooted:
+		return m.PasswordBooted()
 	case backup.FieldSizeBytes:
 		return m.SizeBytes()
 	case backup.FieldCreatedAt:
@@ -8220,6 +8262,8 @@ func (m *BackupMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldInstanceGeneration(ctx)
 	case backup.FieldNetworkFingerprint:
 		return m.OldNetworkFingerprint(ctx)
+	case backup.FieldPasswordBooted:
+		return m.OldPasswordBooted(ctx)
 	case backup.FieldSizeBytes:
 		return m.OldSizeBytes(ctx)
 	case backup.FieldCreatedAt:
@@ -8304,6 +8348,13 @@ func (m *BackupMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetNetworkFingerprint(v)
+		return nil
+	case backup.FieldPasswordBooted:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPasswordBooted(v)
 		return nil
 	case backup.FieldSizeBytes:
 		v, ok := value.(int64)
@@ -8446,6 +8497,9 @@ func (m *BackupMutation) ResetField(name string) error {
 		return nil
 	case backup.FieldNetworkFingerprint:
 		m.ResetNetworkFingerprint()
+		return nil
+	case backup.FieldPasswordBooted:
+		m.ResetPasswordBooted()
 		return nil
 	case backup.FieldSizeBytes:
 		m.ResetSizeBytes()
@@ -42995,6 +43049,7 @@ type SnapshotMutation struct {
 	instance_generation    *int
 	addinstance_generation *int
 	network_fingerprint    *string
+	password_booted        *bool
 	vmid                   *int
 	addvmid                *int
 	node                   *string
@@ -43669,6 +43724,42 @@ func (m *SnapshotMutation) OldNetworkFingerprint(ctx context.Context) (v string,
 // ResetNetworkFingerprint resets all changes to the "network_fingerprint" field.
 func (m *SnapshotMutation) ResetNetworkFingerprint() {
 	m.network_fingerprint = nil
+}
+
+// SetPasswordBooted sets the "password_booted" field.
+func (m *SnapshotMutation) SetPasswordBooted(b bool) {
+	m.password_booted = &b
+}
+
+// PasswordBooted returns the value of the "password_booted" field in the mutation.
+func (m *SnapshotMutation) PasswordBooted() (r bool, exists bool) {
+	v := m.password_booted
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPasswordBooted returns the old "password_booted" field's value of the Snapshot entity.
+// If the Snapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SnapshotMutation) OldPasswordBooted(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPasswordBooted is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPasswordBooted requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPasswordBooted: %w", err)
+	}
+	return oldValue.PasswordBooted, nil
+}
+
+// ResetPasswordBooted resets all changes to the "password_booted" field.
+func (m *SnapshotMutation) ResetPasswordBooted() {
+	m.password_booted = nil
 }
 
 // SetVmid sets the "vmid" field.
@@ -44735,7 +44826,7 @@ func (m *SnapshotMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *SnapshotMutation) Fields() []string {
-	fields := make([]string, 0, 34)
+	fields := make([]string, 0, 35)
 	if m.project != nil {
 		fields = append(fields, snapshot.FieldProjectID)
 	}
@@ -44774,6 +44865,9 @@ func (m *SnapshotMutation) Fields() []string {
 	}
 	if m.network_fingerprint != nil {
 		fields = append(fields, snapshot.FieldNetworkFingerprint)
+	}
+	if m.password_booted != nil {
+		fields = append(fields, snapshot.FieldPasswordBooted)
 	}
 	if m.vmid != nil {
 		fields = append(fields, snapshot.FieldVmid)
@@ -44872,6 +44966,8 @@ func (m *SnapshotMutation) Field(name string) (ent.Value, bool) {
 		return m.InstanceGeneration()
 	case snapshot.FieldNetworkFingerprint:
 		return m.NetworkFingerprint()
+	case snapshot.FieldPasswordBooted:
+		return m.PasswordBooted()
 	case snapshot.FieldVmid:
 		return m.Vmid()
 	case snapshot.FieldNode:
@@ -44949,6 +45045,8 @@ func (m *SnapshotMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldInstanceGeneration(ctx)
 	case snapshot.FieldNetworkFingerprint:
 		return m.OldNetworkFingerprint(ctx)
+	case snapshot.FieldPasswordBooted:
+		return m.OldPasswordBooted(ctx)
 	case snapshot.FieldVmid:
 		return m.OldVmid(ctx)
 	case snapshot.FieldNode:
@@ -45090,6 +45188,13 @@ func (m *SnapshotMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetNetworkFingerprint(v)
+		return nil
+	case snapshot.FieldPasswordBooted:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPasswordBooted(v)
 		return nil
 	case snapshot.FieldVmid:
 		v, ok := value.(int)
@@ -45451,6 +45556,9 @@ func (m *SnapshotMutation) ResetField(name string) error {
 		return nil
 	case snapshot.FieldNetworkFingerprint:
 		m.ResetNetworkFingerprint()
+		return nil
+	case snapshot.FieldPasswordBooted:
+		m.ResetPasswordBooted()
 		return nil
 	case snapshot.FieldVmid:
 		m.ResetVmid()

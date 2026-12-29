@@ -43,6 +43,8 @@ func (Backup) Fields() []ent.Field {
 		// instance_generation is the server's VM generation when the backup was taken.
 		field.Int("instance_generation"),
 		field.Text("network_fingerprint").Default(""),
+		// password_booted: the disk's first boot had run when it was copied.
+		field.Bool("password_booted").Default(true),
 		field.Int64("size_bytes").Default(0),
 		createdAt(),
 		field.Time("completed_at").Optional().Nillable(),

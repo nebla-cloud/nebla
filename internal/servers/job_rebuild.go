@@ -65,6 +65,8 @@ type RebuildServerArgs struct {
 	InstanceGeneration int `json:"instance_generation,omitempty"`
 	// KeepFingerprint is the network fingerprint InstanceGeneration was chosen for; a change before the ISO is written drops the pin.
 	KeepFingerprint string `json:"keep_fingerprint,omitempty"`
+	// PasswordBooted is whether the new disk has had its first boot under the pinned instance.
+	PasswordBooted bool `json:"password_booted,omitempty"`
 }
 
 func (RebuildServerArgs) Kind() string                 { return KindRebuildServer }
@@ -145,13 +147,13 @@ func (s *Service) Rebuild(ctx context.Context, projectID, id int64, src RebuildS
 					return nil, err
 				}
 				if fp == snap.NetworkFingerprint {
-					args.InstanceGeneration, args.KeepFingerprint = snap.InstanceGeneration, fp
+					args.InstanceGeneration, args.KeepFingerprint, args.PasswordBooted = snap.InstanceGeneration, fp, snap.PasswordBooted
 				}
 			}
 			upd.SetRebuildSnapshotID(snap.ID)
 		}
-		// A kept instance keeps the current password, see nextPassword.
-		if RebuildSetsPassword(row) && args.InstanceGeneration == 0 {
+		// A disk already booted under the kept instance has its own password, and won't run cloud-init again.
+		if RebuildSetsPassword(row) && !args.PasswordBooted {
 			var err error
 			if pw, err = s.makePassword(src.EmailUserID); err != nil {
 				return nil, err
@@ -202,6 +204,8 @@ type rebuildRun struct {
 	instGen    int
 	// keepFP is the network fingerprint instGen was pinned for.
 	keepFP string
+	// booted is password_booted after the swap.
+	booted bool
 	// image is the rebuild's new image; nil keeps the server's.
 	image *rebuildImage
 	// archive, when set, restores this backup instead of cloning the image's template.
@@ -228,7 +232,7 @@ func (w *RebuildServerWorker) Work(ctx context.Context, job *river.Job[RebuildSe
 	a := job.Args
 	r := &rebuildRun{o: &w.o, afterStep: w.afterStep, name: "rebuild", actionID: a.ActionID, startAfter: a.StartAfter,
 		instGen: a.InstanceGeneration, image: &rebuildImage{id: a.ImageID, snapshotID: a.SnapshotID, tmpl: a.TemplateVMID, osFlavor: a.OSFlavor, osVersion: a.OSVersion},
-		keepFP: a.KeepFingerprint, row: row}
+		keepFP: a.KeepFingerprint, booted: a.PasswordBooted, row: row}
 	return contract{job: job.JobRow, name: "rebuild", finished: act.Finished != nil, log: actionLog(w.o.Logger, act, row.ID),
 		run: r.run, fail: r.cleanup}.work(ctx)
 }
@@ -244,9 +248,8 @@ func (r *rebuildRun) load(ctx context.Context) error {
 	}
 	r.b = &builder{pc: pc, loc: loc, assign: assign, row: r.row, tmpl: tmpl, archive: r.archive, isoGen: r.row.IsoGeneration + 1, nextGen: true,
 		instGen: cmp.Or(r.instGen, r.row.IsoGeneration+1), pinInst: r.instGen, keepFP: r.keepFP,
-		keepPassword: r.instGen != 0 || r.archive != "",
-		st:           buildState{Vmid: r.row.RebuildVmid, Upid: r.row.RebuildCloneUpid, Nonce: r.row.RebuildCloneNonce, Step: r.row.RebuildStep},
-		save:         r.save, poll: r.o.PollInterval, o: r.o, afterClonePost: r.afterPost, afterUpidSave: r.afterUpid,
+		st:   buildState{Vmid: r.row.RebuildVmid, Upid: r.row.RebuildCloneUpid, Nonce: r.row.RebuildCloneNonce, Step: r.row.RebuildStep},
+		save: r.save, poll: r.o.PollInterval, o: r.o, afterClonePost: r.afterPost, afterUpidSave: r.afterUpid,
 		staleNet: r.staleNet()}
 	return nil
 }
@@ -270,10 +273,6 @@ func (r *rebuildRun) save(ctx context.Context, st buildState) error {
 	setSlot(u.SetRebuildVmid, u.ClearRebuildVmid, st.Vmid)
 	setSlot(u.SetRebuildCloneUpid, u.ClearRebuildCloneUpid, st.Upid)
 	setSlot(u.SetRebuildCloneNonce, u.ClearRebuildCloneNonce, st.Nonce)
-	if st.Step == stepISO {
-		// Saved with the step, so the swap takes over what the ISO carries, also after a retry.
-		u.SetRebuildPasswordHash(r.b.isoPassword)
-	}
 	row, err := u.Save(ctx)
 	if err != nil {
 		return err
@@ -357,10 +356,7 @@ func (r *rebuildRun) swap(ctx context.Context) error {
 		}
 		u.SetIsoGeneration(r.b.isoGen).SetInstanceGeneration(r.b.instGen).SetIsoVolid(r.b.volid()).SetCreateStep(stepDone).SetRebuildStep(stepSwap).
 			SetNetRefresh(!r.b.staleNet).SetInstanceBumpPending(false).SetIsoNetHash(r.b.netHash).
-			SetRootPasswordHash(r.row.RebuildPasswordHash).SetRebuildPasswordHash("")
-		if r.b.pinInst == 0 {
-			u.SetPasswordBooted(false)
-		}
+			SetRootPasswordHash(r.row.RebuildPasswordHash).SetRebuildPasswordHash("").SetPasswordBooted(r.booted)
 		setSlot(u.SetVmid, u.ClearVmid, nu.Vmid)
 		setSlot(u.SetCloneUpid, u.ClearCloneUpid, nu.Upid)
 		setSlot(u.SetCloneNonce, u.ClearCloneNonce, nu.Nonce)
@@ -491,14 +487,12 @@ func (r *rebuildRun) cleanup(ctx context.Context, f failure) error {
 	if r.startAfter {
 		fallback = StatusRunning
 	}
-	var st string
+	st, seen := fallback, false
 	if r.b != nil {
-		st = realStatus(ctx, r.b.pc, cur.ID, cur.Vmid, fallback)
-	} else {
-		st = fallback
+		st, seen = realStatus(ctx, r.b.pc, cur.ID, cur.Vmid, fallback)
 	}
 	u := r.o.Ent.Server.UpdateOneID(cur.ID).SetStatus(server.Status(st)).SetRebuildStep(0).ClearRebuildSnapshotID().SetRebuildPasswordHash("")
-	if st == StatusRunning {
+	if seen && st == StatusRunning {
 		// A start can fail after the VM came up.
 		u.SetPasswordBooted(true)
 	}

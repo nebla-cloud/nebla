@@ -71,7 +71,7 @@ func (w *DeleteServerWorker) Work(ctx context.Context, job *river.Job[DeleteServ
 		if pc == nil {
 			pc, _ = w.o.Catalog.ProxmoxFor(ctx, row.LocationID)
 		}
-		st := realStatus(ctx, pc, cur.ID, cur.Vmid, StatusError)
+		st, _ := realStatus(ctx, pc, cur.ID, cur.Vmid, StatusError)
 		if err := w.o.Ent.Server.UpdateOneID(cur.ID).SetStatus(server.Status(st)).Exec(ctx); err != nil {
 			return err
 		}

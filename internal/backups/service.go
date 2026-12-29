@@ -275,7 +275,13 @@ func (s *Service) Restore(ctx context.Context, projectID, serverID, id int64) (a
 		if err != nil {
 			return err
 		}
-		args := servers.RestoreServerArgs{ServerID: serverID, BackupID: id, Archive: *b.Volid, StartAfter: row.Status == servers.StatusRunning}
+		args := servers.RestoreServerArgs{ServerID: serverID, BackupID: id, Archive: *b.Volid, StartAfter: row.Status == servers.StatusRunning,
+			PasswordBooted: b.PasswordBooted}
+		// A disk that never booted gets its password from the setup disk; one that did has its own.
+		hash := ""
+		if !b.PasswordBooted {
+			hash = row.RootPasswordHash
+		}
 		if !resetsIdentity(b, fp) {
 			args.InstanceGeneration = b.InstanceGeneration
 		}
@@ -285,7 +291,7 @@ func (s *Service) Restore(ctx context.Context, projectID, serverID, id int64) (a
 		if err := etx.Backup.UpdateOneID(id).SetStatus(backup.StatusRestoring).Exec(ctx); err != nil {
 			return err
 		}
-		if err := etx.Server.UpdateOneID(serverID).SetStatus(server.StatusRebuilding).Exec(ctx); err != nil {
+		if err := etx.Server.UpdateOneID(serverID).SetStatus(server.StatusRebuilding).SetRebuildPasswordHash(hash).Exec(ctx); err != nil {
 			return err
 		}
 		act, err = s.o.Jobs.StartAction(ctx, tx, etx, projectID, servers.KindRestoreBackup,

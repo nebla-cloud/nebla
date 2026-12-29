@@ -362,6 +362,38 @@ func TestCreateBackupRecordsIdentity(t *testing.T) {
 		evs[0].Data)
 }
 
+func TestCreateBackupCopiesPasswordBooted(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name                    string
+		status                  server.Status
+		vm                      string
+		server, resumed, booted bool
+	}{
+		{name: "never started", status: server.StatusOff, vm: "stopped"},
+		{name: "started before", status: server.StatusOff, vm: "stopped", server: true, booted: true},
+		{name: "running", status: server.StatusRunning, vm: "running", booted: true},
+		{name: "started in Proxmox", status: server.StatusOff, vm: "running", booted: true},
+		{name: "resumed", status: server.StatusOff, vm: "stopped", resumed: true},
+		{name: "resumed after a start", status: server.StatusOff, vm: "stopped", server: true, resumed: true, booted: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newJobEnv(t)
+			id := e.running(t, "a")
+			row := e.App.Ent.Server.UpdateOneID(id).SetStatus(tc.status).SetPasswordBooted(tc.server).SaveX(ctx)
+			e.App.PVE.SetVMStatus(*row.Vmid, tc.vm)
+			bid := e.queue(t, id)
+			if tc.resumed {
+				e.App.Ent.Backup.UpdateOneID(bid).SetStatus(entbackup.StatusCreating).SetStorage("pbs").SetPasswordBooted(false).ExecX(ctx)
+			}
+			require.NoError(t, e.work(t, bid))
+			b := e.App.Ent.Backup.GetX(ctx, bid)
+			require.Equal(t, entbackup.StatusAvailable, b.Status)
+			require.Equal(t, tc.booted, b.PasswordBooted)
+		})
+	}
+}
+
 // restoreInstance is the instance generation the restore job for action actionID pins; 0 is a new identity.
 func (e *jenv) restoreInstance(t *testing.T, actionID int64) int {
 	t.Helper()

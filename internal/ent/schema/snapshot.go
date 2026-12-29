@@ -44,6 +44,8 @@ func (Snapshot) Fields() []ent.Field {
 		field.Int("size_gb"),
 		field.Int("instance_generation").Default(0),
 		field.Text("network_fingerprint").Default(""),
+		// password_booted: the disk's first boot had run when it was copied.
+		field.Bool("password_booted").Default(true),
 		field.Int("vmid").Optional().Nillable(),
 		// node is "" for shared storage, else the node holding the template.
 		field.Text("node").Default(""),

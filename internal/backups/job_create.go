@@ -267,7 +267,9 @@ func (w *CreateBackupWorker) lock(ctx context.Context, jobID int64, args CreateB
 		if srv.Node != node {
 			return errWaitServer
 		}
-		u := etx.Backup.UpdateOneID(id).SetStatus(backup.StatusCreating).SetNode(node)
+		// A resumed run may have copied the disk before or after the server started, so either counts.
+		booted := srv.PasswordBooted || srv.Status == server.StatusRunning || (b.Status == backup.StatusCreating && b.PasswordBooted)
+		u := etx.Backup.UpdateOneID(id).SetStatus(backup.StatusCreating).SetNode(node).SetPasswordBooted(booted)
 		// A creating row resumes on the storage it may already have written to.
 		if b.Status == backup.StatusQueued {
 			loc, err := w.o.Catalog.GetLocation(ctx, b.LocationID)
@@ -338,8 +340,17 @@ func (w *CreateBackupWorker) steps(ctx context.Context, job *river.Job[CreateBac
 				return servers.Permanent("vzdump finished but no archive on %s has notes %q", row.Storage, notes(row.ServerID, row.ID))
 			}
 		}
+		booted := row.PasswordBooted
+		if !booted {
+			// Somebody may have started it in Proxmox.
+			v, err := servers.OwnedVM(ctx, pc, srv.ID, vmid)
+			if err != nil {
+				return servers.StepError("read power state", err)
+			}
+			booted = v.Status == "running"
+		}
 		done, err := w.o.Ent.Backup.UpdateOneID(row.ID).Where(backup.StatusEQ(backup.StatusCreating)).SetStatus(backup.StatusAvailable).
-			SetVolid(item.Volid).SetSizeBytes(item.Size).SetCompletedAt(time.Now()).Save(ctx)
+			SetVolid(item.Volid).SetSizeBytes(item.Size).SetPasswordBooted(booted).SetCompletedAt(time.Now()).Save(ctx)
 		if err != nil {
 			return err
 		}

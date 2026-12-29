@@ -218,7 +218,8 @@ func (c *create) record(ctx context.Context) error {
 		node = ""
 	}
 	return c.save(ctx, func(u *ent.SnapshotUpdateOne) {
-		u.SetWasRunning(v.Status == "running").SetStorage(storage).SetNode(node).SetStep(stepRecord)
+		running := v.Status == "running"
+		u.SetWasRunning(running).SetPasswordBooted(running || c.srv.PasswordBooted).SetStorage(storage).SetNode(node).SetStep(stepRecord)
 	})
 }
 

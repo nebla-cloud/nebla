@@ -168,6 +168,20 @@ func (_c *SnapshotCreate) SetNillableNetworkFingerprint(v *string) *SnapshotCrea
 	return _c
 }
 
+// SetPasswordBooted sets the "password_booted" field.
+func (_c *SnapshotCreate) SetPasswordBooted(v bool) *SnapshotCreate {
+	_c.mutation.SetPasswordBooted(v)
+	return _c
+}
+
+// SetNillablePasswordBooted sets the "password_booted" field if the given value is not nil.
+func (_c *SnapshotCreate) SetNillablePasswordBooted(v *bool) *SnapshotCreate {
+	if v != nil {
+		_c.SetPasswordBooted(*v)
+	}
+	return _c
+}
+
 // SetVmid sets the "vmid" field.
 func (_c *SnapshotCreate) SetVmid(v int) *SnapshotCreate {
 	_c.mutation.SetVmid(v)
@@ -539,6 +553,10 @@ func (_c *SnapshotCreate) defaults() {
 		v := snapshot.DefaultNetworkFingerprint
 		_c.mutation.SetNetworkFingerprint(v)
 	}
+	if _, ok := _c.mutation.PasswordBooted(); !ok {
+		v := snapshot.DefaultPasswordBooted
+		_c.mutation.SetPasswordBooted(v)
+	}
 	if _, ok := _c.mutation.Node(); !ok {
 		v := snapshot.DefaultNode
 		_c.mutation.SetNode(v)
@@ -627,6 +645,9 @@ func (_c *SnapshotCreate) check() error {
 	}
 	if _, ok := _c.mutation.NetworkFingerprint(); !ok {
 		return &ValidationError{Name: "network_fingerprint", err: errors.New(`ent: missing required field "Snapshot.network_fingerprint"`)}
+	}
+	if _, ok := _c.mutation.PasswordBooted(); !ok {
+		return &ValidationError{Name: "password_booted", err: errors.New(`ent: missing required field "Snapshot.password_booted"`)}
 	}
 	if _, ok := _c.mutation.Node(); !ok {
 		return &ValidationError{Name: "node", err: errors.New(`ent: missing required field "Snapshot.node"`)}
@@ -745,6 +766,10 @@ func (_c *SnapshotCreate) createSpec() (*Snapshot, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.NetworkFingerprint(); ok {
 		_spec.SetField(snapshot.FieldNetworkFingerprint, field.TypeString, value)
 		_node.NetworkFingerprint = value
+	}
+	if value, ok := _c.mutation.PasswordBooted(); ok {
+		_spec.SetField(snapshot.FieldPasswordBooted, field.TypeBool, value)
+		_node.PasswordBooted = value
 	}
 	if value, ok := _c.mutation.Vmid(); ok {
 		_spec.SetField(snapshot.FieldVmid, field.TypeInt, value)
@@ -1103,6 +1128,18 @@ func (u *SnapshotUpsert) SetNetworkFingerprint(v string) *SnapshotUpsert {
 // UpdateNetworkFingerprint sets the "network_fingerprint" field to the value that was provided on create.
 func (u *SnapshotUpsert) UpdateNetworkFingerprint() *SnapshotUpsert {
 	u.SetExcluded(snapshot.FieldNetworkFingerprint)
+	return u
+}
+
+// SetPasswordBooted sets the "password_booted" field.
+func (u *SnapshotUpsert) SetPasswordBooted(v bool) *SnapshotUpsert {
+	u.Set(snapshot.FieldPasswordBooted, v)
+	return u
+}
+
+// UpdatePasswordBooted sets the "password_booted" field to the value that was provided on create.
+func (u *SnapshotUpsert) UpdatePasswordBooted() *SnapshotUpsert {
+	u.SetExcluded(snapshot.FieldPasswordBooted)
 	return u
 }
 
@@ -1639,6 +1676,20 @@ func (u *SnapshotUpsertOne) SetNetworkFingerprint(v string) *SnapshotUpsertOne {
 func (u *SnapshotUpsertOne) UpdateNetworkFingerprint() *SnapshotUpsertOne {
 	return u.Update(func(s *SnapshotUpsert) {
 		s.UpdateNetworkFingerprint()
+	})
+}
+
+// SetPasswordBooted sets the "password_booted" field.
+func (u *SnapshotUpsertOne) SetPasswordBooted(v bool) *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetPasswordBooted(v)
+	})
+}
+
+// UpdatePasswordBooted sets the "password_booted" field to the value that was provided on create.
+func (u *SnapshotUpsertOne) UpdatePasswordBooted() *SnapshotUpsertOne {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdatePasswordBooted()
 	})
 }
 
@@ -2390,6 +2441,20 @@ func (u *SnapshotUpsertBulk) SetNetworkFingerprint(v string) *SnapshotUpsertBulk
 func (u *SnapshotUpsertBulk) UpdateNetworkFingerprint() *SnapshotUpsertBulk {
 	return u.Update(func(s *SnapshotUpsert) {
 		s.UpdateNetworkFingerprint()
+	})
+}
+
+// SetPasswordBooted sets the "password_booted" field.
+func (u *SnapshotUpsertBulk) SetPasswordBooted(v bool) *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.SetPasswordBooted(v)
+	})
+}
+
+// UpdatePasswordBooted sets the "password_booted" field to the value that was provided on create.
+func (u *SnapshotUpsertBulk) UpdatePasswordBooted() *SnapshotUpsertBulk {
+	return u.Update(func(s *SnapshotUpsert) {
+		s.UpdatePasswordBooted()
 	})
 }
 

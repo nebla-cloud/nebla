@@ -40,6 +40,8 @@ type Backup struct {
 	InstanceGeneration int `json:"instance_generation,omitempty"`
 	// NetworkFingerprint holds the value of the "network_fingerprint" field.
 	NetworkFingerprint string `json:"network_fingerprint,omitempty"`
+	// PasswordBooted holds the value of the "password_booted" field.
+	PasswordBooted bool `json:"password_booted,omitempty"`
 	// SizeBytes holds the value of the "size_bytes" field.
 	SizeBytes int64 `json:"size_bytes,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
@@ -103,6 +105,8 @@ func (*Backup) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case backup.FieldPasswordBooted:
+			values[i] = new(sql.NullBool)
 		case backup.FieldID, backup.FieldProjectID, backup.FieldServerID, backup.FieldLocationID, backup.FieldInstanceGeneration, backup.FieldSizeBytes:
 			values[i] = new(sql.NullInt64)
 		case backup.FieldStorage, backup.FieldNode, backup.FieldVolid, backup.FieldKind, backup.FieldStatus, backup.FieldNetworkFingerprint:
@@ -190,6 +194,12 @@ func (_m *Backup) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field network_fingerprint", values[i])
 			} else if value.Valid {
 				_m.NetworkFingerprint = value.String
+			}
+		case backup.FieldPasswordBooted:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field password_booted", values[i])
+			} else if value.Valid {
+				_m.PasswordBooted = value.Bool
 			}
 		case backup.FieldSizeBytes:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -292,6 +302,9 @@ func (_m *Backup) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("network_fingerprint=")
 	builder.WriteString(_m.NetworkFingerprint)
+	builder.WriteString(", ")
+	builder.WriteString("password_booted=")
+	builder.WriteString(fmt.Sprintf("%v", _m.PasswordBooted))
 	builder.WriteString(", ")
 	builder.WriteString("size_bytes=")
 	builder.WriteString(fmt.Sprintf("%v", _m.SizeBytes))

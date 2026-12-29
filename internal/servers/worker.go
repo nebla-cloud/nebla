@@ -152,21 +152,21 @@ func failAction(ctx context.Context, c *ent.Client, id int64, f failure) error {
 	return actions.Fail(context.WithoutCancel(ctx), c, id, f.code, f.detail)
 }
 
-// realStatus is the server status Proxmox shows for vmid, or fallback when it cannot tell.
-func realStatus(ctx context.Context, pc pve.Client, serverID int64, vmid *int, fallback string) string {
+// realStatus is the server status Proxmox shows for vmid, or fallback with seen false when it cannot tell.
+func realStatus(ctx context.Context, pc pve.Client, serverID int64, vmid *int, fallback string) (st string, seen bool) {
 	if pc == nil || vmid == nil {
-		return fallback
+		return fallback, false
 	}
 	v, found, err := findVM(ctx, pc, *vmid)
 	switch {
 	case err != nil:
-		return fallback
+		return fallback, false
 	case !found || !OwnedBy(v, serverID):
-		return StatusMissing
+		return StatusMissing, true
 	case v.Status == "running":
-		return StatusRunning
+		return StatusRunning, true
 	}
-	return StatusOff
+	return StatusOff, true
 }
 
 func actionLog(l *slog.Logger, act *ent.Action, serverID int64) *slog.Logger {

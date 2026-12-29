@@ -274,6 +274,26 @@ func TestCreateSnapshotOff(t *testing.T) {
 	require.Len(t, e.templates(t, snap.ID), 1)
 }
 
+func TestCreateSnapshotCopiesPasswordBooted(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct{ running, server, want bool }{{false, false, false}, {false, true, true}, {true, false, true}} {
+		t.Run(fmt.Sprintf("running=%t server=%t", tc.running, tc.server), func(t *testing.T) {
+			e := newEnv(t)
+			s, vmid := e.bootServer(t, "web1")
+			u := e.App.Ent.Server.UpdateOneID(s.ServerID).SetPasswordBooted(tc.server)
+			if !tc.running {
+				e.App.PVE.SetVMStatus(vmid, "stopped")
+				u.SetStatus(server.StatusOff)
+			}
+			u.ExecX(ctx)
+			snap, act := e.take(t, "web1", false)
+			a := e.finish(t, e.opts(nil), act.ID)
+			require.Equal(t, actions.StatusSuccess, a.Status, "%+v", a.Error)
+			require.Equal(t, tc.want, e.App.Ent.Snapshot.GetX(ctx, snap.ID).PasswordBooted)
+		})
+	}
+}
+
 func TestCreateSnapshotNodeLocalStorage(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
