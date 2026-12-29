@@ -22,6 +22,7 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/netip"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -391,9 +392,20 @@ func TestAgentBlockMultipart(t *testing.T) {
 
 const sshdDropIn = "/etc/ssh/sshd_config.d/00-nebla.conf"
 
-var rootChpasswd = map[string]any{"expire": true, "users": []any{map[string]any{"name": "root", "password": "$y$h", "type": "hash"}}}
+// requireRootPassword checks that the last boot command sets and expires root's hash, once per instance.
+func requireRootPassword(t *testing.T, got map[string]any, ud string) {
+	t.Helper()
+	require.NotContains(t, got, "chpasswd", ud)
+	cmds, _ := got["bootcmd"].([]any)
+	require.GreaterOrEqual(t, len(cmds), 2, ud)
+	allow, _ := cmds[len(cmds)-2].([]any)
+	require.Len(t, allow, 6, ud)
+	require.Equal(t, []any{"cloud-init-per", "instance", "nebla-allow-passwd", "sh", "-c"}, allow[:5], ud)
+	require.Equal(t, []any{"cloud-init-per", "instance", "nebla-root-password", "sh", "-c",
+		`printf 'root:%s\n' "$1" | chpasswd -e && passwd --expire root`, "sh", "$y$h"}, cmds[len(cmds)-1], ud)
+}
 
-var rootLoginFile = map[string]any{"path": sshdDropIn, "permissions": "0600", "content": "PermitRootLogin yes\nPasswordAuthentication yes\n"}
+var rootLoginFile = map[string]any{"path": sshdDropIn, "permissions": "0600", "content": "PermitRootLogin yes\nPasswordAuthentication yes\nKbdInteractiveAuthentication no\n"}
 
 func withPassword(ud string) cloudinit.Input {
 	in := input()
@@ -425,17 +437,19 @@ func multipartBodies(t *testing.T, ud string) []string {
 func TestRootPasswordEmptyUserData(t *testing.T) {
 	for _, ud := range []string{"", "#cloud-config\n", "#cloud-config\nnull\n"} {
 		got := parseCfg(t, userData(t, withPassword(ud)))
-		require.Equal(t, rootChpasswd, got["chpasswd"], ud)
+		requireRootPassword(t, got, ud)
 		require.Equal(t, true, got["ssh_pwauth"], ud)
 		require.Equal(t, []any{rootLoginFile}, got["write_files"], ud)
 	}
 }
 
 func TestRootPasswordMergesCloudConfig(t *testing.T) {
-	got := parseCfg(t, userData(t, withPassword("#cloud-config\nwrite_files:\n  - path: /etc/motd\n    content: hi\nruncmd: [\"echo hi\"]\n")))
+	got := parseCfg(t, userData(t, withPassword("#cloud-config\nwrite_files:\n  - path: /etc/motd\n    content: hi\nruncmd: [\"echo hi\"]\nbootcmd: [\"echo boot\"]\n")))
 	require.Equal(t, []any{map[string]any{"path": "/etc/motd", "content": "hi"}, rootLoginFile}, got["write_files"])
 	require.Equal(t, []any{"echo hi", agentCmd}, got["runcmd"])
-	require.Equal(t, rootChpasswd, got["chpasswd"])
+	require.Len(t, got["bootcmd"], 3)
+	require.Equal(t, "echo boot", got["bootcmd"].([]any)[0])
+	requireRootPassword(t, got, "")
 	require.Equal(t, true, got["ssh_pwauth"])
 }
 
@@ -451,7 +465,7 @@ func TestRootPasswordMultipart(t *testing.T) {
 	bodies := multipartBodies(t, userData(t, withPassword(script)))
 	require.Len(t, bodies, 2)
 	got := parseCfg(t, bodies[0])
-	require.Equal(t, rootChpasswd, got["chpasswd"])
+	requireRootPassword(t, got, "")
 	require.Equal(t, true, got["ssh_pwauth"])
 	require.Equal(t, []any{rootLoginFile}, got["write_files"])
 	require.Equal(t, script, bodies[1])
@@ -462,9 +476,19 @@ func TestNoRootPasswordUnchanged(t *testing.T) {
 		in := input()
 		in.UserData = ud
 		got := userData(t, in)
-		for _, key := range []string{"chpasswd", "ssh_pwauth", "write_files"} {
+		for _, key := range []string{"bootcmd", "ssh_pwauth", "write_files"} {
 			require.NotContains(t, got, key, ud)
 		}
+	}
+}
+
+// The guests' sh is not bash everywhere, so the scripts have to parse as plain sh.
+func TestRootPasswordScriptsParse(t *testing.T) {
+	got := parseCfg(t, userData(t, withPassword("")))
+	for _, c := range got["bootcmd"].([]any) {
+		script := c.([]any)[5].(string)
+		out, err := exec.Command("sh", "-n", "-c", script).CombinedOutput()
+		require.NoError(t, err, "%s\n%s", out, script)
 	}
 }
 

@@ -305,39 +305,55 @@ func addAgent(root *yaml.Node) {
 	}
 }
 
+// rootPasswordScript sets root's password hash, $1, and expires it. cloud-init's own chpasswd is not used: on Ubuntu
+// 22.04 it doesn't expire hashed passwords.
+const rootPasswordScript = `printf 'root:%s\n' "$1" | chpasswd -e && passwd --expire root`
+
+// allowPasswdScript lets sshd run the forced password change where the SELinux policy forbids it, as on Fedora 45.
+const allowPasswdScript = `d=/sys/fs/selinux; c=system_u:system_r:sshd_session_t:s0
+[ "$(cat $d/enforce 2>/dev/null)" = 1 ] || exit 0
+exec 3<>$d/access
+echo "$c $c $(cat $d/class/passwd/index)" 2>/dev/null >&3 || exit 0
+read -r allowed _ <&3
+[ $((0x$allowed >> ($(cat $d/class/passwd/perms/passwd) - 1) & 1)) = 0 ] || exit 0
+echo '(allow sshd_session_t self (passwd (passwd)))' > /run/nebla-passwd.cil
+semodule -i /run/nebla-passwd.cil
+rm -f /run/nebla-passwd.cil
+exit 0`
+
 // addRootPassword lets root log in over SSH with the hashed password; keys already set are left alone.
 func addRootPassword(root *yaml.Node, hash string) error {
 	if root = mapping(root); root == nil || hash == "" {
 		return nil
 	}
-	set := func(key string, value any) error {
-		if lookup(root, key) != nil {
-			return nil
+	// bootcmd runs before sshd starts.
+	if cmds := listAt(root, "bootcmd"); cmds != nil {
+		cmds.Style = 0
+		for _, words := range [][]string{
+			{"cloud-init-per", "instance", "nebla-allow-passwd", "sh", "-c", allowPasswdScript},
+			{"cloud-init-per", "instance", "nebla-root-password", "sh", "-c", rootPasswordScript, "sh", hash},
+		} {
+			var cmd yaml.Node
+			if err := cmd.Encode(words); err != nil {
+				return err
+			}
+			cmds.Content = append(cmds.Content, &cmd)
 		}
-		var n yaml.Node
-		if err := n.Encode(value); err != nil {
-			return err
-		}
-		root.Content = append(root.Content, strNode(key), &n)
-		return nil
 	}
-	users := []map[string]string{{"name": "root", "password": hash, "type": "hash"}}
-	if err := set("chpasswd", map[string]any{"expire": true, "users": users}); err != nil {
-		return err
-	}
-	if err := set("ssh_pwauth", true); err != nil {
-		return err
+	if lookup(root, "ssh_pwauth") == nil {
+		root.Content = append(root.Content, strNode("ssh_pwauth"), &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
 	}
 	files := listAt(root, "write_files")
 	if files == nil {
 		return nil
 	}
 	var file yaml.Node
-	// 00- sorts before the drop-ins cloud images ship, and sshd keeps the first value it reads.
+	// 00- sorts before the drop-ins cloud images ship, and sshd keeps the first value it reads. Keyboard-interactive is
+	// off because on some distributions the forced password change fails through it.
 	if err := file.Encode(map[string]string{
 		"path":        "/etc/ssh/sshd_config.d/00-nebla.conf",
 		"permissions": "0600",
-		"content":     "PermitRootLogin yes\nPasswordAuthentication yes\n",
+		"content":     "PermitRootLogin yes\nPasswordAuthentication yes\nKbdInteractiveAuthentication no\n",
 	}); err != nil {
 		return err
 	}

@@ -423,7 +423,7 @@ func requirePassword(t *testing.T, e *testutil.ServerEnv, id int64, hash string)
 	require.Equal(t, hash, row.RootPasswordHash)
 	require.Empty(t, row.RebuildPasswordHash)
 	if hash == "" {
-		require.NotContains(t, userDataOf(t, e, id), "chpasswd")
+		require.NotContains(t, userDataOf(t, e, id), "nebla-root-password")
 		return
 	}
 	require.Contains(t, userDataOf(t, e, id), hash)
