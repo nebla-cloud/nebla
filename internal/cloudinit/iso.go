@@ -53,6 +53,18 @@ type Input struct {
 	NetRefresh bool
 	// RootPasswordHash lets root log in with this password, to be changed at first login; "" sets none.
 	RootPasswordHash string
+	// ClearRootLogin empties the sshd settings an earlier root password left on the disk; ignored with RootPasswordHash.
+	ClearRootLogin bool
+}
+
+func (in Input) rootLogin() rootLogin {
+	return rootLogin{hash: in.RootPasswordHash, clear: in.ClearRootLogin}
+}
+
+// rootLogin is what first boot does about root's password login; the zero value leaves it alone.
+type rootLogin struct {
+	hash  string
+	clear bool
 }
 
 // PrivateNIC is one private NIC: matched by MAC, addressed inside its network's range.
@@ -93,7 +105,7 @@ func Build(in Input) (io.Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	ud, err := userData(in.UserData, in.SSHKeys, in.RootPasswordHash)
+	ud, err := userData(in.UserData, in.SSHKeys, in.rootLogin())
 	if err != nil {
 		return nil, err
 	}
@@ -200,7 +212,7 @@ func isCloudConfig(ud string) bool {
 
 // ValidateUserData checks user data builds; #cloud-config must be a YAML mapping.
 func ValidateUserData(ud string) error {
-	_, err := userData(ud, nil, "")
+	_, err := userData(ud, nil, rootLogin{})
 	return err
 }
 
@@ -218,18 +230,18 @@ func SetsLogin(userData string) bool {
 	return false
 }
 
-func userData(ud string, keys []string, hash string) ([]byte, error) {
+func userData(ud string, keys []string, login rootLogin) ([]byte, error) {
 	switch {
 	case strings.TrimSpace(ud) == "":
-		return keysConfig(keys, hash)
+		return keysConfig(keys, login)
 	case isCloudConfig(ud):
-		return mergeKeys(ud, keys, hash)
+		return mergeKeys(ud, keys, login)
 	default:
-		return multipartUserData(ud, keys, hash)
+		return multipartUserData(ud, keys, login)
 	}
 }
 
-func keysConfig(keys []string, hash string) ([]byte, error) {
+func keysConfig(keys []string, login rootLogin) ([]byte, error) {
 	doc := yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	// cloud-init reports an empty list as an error.
 	if len(keys) > 0 {
@@ -240,7 +252,7 @@ func keysConfig(keys []string, hash string) ([]byte, error) {
 		doc.Content = append(doc.Content, strNode("ssh_authorized_keys"), &list)
 	}
 	addAgent(&doc)
-	if err := addRootPassword(&doc, hash); err != nil {
+	if err := addRootLogin(&doc, login); err != nil {
 		return nil, err
 	}
 	b, err := yaml.Marshal(&doc)
@@ -327,61 +339,107 @@ semodule -i /run/nebla-passwd.cil
 rm -f /run/nebla-passwd.cil
 exit 0`
 
-// addRootPassword lets root log in over SSH with the hashed password; keys already set are left alone.
-func addRootPassword(root *yaml.Node, hash string) error {
-	if root = mapping(root); root == nil || hash == "" {
-		return nil
-	}
-	// bootcmd runs before sshd starts.
-	if cmds := listAt(root, "bootcmd"); cmds != nil {
-		cmds.Style = 0
-		for _, words := range [][]string{
-			{"cloud-init-per", "instance", "nebla-allow-passwd", "sh", "-c", allowPasswdScript},
-			{"cloud-init-per", "instance", "nebla-root-password", "sh", "-c", rootPasswordScript, "sh", hash},
-		} {
-			var cmd yaml.Node
-			if err := cmd.Encode(words); err != nil {
-				return err
-			}
-			cmds.Content = append(cmds.Content, &cmd)
+// value is what cloud-init reads under key: the last one written, or one merged in with <<.
+func value(root *yaml.Node, key string) *yaml.Node {
+	var v *yaml.Node
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == key {
+			v = root.Content[i+1]
 		}
 	}
-	if lookup(root, "ssh_pwauth") == nil {
-		root.Content = append(root.Content, strNode("ssh_pwauth"), &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
+	if v == nil {
+		var merged map[string]yaml.Node
+		if root.Decode(&merged) != nil {
+			return nil
+		}
+		n, ok := merged[key]
+		if !ok {
+			return nil
+		}
+		v = &n
 	}
-	files := listAt(root, "write_files")
-	if files == nil {
+	if v.Kind == yaml.AliasNode {
+		v = v.Alias
+	}
+	return v
+}
+
+// inline replaces aliases of target with copies, so target can be taken out of the document.
+func inline(n, target *yaml.Node) {
+	for i, c := range n.Content {
+		if c.Kind == yaml.AliasNode && c.Alias == target {
+			cp := *target
+			cp.Anchor = ""
+			n.Content[i] = &cp
+			continue
+		}
+		inline(c, target)
+	}
+}
+
+// prepend puts items first in the list under key; anything else there, which cloud-init can't use, is replaced.
+func prepend(root *yaml.Node, key string, items ...any) error {
+	list := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+	for _, item := range items {
+		var n yaml.Node
+		if err := n.Encode(item); err != nil {
+			return err
+		}
+		list.Content = append(list.Content, &n)
+	}
+	if v := value(root, key); v != nil {
+		inline(root, v)
+		if v.Kind == yaml.SequenceNode {
+			list.Content = append(list.Content, v.Content...)
+		}
+	}
+	found := false
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == key {
+			root.Content[i+1], found = list, true
+		}
+	}
+	if !found {
+		root.Content = append(root.Content, strNode(key), list)
+	}
+	return nil
+}
+
+// addRootLogin sets up or clears root's password login.
+func addRootLogin(root *yaml.Node, login rootLogin) error {
+	if root = mapping(root); root == nil || login == (rootLogin{}) {
 		return nil
 	}
-	var file yaml.Node
-	// 00- sorts before the drop-ins cloud images ship, and sshd keeps the first value it reads. Keyboard-interactive is
-	// off because on some distributions the forced password change fails through it.
-	if err := file.Encode(map[string]string{
-		"path":        "/etc/ssh/sshd_config.d/00-nebla.conf",
-		"permissions": "0600",
-		"content":     "PermitRootLogin yes\nPasswordAuthentication yes\nKbdInteractiveAuthentication no\n",
-	}); err != nil {
-		return err
+	content := "# Nebla: no root password on this server\n"
+	if login.hash != "" {
+		// Keyboard-interactive is off because the forced password change fails through it on some distributions.
+		content = "PermitRootLogin yes\nPasswordAuthentication yes\nKbdInteractiveAuthentication no\n"
+		if err := prepend(root, "bootcmd",
+			[]string{"cloud-init-per", "instance", "nebla-allow-passwd", "sh", "-c", allowPasswdScript},
+			[]string{"cloud-init-per", "instance", "nebla-root-password", "sh", "-c", rootPasswordScript, "sh", login.hash},
+		); err != nil {
+			return err
+		}
 	}
-	files.Style = 0
-	files.Content = append(files.Content, &file)
-	return nil
+	// 00- sorts before the drop-ins cloud images ship, and sshd keeps the first value it reads.
+	return prepend(root, "write_files", map[string]string{"path": "/etc/ssh/sshd_config.d/00-nebla.conf", "permissions": "0600",
+		"content": content})
 }
 
 var errNotMapping = errors.New("cloudinit: #cloud-config user data must be a YAML mapping")
 
 // mergeKeys adds keys to ssh_authorized_keys, keeping the rest of the document as written.
-func mergeKeys(ud string, keys []string, hash string) ([]byte, error) {
+func mergeKeys(ud string, keys []string, login rootLogin) ([]byte, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(ud), &doc); err != nil {
 		return nil, fmt.Errorf("cloudinit: user data is not valid YAML: %w", err)
 	}
 	if doc.Kind == 0 {
-		return keysConfig(keys, hash)
+		return keysConfig(keys, login)
 	}
 	root := doc.Content[0]
 	if root.Kind == yaml.ScalarNode && root.Tag == "!!null" {
-		return keysConfig(keys, hash)
+		return keysConfig(keys, login)
 	}
 	if root.Kind != yaml.MappingNode {
 		return nil, errNotMapping
@@ -408,7 +466,7 @@ func mergeKeys(ud string, keys []string, hash string) ([]byte, error) {
 		}
 	}
 	addAgent(root)
-	if err := addRootPassword(root, hash); err != nil {
+	if err := addRootLogin(root, login); err != nil {
 		return nil, err
 	}
 	b, err := yaml.Marshal(&doc)
@@ -436,22 +494,39 @@ func partType(ud string) string {
 	return "text/plain"
 }
 
-func multipartUserData(ud string, keys []string, hash string) ([]byte, error) {
-	cfg, err := keysConfig(keys, hash)
+func multipartUserData(ud string, keys []string, login rootLogin) ([]byte, error) {
+	cfg, err := keysConfig(keys, rootLogin{})
 	if err != nil {
 		return nil, err
 	}
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
-	parts := []struct {
-		typ, name string
-		data      []byte
-	}{{"text/cloud-config", "nebla-keys.cfg", cfg}, {partType(ud), "user-data", []byte(ud)}}
+	type part struct {
+		typ, name, merge string
+		data             []byte
+	}
+	parts := []part{{"text/cloud-config", "nebla-keys.cfg", "", cfg}, {partType(ud), "user-data", "", []byte(ud)}}
+	if login != (rootLogin{}) {
+		doc := yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		if err := addRootLogin(&doc, login); err != nil {
+			return nil, err
+		}
+		b, err := yaml.Marshal(&doc)
+		if err != nil {
+			return nil, err
+		}
+		// The last part's merge type decides, so the member's lists stay after ours and their other values win.
+		parts = append(parts, part{"text/cloud-config", "nebla-root-login.cfg",
+			"list(prepend)+dict(no_replace,recurse_list)+str()", append([]byte(cloudConfigHeader+"\n"), b...)})
+	}
 	for _, p := range parts {
 		h := textproto.MIMEHeader{}
 		h.Set("Content-Type", p.typ+`; charset="utf-8"`)
 		h.Set("MIME-Version", "1.0")
 		h.Set("Content-Disposition", `attachment; filename="`+p.name+`"`)
+		if p.merge != "" {
+			h.Set("X-Merge-Type", p.merge)
+		}
 		pw, err := mw.CreatePart(h)
 		if err != nil {
 			return nil, err

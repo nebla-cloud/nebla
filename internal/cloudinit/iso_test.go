@@ -401,17 +401,15 @@ func TestAgentBlockMultipart(t *testing.T) {
 
 const sshdDropIn = "/etc/ssh/sshd_config.d/00-nebla.conf"
 
-// requireRootPassword checks that the last boot command sets and expires root's hash, once per instance.
+// requireRootPassword checks that boot commands before the member's set and expire root's hash, once per instance.
 func requireRootPassword(t *testing.T, got map[string]any, ud string) {
 	t.Helper()
-	require.NotContains(t, got, "chpasswd", ud)
 	cmds, _ := got["bootcmd"].([]any)
 	require.GreaterOrEqual(t, len(cmds), 2, ud)
-	allow, _ := cmds[len(cmds)-2].([]any)
-	require.Len(t, allow, 6, ud)
-	require.Equal(t, []any{"cloud-init-per", "instance", "nebla-allow-passwd", "sh", "-c"}, allow[:5], ud)
-	require.Equal(t, []any{"cloud-init-per", "instance", "nebla-root-password", "sh", "-c",
-		`printf 'root:%s\n' "$1" | chpasswd -e && passwd --expire root`, "sh", "$y$h"}, cmds[len(cmds)-1], ud)
+	require.Contains(t, cmds[:2], []any{"cloud-init-per", "instance", "nebla-root-password", "sh", "-c",
+		`printf 'root:%s\n' "$1" | chpasswd -e && passwd --expire root`, "sh", "$y$h"}, ud)
+	require.NotContains(t, got, "ssh_pwauth", ud)
+	require.Contains(t, got["write_files"], rootLoginFile, ud)
 }
 
 var rootLoginFile = map[string]any{"path": sshdDropIn, "permissions": "0600", "content": "PermitRootLogin yes\nPasswordAuthentication yes\nKbdInteractiveAuthentication no\n"}
@@ -447,35 +445,33 @@ func TestRootPasswordEmptyUserData(t *testing.T) {
 	for _, ud := range []string{"", "#cloud-config\n", "#cloud-config\nnull\n"} {
 		got := parseCfg(t, userData(t, withPassword(ud)))
 		requireRootPassword(t, got, ud)
-		require.Equal(t, true, got["ssh_pwauth"], ud)
 		require.Equal(t, []any{rootLoginFile}, got["write_files"], ud)
 	}
 }
 
 func TestRootPasswordMergesCloudConfig(t *testing.T) {
 	got := parseCfg(t, userData(t, withPassword("#cloud-config\nwrite_files:\n  - path: /etc/motd\n    content: hi\nruncmd: [\"echo hi\"]\nbootcmd: [\"echo boot\"]\n")))
-	require.Equal(t, []any{map[string]any{"path": "/etc/motd", "content": "hi"}, rootLoginFile}, got["write_files"])
+	require.Equal(t, []any{rootLoginFile, map[string]any{"path": "/etc/motd", "content": "hi"}}, got["write_files"])
 	require.Equal(t, []any{"echo hi", agentCmd}, got["runcmd"])
 	require.Len(t, got["bootcmd"], 3)
-	require.Equal(t, "echo boot", got["bootcmd"].([]any)[0])
+	require.Equal(t, "echo boot", got["bootcmd"].([]any)[2])
 	requireRootPassword(t, got, "")
-	require.Equal(t, true, got["ssh_pwauth"])
 }
 
-func TestRootPasswordKeepsMemberKeys(t *testing.T) {
-	got := parseCfg(t, userData(t, withPassword("#cloud-config\nchpasswd: {expire: false}\nssh_pwauth: false\nwrite_files: nope\n")))
-	require.Equal(t, map[string]any{"expire": false}, got["chpasswd"])
-	require.Equal(t, false, got["ssh_pwauth"])
-	require.Equal(t, "nope", got["write_files"])
+func TestRootPasswordMemberLists(t *testing.T) {
+	for _, v := range []string{"", " ~", " []", " echo hi", " {a: b}"} {
+		ud := "#cloud-config\nbootcmd:" + v + "\nwrite_files:" + v + "\n"
+		requireRootPassword(t, parseCfg(t, userData(t, withPassword(ud))), ud)
+	}
 }
 
 func TestRootPasswordMultipart(t *testing.T) {
 	script := "#!/bin/sh\necho hi\n"
 	bodies := multipartBodies(t, userData(t, withPassword(script)))
-	require.Len(t, bodies, 2)
-	got := parseCfg(t, bodies[0])
+	require.Len(t, bodies, 3)
+	require.NotContains(t, bodies[0], "bootcmd")
+	got := parseCfg(t, bodies[2])
 	requireRootPassword(t, got, "")
-	require.Equal(t, true, got["ssh_pwauth"])
 	require.Equal(t, []any{rootLoginFile}, got["write_files"])
 	require.Equal(t, script, bodies[1])
 }
@@ -498,6 +494,57 @@ func TestRootPasswordScriptsParse(t *testing.T) {
 		script := c.([]any)[5].(string)
 		out, err := exec.Command("sh", "-n", "-c", script).CombinedOutput()
 		require.NoError(t, err, "%s\n%s", out, script)
+	}
+}
+
+var clearedLoginFile = map[string]any{"path": sshdDropIn, "permissions": "0600", "content": "# Nebla: no root password on this server\n"}
+
+func withClear(ud string) cloudinit.Input {
+	in := input()
+	in.UserData = ud
+	in.ClearRootLogin = true
+	return in
+}
+
+func TestClearRootLogin(t *testing.T) {
+	for _, ud := range []string{"", "#cloud-config\n", "#cloud-config\nwrite_files:\n", "#cloud-config\nwrite_files: ~\n", "#cloud-config\nwrite_files: nope\n"} {
+		got := parseCfg(t, userData(t, withClear(ud)))
+		require.Equal(t, []any{clearedLoginFile}, got["write_files"], ud)
+		require.NotContains(t, got, "bootcmd", ud)
+		require.NotContains(t, got, "ssh_pwauth", ud)
+	}
+	member := map[string]any{"path": "/etc/motd", "content": "hi"}
+	got := parseCfg(t, userData(t, withClear("#cloud-config\nwrite_files:\n  - path: /etc/motd\n    content: hi\n")))
+	require.Equal(t, []any{clearedLoginFile, member}, got["write_files"])
+	got = parseCfg(t, userData(t, withClear("#cloud-config\nx: &a [{path: /etc/motd, content: hi}]\nwrite_files: *a\n")))
+	require.Equal(t, []any{clearedLoginFile, member}, got["write_files"])
+	require.Equal(t, []any{member}, got["x"])
+	got = parseCfg(t, userData(t, withClear("#cloud-config\nx: &a {write_files: [{path: /etc/motd, content: hi}]}\n<<: *a\n")))
+	require.Equal(t, []any{clearedLoginFile, member}, got["write_files"])
+}
+
+func TestClearRootLoginKeepsAnchoredList(t *testing.T) {
+	got := parseCfg(t, userData(t, withClear("#cloud-config\nwrite_files: &a [{path: /etc/motd, content: hi}]\nx: *a\n")))
+	member := map[string]any{"path": "/etc/motd", "content": "hi"}
+	require.Equal(t, []any{clearedLoginFile, member}, got["write_files"])
+	require.Equal(t, []any{member}, got["x"])
+}
+
+func TestClearRootLoginMultipart(t *testing.T) {
+	ud := "## template: jinja\n#cloud-config\nwrite_files: [{path: /etc/motd, content: hi}]\n"
+	raw := userData(t, withClear(ud))
+	bodies := multipartBodies(t, raw)
+	require.Len(t, bodies, 3)
+	require.Equal(t, ud, bodies[1])
+	require.Equal(t, map[string]any{"write_files": []any{clearedLoginFile}}, parseCfg(t, bodies[2]))
+	require.Equal(t, 1, strings.Count(raw, "X-Merge-Type: list(prepend)+dict(no_replace,recurse_list)+str()\r\n"))
+}
+
+func TestClearRootLoginIgnoredWithPassword(t *testing.T) {
+	for _, ud := range []string{"", "#cloud-config\npackages: [htop]\n"} {
+		in := withPassword(ud)
+		in.ClearRootLogin = true
+		require.Equal(t, userData(t, withPassword(ud)), userData(t, in), ud)
 	}
 }
 
