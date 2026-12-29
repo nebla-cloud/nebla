@@ -60,6 +60,7 @@ func TestJSONMatchesWire_Catalog(t *testing.T) {
 	assertWireJSON(t, "getLocations", field("locations"), func(ws []wire.Location) []Location { return mapSlice(ws, locationFromWire) })
 	assertWireJSON(t, "getServerType", nil, serverTypeFromWire)
 	assertWireJSON(t, "getServerTypes", field("server_types"), func(ws []wire.ServerType) []ServerType { return mapSlice(ws, serverTypeFromWire) })
+	assertWireJSON(t, "getApps", field("apps"), func(ws []wire.App) []App { return mapSlice(ws, appFromWire) })
 	assertWireJSON(t, "getImage", nil, imageFromWire)
 	assertWireJSON(t, "getImages", field("images"), func(ws []wire.Image) []Image { return mapSlice(ws, imageFromWire) })
 }
@@ -81,6 +82,7 @@ func TestJSONMatchesWire_Server(t *testing.T) {
 // createdWire mirrors the anonymous 201 body struct in ServersService.Create (servers.go).
 type createdWire struct {
 	Action              wire.Action   `json:"action"`
+	AppPassword         *string       `json:"app_password"`
 	NextActions         []wire.Action `json:"next_actions"`
 	RootPassword        *string       `json:"root_password"`
 	RootPasswordEmailed bool          `json:"root_password_emailed"`
@@ -90,7 +92,7 @@ type createdWire struct {
 func TestJSONMatchesWire_ServerCreateResult(t *testing.T) {
 	conv := func(w createdWire) ServerCreateResult {
 		return ServerCreateResult{Server: serverFromWire(w.Server), Action: actionFromWire(w.Action), NextActions: mapSlice(w.NextActions, actionFromWire),
-			RootPassword: w.RootPassword, RootPasswordEmailed: w.RootPasswordEmailed}
+			RootPassword: w.RootPassword, RootPasswordEmailed: w.RootPasswordEmailed, AppPassword: w.AppPassword}
 	}
 	for _, f := range []string{"postServers", "postServers_empty", "postServers_null"} {
 		t.Run(f, func(t *testing.T) { assertWireJSON(t, f, nil, conv) })

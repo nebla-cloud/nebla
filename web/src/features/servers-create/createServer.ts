@@ -14,9 +14,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import type { components } from '@/api/schema'
+import { formatMemory } from '@/lib/format'
 import type { Location, PrimaryIp, ServerType, Snapshot } from '@/api/types'
 
 export type Image = components['schemas']['Image']
+export type App = components['schemas']['App']
 export type Quota = components['schemas']['Quota']
 export type ProjectUsage = components['schemas']['ProjectUsage']
 
@@ -24,6 +26,8 @@ export type CreateForm = {
   locationId: number | null
   imageId: number | null
   snapshotId: number | null
+  // Key of the app to install; it needs an image it supports.
+  appKey?: string | null
   typeId: number | null
   ipv4: boolean
   ipv6: boolean
@@ -41,6 +45,7 @@ export interface CreateContext {
   images: Image[]
   types: ServerType[]
   snapshots?: Snapshot[]
+  apps?: App[]
 }
 
 export interface QuotaLine {
@@ -59,10 +64,32 @@ export function availableImages(
   images: Image[],
   locationId: number,
   locationName = '',
+  app?: App,
 ): { image: Image; disabledReason: string | null }[] {
   return images.map((image) => ({
     image,
-    disabledReason: image.locations.includes(locationId) ? null : notIn(locationName),
+    disabledReason: !image.locations.includes(locationId)
+      ? notIn(locationName)
+      : app && !supports(app, image)
+        ? `Can't run ${app.name}`
+        : null,
+  }))
+}
+
+export const supports = (app: App, image: Image) =>
+  app.os.some((o) => o.flavor === image.os_flavor && o.version === image.os_version)
+
+// An app needs an image in this location that it supports.
+export function availableApps(
+  apps: App[],
+  images: Image[],
+  locationId: number,
+): { app: App; disabledReason: string | null }[] {
+  return apps.map((app) => ({
+    app,
+    disabledReason: images.some((i) => i.locations.includes(locationId) && supports(app, i))
+      ? null
+      : `Needs ${app.os.map((o) => `${o.flavor[0]!.toUpperCase()}${o.flavor.slice(1)} ${o.version}`).join(' or ')}`,
   }))
 }
 
@@ -81,6 +108,7 @@ export function availableTypes(
   locationId: number,
   locationName = '',
   minDisk = 0,
+  app?: App,
 ): { type: ServerType; disabledReason: string | null }[] {
   return types
     .filter((t) => !t.deprecated)
@@ -91,7 +119,11 @@ export function availableTypes(
           ? notIn(locationName)
           : type.disk_gb < minDisk
             ? needsDisk(minDisk)
-            : null,
+            : app && type.memory_mb < app.min_memory_mb
+              ? `${app.name} needs ${formatMemory(app.min_memory_mb)} of memory`
+              : app && type.disk_gb < app.min_disk_gb
+                ? `${app.name} needs ${app.min_disk_gb} GB of disk`
+                : null,
     }))
 }
 
@@ -176,20 +208,26 @@ export function defaultName(image: { name: string }, type: ServerType, existing:
 export function reconcile(form: CreateForm, ctx: CreateContext): CreateForm {
   const loc = ctx.locations.find((l) => l.id === form.locationId)
   if (!loc) return form
-  const imageOk = availableImages(ctx.images, loc.id).some(
-    (o) => o.image.id === form.imageId && !o.disabledReason,
-  )
+  const app = availableApps(ctx.apps ?? [], ctx.images, loc.id).find(
+    (o) => o.app.key === form.appKey && !o.disabledReason,
+  )?.app
+  const usable = availableImages(ctx.images, loc.id, '', app).filter((o) => !o.disabledReason)
+  // An app brings its own image when the picked one can't run it.
+  const imageId =
+    usable.find((o) => o.image.id === form.imageId)?.image.id ??
+    (app ? (usable[0]?.image.id ?? null) : null)
   const snapshot = availableSnapshots(ctx.snapshots ?? [], loc.id).find(
-    (x) => x.id === form.snapshotId,
+    (x) => !app && x.id === form.snapshotId,
   )
-  const typeOk = availableTypes(ctx.types, loc.id, '', snapshot?.size ?? 0).some(
+  const typeOk = availableTypes(ctx.types, loc.id, '', snapshot?.size ?? 0, app).some(
     (o) => o.type.id === form.typeId && !o.disabledReason,
   )
   const nets = networkChoice(loc)
   // An existing IP needs no free pool address.
   return {
     ...form,
-    imageId: imageOk ? form.imageId : null,
+    imageId,
+    appKey: app?.key ?? null,
     snapshotId: snapshot ? form.snapshotId : null,
     typeId: typeOk ? form.typeId : null,
     ipv4: form.ipv4 && (!nets.ipv4 || form.ipv4Existing !== null),

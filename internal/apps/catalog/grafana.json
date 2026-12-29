@@ -1,0 +1,10 @@
+{
+  "name": "Grafana",
+  "summary": "Dashboards for your metrics",
+  "website": "https://grafana.com",
+  "os": [{ "flavor": "debian", "version": "13" }],
+  "min_memory_mb": 1024,
+  "min_disk_gb": 10,
+  "port": 443,
+  "username": "admin"
+}

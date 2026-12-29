@@ -60,16 +60,21 @@ func (s *ServersService) ResetPassword(ctx context.Context, id int64) (*ServerPa
 // ServerRebuildOpts reinstalls a server; give Image or Snapshot.
 type ServerRebuildOpts struct {
 	Image, Snapshot string
+	// DropApp rebuilds without the server's app, which is otherwise installed again.
+	DropApp bool
 }
 
 type serverRebuildBody struct {
 	Image    string `json:"image,omitempty"`
 	Snapshot string `json:"snapshot,omitempty"`
+	DropApp  bool   `json:"drop_app,omitempty"`
 }
 
 // ServerRebuildResult is a queued rebuild and any new root password.
 type ServerRebuildResult struct {
 	Action Action `json:"action"`
+	// AppPassword is the app's new admin password, shown once; nil unless an app that has a login is installed again.
+	AppPassword *string `json:"app_password"`
 	// RootPassword is shown once and must be changed at first login; nil when none was made or it was emailed.
 	RootPassword        *string `json:"root_password"`
 	RootPasswordEmailed bool    `json:"root_password_emailed"`
@@ -90,13 +95,13 @@ func (r ServerRebuildResult) String() string {
 func (r ServerRebuildResult) GoString() string { return r.String() }
 
 func rebuildResultFromWire(w wire.RebuildResponse) ServerRebuildResult {
-	return ServerRebuildResult{Action: actionFromWire(w.Action), RootPassword: w.RootPassword, RootPasswordEmailed: w.RootPasswordEmailed}
+	return ServerRebuildResult{Action: actionFromWire(w.Action), RootPassword: w.RootPassword, RootPasswordEmailed: w.RootPasswordEmailed, AppPassword: w.AppPassword}
 }
 
 // RebuildWithPassword is Rebuild that also returns the new root password of a server without SSH keys.
 func (s *ServersService) RebuildWithPassword(ctx context.Context, id int64, opts ServerRebuildOpts) (ServerRebuildResult, error) {
 	var w wire.RebuildResponse
-	body := serverRebuildBody{Image: opts.Image, Snapshot: opts.Snapshot}
+	body := serverRebuildBody{Image: opts.Image, Snapshot: opts.Snapshot, DropApp: opts.DropApp}
 	if err := s.c.do(ctx, "POST", serverPath(id, "/actions/rebuild"), nil, body, &w); err != nil {
 		return ServerRebuildResult{}, err
 	}
@@ -106,7 +111,7 @@ func (s *ServersService) RebuildWithPassword(ctx context.Context, id int64, opts
 // Rebuild reinstalls a server from an image or snapshot, keeping its IPs and MAC.
 // It drops any new root password; use RebuildWithPassword to receive it.
 func (s *ServersService) Rebuild(ctx context.Context, id int64, opts ServerRebuildOpts) (*Action, error) {
-	return actionReply(ctx, s.c, "POST", serverPath(id, "/actions/rebuild"), serverRebuildBody{Image: opts.Image, Snapshot: opts.Snapshot})
+	return actionReply(ctx, s.c, "POST", serverPath(id, "/actions/rebuild"), serverRebuildBody{Image: opts.Image, Snapshot: opts.Snapshot, DropApp: opts.DropApp})
 }
 
 // ServerChangeTypeOpts changes a stopped server's type.

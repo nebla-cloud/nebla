@@ -110,6 +110,18 @@ const snap = (
   ...over,
 })
 let snapshots: ReturnType<typeof snap>[] = []
+const demo = {
+  key: 'demo',
+  name: 'Demo',
+  summary: 'A demo app',
+  website: 'https://example.com',
+  os: [{ flavor: 'ubuntu', version: '24.04' }],
+  min_memory_mb: 4096,
+  min_disk_gb: 10,
+  port: 443,
+  username: 'admin',
+}
+let apps: (typeof demo)[] = []
 let firewalls: {
   id: number
   name: string
@@ -173,6 +185,7 @@ function serveCatalog(locs = locations, maxBackups = 35) {
     ),
     http.get('*/v1/locations', () => json(200, { locations: locs, meta: meta(locs.length) })),
     http.get('*/v1/images', () => json(200, { images, meta: meta(images.length) })),
+    http.get('*/v1/apps', () => json(200, { apps })),
     http.get('*/v1/server_types', () =>
       json(200, { server_types: types, meta: meta(types.length) }),
     ),
@@ -255,6 +268,7 @@ beforeEach(() => {
   privateNets = []
   primaryIps = []
   snapshots = []
+  apps = []
   serveGroups([])
 })
 afterEach(() => {
@@ -319,6 +333,61 @@ describe('CreateServerPage', () => {
     )!
     expect(addKey.className).toContain('border-dashed')
     expect(document.body.querySelectorAll('aside [role="meter"]').length).toBe(5)
+  })
+
+  it('installs an app on an image and type that can run it', async () => {
+    apps = [demo, { ...demo, key: 'far', name: 'Far', os: [{ flavor: 'fedora', version: '45' }] }]
+    serveCatalog()
+    const bodies: Record<string, unknown>[] = []
+    server.use(
+      http.post('*/v1/servers', async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>)
+        return json(201, {
+          server: makeServer({
+            id: 42,
+            app: {
+              key: 'demo',
+              name: 'Demo',
+              website: 'https://example.com',
+              port: 443,
+              username: 'admin',
+            },
+          }),
+          action: action(),
+          next_actions: [],
+          root_password: null,
+          root_password_emailed: false,
+          app_password: 'app-secret',
+        })
+      }),
+    )
+    const { router } = await mountCreate()
+    expect($('input[name="app"][value="far"]').disabled).toBe(true)
+    expect($('input[name="image"][value="3"]').checked).toBe(true)
+    await pick('input[name="app"][value="demo"]')
+    expect($('input[name="image"][value="4"]').checked).toBe(true)
+    expect($('input[name="image"][value="3"]').disabled).toBe(true)
+    expect($('input[name="server_type"][value="1"]').disabled).toBe(true)
+    expect(document.body.textContent).toContain('Demo needs 4 GB of memory')
+    expect(summary().textContent).toContain('Demo')
+    await pick('input[name="server_type"][value="2"]')
+    await pick('input[name="ssh_key"][value="5"]')
+    createButton().click()
+    await settle()
+    expect(bodies[0]).toMatchObject({ app: 'demo', image: '4', server_type: '2' })
+    expect(document.body.textContent).toContain('New Demo password')
+    expect($('input[aria-label="Demo password for admin"]').value).toBe('app-secret')
+    expect(document.body.querySelector('input[aria-label="Root password"]')).toBeNull()
+    expect(router.currentRoute.value.name).toBe('server-new')
+    button('Done').click()
+    await settle()
+    expect(router.currentRoute.value.params.serverId).toBe('42')
+  })
+
+  it('leaves the app step out when there are no apps', async () => {
+    serveCatalog()
+    await mountCreate()
+    expect($('input[name="app"]')).toBeNull()
   })
 
   it('submits the full ServerInput', async () => {

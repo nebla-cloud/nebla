@@ -35,6 +35,8 @@ const props = defineProps<{
   location?: Location
   image?: Image
   snapshot?: Snapshot
+  // The app's name.
+  app?: string
   type?: ServerType
   ipv4: boolean
   ipv6: boolean
@@ -73,15 +75,14 @@ const rows = computed(() => [
     label: 'Image',
     value: props.snapshot ? props.snapshot.name : props.image ? osLabel(props.image) : 'Not picked',
   },
+  ...(props.app ? [{ label: 'App', value: props.app }] : []),
   {
     label: 'Type',
     value: props.type ? `${props.type.name}: ${typeSpec(props.type)}` : 'Not picked',
   },
   { label: 'Networking', value: network.value },
   { label: 'SSH keys', value: keys.value },
-  ...(props.placementGroup
-    ? [{ label: 'Placement group', value: props.placementGroup }]
-    : []),
+  ...(props.placementGroup ? [{ label: 'Placement group', value: props.placementGroup }] : []),
 ])
 
 const oneLine = computed(() => {

@@ -30,6 +30,7 @@ import (
 var projectScopedOps = map[string]bool{
 	"GetLocations":      true,
 	"GetLocation":       true,
+	"GetApps":           true,
 	"GetServerTypes":    true,
 	"GetServerType":     true,
 	"GetImages":         true,

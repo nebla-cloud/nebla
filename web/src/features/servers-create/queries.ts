@@ -19,7 +19,7 @@ import { api } from '@/api/client'
 import { unwrap } from '@/api/errors'
 import type { Location, ServerType } from '@/api/types'
 import { useCurrentProject } from '@/lib/project'
-import type { Image } from './createServer'
+import type { App, Image } from './createServer'
 
 const PAGE = { params: { query: { per_page: 50 } } }
 
@@ -41,6 +41,15 @@ export function useImages() {
   return useQuery({
     queryKey: computed(() => ['images', projectId.value]),
     queryFn: async (): Promise<Image[]> => unwrap(await api.GET('/images', PAGE)).images,
+    enabled: computed(() => projectId.value > 0),
+  })
+}
+
+export function useApps() {
+  const { projectId } = useCurrentProject()
+  return useQuery({
+    queryKey: computed(() => ['apps', projectId.value]),
+    queryFn: async (): Promise<App[]> => unwrap(await api.GET('/apps')).apps,
     enabled: computed(() => projectId.value > 0),
   })
 }

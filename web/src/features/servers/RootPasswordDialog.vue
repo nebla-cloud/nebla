@@ -18,9 +18,10 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
+import type { AppLogin } from './app'
 import RootPasswordReveal from './RootPasswordReveal.vue'
 
-defineProps<{ password: string }>()
+defineProps<{ password: string; app?: AppLogin | null }>()
 const emit = defineEmits<{ done: [] }>()
 const open = defineModel<boolean>('open', { default: false })
 
@@ -31,9 +32,14 @@ function done() {
 </script>
 
 <template>
-  <UModal v-model:open="open" title="New root password" :dismissible="false" :close="false">
+  <UModal
+    v-model:open="open"
+    :title="app ? (password ? 'New passwords' : `New ${app.name} password`) : 'New root password'"
+    :dismissible="false"
+    :close="false"
+  >
     <template #body>
-      <RootPasswordReveal :password="password" />
+      <RootPasswordReveal :password="password" :app="app" />
     </template>
     <template #footer>
       <div class="flex w-full justify-end">

@@ -40,6 +40,7 @@ import { formatMemory } from '@/lib/format'
 import { selectFullClass } from '@/lib/ui'
 import { useCurrentProject } from '@/lib/project'
 import { useSession } from '@/lib/session'
+import { installNote, loginOf, type AppLogin } from '@/features/servers/app'
 import OsBadge from '@/features/servers/OsBadge.vue'
 import RootPasswordDialog from '@/features/servers/RootPasswordDialog.vue'
 import { noKeyNotice, passwordEmailedToast, setsLogin } from '@/features/servers/rootPassword'
@@ -59,6 +60,7 @@ import CreateSummary from './CreateSummary.vue'
 import {
   MAX_USER_DATA,
   PICK_FAMILY,
+  availableApps,
   availableImages,
   availableSnapshots,
   availableTypes,
@@ -76,7 +78,7 @@ import {
   type CreateContext,
   type CreateForm,
 } from './createServer'
-import { useImages, useLocations, useServerTypes } from './queries'
+import { useApps, useImages, useLocations, useServerTypes } from './queries'
 
 const FORM_ID = 'create-server'
 
@@ -89,6 +91,7 @@ const { manifest } = useSession()
 const locationsQ = useLocations()
 const imagesQ = useImages()
 const typesQ = useServerTypes()
+const appsQ = useApps()
 const snapshotsOffered = computed(() => !!locationsQ.data.value?.some((l) => l.snapshots_available))
 const snapshotsQ = useSnapshots({ enabled: snapshotsOffered })
 const { data: sshKeys } = useSshKeys()
@@ -105,6 +108,7 @@ const form = reactive<CreateForm>({
   locationId: null,
   imageId: null,
   snapshotId: null,
+  appKey: null,
   typeId: null,
   ipv4: true,
   ipv6: false,
@@ -131,6 +135,7 @@ const notice = computed(() =>
 )
 // Held here only, until the user has saved it.
 const rootPassword = ref('')
+const appLogin = ref<AppLogin | null>(null)
 const passwordOpen = ref(false)
 let created = { serverId: 0, actionId: 0 }
 
@@ -150,6 +155,13 @@ const locationValue = idValue('locationId')
 const imageValue = idValue('imageId')
 const snapshotValue = idValue('snapshotId')
 const typeValue = idValue('typeId')
+const appValue = computed({
+  get: () => form.appKey ?? '',
+  set: (v: unknown) => {
+    form.appKey = (v as string) || null
+    applyReconcile()
+  },
+})
 const keyValues = computed({
   get: () => form.sshKeyIds.map(String),
   set: (v: unknown) => (form.sshKeyIds = (v as string[]).map(Number)),
@@ -160,6 +172,7 @@ const ctx = computed<CreateContext>(() => ({
   images: imagesQ.data.value ?? [],
   types: typesQ.data.value ?? [],
   snapshots: snapshotsQ.data.value ?? [],
+  apps: appsQ.data.value ?? [],
 }))
 const loading = computed(
   () => locationsQ.isPending.value || imagesQ.isPending.value || typesQ.isPending.value,
@@ -171,9 +184,15 @@ const loadError = computed(
 const location = computed(() => ctx.value.locations.find((l) => l.id === form.locationId))
 const image = computed(() => ctx.value.images.find((i) => i.id === form.imageId))
 const snapshot = computed(() => (ctx.value.snapshots ?? []).find((s) => s.id === form.snapshotId))
+const app = computed(() => (ctx.value.apps ?? []).find((a) => a.key === form.appKey))
+const appOptions = computed(() =>
+  location.value ? availableApps(ctx.value.apps ?? [], ctx.value.images, location.value.id) : [],
+)
 const serverType = computed(() => ctx.value.types.find((t) => t.id === form.typeId))
 const imageOptions = computed(() =>
-  location.value ? availableImages(ctx.value.images, location.value.id, location.value.name) : [],
+  location.value
+    ? availableImages(ctx.value.images, location.value.id, location.value.name, app.value)
+    : [],
 )
 const snapshotOptions = computed(() =>
   location.value ? availableSnapshots(ctx.value.snapshots ?? [], location.value.id) : [],
@@ -185,6 +204,7 @@ const typeOptions = computed(() =>
         location.value.id,
         location.value.name,
         snapshot.value?.size ?? 0,
+        app.value,
       )
     : [],
 )
@@ -277,9 +297,9 @@ watch(
 )
 
 watch(
-  [image, snapshot, serverType, existing],
+  [image, snapshot, serverType, existing, app],
   () => {
-    const source = snapshot.value ?? image.value
+    const source = app.value ? { name: app.value.key } : (snapshot.value ?? image.value)
     if (form.nameTouched || !source || !serverType.value) return
     form.name = defaultName(source, serverType.value, existing.value)
   },
@@ -358,6 +378,7 @@ async function submit() {
     server_type: String(form.typeId),
     ssh_keys: form.sshKeyIds.map(String),
     public_net: publicNet(form),
+    ...(form.appKey ? { app: form.appKey } : {}),
     ...(form.userData.trim() ? { user_data: form.userData } : {}),
     ...(backupsOn.value ? { backups: { enabled: true, keep: DEFAULT_KEEP } } : {}),
     ...(firewallIds.value.length
@@ -379,8 +400,9 @@ async function submit() {
         void qc.invalidateQueries({ queryKey: [k, projectId.value] })
     created = { serverId: res.server.id, actionId: res.action.id }
     if (res.root_password_emailed) toast.add(passwordEmailedToast)
-    if (res.root_password) {
-      rootPassword.value = res.root_password
+    if (res.root_password || res.app_password) {
+      rootPassword.value = res.root_password ?? ''
+      appLogin.value = loginOf(res.server, res.app_password)
       passwordOpen.value = true
     } else await openServer()
   } catch (e) {
@@ -389,7 +411,7 @@ async function submit() {
       groupError.value = submitError.value
   } finally {
     // The form stays locked while a password is on screen.
-    if (!rootPassword.value) submitting.value = false
+    if (!rootPassword.value && !appLogin.value) submitting.value = false
   }
 }
 
@@ -482,7 +504,11 @@ const cards = 'flex flex-wrap gap-2.5'
                 </ChoiceCard>
               </div>
               <p v-if="imageOptions.some((o) => o.disabledReason)" class="mt-2 text-xs text-muted">
-                Dashed images aren't available in {{ location?.name }}.
+                {{
+                  app
+                    ? `Dashed images can't be used with ${app.name} here.`
+                    : `Dashed images aren't available in ${location?.name}.`
+                }}
               </p>
             </fieldset>
             <fieldset v-if="snapshotOptions.length" class="mt-4">
@@ -495,6 +521,7 @@ const cards = 'flex flex-wrap gap-2.5'
                   type="radio"
                   name="snapshot"
                   :value="String(s.id)"
+                  :disabled="!!app"
                   :title="s.name"
                   class="min-w-40"
                 >
@@ -519,6 +546,36 @@ const cards = 'flex flex-wrap gap-2.5'
                   </span>
                 </ChoiceCard>
               </div>
+            </fieldset>
+          </Step>
+
+          <Step v-if="appOptions.length" title="App" :done="!!app">
+            <fieldset>
+              <legend class="sr-only">App</legend>
+              <div class="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-2.5">
+                <ChoiceCard v-model="appValue" type="radio" name="app" value="">
+                  No app
+                  <template #meta>Just the system</template>
+                </ChoiceCard>
+                <ChoiceCard
+                  v-for="o in appOptions"
+                  :key="o.app.key"
+                  v-model="appValue"
+                  type="radio"
+                  name="app"
+                  :value="o.app.key"
+                  :disabled="!!o.disabledReason"
+                >
+                  {{ o.app.name }}
+                  <template #meta>{{ o.disabledReason ?? o.app.summary }}</template>
+                </ChoiceCard>
+              </div>
+              <p v-if="app" class="mt-2 max-w-xl text-xs text-muted">
+                {{ installNote(app.name) }}
+                <template v-if="app.username"
+                  >Its admin password is shown once after you create the server.</template
+                >
+              </p>
             </fieldset>
           </Step>
 
@@ -703,6 +760,7 @@ const cards = 'flex flex-wrap gap-2.5'
         :location="location"
         :image="image"
         :snapshot="snapshot"
+        :app="app?.name"
         :type="serverType"
         :ipv4="form.ipv4"
         :ipv6="form.ipv6"
@@ -723,6 +781,7 @@ const cards = 'flex flex-wrap gap-2.5'
     <RootPasswordDialog
       v-model:open="passwordOpen"
       :password="rootPassword"
+      :app="appLogin"
       @done="passwordSaved"
     />
   </div>

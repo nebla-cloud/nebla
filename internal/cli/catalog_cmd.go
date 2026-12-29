@@ -18,6 +18,7 @@ package cli
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/nebla-cloud/nebla/sdk/nebla"
 	"github.com/spf13/cobra"
@@ -90,6 +91,20 @@ func newImageCmd(a *app) *cobra.Command {
 		},
 		func(i nebla.Image) []string {
 			return []string{id64(i.ID), i.Name, i.OSFlavor, i.OSVersion, i.Description}
+		}))
+	return cmd
+}
+
+func newAppCmd(a *app) *cobra.Command {
+	cmd := &cobra.Command{Use: "app", Short: "Browse the apps a server can be created with"}
+	cmd.AddCommand(listCmd(a, "list", "List apps", []string{"KEY", "NAME", "MEMORY", "DISK", "RUNS ON", "SUMMARY"}, nil,
+		func(c *cobra.Command, api *API) ([]nebla.App, error) { return api.C.Apps.All(c.Context()) },
+		func(v nebla.App) []string {
+			var on []string
+			for _, o := range v.OS {
+				on = append(on, o.Flavor+" "+o.Version)
+			}
+			return []string{v.Key, v.Name, memoryString(v.MinMemoryMB), fmt.Sprintf("%d GB", v.MinDiskGB), strings.Join(on, ", "), v.Summary}
 		}))
 	return cmd
 }

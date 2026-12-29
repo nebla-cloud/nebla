@@ -1,0 +1,10 @@
+{
+  "name": "Nextcloud",
+  "summary": "Files, calendars and contacts",
+  "website": "https://nextcloud.com",
+  "os": [{ "flavor": "debian", "version": "13" }],
+  "min_memory_mb": 2048,
+  "min_disk_gb": 20,
+  "port": 443,
+  "username": "admin"
+}

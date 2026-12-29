@@ -18,12 +18,26 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 <script setup lang="ts">
 import CopyField from '@/components/CopyField.vue'
 
-defineProps<{ password: string }>()
+import type { AppLogin } from './app'
+
+defineProps<{ password: string; app?: AppLogin | null }>()
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
-    <CopyField :value="password" label="Root password" mono />
-    <p class="text-sm text-warning">This is shown only once. Save it now.</p>
+    <CopyField v-if="password" :value="password" label="Root password" mono />
+    <CopyField
+      v-if="app"
+      :value="app.password"
+      :label="`${app.name} password for ${app.username}`"
+      mono
+    />
+    <p class="text-sm text-warning">
+      {{
+        password && app
+          ? 'These are shown only once. Save them now.'
+          : 'This is shown only once. Save it now.'
+      }}
+    </p>
   </div>
 </template>

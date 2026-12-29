@@ -13,27 +13,31 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import type { AppLogin } from './app'
 import { inject, provide, ref, type InjectionKey } from 'vue'
 
-// Resolves once the user has saved the password.
-type Reveal = (password: string) => Promise<void>
+// Resolves once the user has saved the passwords; password is '' when only an app has one.
+type Reveal = (password: string, app?: AppLogin | null) => Promise<void>
 
 const key: InjectionKey<Reveal> = Symbol('rootPassword')
 
 // For a page that renders the dialog above rows and tabs that can go away under it.
 export function useRootPasswordHost() {
   const password = ref('')
+  const app = ref<AppLogin | null>(null)
   let saved = () => {}
-  const reveal: Reveal = (value) => {
+  const reveal: Reveal = (value, login) => {
     password.value = value
+    app.value = login ?? null
     return new Promise((resolve) => (saved = resolve))
   }
   function done() {
     password.value = ''
+    app.value = null
     saved()
   }
   provide(key, reveal)
-  return { password, done }
+  return { password, app, done }
 }
 
 // A function and not an emit: Vue drops emits from a row that has already gone.

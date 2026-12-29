@@ -37,6 +37,8 @@ type Client struct {
 	Actions *ActionsService
 	// Locations lists locations.
 	Locations *LocationsService
+	// Apps lists the apps a server can be created with.
+	Apps *AppsService
 	// ServerTypes lists server types.
 	ServerTypes *ServerTypesService
 	// Images lists images.
@@ -103,6 +105,7 @@ func NewClient(opts ...Option) *Client {
 	c.httpc = &hc
 	c.Actions = &ActionsService{c: c}
 	c.Locations = &LocationsService{c: c}
+	c.Apps = &AppsService{c: c}
 	c.ServerTypes = &ServerTypesService{c: c}
 	c.Images = &ImagesService{c: c}
 	c.SSHKeys = &SSHKeysService{c: c}

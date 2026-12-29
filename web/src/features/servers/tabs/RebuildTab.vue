@@ -20,6 +20,7 @@ import { computed, inject, ref, watch } from 'vue'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UBadge from '@nuxt/ui/components/Badge.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
+import UCheckbox from '@nuxt/ui/components/Checkbox.vue'
 import { useToast } from '@nuxt/ui/composables/useToast'
 import { api } from '@/api/client'
 import { errorMessage, unwrap } from '@/api/errors'
@@ -32,6 +33,7 @@ import { availableImages, availableSnapshots } from '@/features/servers-create/c
 import { useImages, useLocations } from '@/features/servers-create/queries'
 import { identityWarning, restoreText, snapshotSummary } from '@/features/snapshots/copy'
 import { useSnapshots } from '@/features/snapshots/queries'
+import { loginOf } from '../app'
 import OsBadge from '../OsBadge.vue'
 import { noKeyNotice, passwordEmailedToast, rebuildSetsPassword } from '../rootPassword'
 import { useRevealPassword } from '../rootPasswordHost'
@@ -96,6 +98,7 @@ const passwordNotice = computed(
     }).body,
 )
 const hasSource = computed(() => picked.value !== null || snapshot.value !== undefined)
+const keepApp = ref(true)
 const confirmOpen = ref(false)
 const pending = ref(false)
 const error = ref('')
@@ -121,12 +124,16 @@ async function submit() {
       params: { path: { id: props.server.id } },
       body: snapshot.value
         ? { snapshot: String(snapshot.value.id) }
-        : { image: String(picked.value) },
+        : {
+            image: String(picked.value),
+            ...(props.server.app && !keepApp.value ? { drop_app: true } : {}),
+          },
     })
-    const { action, root_password, root_password_emailed } = unwrap(res)
+    const { action, root_password, root_password_emailed, app_password } = unwrap(res)
+    const login = loginOf(props.server, app_password)
     confirmOpen.value = false
     // The server page shows it: starting the action leaves this tab.
-    if (root_password) void reveal(root_password)
+    if (root_password || login) void reveal(root_password ?? '', login)
     if (root_password_emailed) toast.add(passwordEmailedToast)
     emit('started', action)
   } catch (e) {
@@ -207,6 +214,17 @@ async function submit() {
       variant="subtle"
       icon="i-lucide-triangle-alert"
       :description="passwordNotice"
+    />
+    <UCheckbox
+      v-if="server.app && picked !== null"
+      v-model="keepApp"
+      name="keep_app"
+      :label="`Install ${server.app.name} again`"
+      :description="
+        server.app.username
+          ? 'You get a new admin password, shown once after you start.'
+          : undefined
+      "
     />
     <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>
     <div>

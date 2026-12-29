@@ -1,0 +1,36 @@
+{
+  "apps": [
+    {
+      "key": "docker",
+      "min_disk_gb": 10,
+      "min_memory_mb": 1024,
+      "name": "Docker",
+      "os": [
+        {
+          "flavor": "debian",
+          "version": "13"
+        }
+      ],
+      "port": null,
+      "summary": "Containers",
+      "username": null,
+      "website": "https://www.docker.com"
+    },
+    {
+      "key": "wordpress",
+      "min_disk_gb": 10,
+      "min_memory_mb": 1024,
+      "name": "WordPress",
+      "os": [
+        {
+          "flavor": "debian",
+          "version": "13"
+        }
+      ],
+      "port": 443,
+      "summary": "Websites",
+      "username": "admin",
+      "website": "https://wordpress.org"
+    }
+  ]
+}

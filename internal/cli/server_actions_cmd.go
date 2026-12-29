@@ -29,6 +29,7 @@ type rebuildOutput struct {
 	nebla.Action
 	RootPassword        *string `json:"root_password"`
 	RootPasswordEmailed bool    `json:"root_password_emailed"`
+	AppPassword         *string `json:"app_password"`
 }
 
 // printRootPassword shows a new root password in table output; nil means there is none to show.
@@ -40,6 +41,15 @@ func (a *app) printRootPassword(password *string) {
 	fmt.Fprintln(a.env.Stderr, "Shown once. Save it now.")
 }
 
+// printAppPassword shows a new app password in table output; nil means there is none to show.
+func (a *app) printAppPassword(password *string) {
+	if password == nil || a.flags.output != "table" {
+		return
+	}
+	fmt.Fprintf(a.env.Stdout, "App password: %s\n", *password)
+	fmt.Fprintln(a.env.Stderr, "Shown once. Save it now.")
+}
+
 // runRebuild is runServerAction for a rebuild, which may make a new root password.
 func runRebuild(a *app, cmd *cobra.Command, wo *waitOpts, ref string, opts nebla.ServerRebuildOpts, done string) error {
 	out := &rebuildOutput{}
@@ -48,8 +58,9 @@ func runRebuild(a *app, cmd *cobra.Command, wo *waitOpts, ref string, opts nebla
 		if err != nil {
 			return nil, err
 		}
-		out.RootPassword, out.RootPasswordEmailed = res.RootPassword, res.RootPasswordEmailed
+		out.RootPassword, out.RootPasswordEmailed, out.AppPassword = res.RootPassword, res.RootPasswordEmailed, res.AppPassword
 		a.printRootPassword(res.RootPassword)
+		a.printAppPassword(res.AppPassword)
 		return &res.Action, nil
 	}
 	return runServerAction(a, cmd, wo, ref, call, done, out)
@@ -73,7 +84,7 @@ func runServerAction(a *app, cmd *cobra.Command, wo *waitOpts, ref string, call 
 	act, err := a.waitAction(cmd, api, wo, *v)
 	if err != nil {
 		// JSON and YAML have printed nothing yet, so the password would be lost.
-		if rebuild != nil && rebuild.RootPassword != nil && a.flags.output != "table" {
+		if rebuild != nil && (rebuild.RootPassword != nil || rebuild.AppPassword != nil) && a.flags.output != "table" {
 			rebuild.Action = act
 			_ = a.printer().Object(rebuild)
 		}
@@ -133,16 +144,18 @@ func serverActionCmds(a *app) []*cobra.Command {
 
 func serverRebuildCmd(a *app) *cobra.Command {
 	var image, snapshot string
+	var dropApp bool
 	cmd := &cobra.Command{Use: "rebuild <ref>", Short: "Rebuild a server from an image or a snapshot", Args: cobra.ExactArgs(1)}
 	wo := addWaitFlags(cmd)
 	cmd.Flags().StringVar(&image, "image", "", "image id or name")
 	cmd.Flags().StringVar(&snapshot, "snapshot", "", "snapshot id or name")
+	cmd.Flags().BoolVar(&dropApp, "drop-app", false, "don't install the server's app again")
 	cmd.MarkFlagsMutuallyExclusive("image", "snapshot")
 	cmd.MarkFlagsOneRequired("image", "snapshot")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		body, from := nebla.ServerRebuildOpts{Image: image}, image
+		body, from := nebla.ServerRebuildOpts{Image: image, DropApp: dropApp}, image
 		if snapshot != "" {
-			body, from = nebla.ServerRebuildOpts{Snapshot: snapshot}, snapshot
+			body, from = nebla.ServerRebuildOpts{Snapshot: snapshot, DropApp: dropApp}, snapshot
 		}
 		return runRebuild(a, cmd, wo, args[0], body, "rebuilt from "+from)
 	}

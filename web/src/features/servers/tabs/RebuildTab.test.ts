@@ -23,6 +23,7 @@ import { json, server } from '@/test/server'
 import { mountApp, testRouter } from '@/test/mount'
 import type { Action, Server, UiManifest } from '@/api/types'
 import { useSession } from '@/lib/session'
+import type { AppLogin } from '../app'
 import { makeServer } from '../fixtures'
 import { useRootPasswordHost } from '../rootPasswordHost'
 import { serverBusyKey } from '../shell'
@@ -106,15 +107,16 @@ async function mountTab(busy = false, over: Partial<Server> = {}) {
   )
   // Stands in for the server page, which holds the password dialog.
   let password!: Ref<string>
+  let appLogin!: Ref<AppLogin | null>
   const Host = defineComponent({
     setup() {
-      password = useRootPasswordHost().password
+      ;({ password, app: appLogin } = useRootPasswordHost())
       return () => (busy ? h(Busy) : h(RebuildTab, { server: makeServer(over), onStarted }))
     },
   })
   const res = mountApp(Host, { router })
   await vi.waitFor(() => expect(res.wrapper.text()).toContain('Ubuntu 24.04'))
-  return { ...res, onStarted, password }
+  return { ...res, onStarted, password, appLogin }
 }
 
 const buttons = () => Array.from(document.body.querySelectorAll('button'))
@@ -207,6 +209,42 @@ describe('RebuildTab', () => {
     byText('Rebuild').at(-1)!.click()
     await vi.waitFor(() => expect(onStarted).toHaveBeenCalledWith(act))
     expect(body).toEqual({ image: '3' })
+  })
+
+  it('installs the app again, or drops it when unticked', async () => {
+    const app = {
+      key: 'demo',
+      name: 'Demo',
+      website: 'https://example.com',
+      port: 443,
+      username: 'admin',
+    }
+    for (const keep of [true, false]) {
+      document.body.innerHTML = ''
+      let body: unknown
+      server.use(
+        http.post('*/v1/servers/1/actions/rebuild', async ({ request }) => {
+          body = await request.json()
+          return json(201, { action: act, app_password: keep ? 'app-secret' : null })
+        }),
+      )
+      const { onStarted, appLogin } = await mountTab(false, { app })
+      expect(document.body.textContent).toContain('Install Demo again')
+      if (!keep) document.body.querySelector<HTMLElement>('[role=checkbox]')!.click()
+      await flushPromises()
+      byText('Rebuild')[0]!.click()
+      await vi.waitFor(() =>
+        expect(document.body.querySelector('input[name=confirm_name]')).toBeTruthy(),
+      )
+      const input = document.body.querySelector('input[name=confirm_name]') as HTMLInputElement
+      input.value = 'web1'
+      input.dispatchEvent(new Event('input'))
+      await vi.waitFor(() => expect(byText('Rebuild').at(-1)!.disabled).toBe(false))
+      byText('Rebuild').at(-1)!.click()
+      await vi.waitFor(() => expect(onStarted).toHaveBeenCalledWith(act))
+      expect(body).toEqual(keep ? { image: '1' } : { image: '1', drop_app: true })
+      expect(appLogin.value?.password).toBe(keep ? 'app-secret' : undefined)
+    }
   })
 
   it("lists only this location's available snapshots that fit the disk", async () => {

@@ -1,0 +1,10 @@
+{
+  "name": "Gitea",
+  "summary": "Git hosting with issues and pull requests",
+  "website": "https://about.gitea.com",
+  "os": [{ "flavor": "debian", "version": "13" }],
+  "min_memory_mb": 1024,
+  "min_disk_gb": 10,
+  "port": 443,
+  "username": "nebla"
+}

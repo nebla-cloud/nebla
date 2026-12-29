@@ -146,7 +146,7 @@ async function adoptHandoff(id: number, sid: number) {
 }
 
 // A new password is held here: the Rebuild tab closes on start, and a snapshot row can go.
-const { password: rootPassword, done: passwordSaved } = useRootPasswordHost()
+const { password: rootPassword, app: appLogin, done: passwordSaved } = useRootPasswordHost()
 
 function started(a: Action) {
   void qc.invalidateQueries({ queryKey: ['actions', projectId.value] })
@@ -322,8 +322,9 @@ const notFound = computed(
     </template>
 
     <RootPasswordDialog
-      :open="rootPassword !== ''"
+      :open="rootPassword !== '' || appLogin !== null"
       :password="rootPassword"
+      :app="appLogin"
       @done="passwordSaved"
     />
   </div>

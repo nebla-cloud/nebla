@@ -107,8 +107,27 @@ type PlacementGroupRef struct {
 	Name string `json:"name"`
 }
 
+// ServerApp is the app a server was created with. Nebla installs it at first boot and doesn't track it after that.
+type ServerApp struct {
+	Key  string `json:"key"`
+	Name string `json:"name"`
+	// Port is the HTTPS port of its web page; nil when it has none.
+	Port *int `json:"port"`
+	// Username is its admin user; nil when it has no login.
+	Username *string `json:"username"`
+	Website  string  `json:"website"`
+}
+
+func serverAppFromWire(w *wire.ServerApp) *ServerApp {
+	if w == nil {
+		return nil
+	}
+	return &ServerApp{Key: w.Key, Name: w.Name, Website: w.Website, Port: w.Port, Username: w.Username}
+}
+
 // Server is a virtual machine.
 type Server struct {
+	App                     *ServerApp         `json:"app"`
 	Backups                 ServerBackups      `json:"backups"`
 	Created                 time.Time          `json:"created"`
 	DiskGB                  int                `json:"disk_gb"`
@@ -162,6 +181,7 @@ func serverFromWire(w wire.Server) Server {
 		Created:                 w.Created,
 		IPChangeRerunsCloudInit: w.IPChangeRerunsCloudInit,
 		RebuildSetsRootPassword: w.RebuildSetsRootPassword,
+		App:                     serverAppFromWire(w.App),
 	}
 	if w.Image != nil {
 		img := imageFromWire(*w.Image)
@@ -227,11 +247,15 @@ type ServerCreateOpts struct {
 	Protection                                  *ServerProtectionOpts
 	// PlacementGroup is a placement group id or name.
 	PlacementGroup string
+	// App is the key of an app to install at first boot; it needs an Image it supports.
+	App string
 }
 
 // ServerCreateResult is the outcome of creating a server.
 type ServerCreateResult struct {
-	Action      Action   `json:"action"`
+	Action Action `json:"action"`
+	// AppPassword is the app's admin password, shown once; nil without an app that has a login.
+	AppPassword *string  `json:"app_password"`
 	NextActions []Action `json:"next_actions"`
 	// RootPassword is shown once and must be changed at first login; nil when none was made or it was emailed.
 	RootPassword        *string `json:"root_password"`
@@ -239,12 +263,12 @@ type ServerCreateResult struct {
 	Server              Server  `json:"server"`
 }
 
-// String redacts the root password; JSON still carries it.
+// String redacts the passwords; JSON still carries it.
 func (r ServerCreateResult) String() string {
 	return fmt.Sprintf("ServerCreateResult{server %d, action %d, password redacted}", r.Server.ID, r.Action.ID)
 }
 
-// GoString redacts the root password.
+// GoString redacts the passwords.
 func (r ServerCreateResult) GoString() string { return r.String() }
 
 // ServerUpdateOpts changes a server; nil fields are not sent, and a non-nil empty Labels clears them.
@@ -303,6 +327,7 @@ type serverCreateBody struct {
 	Networks         []serverNetworkBody   `json:"networks,omitempty"`
 	Protection       *ServerProtectionOpts `json:"protection,omitempty"`
 	PlacementGroup   string                `json:"placement_group,omitempty"`
+	App              string                `json:"app,omitempty"`
 }
 
 type serverPublicNetReq struct {
@@ -323,7 +348,7 @@ func (o ServerCreateOpts) body() serverCreateBody {
 	b := serverCreateBody{
 		Name: o.Name, ServerType: o.ServerType, Image: o.Image, Snapshot: o.Snapshot, Location: o.Location,
 		SSHKeys: o.SSHKeys, UserData: o.UserData, Labels: o.Labels, StartAfterCreate: o.StartAfterCreate,
-		Backups: backupSettingsBodyOf(o.Backups), Protection: o.Protection, PlacementGroup: o.PlacementGroup,
+		Backups: backupSettingsBodyOf(o.Backups), Protection: o.Protection, PlacementGroup: o.PlacementGroup, App: o.App,
 	}
 	if o.PublicIPv4 != nil || o.PublicIPv6 != nil {
 		b.PublicNet = &serverPublicNetReq{IPv4: o.PublicIPv4, IPv6: o.PublicIPv6}
@@ -386,12 +411,13 @@ func (s *ServersService) Create(ctx context.Context, opts ServerCreateOpts) (Ser
 		NextActions         []wire.Action `json:"next_actions"`
 		RootPassword        *string       `json:"root_password"`
 		RootPasswordEmailed bool          `json:"root_password_emailed"`
+		AppPassword         *string       `json:"app_password"`
 	}
 	if err := s.c.do(ctx, "POST", "/servers", nil, opts.body(), &w); err != nil {
 		return ServerCreateResult{}, err
 	}
 	return ServerCreateResult{Server: serverFromWire(w.Server), Action: actionFromWire(w.Action), NextActions: mapSlice(w.NextActions, actionFromWire),
-		RootPassword: w.RootPassword, RootPasswordEmailed: w.RootPasswordEmailed}, nil
+		RootPassword: w.RootPassword, RootPasswordEmailed: w.RootPasswordEmailed, AppPassword: w.AppPassword}, nil
 }
 
 // Update renames a server, replaces its labels, or changes its backup settings or protection.

@@ -44,6 +44,7 @@ import LabelEditor from '../LabelEditor.vue'
 import { formatPercent, formatRate } from '../metrics/metrics'
 import { useLiveMetrics } from '../metrics/useLiveMetrics'
 import { osLabel, serverOsLabel } from '../osLabel'
+import ServerApp from '../ServerApp.vue'
 import { serverBusyKey } from '../shell'
 
 const NAME_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
@@ -339,6 +340,7 @@ async function confirmDelete() {
             />
           </div>
         </Panel>
+        <ServerApp :server="server" />
         <ServerPrimaryIPs :server="server" :busy="busy" @started="emit('started', $event)" />
       </div>
 

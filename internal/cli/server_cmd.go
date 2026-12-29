@@ -127,7 +127,7 @@ func ipFlagValue(v string, fromBool func(bool) error, fromRef func(string) error
 func serverCreateCmd(a *app) *cobra.Command {
 	var (
 		name, typ, image, snapshot, location, userDataFile string
-		placementGroup                                     string
+		placementGroup, appKey                             string
 		sshKeys, labels, firewalls, networks               []string
 		withoutIPv4, withIPv6, start                       bool
 		backups                                            bool
@@ -154,7 +154,7 @@ func serverCreateCmd(a *app) *cobra.Command {
 		}
 		opts := nebla.ServerCreateOpts{
 			Name: name, ServerType: typ, Location: location, Image: image, Snapshot: snapshot,
-			StartAfterCreate: &start, Labels: lbl, SSHKeys: sshKeys, PlacementGroup: placementGroup,
+			StartAfterCreate: &start, Labels: lbl, SSHKeys: sshKeys, PlacementGroup: placementGroup, App: appKey,
 		}
 		fl := cmd.Flags()
 		if fl.Changed("ipv4") && fl.Changed("without-ipv4") {
@@ -222,6 +222,7 @@ func serverCreateCmd(a *app) *cobra.Command {
 		}
 		// Shown before any waiting, so a failure can't lose it.
 		a.printRootPassword(created.RootPassword)
+		a.printAppPassword(created.AppPassword)
 		out := a.env.Stdout
 		if wo.NoWait {
 			if a.flags.output != "table" {
@@ -236,7 +237,7 @@ func serverCreateCmd(a *app) *cobra.Command {
 		}
 		after := func(err error) error {
 			// JSON and YAML have printed nothing yet, so print what holds the password.
-			if a.flags.output != "table" && created.RootPassword != nil {
+			if a.flags.output != "table" && (created.RootPassword != nil || created.AppPassword != nil) {
 				_ = a.printer().Object(created)
 			}
 			return fmt.Errorf("server %s was created, but: %w", id64(created.Server.ID), err)
@@ -252,7 +253,7 @@ func serverCreateCmd(a *app) *cobra.Command {
 		}
 		if a.flags.output != "table" {
 			return a.printer().Object(map[string]any{"server": srv, "action": done[0], "next_actions": done[1:],
-				"root_password": created.RootPassword, "root_password_emailed": created.RootPasswordEmailed})
+				"root_password": created.RootPassword, "root_password_emailed": created.RootPasswordEmailed, "app_password": created.AppPassword})
 		}
 		fmt.Fprintf(out, "Server %s created\n", id64(srv.ID))
 		if srv.PublicNet.IPv4 != nil {
@@ -268,6 +269,7 @@ func serverCreateCmd(a *app) *cobra.Command {
 	f.StringVar(&typ, "type", "", "server type id or name")
 	f.StringVar(&image, "image", "", "image id or name")
 	f.StringVar(&snapshot, "snapshot", "", "snapshot id or name to build from instead of an image")
+	f.StringVar(&appKey, "app", "", "app to install at first boot, such as docker; needs --image")
 	f.StringVar(&location, "location", "", "location id or name (defaults to the snapshot's with --snapshot)")
 	f.StringArrayVar(&sshKeys, "ssh-key", nil, "SSH key id or name (repeatable)")
 	f.StringArrayVar(&firewalls, "firewall", nil, "firewall id or name to apply (repeatable)")

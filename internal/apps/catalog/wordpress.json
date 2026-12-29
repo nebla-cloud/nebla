@@ -1,0 +1,10 @@
+{
+  "name": "WordPress",
+  "summary": "Websites and blogs",
+  "website": "https://wordpress.org",
+  "os": [{ "flavor": "debian", "version": "13" }],
+  "min_memory_mb": 1024,
+  "min_disk_gb": 10,
+  "port": 443,
+  "username": "admin"
+}
