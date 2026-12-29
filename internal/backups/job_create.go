@@ -347,7 +347,9 @@ func (w *CreateBackupWorker) steps(ctx context.Context, job *river.Job[CreateBac
 			if err != nil {
 				return servers.StepError("read power state", err)
 			}
-			booted = v.Status == "running"
+			if booted, err = servers.HasBooted(ctx, pc, v.Node, vmid); err != nil {
+				return servers.StepError("read power state", err)
+			}
 		}
 		done, err := w.o.Ent.Backup.UpdateOneID(row.ID).Where(backup.StatusEQ(backup.StatusCreating)).SetStatus(backup.StatusAvailable).
 			SetVolid(item.Volid).SetSizeBytes(item.Size).SetPasswordBooted(booted).SetCompletedAt(time.Now()).Save(ctx)

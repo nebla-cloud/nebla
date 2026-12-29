@@ -234,10 +234,11 @@ func (r *Reconciler) sync(ctx context.Context, log *slog.Logger, locationID int6
 		}
 	}
 	for _, row := range rows {
-		if _, _, ok := desired(row, vms); !ok && !unmarked(row, vms) {
+		booted := unmarked(row, vms) && nodeSaysBooted(ctx, log, pc, row, vms)
+		if _, _, ok := desired(row, vms); !ok && !booted {
 			continue
 		}
-		if err := r.apply(ctx, log, row.ID, vms, listedAt); err != nil {
+		if err := r.apply(ctx, log, row.ID, vms, listedAt, booted); err != nil {
 			errs = append(errs, fmt.Errorf("server %d: %w", row.ID, err))
 		}
 	}
@@ -700,6 +701,18 @@ func unmarked(row *ent.Server, w view) bool {
 	return known && st == server.StatusRunning
 }
 
+// nodeSaysBooted asks row's node, because the list may still show a VM that only ran for its backup.
+func nodeSaysBooted(ctx context.Context, log *slog.Logger, pc pve.Client, row *ent.Server, w view) bool {
+	ctx, cancel := context.WithTimeout(ctx, pveTimeout)
+	defer cancel()
+	_, node, _ := w.observe(row)
+	ok, err := servers.HasBooted(ctx, pc, node, *row.Vmid)
+	if err != nil {
+		log.Warn("reconcile: read power state", "server_id", row.ID, "err", err)
+	}
+	return ok
+}
+
 // mapStatus maps a Proxmox VM status; paused and suspended VMs still hold their resources, so they count as running.
 func mapStatus(s string) (server.Status, bool) {
 	switch s {
@@ -715,7 +728,8 @@ func mapStatus(s string) (server.Status, bool) {
 const listLag = 30 * time.Second
 
 // apply re-reads the row under its lock and writes the change unless an action or a move ran since the list was read.
-func (r *Reconciler) apply(ctx context.Context, log *slog.Logger, id int64, vms view, listedAt time.Time) error {
+// booted is whether the server's node confirmed that its VM runs.
+func (r *Reconciler) apply(ctx context.Context, log *slog.Logger, id int64, vms view, listedAt time.Time, booted bool) error {
 	return db.WithTx(ctx, r.o.SQL, func(_ *sql.Tx, etx *ent.Client) error {
 		row, err := etx.Server.Query().Where(server.ID(id)).ForUpdate().Only(ctx)
 		if ent.IsNotFound(err) {
@@ -742,7 +756,7 @@ func (r *Reconciler) apply(ctx context.Context, log *slog.Logger, id int64, vms 
 			return err
 		}
 		st, node, changed := desired(row, vms)
-		mark := unmarked(row, vms)
+		mark := booted && unmarked(row, vms)
 		if mark {
 			// The list may still show the rescue system that an exit has just stopped.
 			left, err := etx.Action.Query().Where(servers.ActionsOf(row.ProjectID, row.ID), action.CommandEQ(rescuemode.Exit),
@@ -837,6 +851,9 @@ func (r *Reconciler) rescueOne(ctx context.Context, log *slog.Logger, actionID, 
 			return err
 		}
 		if err := actions.RecordFinished(ctx, etx, actionID); err != nil {
+			return err
+		}
+		if err := servers.DropPasswordMail(ctx, etx, actionID); err != nil {
 			return err
 		}
 		log.Warn("reconcile: failed orphaned action", "action_id", actionID, "command", command, "server_id", serverID)

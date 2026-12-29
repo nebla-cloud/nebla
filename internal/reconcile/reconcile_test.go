@@ -173,6 +173,43 @@ func TestReconcileRunningMarksBooted(t *testing.T) {
 	require.False(t, get(t, e, id).PasswordBooted)
 }
 
+// staleList is a client whose VM list still shows vmid running.
+type staleList struct {
+	pve.Client
+	vmid int
+}
+
+func (c staleList) VMs(ctx context.Context) ([]pve.VM, error) {
+	vms, err := c.Client.VMs(ctx)
+	for i := range vms {
+		if vms[i].VMID == c.vmid {
+			vms[i].Status = "running"
+		}
+	}
+	return vms, err
+}
+
+// Proxmox's list shows a stopped VM running for a while after its backup; its node knows better.
+func TestReconcileStaleListDoesNotMarkBooted(t *testing.T) {
+	ctx := context.Background()
+	e := queuedEnv(t)
+	id := build(t, e, "web")
+	vmid := *get(t, e, id).Vmid
+	pc, err := e.App.Catalog.ProxmoxFor(ctx, e.Location)
+	require.NoError(t, err)
+	cat := catalog.New(e.App.SQL, e.App.Ent, catalog.Options{SecretKey: []byte(testutil.SecretKey), NewClient: func(pve.Conn) pve.Client { return staleList{pc, vmid} }})
+	r := reconcile.New(reconcile.Options{SQL: e.App.SQL, Ent: e.App.Ent, Catalog: cat, Jobs: e.App.Jobs, Logger: quiet()})
+	for _, st := range []server.Status{server.StatusRunning, server.StatusError} {
+		require.NoError(t, e.App.Ent.Server.UpdateOneID(id).SetStatus(st).SetPasswordBooted(false).Exec(ctx))
+		e.App.PVE.SetVMStatus(vmid, "stopped")
+		require.NoError(t, r.Run(ctx, e.Location))
+		require.False(t, get(t, e, id).PasswordBooted, st)
+	}
+	e.App.PVE.SetVMStatus(vmid, "running")
+	require.NoError(t, r.Run(ctx, e.Location))
+	require.True(t, get(t, e, id).PasswordBooted)
+}
+
 // A job may have written running without marking the server.
 func TestReconcileMarksUnmarkedRunning(t *testing.T) {
 	ctx := context.Background()
@@ -1272,6 +1309,29 @@ func TestRescuedSnapshotRebuildFreesSnapshot(t *testing.T) {
 	require.Equal(t, server.StatusError, got.Status)
 	require.Nil(t, got.RebuildSnapshotID)
 	require.NoError(t, snapshots.CheckDeletable(ctx, e.App.Ent, snap))
+}
+
+// A lost action's password was never put on a server, so its mail goes; other rows stay.
+func TestRescueDropsPasswordMail(t *testing.T) {
+	ctx := context.Background()
+	e := queuedEnv(t)
+	r := newReconciler(e, quiet())
+	id := build(t, e, "web")
+	user := e.App.CreateUser("maker@example.com", false).ID
+	add := func(action int64) {
+		e.App.Ent.ServerPasswordMail.Create().SetServerID(id).SetActionID(action).SetUserID(user).SetSealed([]byte("x")).ExecX(ctx)
+	}
+	add(9001)
+	for _, st := range []server.Status{server.StatusRunning, server.StatusRebuilding} {
+		act := orphan(t, e, id, "reboot", st)
+		add(act)
+		require.NoError(t, r.Run(ctx, e.Location))
+		expectOrphaned(t, e, act)
+		rows := e.App.Ent.ServerPasswordMail.Query().AllX(ctx)
+		require.Len(t, rows, 1)
+		require.EqualValues(t, 9001, rows[0].ActionID)
+		e.App.Ent.Server.UpdateOneID(id).SetStatus(server.StatusRunning).ExecX(ctx)
+	}
 }
 
 func TestRescuedRebuildIsRepairable(t *testing.T) {

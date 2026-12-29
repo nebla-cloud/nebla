@@ -21,6 +21,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/cloudinit"
 	"github.com/nebla-cloud/nebla/internal/ent"
+	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/nebla-cloud/nebla/internal/rescuemode"
 )
 
@@ -116,4 +117,10 @@ func (p madePassword) storeMail(ctx context.Context, etx *ent.Client, serverID, 
 // BootsInstalled reports whether row's VM boots its installed system, not rescue mode.
 func BootsInstalled(row *ent.Server) bool {
 	return row.RescueState == rescuemode.Inactive && row.RescueSession == nil
+}
+
+// HasBooted reports whether vmid's system runs, or ran until a backup was made; the node says so, as Proxmox's list lags.
+func HasBooted(ctx context.Context, pc pve.Client, node string, vmid int) (bool, error) {
+	p, err := pc.PowerState(ctx, node, vmid)
+	return p == "running" || p == "shutdown", err
 }

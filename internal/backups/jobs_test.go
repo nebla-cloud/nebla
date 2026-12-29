@@ -34,6 +34,7 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/backups"
+	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/ent"
 	entaction "github.com/nebla-cloud/nebla/internal/ent/action"
 	entbackup "github.com/nebla-cloud/nebla/internal/ent/backup"
@@ -42,6 +43,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/jobs"
 	"github.com/nebla-cloud/nebla/internal/pve"
 	"github.com/nebla-cloud/nebla/internal/servers"
+	"github.com/nebla-cloud/nebla/internal/testutil"
 	"github.com/riverqueue/river"
 	"github.com/stretchr/testify/require"
 )
@@ -392,6 +394,56 @@ func TestCreateBackupCopiesPasswordBooted(t *testing.T) {
 			require.Equal(t, tc.booted, b.PasswordBooted)
 		})
 	}
+}
+
+// staleList is a client whose VM list still shows vmid running.
+type staleList struct {
+	pve.Client
+	vmid int
+}
+
+func (c staleList) VMs(ctx context.Context) ([]pve.VM, error) {
+	vms, err := c.Client.VMs(ctx)
+	for i := range vms {
+		if vms[i].VMID == c.vmid {
+			vms[i].Status = "running"
+		}
+	}
+	return vms, err
+}
+
+// Proxmox's list shows a stopped VM running for a while after its backup; its node knows better.
+func TestCreateBackupAsksNodeForPower(t *testing.T) {
+	ctx := context.Background()
+	for idle, booted := range map[string]bool{"": false, "prelaunch": false, "shutdown": true} {
+		t.Run("idle="+idle, func(t *testing.T) {
+			e := newJobEnv(t)
+			id := e.running(t, "a")
+			vmid := *e.App.Ent.Server.UpdateOneID(id).SetStatus(server.StatusOff).SetPasswordBooted(false).SaveX(ctx).Vmid
+			bid := e.queue(t, id)
+			pc := staleList{e.pc(t), vmid}
+			e.App.PVE.SetVMStatus(vmid, "stopped")
+			e.o.Catalog = catalog.New(e.App.SQL, e.App.Ent, catalog.Options{SecretKey: []byte(testutil.SecretKey), NewClient: func(pve.Conn) pve.Client {
+				return idleAfterBackup{pc, func() { e.App.PVE.SetIdle(vmid, idle) }}
+			}})
+			require.NoError(t, e.work(t, bid))
+			b := e.App.Ent.Backup.GetX(ctx, bid)
+			require.Equal(t, entbackup.StatusAvailable, b.Status)
+			require.Equal(t, booted, b.PasswordBooted)
+		})
+	}
+}
+
+// idleAfterBackup runs after once the backup's task has ended.
+type idleAfterBackup struct {
+	pve.Client
+	after func()
+}
+
+func (c idleAfterBackup) WaitTask(ctx context.Context, node string, up pve.UPID) error {
+	err := c.Client.WaitTask(ctx, node, up)
+	c.after()
+	return err
 }
 
 // restoreInstance is the instance generation the restore job for action actionID pins; 0 is a new identity.
