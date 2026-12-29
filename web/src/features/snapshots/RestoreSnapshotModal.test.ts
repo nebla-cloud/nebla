@@ -16,6 +16,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { http } from 'msw'
+import { useToast } from '@nuxt/ui/composables/useToast'
 import { json, server } from '@/test/server'
 import { makeServer } from '@/features/servers/fixtures'
 import { useSession } from '@/lib/session'
@@ -27,9 +28,13 @@ import { useRootPasswordHost } from '@/features/servers/rootPasswordHost'
 import { makeSnapshot } from './fixtures'
 import { button, runningAction, settle } from './testkit'
 
+const EMAILED = "We'll email the root password when the server is ready"
+const toastTitles = () => useToast().toasts.value.map((t) => t.title)
+
 let unmount: () => void
 afterEach(() => {
   unmount()
+  useToast().clear()
   document.body.innerHTML = ''
 })
 
@@ -97,7 +102,8 @@ describe('RestoreSnapshotModal', () => {
     expect(m.wrapper.findComponent(RestoreSnapshotModal).emitted('started')).toBeTruthy()
   })
 
-  const NOTICE = 'This server has no SSH key. A new root password is shown once'
+  const NOTICE =
+    'This server has no SSH key. A new root password is shown once after you start the restore.'
 
   it.each([
     [false, true, true],
@@ -135,6 +141,26 @@ describe('RestoreSnapshotModal', () => {
     await settle()
     expect(done).toBe(true)
     expect(field()).toBeNull()
+  })
+
+  it.each([
+    [null, true, true],
+    ['Abcd-Efgh-Jklm', false, false],
+    [null, false, false],
+  ])('password %j, emailed %j: toast %j', async (root_password, root_password_emailed, shown) => {
+    server.use(
+      http.post('*/v1/servers/5/actions/rebuild', () =>
+        json(201, {
+          action: runningAction('rebuild_server'),
+          root_password,
+          root_password_emailed,
+        }),
+      ),
+    )
+    await mountModal(true)
+    button('Restore').click()
+    await settle()
+    expect(toastTitles().includes(EMAILED)).toBe(shown)
   })
 
   it("can't be cancelled or dismissed while the restore is pending", async () => {

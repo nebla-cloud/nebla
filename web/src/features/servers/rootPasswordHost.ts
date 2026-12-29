@@ -33,10 +33,12 @@ export function useRootPasswordHost() {
     saved()
   }
   provide(key, reveal)
-  return { password, reveal, done }
+  return { password, done }
 }
 
 // A function and not an emit: Vue drops emits from a row that has already gone.
 export function useRevealPassword(): Reveal {
-  return inject(key, () => Promise.reject(new Error('Nowhere to show the password.')))
+  const reveal = inject(key, null)
+  if (!reveal) throw new Error('Nowhere to show the password.')
+  return reveal
 }

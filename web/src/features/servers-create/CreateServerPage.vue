@@ -25,6 +25,7 @@ import UButton from '@nuxt/ui/components/Button.vue'
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue'
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
+import { useToast } from '@nuxt/ui/composables/useToast'
 import { api } from '@/api/client'
 import { ApiError, errorMessage, unwrap } from '@/api/errors'
 import type { components } from '@/api/schema'
@@ -41,7 +42,7 @@ import { useCurrentProject } from '@/lib/project'
 import { useSession } from '@/lib/session'
 import OsBadge from '@/features/servers/OsBadge.vue'
 import RootPasswordDialog from '@/features/servers/RootPasswordDialog.vue'
-import { noKeyNotice, setsLogin } from '@/features/servers/rootPassword'
+import { noKeyNotice, passwordEmailedToast, setsLogin } from '@/features/servers/rootPassword'
 import { osParts } from '@/features/servers/osLabel'
 import { useServers } from '@/features/servers/queries'
 import { DEFAULT_KEEP } from '@/features/backups/queries'
@@ -82,6 +83,7 @@ const FORM_ID = 'create-server'
 const router = useRouter()
 const route = useRoute()
 const qc = useQueryClient()
+const toast = useToast()
 const { projectId, project } = useCurrentProject()
 const { manifest } = useSession()
 const locationsQ = useLocations()
@@ -376,6 +378,7 @@ async function submit() {
       for (const k of ['placement-groups', 'placement-group'])
         void qc.invalidateQueries({ queryKey: [k, projectId.value] })
     created = { serverId: res.server.id, actionId: res.action.id }
+    if (res.root_password_emailed) toast.add(passwordEmailedToast)
     if (res.root_password) {
       rootPassword.value = res.root_password
       passwordOpen.value = true
@@ -500,7 +503,12 @@ const cards = 'flex flex-wrap gap-2.5'
                     <span class="flex min-w-0 flex-col">
                       <span class="flex flex-wrap items-center gap-1.5 wrap-anywhere">
                         {{ s.name }}
-                        <UBadge v-if="s.source === 'import'" color="neutral" variant="subtle" size="sm">
+                        <UBadge
+                          v-if="s.source === 'import'"
+                          color="neutral"
+                          variant="subtle"
+                          size="sm"
+                        >
                           Imported
                         </UBadge>
                       </span>

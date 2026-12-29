@@ -68,6 +68,16 @@ describe('noKeyNotice', () => {
       '',
       'This server has no SSH key. A new root password is shown once after you start the rebuild.',
     ],
+    [
+      { email: true, setsLogin: false, when: 'restore' as const },
+      '',
+      'This server has no SSH key. You will receive a new root password via email.',
+    ],
+    [
+      { email: false, setsLogin: false, when: 'restore' as const },
+      '',
+      'This server has no SSH key. A new root password is shown once after you start the restore.',
+    ],
   ])('%j', (o, t, body) => {
     expect(noKeyNotice(o)).toEqual({ title: t, body })
   })

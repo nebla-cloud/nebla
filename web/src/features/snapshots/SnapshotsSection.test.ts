@@ -14,9 +14,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
 import { http } from 'msw'
 import type { Server } from '@/api/types'
 import { makeServer } from '@/features/servers/fixtures'
+import { useRootPasswordHost } from '@/features/servers/rootPasswordHost'
 import { json, server } from '@/test/server'
 import { mountApp, testRouter } from '@/test/mount'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
@@ -51,10 +53,14 @@ async function mountSection(
     { path: '/p/:projectId/snapshots/:snapshotId', name: 'snapshot', component: SnapshotsSection },
   ])
   await router.push('/p/7/snapshots/1')
-  const m = mountApp(SnapshotsSection, {
-    router,
-    props: { server: makeServer({ id: 1, ...over }), onStarted },
+  // Stands in for the server page, which holds the password dialog.
+  const Host = defineComponent({
+    setup() {
+      useRootPasswordHost()
+      return () => h(SnapshotsSection, { server: makeServer({ id: 1, ...over }), onStarted })
+    },
   })
+  const m = mountApp(Host, { router })
   unmount = () => m.wrapper.unmount()
   await settle()
   return { ...m, seen }

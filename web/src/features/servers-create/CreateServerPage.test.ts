@@ -25,6 +25,7 @@ import { makeServer } from '@/features/servers/fixtures'
 import { makePlacementGroup, serveGroups } from '@/features/placement-groups/fixtures'
 import { makePrimaryIP } from '@/features/primary-ips/fixtures'
 import serverRoutes from '@/features/servers/routes'
+import { useToast } from '@nuxt/ui/composables/useToast'
 import { useSession } from '@/lib/session'
 import type { UiManifest } from '@/api/types'
 import { button } from '../volumes/testkit'
@@ -879,6 +880,7 @@ describe('CreateServerPage', () => {
   }
 
   it('shows a returned password, and navigates only after Done', async () => {
+    useToast().clear()
     serveCatalog()
     const bodies = serveCreate('Abcd-Efgh-Jklm', false)
     const { router, queryClient } = await mountCreate()
@@ -886,6 +888,7 @@ describe('CreateServerPage', () => {
     await settle()
     const field = () => $('input[aria-label="Root password"]')
     expect(field().value).toBe('Abcd-Efgh-Jklm')
+    expect(emailToasts()).toBe(0)
     expect(router.currentRoute.value.name).toBe('server-new')
     document.body
       .querySelector('form')!
@@ -918,12 +921,22 @@ describe('CreateServerPage', () => {
     expect(JSON.stringify(router.options.history.state)).not.toContain('Abcd-Efgh-Jklm')
   })
 
-  it('navigates at once when the password is emailed', async () => {
+  const emailToasts = () =>
+    useToast().toasts.value.filter(
+      (t) => t.title === "We'll email the root password when the server is ready",
+    ).length
+
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])('navigates at once without a password; emailed %j: %d toast', async (emailed, toasts) => {
+    useToast().clear()
     serveCatalog()
-    serveCreate(null, true)
+    serveCreate(null, emailed)
     const { router } = await mountCreate()
     createButton().click()
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('server'))
     expect($('input[aria-label="Root password"]')).toBeNull()
+    expect(emailToasts()).toBe(toasts)
   })
 })

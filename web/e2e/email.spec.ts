@@ -54,6 +54,9 @@ test('email: save settings, test mail, reset a password, remove settings', async
     await expect(admin.getByText('you will receive the root password via email.')).toBeVisible()
     await admin.getByRole('button', { name: 'Create server' }).click()
     await expect(admin).toHaveURL(/\/p\/\d+\/servers\/\d+$/)
+    await expect(
+      admin.getByText("We'll email the root password when the server is ready", { exact: true }),
+    ).toBeVisible()
     await expect(admin.getByRole('dialog')).toHaveCount(0)
     const name = (await admin.getByRole('heading', { level: 1 }).textContent())!.trim()
     const ready = () =>

@@ -20,6 +20,7 @@ import { computed, inject, ref, watch } from 'vue'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UBadge from '@nuxt/ui/components/Badge.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
+import { useToast } from '@nuxt/ui/composables/useToast'
 import { api } from '@/api/client'
 import { errorMessage, unwrap } from '@/api/errors'
 import type { Action, Server } from '@/api/types'
@@ -32,11 +33,14 @@ import { useImages, useLocations } from '@/features/servers-create/queries'
 import { identityWarning, restoreText, snapshotSummary } from '@/features/snapshots/copy'
 import { useSnapshots } from '@/features/snapshots/queries'
 import OsBadge from '../OsBadge.vue'
-import { noKeyNotice, rebuildSetsPassword } from '../rootPassword'
+import { noKeyNotice, passwordEmailedToast, rebuildSetsPassword } from '../rootPassword'
+import { useRevealPassword } from '../rootPasswordHost'
 import { serverBusyKey } from '../shell'
 
 const props = defineProps<{ server: Server }>()
-const emit = defineEmits<{ started: [action: Action]; rootPassword: [password: string] }>()
+const emit = defineEmits<{ started: [action: Action] }>()
+const reveal = useRevealPassword()
+const toast = useToast()
 const { manifest } = useSession()
 
 const actionBusy = inject(
@@ -119,10 +123,11 @@ async function submit() {
         ? { snapshot: String(snapshot.value.id) }
         : { image: String(picked.value) },
     })
-    const { action, root_password } = unwrap(res)
+    const { action, root_password, root_password_emailed } = unwrap(res)
     confirmOpen.value = false
     // The server page shows it: starting the action leaves this tab.
-    if (root_password) emit('rootPassword', root_password)
+    if (root_password) void reveal(root_password)
+    if (root_password_emailed) toast.add(passwordEmailedToast)
     emit('started', action)
   } catch (e) {
     confirmOpen.value = false

@@ -20,9 +20,14 @@ import { computed, ref, watch } from 'vue'
 import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
+import { useToast } from '@nuxt/ui/composables/useToast'
 import { errorMessage } from '@/api/errors'
 import { useServer } from '@/features/servers/queries'
-import { noKeyNotice, rebuildSetsPassword } from '@/features/servers/rootPassword'
+import {
+  noKeyNotice,
+  passwordEmailedToast,
+  rebuildSetsPassword,
+} from '@/features/servers/rootPassword'
 import { useRevealPassword } from '@/features/servers/rootPasswordHost'
 import { useSession } from '@/lib/session'
 import type { Action, Snapshot } from '@/api/types'
@@ -56,18 +61,20 @@ const notice = computed(() =>
     ? noKeyNotice({
         email: manifest.value?.password_reset_enabled === true,
         setsLogin: false,
-        when: 'rebuild',
+        when: 'restore',
       }).body
     : undefined,
 )
 
 const reveal = useRevealPassword()
+const toast = useToast()
 
 async function submit() {
   error.value = null
   pending.value = true
   try {
-    const { action, root_password } = await restoreSnapshot(props.snapshot)
+    const { action, root_password, root_password_emailed } = await restoreSnapshot(props.snapshot)
+    if (root_password_emailed) toast.add(passwordEmailedToast)
     emit('started', action, root_password ? reveal(root_password) : Promise.resolve())
     open.value = false
   } catch (e) {

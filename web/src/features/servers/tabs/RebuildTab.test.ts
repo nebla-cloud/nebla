@@ -13,16 +13,18 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { computed, defineComponent, h } from 'vue'
+import { computed, defineComponent, h, type Ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { http } from 'msw'
+import { useToast } from '@nuxt/ui/composables/useToast'
 import { RouterView } from 'vue-router'
 import { json, server } from '@/test/server'
 import { mountApp, testRouter } from '@/test/mount'
 import type { Action, Server, UiManifest } from '@/api/types'
 import { useSession } from '@/lib/session'
 import { makeServer } from '../fixtures'
+import { useRootPasswordHost } from '../rootPasswordHost'
 import { serverBusyKey } from '../shell'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
 import RebuildTab from './RebuildTab.vue'
@@ -75,7 +77,6 @@ async function mountTab(busy = false, over: Partial<Server> = {}) {
   const router = testRouter([{ path: '/p/:projectId', component: RouterView }])
   await router.push('/p/1')
   const onStarted = vi.fn()
-  const onRootPassword = vi.fn()
   useSession().manifest.value = { password_reset_enabled: false } as UiManifest
   server.use(
     http.get('*/v1/projects/1', () => json(200, { id: 1, name: 'Home', role: 'owner' })),
@@ -103,12 +104,17 @@ async function mountTab(busy = false, over: Partial<Server> = {}) {
       json(200, { images, meta: { pagination: { page: 1, per_page: 50, total_entries: 3 } } }),
     ),
   )
-  const res = mountApp(busy ? Busy : RebuildTab, {
-    router,
-    props: busy ? {} : { server: makeServer(over), onStarted, onRootPassword },
+  // Stands in for the server page, which holds the password dialog.
+  let password!: Ref<string>
+  const Host = defineComponent({
+    setup() {
+      password = useRootPasswordHost().password
+      return () => (busy ? h(Busy) : h(RebuildTab, { server: makeServer(over), onStarted }))
+    },
   })
+  const res = mountApp(Host, { router })
   await vi.waitFor(() => expect(res.wrapper.text()).toContain('Ubuntu 24.04'))
-  return { ...res, onStarted, onRootPassword }
+  return { ...res, onStarted, password }
 }
 
 const buttons = () => Array.from(document.body.querySelectorAll('button'))
@@ -344,27 +350,37 @@ describe('RebuildTab', () => {
   })
 
   it.each([
-    ['Abcd-Efgh-Jklm', [['Abcd-Efgh-Jklm']]],
-    [null, []],
-  ])('hands a returned password %j to the server page', async (root_password, calls) => {
-    server.use(
-      http.post('*/v1/servers/1/actions/rebuild', () =>
-        json(201, { action: act, root_password, root_password_emailed: root_password === null }),
-      ),
-    )
-    const { onStarted, onRootPassword } = await mountTab()
-    byText('Rebuild')[0]!.click()
-    await vi.waitFor(() =>
-      expect(document.body.querySelector('input[name=confirm_name]')).toBeTruthy(),
-    )
-    const input = document.body.querySelector('input[name=confirm_name]') as HTMLInputElement
-    input.value = 'web1'
-    input.dispatchEvent(new Event('input'))
-    await vi.waitFor(() => expect(byText('Rebuild').at(-1)!.disabled).toBe(false))
-    byText('Rebuild').at(-1)!.click()
-    await vi.waitFor(() => expect(onStarted).toHaveBeenCalledWith(act))
-    expect(onRootPassword.mock.calls).toEqual(calls)
-  })
+    ['Abcd-Efgh-Jklm', false],
+    [null, true],
+    [null, false],
+  ])(
+    'hands a returned password %j to the server page; emailed %j',
+    async (root_password, emailed) => {
+      useToast().clear()
+      server.use(
+        http.post('*/v1/servers/1/actions/rebuild', () =>
+          json(201, { action: act, root_password, root_password_emailed: emailed }),
+        ),
+      )
+      const { onStarted, password } = await mountTab()
+      byText('Rebuild')[0]!.click()
+      await vi.waitFor(() =>
+        expect(document.body.querySelector('input[name=confirm_name]')).toBeTruthy(),
+      )
+      const input = document.body.querySelector('input[name=confirm_name]') as HTMLInputElement
+      input.value = 'web1'
+      input.dispatchEvent(new Event('input'))
+      await vi.waitFor(() => expect(byText('Rebuild').at(-1)!.disabled).toBe(false))
+      byText('Rebuild').at(-1)!.click()
+      await vi.waitFor(() => expect(onStarted).toHaveBeenCalledWith(act))
+      expect(password.value).toBe(root_password ?? '')
+      expect(
+        useToast().toasts.value.some(
+          (t) => t.title === "We'll email the root password when the server is ready",
+        ),
+      ).toBe(emailed)
+    },
+  )
 
   it('keeps the confirmation open while the rebuild is pending', async () => {
     server.use(http.post('*/v1/servers/1/actions/rebuild', () => new Promise<never>(() => {})))

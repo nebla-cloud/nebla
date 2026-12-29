@@ -32,14 +32,14 @@ export function setsLogin(userData: string): boolean {
 export function noKeyNotice(o: {
   email: boolean
   setsLogin: boolean
-  when: 'create' | 'rebuild'
+  when: 'create' | 'rebuild' | 'restore'
 }): { title: string; body: string } {
-  if (o.when === 'rebuild')
+  if (o.when !== 'create')
     return {
       title: '',
       body: o.email
         ? 'This server has no SSH key. You will receive a new root password via email.'
-        : 'This server has no SSH key. A new root password is shown once after you start the rebuild.',
+        : `This server has no SSH key. A new root password is shown once after you start the ${o.when}.`,
     }
   const title = 'No SSH key selected.'
   if (o.setsLogin)
@@ -56,4 +56,9 @@ export function noKeyNotice(o: {
 export function rebuildSetsPassword(server: Server, snapshot?: Snapshot): boolean {
   if (snapshot?.server === server.id && snapshot.restore_keeps_identity === true) return false
   return server.rebuild_sets_root_password
+}
+
+export const passwordEmailedToast = {
+  title: "We'll email the root password when the server is ready",
+  color: 'success' as const,
 }
