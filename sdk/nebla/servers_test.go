@@ -97,7 +97,7 @@ func TestServerCreate(t *testing.T) {
 	assert.Equal(t, "q7Vfx-Xk2pa-9RmTe-wL4zh", *res.RootPassword)
 	assert.False(t, res.RootPasswordEmailed)
 	assert.True(t, res.Server.RebuildSetsRootPassword)
-	requireRedacted(t, res, *res.RootPassword)
+	requireRedacted(t, res, *res.RootPassword, "server 7", "action 42")
 	m := jsonBody(t, f)
 	assert.Equal(t, map[string]any{
 		"name": "web-1", "server_type": "small", "image": "ubuntu-24.04", "location": "lon1",
@@ -182,13 +182,16 @@ func TestServerDeleteAndActions(t *testing.T) {
 	assert.Len(t, all, 1)
 }
 
-// requireRedacted checks fmt never prints password but JSON still carries it.
-func requireRedacted(t *testing.T, v any, password string) {
+// requireRedacted checks fmt prints ids but never password, and JSON still carries it.
+func requireRedacted(t *testing.T, v any, password string, ids ...string) {
 	t.Helper()
 	for _, verb := range []string{"%v", "%+v", "%#v", "%s"} {
 		out := fmt.Sprintf(verb, v)
 		assert.Contains(t, out, "password redacted", verb)
 		assert.NotContains(t, out, password, verb)
+		for _, id := range ids {
+			assert.Contains(t, out, id, verb)
+		}
 	}
 	b, err := json.Marshal(v)
 	require.NoError(t, err)

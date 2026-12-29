@@ -73,7 +73,7 @@ func TestServerRebuildWithPassword(t *testing.T) {
 	assert.False(t, res.RootPasswordEmailed)
 	_, b := f.last()
 	assert.JSONEq(t, `{"image":"ubuntu-24.04"}`, string(b))
-	requireRedacted(t, res, *res.RootPassword)
+	requireRedacted(t, res, *res.RootPassword, "server 7", "action 42")
 }
 
 func TestServerChangeType(t *testing.T) {

@@ -5,6 +5,7 @@ package nebla
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"time"
 
@@ -75,7 +76,15 @@ type ServerRebuildResult struct {
 }
 
 // String redacts the root password; JSON still carries it.
-func (ServerRebuildResult) String() string { return "ServerRebuildResult{password redacted}" }
+func (r ServerRebuildResult) String() string {
+	var server int64
+	for _, res := range r.Action.Resources {
+		if res.Type == "server" {
+			server = res.ID
+		}
+	}
+	return fmt.Sprintf("ServerRebuildResult{server %d, action %d, password redacted}", server, r.Action.ID)
+}
 
 // GoString redacts the root password.
 func (r ServerRebuildResult) GoString() string { return r.String() }
