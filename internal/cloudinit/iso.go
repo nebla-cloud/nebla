@@ -55,6 +55,8 @@ type Input struct {
 	RootPasswordHash string
 	// ClearRootLogin empties the sshd settings an earlier root password left on the disk; ignored with RootPasswordHash.
 	ClearRootLogin bool
+	// AppScript is a bash script that installs an app once, after first boot; "" for none. It is not part of NetHash.
+	AppScript string
 }
 
 func (in Input) rootLogin() rootLogin {
@@ -115,7 +117,11 @@ func Build(in Input) (io.Reader, error) {
 	}
 	defer w.Cleanup()
 	files := map[string][]byte{"meta-data": meta, "network-config": netcfg, "user-data": ud}
-	if vd := in.vendorData(); vd != nil {
+	vd, err := in.seedVendorData()
+	if err != nil {
+		return nil, err
+	}
+	if vd != nil {
 		files["vendor-data"] = vd
 	}
 	for name, b := range files {
@@ -575,12 +581,6 @@ func multipartUserData(ud string, keys []string, login rootLogin) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	var body bytes.Buffer
-	mw := multipart.NewWriter(&body)
-	type part struct {
-		typ, name, merge string
-		data             []byte
-	}
 	parts := []part{{"text/cloud-config", "nebla-keys.cfg", "", cfg}, {partType(ud), "user-data", "", []byte(ud)}}
 	if login != (rootLogin{}) {
 		doc := yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
@@ -595,6 +595,17 @@ func multipartUserData(ud string, keys []string, login rootLogin) ([]byte, error
 		parts = append(parts, part{"text/cloud-config", "nebla-root-login.cfg",
 			"list(prepend)+dict(no_replace,recurse_list)+str()", append([]byte(cloudConfigHeader+"\n"), b...)})
 	}
+	return writeMultipart(parts)
+}
+
+type part struct {
+	typ, name, merge string
+	data             []byte
+}
+
+func writeMultipart(parts []part) ([]byte, error) {
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
 	for _, p := range parts {
 		h := textproto.MIMEHeader{}
 		h.Set("Content-Type", p.typ+`; charset="utf-8"`)
