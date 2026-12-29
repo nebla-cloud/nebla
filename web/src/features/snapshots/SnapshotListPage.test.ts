@@ -210,33 +210,77 @@ describe('SnapshotListPage', () => {
     expect(document.body.textContent).toContain('Uploading 34%')
   })
 
-  it('goes to the restored server only once its new password is saved', async () => {
-    serveLists({
-      locations: [makeLocation()],
-      servers: [makeServer({ id: 5, name: 'web1' })],
-      snapshots: [makeSnapshot({ id: 1, name: 'live', server: 5 })],
-    })
+  const dialogRestore = () =>
+    (
+      Array.from(document.body.querySelectorAll('[role="dialog"] button')).find(
+        (b) => b.textContent?.trim() === 'Restore',
+      ) as HTMLButtonElement
+    ).click()
+  const passwordField = () =>
+    document.body.querySelector<HTMLInputElement>('input[aria-label="Root password"]')
+
+  async function restoreWithPassword(answer = Promise.resolve()) {
+    const live = makeSnapshot({ id: 1, name: 'live', server: 5 })
+    serveLists({ locations: [makeLocation()], servers: [makeServer({ id: 5, name: 'web1' })] })
+    const list = { status: 200, snapshots: [live] }
     server.use(
-      http.post('*/v1/servers/5/actions/rebuild', () =>
-        json(201, {
+      http.get('*/v1/snapshots', () =>
+        list.status === 200
+          ? json(200, {
+              snapshots: list.snapshots,
+              meta: { pagination: { total_entries: list.snapshots.length } },
+            })
+          : json(list.status, { error: { code: 'internal', message: 'Broken.' } }),
+      ),
+      http.post('*/v1/servers/5/actions/rebuild', async () => {
+        await answer
+        return json(201, {
           action: runningAction('rebuild_server'),
           root_password: 'Abcd-Efgh-Jklm',
           root_password_emailed: false,
-        }),
-      ),
+        })
+      }),
     )
-    const { router } = await mountPage()
+    const m = await mountPage()
     ;(document.body.querySelector('button[aria-label="Restore live"]') as HTMLElement).click()
     await settle()
-    ;(
-      Array.from(document.body.querySelectorAll('[role="dialog"] button')).find(
-        (b) => b.textContent?.trim() === 'Restore',
-      ) as HTMLElement
-    ).click()
+    dialogRestore()
     await settle()
+    return { ...m, list }
+  }
+
+  it('goes to the restored server only once its new password is saved', async () => {
+    const { router } = await restoreWithPassword()
     expect(router.currentRoute.value.name).toBe('snapshots')
     button('Done').click()
     await settle()
     expect(router.currentRoute.value.name).toBe('server')
+    expect(passwordField()).toBeNull()
+  })
+
+  it.each([
+    ['the list fails to refetch', { status: 500, snapshots: [] }],
+    ['the snapshot vanishes', { status: 200, snapshots: [] }],
+  ])('keeps the password on screen when %s', async (_, after) => {
+    const { router, list, queryClient } = await restoreWithPassword()
+    Object.assign(list, after)
+    await queryClient.invalidateQueries({ queryKey: ['snapshots'] })
+    await settle()
+    expect(document.body.querySelector('button[aria-label="Restore live"]')).toBeNull()
+    expect(passwordField()?.value).toBe('Abcd-Efgh-Jklm')
+    button('Done').click()
+    await settle()
+    expect(router.currentRoute.value.name).toBe('server')
+  })
+
+  it('keeps the password when the row goes before the restore answers', async () => {
+    let answer = () => {}
+    const { list, queryClient } = await restoreWithPassword(new Promise((r) => (answer = r)))
+    list.snapshots = []
+    await queryClient.invalidateQueries({ queryKey: ['snapshots'] })
+    await settle()
+    answer()
+    await settle()
+    expect(passwordField()?.value).toBe('Abcd-Efgh-Jklm')
   })
 })

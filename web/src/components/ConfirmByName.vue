@@ -46,7 +46,13 @@ function submit() {
 </script>
 
 <template>
-  <UModal v-model:open="open" :title="title" :description="`This can't be undone.`">
+  <UModal
+    v-model:open="open"
+    :title="title"
+    :description="`This can't be undone.`"
+    :dismissible="!loading"
+    :close="!loading"
+  >
     <slot />
     <template #body>
       <form id="confirm-by-name" class="flex flex-col gap-3" @submit.prevent="submit">
@@ -56,7 +62,9 @@ function submit() {
         <UFormField name="confirm_name">
           <template #label>
             Type
-            <span class="nb-mono rounded-full bg-muted px-2 py-0.5 text-xs text-default">{{ name }}</span>
+            <span class="nb-mono rounded-full bg-muted px-2 py-0.5 text-xs text-default">{{
+              name
+            }}</span>
             to confirm
           </template>
           <UInput
@@ -72,7 +80,9 @@ function submit() {
     </template>
     <template #footer>
       <div class="flex w-full flex-wrap justify-end gap-2">
-        <UButton color="neutral" variant="ghost" @click="open = false">Cancel</UButton>
+        <UButton color="neutral" variant="ghost" :disabled="loading" @click="open = false">
+          Cancel
+        </UButton>
         <UButton
           type="submit"
           form="confirm-by-name"

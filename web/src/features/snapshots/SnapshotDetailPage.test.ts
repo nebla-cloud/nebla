@@ -141,4 +141,32 @@ describe('SnapshotDetailPage', () => {
       'Turn off delete protection first.',
     )
   })
+
+  it('shows a restored password and goes to the server after Done', async () => {
+    server.use(
+      http.post('*/v1/servers/5/actions/rebuild', () =>
+        json(201, {
+          action: runningAction('rebuild_server'),
+          root_password: 'Abcd-Efgh-Jklm',
+          root_password_emailed: false,
+        }),
+      ),
+    )
+    const { router } = await mountPage(makeSnapshot({ server: 5 }))
+    button('Restore').click()
+    await settle()
+    ;(
+      Array.from(document.body.querySelectorAll('[role="dialog"] button')).find(
+        (b) => b.textContent?.trim() === 'Restore',
+      ) as HTMLButtonElement
+    ).click()
+    await settle()
+    expect(
+      document.body.querySelector<HTMLInputElement>('input[aria-label="Root password"]')?.value,
+    ).toBe('Abcd-Efgh-Jklm')
+    expect(router.currentRoute.value.name).toBe('snapshot')
+    button('Done').click()
+    await settle()
+    expect(router.currentRoute.value.name).toBe('server')
+  })
 })

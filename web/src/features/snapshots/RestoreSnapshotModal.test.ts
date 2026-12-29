@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { afterEach, describe, expect, it } from 'vitest'
+import { defineComponent, h } from 'vue'
 import { http } from 'msw'
 import { json, server } from '@/test/server'
 import { makeServer } from '@/features/servers/fixtures'
@@ -21,6 +22,8 @@ import { useSession } from '@/lib/session'
 import type { UiManifest } from '@/api/types'
 import { mountApp, testRouter } from '@/test/mount'
 import RestoreSnapshotModal from './RestoreSnapshotModal.vue'
+import RootPasswordDialog from '@/features/servers/RootPasswordDialog.vue'
+import { useRootPasswordHost } from '@/features/servers/rootPasswordHost'
 import { makeSnapshot } from './fixtures'
 import { button, runningAction, settle } from './testkit'
 
@@ -39,14 +42,25 @@ async function mountModal(keeps: boolean | null, keyless = false) {
   )
   const router = testRouter([{ path: '/p/:projectId', component: { render: () => null } }])
   await router.push('/p/1')
-  const m = mountApp(RestoreSnapshotModal, {
-    router,
-    props: {
-      snapshot: makeSnapshot({ restore_keeps_identity: keeps }),
-      serverName: 'web1',
-      open: true,
+  // Stands in for the page, which holds the password dialog.
+  const Host = defineComponent({
+    setup() {
+      const { password, done } = useRootPasswordHost()
+      return () => [
+        h(RestoreSnapshotModal, {
+          snapshot: makeSnapshot({ restore_keeps_identity: keeps }),
+          serverName: 'web1',
+          open: true,
+        }),
+        h(RootPasswordDialog, {
+          open: password.value !== '',
+          password: password.value,
+          onDone: done,
+        }),
+      ]
     },
   })
+  const m = mountApp(Host, { router })
   unmount = () => m.wrapper.unmount()
   await settle()
   return m
@@ -121,5 +135,21 @@ describe('RestoreSnapshotModal', () => {
     await settle()
     expect(done).toBe(true)
     expect(field()).toBeNull()
+  })
+
+  it("can't be cancelled or dismissed while the restore is pending", async () => {
+    server.use(http.post('*/v1/servers/5/actions/rebuild', () => new Promise<never>(() => {})))
+    await mountModal(true)
+    button('Restore').click()
+    await settle()
+    expect(button('Cancel').disabled).toBe(true)
+    expect(document.body.querySelector('button[aria-label="Close"]')).toBeNull()
+    document.body
+      .querySelector('[role="dialog"]')!
+      .dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      )
+    await settle()
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
   })
 })

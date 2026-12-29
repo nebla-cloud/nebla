@@ -365,4 +365,19 @@ describe('RebuildTab', () => {
     await vi.waitFor(() => expect(onStarted).toHaveBeenCalledWith(act))
     expect(onRootPassword.mock.calls).toEqual(calls)
   })
+
+  it('keeps the confirmation open while the rebuild is pending', async () => {
+    server.use(http.post('*/v1/servers/1/actions/rebuild', () => new Promise<never>(() => {})))
+    await mountTab()
+    byText('Rebuild')[0]!.click()
+    await vi.waitFor(() =>
+      expect(document.body.querySelector('input[name=confirm_name]')).toBeTruthy(),
+    )
+    const input = document.body.querySelector('input[name=confirm_name]') as HTMLInputElement
+    input.value = 'web1'
+    input.dispatchEvent(new Event('input'))
+    await vi.waitFor(() => expect(byText('Rebuild').at(-1)!.disabled).toBe(false))
+    byText('Rebuild').at(-1)!.click()
+    await vi.waitFor(() => expect(byText('Cancel')[0]!.disabled).toBe(true))
+  })
 })

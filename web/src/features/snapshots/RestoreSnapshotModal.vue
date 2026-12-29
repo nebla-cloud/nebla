@@ -21,9 +21,9 @@ import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
 import { errorMessage } from '@/api/errors'
-import RootPasswordDialog from '@/features/servers/RootPasswordDialog.vue'
 import { useServer } from '@/features/servers/queries'
 import { noKeyNotice, rebuildSetsPassword } from '@/features/servers/rootPassword'
+import { useRevealPassword } from '@/features/servers/rootPasswordHost'
 import { useSession } from '@/lib/session'
 import type { Action, Snapshot } from '@/api/types'
 import { identityWarning, restoreText } from './copy'
@@ -61,25 +61,14 @@ const notice = computed(() =>
     : undefined,
 )
 
-const rootPassword = ref('')
-let saved = () => {}
-
-function passwordDone() {
-  rootPassword.value = ''
-  saved()
-}
+const reveal = useRevealPassword()
 
 async function submit() {
   error.value = null
   pending.value = true
   try {
     const { action, root_password } = await restoreSnapshot(props.snapshot)
-    let passwordSaved = Promise.resolve()
-    if (root_password) {
-      passwordSaved = new Promise((resolve) => (saved = resolve))
-      rootPassword.value = root_password
-    }
-    emit('started', action, passwordSaved)
+    emit('started', action, root_password ? reveal(root_password) : Promise.resolve())
     open.value = false
   } catch (e) {
     error.value = errorMessage(e)
@@ -90,7 +79,13 @@ async function submit() {
 </script>
 
 <template>
-  <UModal v-model:open="open" :title="`Restore ${serverName}`" :description="body">
+  <UModal
+    v-model:open="open"
+    :title="`Restore ${serverName}`"
+    :description="body"
+    :dismissible="!pending"
+    :close="!pending"
+  >
     <template v-if="error || notice" #body>
       <div class="flex flex-col gap-3">
         <UAlert
@@ -105,10 +100,11 @@ async function submit() {
     </template>
     <template #footer>
       <div class="flex w-full justify-end gap-2">
-        <UButton color="neutral" variant="ghost" @click="open = false">Cancel</UButton>
+        <UButton color="neutral" variant="ghost" :disabled="pending" @click="open = false">
+          Cancel
+        </UButton>
         <UButton color="error" :loading="pending" @click="submit">Restore</UButton>
       </div>
     </template>
   </UModal>
-  <RootPasswordDialog :open="rootPassword !== ''" :password="rootPassword" @done="passwordDone" />
 </template>

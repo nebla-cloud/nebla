@@ -54,4 +54,29 @@ describe('ConfirmByName', () => {
     await flushPromises()
     expect(wrapper.findComponent(ConfirmByName).emitted('confirm')).toHaveLength(1)
   })
+
+  it("can't be cancelled or dismissed while loading", async () => {
+    const { wrapper } = mountApp(ConfirmByName, {
+      props: {
+        name: 'web-1',
+        title: 'Delete web-1?',
+        confirmLabel: 'Delete server',
+        loading: true,
+        open: true,
+      },
+    })
+    await flushPromises()
+    const cancel = Array.from(document.body.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Cancel',
+    )!
+    expect(cancel.disabled).toBe(true)
+    expect(document.body.querySelector('button[aria-label="Close"]')).toBeNull()
+    document.body
+      .querySelector('[role="dialog"]')!
+      .dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      )
+    await flushPromises()
+    expect(wrapper.findComponent(ConfirmByName).emitted('update:open')).toBeUndefined()
+  })
 })

@@ -43,6 +43,7 @@ import LabelChips from './LabelChips.vue'
 import { serverOsLabel } from './osLabel'
 import RescueDialog from './RescueDialog.vue'
 import RootPasswordDialog from './RootPasswordDialog.vue'
+import { useRootPasswordHost } from './rootPasswordHost'
 import PowerActions from './PowerActions.vue'
 import { updateServer, useServer } from './queries'
 import { serverBusyKey } from './shell'
@@ -144,8 +145,8 @@ async function adoptHandoff(id: number, sid: number) {
   }
 }
 
-// A rebuild's new password; held here because the Rebuild tab closes once it starts.
-const rootPassword = ref('')
+// A new password is held here: the Rebuild tab closes on start, and a snapshot row can go.
+const { password: rootPassword, reveal, done: passwordSaved } = useRootPasswordHost()
 
 function started(a: Action) {
   void qc.invalidateQueries({ queryKey: ['actions', projectId.value] })
@@ -317,13 +318,13 @@ const notFound = computed(
         "
       />
 
-      <RouterView :server="server" @started="started" @root-password="rootPassword = $event" />
+      <RouterView :server="server" @started="started" @root-password="reveal" />
     </template>
 
     <RootPasswordDialog
       :open="rootPassword !== ''"
       :password="rootPassword"
-      @done="rootPassword = ''"
+      @done="passwordSaved"
     />
   </div>
 </template>

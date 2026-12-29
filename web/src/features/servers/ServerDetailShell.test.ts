@@ -26,6 +26,7 @@ import type { Action, Server } from '@/api/types'
 import { makeIncident } from '@/features/alerts/fixtures'
 import type { AlertIncident } from '@/features/alerts/queries'
 import { makeServer } from './fixtures'
+import { makeSnapshot } from '@/features/snapshots/fixtures'
 import routes, { builtInTabs, withServerTabs } from './routes'
 
 function action(over: Partial<Action> = {}): Action {
@@ -102,6 +103,7 @@ async function mountDetail(
         { path: 'servers/new', name: 'server-new', component: RouterView },
         { path: 'ssh-keys', name: 'ssh-keys', component: RouterView },
         { path: 'alerts', name: 'alerts', component: RouterView },
+        { path: 'snapshots/:snapshotId', name: 'snapshot', component: RouterView },
         ...routes,
       ],
     },
@@ -972,5 +974,48 @@ describe('ServerDetailShell', () => {
       .find((b) => b.textContent?.trim() === 'Save')!
       .click()
     await vi.waitFor(() => expect(puts).toEqual([{ protection: { rebuild: true } }]))
+  })
+
+  it('keeps a restore password on screen while the Snapshots tab tracks the action', async () => {
+    serve(makeServer({ id: 5 }))
+    let broken = false
+    server.use(
+      http.get('*/v1/snapshots', () =>
+        broken
+          ? json(500, { error: { code: 'internal', message: 'Broken.' } })
+          : json(200, {
+              snapshots: [makeSnapshot({ server: 5 })],
+              meta: { pagination: { page: 1, per_page: 50, total_entries: 1 } },
+            }),
+      ),
+      http.post('*/v1/servers/5/actions/rebuild', () =>
+        json(201, {
+          action: action({ id: 8, command: 'rebuild_server' }),
+          root_password: 'Abcd-Efgh-Jklm',
+          root_password_emailed: false,
+        }),
+      ),
+      http.get('*/v1/actions/8', () => json(200, action({ id: 8, command: 'rebuild_server' }))),
+    )
+    const { wrapper, queryClient } = await mountDetail('/p/1/servers/5/snapshots')
+    const restore = () =>
+      document.body.querySelector<HTMLButtonElement>('button[aria-label="Restore before-upgrade"]')
+    await vi.waitFor(() => expect(restore()).toBeTruthy())
+    restore()!.click()
+    await vi.waitFor(() => expect(byText('Restore')).toBeTruthy())
+    buttons()
+      .filter((b) => b.textContent?.trim() === 'Restore')
+      .at(-1)!
+      .click()
+    const field = () =>
+      document.body.querySelector<HTMLInputElement>('input[aria-label="Root password"]')
+    await vi.waitFor(() => expect(field()?.value).toBe('Abcd-Efgh-Jklm'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Rebuilding'), { timeout: 5000 })
+    broken = true
+    await queryClient.invalidateQueries({ queryKey: ['snapshots'] })
+    await vi.waitFor(() => expect(restore()).toBeNull())
+    expect(field()?.value).toBe('Abcd-Efgh-Jklm')
+    byText('Done')!.click()
+    await vi.waitFor(() => expect(field()).toBeNull())
   })
 })

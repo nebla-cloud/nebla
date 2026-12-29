@@ -40,12 +40,16 @@ import { useActionPoll } from '@/lib/useActionPoll'
 import { deletedSource } from './copy'
 import { useRefreshSnapshots, useSnapshot, useSnapshotActions } from './queries'
 import SnapshotActions from './SnapshotActions.vue'
+import RootPasswordDialog from '@/features/servers/RootPasswordDialog.vue'
+import { useRootPasswordHost } from '@/features/servers/rootPasswordHost'
 
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const qc = useQueryClient()
 const refresh = useRefreshSnapshots()
+// Above the rows, so a failed or changed list can't take the password with it.
+const { password: rootPassword, done: passwordSaved } = useRootPasswordHost()
 const { projectId } = useCurrentProject()
 const snapshotId = computed(() => parseProjectId(route.params.snapshotId) ?? 0)
 const actionId = ref<number | null>(null)
@@ -185,5 +189,11 @@ async function finished(a: Action) {
         <ActionList v-else :actions="actions" :show-resource="false" />
       </Panel>
     </template>
+
+    <RootPasswordDialog
+      :open="rootPassword !== ''"
+      :password="rootPassword"
+      @done="passwordSaved"
+    />
   </div>
 </template>

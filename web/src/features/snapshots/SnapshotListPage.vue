@@ -43,6 +43,8 @@ import { deletedSource, uploadingLabel } from './copy'
 import { useRefreshSnapshots, useSnapshots } from './queries'
 import ImportImageModal from './ImportImageModal.vue'
 import SnapshotActions from './SnapshotActions.vue'
+import RootPasswordDialog from '@/features/servers/RootPasswordDialog.vue'
+import { useRootPasswordHost } from '@/features/servers/rootPasswordHost'
 import { useUploads } from './uploads'
 
 const toast = useToast()
@@ -60,6 +62,8 @@ const available = computed(() => anySnapshots(locations.data.value))
 const anySource = computed(() => !!snapshots.value?.some((s) => s.server !== null))
 const { data: names } = useServerNames(anySource)
 const refresh = useRefreshSnapshots()
+// Above the rows, so a failed or changed list can't take the password with it.
+const { password: rootPassword, done: passwordSaved } = useRootPasswordHost()
 const uploads = useUploads()
 // The row says Uploading while this tab is still sending the file.
 const statusLabel = (s: Snapshot) => {
@@ -198,6 +202,12 @@ function started(s: Snapshot, a: Action) {
       v-else
       title="No snapshots yet"
       body="Import an image here or open a server's Snapshots tab to save its boot disk."
+    />
+
+    <RootPasswordDialog
+      :open="rootPassword !== ''"
+      :password="rootPassword"
+      @done="passwordSaved"
     />
   </div>
 </template>
