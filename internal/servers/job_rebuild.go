@@ -150,7 +150,7 @@ func (s *Service) Rebuild(ctx context.Context, projectID, id int64, src RebuildS
 			}
 			upd.SetRebuildSnapshotID(snap.ID)
 		}
-		// A kept instance doesn't run cloud-init again; the snapshot's own password still applies.
+		// A kept instance keeps the current password, see nextPassword.
 		if RebuildSetsPassword(row) && args.InstanceGeneration == 0 {
 			var err error
 			if pw, err = s.makePassword(src.EmailUserID); err != nil {
@@ -244,8 +244,9 @@ func (r *rebuildRun) load(ctx context.Context) error {
 	}
 	r.b = &builder{pc: pc, loc: loc, assign: assign, row: r.row, tmpl: tmpl, archive: r.archive, isoGen: r.row.IsoGeneration + 1, nextGen: true,
 		instGen: cmp.Or(r.instGen, r.row.IsoGeneration+1), pinInst: r.instGen, keepFP: r.keepFP,
-		st:   buildState{Vmid: r.row.RebuildVmid, Upid: r.row.RebuildCloneUpid, Nonce: r.row.RebuildCloneNonce, Step: r.row.RebuildStep},
-		save: r.save, poll: r.o.PollInterval, o: r.o, afterClonePost: r.afterPost, afterUpidSave: r.afterUpid,
+		keepPassword: r.instGen != 0 || r.archive != "",
+		st:           buildState{Vmid: r.row.RebuildVmid, Upid: r.row.RebuildCloneUpid, Nonce: r.row.RebuildCloneNonce, Step: r.row.RebuildStep},
+		save:         r.save, poll: r.o.PollInterval, o: r.o, afterClonePost: r.afterPost, afterUpidSave: r.afterUpid,
 		staleNet: r.staleNet()}
 	return nil
 }
@@ -269,6 +270,10 @@ func (r *rebuildRun) save(ctx context.Context, st buildState) error {
 	setSlot(u.SetRebuildVmid, u.ClearRebuildVmid, st.Vmid)
 	setSlot(u.SetRebuildCloneUpid, u.ClearRebuildCloneUpid, st.Upid)
 	setSlot(u.SetRebuildCloneNonce, u.ClearRebuildCloneNonce, st.Nonce)
+	if st.Step == stepISO {
+		// Saved with the step, so the swap takes over what the ISO carries, also after a retry.
+		u.SetRebuildPasswordHash(r.b.isoPassword)
+	}
 	row, err := u.Save(ctx)
 	if err != nil {
 		return err
@@ -352,7 +357,10 @@ func (r *rebuildRun) swap(ctx context.Context) error {
 		}
 		u.SetIsoGeneration(r.b.isoGen).SetInstanceGeneration(r.b.instGen).SetIsoVolid(r.b.volid()).SetCreateStep(stepDone).SetRebuildStep(stepSwap).
 			SetNetRefresh(!r.b.staleNet).SetInstanceBumpPending(false).SetIsoNetHash(r.b.netHash).
-			SetRootPasswordHash(r.row.RebuildPasswordHash).SetRebuildPasswordHash("").SetPasswordBooted(false)
+			SetRootPasswordHash(r.row.RebuildPasswordHash).SetRebuildPasswordHash("")
+		if r.b.pinInst == 0 {
+			u.SetPasswordBooted(false)
+		}
 		setSlot(u.SetVmid, u.ClearVmid, nu.Vmid)
 		setSlot(u.SetCloneUpid, u.ClearCloneUpid, nu.Upid)
 		setSlot(u.SetCloneNonce, u.ClearCloneNonce, nu.Nonce)

@@ -83,6 +83,10 @@ type builder struct {
 	nextGen bool
 	// pinInst pins instGen under nextGen; 0 follows the new ISO generation.
 	pinInst int
+	// keepPassword carries the server's current password instead of rebuild_password_hash.
+	keepPassword bool
+	// isoPassword is the password hash of the ISO a nextGen run wrote.
+	isoPassword string
 	// netHash is the network config hash of the ISO this run wrote; "" when unknown.
 	netHash string
 	// staleNet marks a restored disk whose cloud-init instance never saw the network refresh opt-in;
@@ -499,9 +503,10 @@ func (b *builder) uploadISO(ctx context.Context) error {
 		return permanent("ISO storage %q is not available on node %s", b.loc.ISOStorage, b.row.Node)
 	}
 	return b.o.withISOLease(ctx, b.row.ID, func(l *isoLeaseHeld) error {
+		var cur *ent.Server
 		if b.nextGen {
-			cur, err := b.o.Ent.Server.Get(ctx, b.row.ID)
-			if err != nil {
+			var err error
+			if cur, err = b.o.Ent.Server.Get(ctx, b.row.ID); err != nil {
 				return err
 			}
 			b.isoGen = cur.IsoGeneration + 1
@@ -517,7 +522,8 @@ func (b *builder) uploadISO(ctx context.Context) error {
 			return err
 		}
 		if b.nextGen {
-			in.RootPasswordHash = b.row.RebuildPasswordHash
+			b.isoPassword = b.nextPassword(cur)
+			in.RootPasswordHash = b.isoPassword
 		}
 		iso, err := cloudinit.Build(in)
 		if err != nil {
@@ -538,6 +544,17 @@ func (b *builder) uploadISO(ctx context.Context) error {
 		b.netHash = cloudinit.NetHash(in)
 		return b.done(ctx, stepISO)
 	})
+}
+
+// nextPassword is the password hash for the new VM's ISO; a new instance-id must not repeat one the guest already used.
+func (b *builder) nextPassword(cur *ent.Server) string {
+	switch {
+	case !b.keepPassword:
+		return cur.RebuildPasswordHash
+	case b.pinInst == 0 && cur.PasswordBooted:
+		return ""
+	}
+	return cur.RootPasswordHash
 }
 
 // dropStalePin takes a new instance-id when the network changed since instGen was pinned for keepFP.
