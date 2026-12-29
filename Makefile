@@ -38,6 +38,7 @@ release-snapshot:
 # Pins the sdk module in go.mod to the current commit; push it first so the proxy can resolve it.
 sdk-pin:
 	GOWORK=off go get github.com/nebla-cloud/nebla/sdk@$$(git rev-parse HEAD) && GOWORK=off go mod tidy
+	cd sdk/internal/paneltest && GOWORK=off go mod tidy
 	$(MAKE) sdk-pin-check
 
 # Fails unless the sdk module go.mod pins is identical to ./sdk: the go.work build (and so the
