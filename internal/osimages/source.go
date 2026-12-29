@@ -35,6 +35,7 @@ import (
 const (
 	KeyOnline = settings.KeyOSCatalogOnline
 	keyList   = "os_catalog_list"  // JSON savedList
+	keyApps   = "app_catalog_list" // JSON savedList
 	keyCheck  = "os_catalog_check" // JSON checkState
 	ListURL   = "https://catalog.nebla.dev/v1/os.json"
 	// maxAhead is how far past the clock a serial, a publish time in Unix seconds, may be.

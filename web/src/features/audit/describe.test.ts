@@ -29,7 +29,7 @@ suite('describe', () => {
           changes: [{ field: 'os_catalog_online', old: true, new: false }],
         }),
       ).details[0],
-    ).toMatch(/^OS list from nebla\.dev: /)
+    ).toMatch(/^OS and app lists from nebla\.dev: /)
   })
 
   it('says what happened, by outcome', () => {

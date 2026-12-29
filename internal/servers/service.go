@@ -134,8 +134,8 @@ type Options struct {
 	Logger *slog.Logger
 	// Box seals root passwords until they are emailed; nil returns them instead.
 	Box *crypto.Box
-	// Apps nil uses the built-in list.
-	Apps []apps.App
+	// Apps returns the apps in use; nil uses the built-in ones.
+	Apps func(context.Context) ([]apps.App, error)
 }
 
 type Service struct{ o Options }
@@ -148,7 +148,7 @@ func New(o Options) *Service {
 		o.Logger = slog.Default()
 	}
 	if o.Apps == nil {
-		o.Apps = apps.Builtin()
+		o.Apps = func(context.Context) ([]apps.App, error) { return apps.Builtin(), nil }
 	}
 	return &Service{o: o}
 }
@@ -401,7 +401,7 @@ func (s *Service) CreateWithPassword(ctx context.Context, projectID int64, in Cr
 		if pre != nil {
 			return Created{}, invalid("an app needs an image, not a snapshot")
 		}
-		if app, err = s.pickApp(in.App, img, typ); err != nil {
+		if app, err = s.pickApp(ctx, in.App, img, typ); err != nil {
 			return Created{}, err
 		}
 	}

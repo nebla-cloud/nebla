@@ -54,7 +54,8 @@ func appOpts(t *testing.T, e *testutil.ServerEnv) servers.WorkerOptions {
 func appService(t *testing.T, e *testutil.ServerEnv, list ...apps.App) *servers.Service {
 	t.Helper()
 	return servers.New(servers.Options{SQL: e.App.SQL, Ent: e.App.Ent, Catalog: e.App.Catalog,
-		Projects: projects.New(e.App.Ent, projects.Options{}), Jobs: e.App.Jobs, Box: appBox(t), Apps: list})
+		Projects: projects.New(e.App.Ent, projects.Options{}), Jobs: e.App.Jobs, Box: appBox(t),
+		Apps: func(context.Context) ([]apps.App, error) { return list, nil }})
 }
 
 // appOn returns the script and password on the server's setup disk; "" when there is no app on it.
@@ -131,7 +132,9 @@ func TestCreateAppRefused(t *testing.T) {
 	other.Key, other.OS = "other", []apps.OS{{Flavor: "debian", Version: "13"}}
 	old.Key, old.Retired = "old", true
 	svc := appService(t, e, demoApp(), big, disk, other, old)
-	require.Len(t, svc.Apps(), 4)
+	offered, err := svc.Apps(ctx)
+	require.NoError(t, err)
+	require.Len(t, offered, 4)
 	for _, key := range []string{"big", "disk", "other", "old", "nope"} {
 		in := keyless("web")
 		in.App = key
@@ -140,7 +143,7 @@ func TestCreateAppRefused(t *testing.T) {
 	}
 	in := keyless("web")
 	in.App, in.Image, in.Location, in.Snapshot = "demo", "", "", "gold"
-	_, err := svc.CreateWithPassword(ctx, e.Project, in)
+	_, err = svc.CreateWithPassword(ctx, e.Project, in)
 	requireAPI(t, err, http.StatusUnprocessableEntity, "invalid_input")
 	require.Zero(t, e.App.Ent.Server.Query().CountX(ctx))
 }
@@ -161,6 +164,28 @@ func TestRebuildInstallsAppAgain(t *testing.T) {
 	require.Nil(t, row.AppSecret)
 	require.Nil(t, row.RebuildAppSecret)
 	require.NotNil(t, row.App)
+}
+
+// A rebuild installs the listed version of the app, or the server's own copy once it is no longer offered.
+func TestRebuildUsesListedApp(t *testing.T) {
+	ctx := context.Background()
+	e, _ := directEnv(t)
+	id, _ := buildApp(t, e, true)
+	rebuild := func(list ...apps.App) string {
+		r, err := appService(t, e, list...).RebuildWithApp(ctx, e.Project, id, servers.RebuildSource{Image: "ubuntu"})
+		require.NoError(t, err)
+		require.NoError(t, servers.NewRebuildServerWorker(appOpts(t, e)).Work(ctx, jobOf(queuedArgs[servers.RebuildServerArgs](t, e, r.Action.ID), 1)))
+		script, pw := appOn(t, e, id)
+		require.Equal(t, r.AppPassword.Value, pw)
+		return script
+	}
+	fixed := demoApp()
+	fixed.Script, fixed.Port = demoScript+"echo fixed\n", 8443
+	require.Equal(t, fixed.Script, rebuild(fixed))
+	require.Equal(t, &fixed, srvRow(t, e, id).App)
+	fixed.Retired = true
+	require.Equal(t, demoScript+"echo fixed\n", rebuild(fixed))
+	require.Equal(t, demoScript+"echo fixed\n", rebuild())
 }
 
 func TestRebuildAppImage(t *testing.T) {

@@ -41,16 +41,18 @@ const (
 	storeTimeout = 10 * time.Second
 )
 
-// The errors a check stores for the admin; details only go to the log.
+const appList = "app list"
+
+// The errors a check stores for the admin, about the list named; details only go to the log.
 const (
-	checkUnreachable  = "could not reach the OS list"
-	checkBadSignature = "the OS list has a bad signature"
-	checkUnreadable   = "the OS list could not be read"
-	checkAhead        = "the OS list is dated in the future; check this server's clock"
-	checkOldKey       = "the OS list is signed with a key that has been replaced"
+	checkUnreachable  = "could not reach the %s"
+	checkBadSignature = "the %s has a bad signature"
+	checkUnreadable   = "the %s could not be read"
+	checkAhead        = "the %s is dated in the future; check this server's clock"
+	checkOldKey       = "the %s is signed with a key that has been replaced"
 )
 
-// CheckArgs downloads the OS list and compares ready templates with the distros' current images.
+// CheckArgs downloads the OS and app lists and compares ready templates with the distros' current images.
 type CheckArgs struct{}
 
 func (CheckArgs) Kind() string { return KindCheck }
@@ -123,7 +125,7 @@ func (s *Service) check(ctx context.Context) error {
 	}
 	var failed string
 	if online {
-		if failed, err = s.downloadList(ctx); err != nil {
+		if failed, err = s.downloadLists(ctx); err != nil {
 			return err
 		}
 	}
@@ -133,7 +135,7 @@ func (s *Service) check(ctx context.Context) error {
 		failed = ""
 		if now {
 			var derr error
-			if failed, derr = s.downloadList(ctx); derr != nil {
+			if failed, derr = s.downloadLists(ctx); derr != nil {
 				err = errors.Join(err, derr)
 			}
 		}
@@ -166,31 +168,45 @@ func (s *Service) storeCheck(ctx context.Context, failed string) error {
 	return settings.New(s.o.Ent).SetString(ctx, keyCheck, string(v))
 }
 
-// downloadList saves the published list if it is newer. It returns what was wrong with the list, or an error if it couldn't be stored.
-func (s *Service) downloadList(ctx context.Context) (string, error) {
+// downloadLists saves the published OS and app lists that are newer. It returns what was wrong first, or an error if one couldn't be stored.
+func (s *Service) downloadLists(ctx context.Context) (string, error) {
+	failed, err := s.downloadList(ctx, s.o.ListURL, "OS list", s.saveList)
+	appsFailed, appsErr := s.downloadList(ctx, s.appsURL(), appList, s.saveApps)
+	if failed == "" {
+		failed = appsFailed
+	}
+	return failed, errors.Join(err, appsErr)
+}
+
+func (s *Service) downloadList(ctx context.Context, url, name string, save func(context.Context, []byte, string) (bool, error)) (string, error) {
 	hc := httpsOnly(s.o.HTTP)
 	get := func(url string) ([]byte, error) {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 		return fetch(ctx, hc, url)
 	}
+	log := s.o.Logger.With("list", name)
 	var err error
 	// The two files are cached apart, so just after a publish they may not match; a second try settles it.
 	for range 2 {
 		file := "list"
 		var body, sig []byte
-		if body, err = get(s.o.ListURL); err == nil {
+		if body, err = get(url); err == nil {
 			file = "signature"
-			sig, err = get(s.o.ListURL + ".sig")
+			sig, err = get(url + ".sig")
+		}
+		if errors.Is(err, errNotFound) && file == "list" && name == appList {
+			log.Info("no app list is published")
+			return "", nil
 		}
 		if err != nil {
-			s.o.Logger.Warn("could not download the OS list", "file", file, "err", err, "cause", transportCause(err))
+			log.Warn("could not download a list", "file", file, "err", err, "cause", transportCause(err))
 			if errors.Is(err, errTooLarge) {
-				return checkUnreadable, nil
+				return fmt.Sprintf(checkUnreadable, name), nil
 			}
-			return checkUnreachable, nil
+			return fmt.Sprintf(checkUnreachable, name), nil
 		}
-		_, err = s.saveList(ctx, body, strings.TrimSpace(string(sig)))
+		_, err = save(ctx, body, strings.TrimSpace(string(sig)))
 		if !errors.Is(err, ErrSignature) {
 			break
 		}
@@ -208,10 +224,10 @@ func (s *Service) downloadList(ctx context.Context) (string, error) {
 	case errors.Is(err, errBadList):
 		failed = checkUnreadable
 	default:
-		return "", fmt.Errorf("save the OS list: %w", err)
+		return "", fmt.Errorf("save the %s: %w", name, err)
 	}
-	s.o.Logger.Warn("could not use the OS list", "err", err)
-	return failed, nil
+	log.Warn("could not use a list", "err", err)
+	return fmt.Sprintf(failed, name), nil
 }
 
 // checkTemplates resolves each entry with a ready template once; it returns the error to store for the first that failed.

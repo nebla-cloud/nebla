@@ -30,11 +30,13 @@ var TemplateTag = templateTag
 
 var (
 	SaveList       = (*Service).saveList
+	SaveApps       = (*Service).saveApps
 	CurrentEntries = (*Service).entries
 )
 
 const (
 	KeyList  = keyList
+	KeyApps  = keyApps
 	KeyCheck = keyCheck
 )
 

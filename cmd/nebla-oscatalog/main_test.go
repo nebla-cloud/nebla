@@ -294,3 +294,43 @@ func TestUsage(t *testing.T) {
 		require.NotContains(t, errOut, secret, args)
 	}
 }
+
+func TestAppList(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644))
+	}
+	app := func(extra string) string {
+		return `{"name":"Demo","summary":"s","website":"https://example.com","os":[{"flavor":"debian","version":"13"}],"min_memory_mb":1,"min_disk_gb":1` + extra + `}`
+	}
+	write("demo.json", app(""))
+	write("demo.sh", "#!/bin/bash\necho \"<a> & b\"\n")
+	packed, out := filepath.Join(t.TempDir(), "p.json"), filepath.Join(t.TempDir(), "apps.json")
+	must := func(key string, args ...string) {
+		t.Helper()
+		code, _, errOut := tool(key, args...)
+		require.Zero(t, code, errOut)
+	}
+	refused := func(want, key string, args ...string) {
+		t.Helper()
+		code, _, errOut := tool(key, args...)
+		require.Equal(t, 1, code)
+		require.Contains(t, errOut, want)
+	}
+	must("", "pack", dir, packed)
+	require.Contains(t, read(t, packed), `"kind": "apps"`)
+	must("", "validate", packed)
+	priv, pub := keys(t)
+	refused("stamp the list first", priv, "sign", packed, out+".sig")
+	must("", "stamp", packed, out)
+	must(priv, "sign", out, out+".sig")
+	must("", "verify", "-key", pub, out, out+".sig")
+
+	refused("only an OS list", "", "resolve", out)
+	refused("other an app list", "", "validate", "-against", file(t, list(1, entry("a", ""))), out)
+	write("demo.json", app(`,"retired":true`))
+	must("", "pack", dir, packed)
+	refused("no active entry", "", "validate", packed)
+	require.NoError(t, os.Remove(filepath.Join(dir, "demo.sh")))
+	refused("demo.sh", "", "pack", dir, packed)
+}

@@ -16,6 +16,7 @@
 package servers
 
 import (
+	"context"
 	"slices"
 
 	"github.com/nebla-cloud/nebla/internal/apps"
@@ -50,13 +51,30 @@ func appRef(row *ent.Server) *AppRef {
 }
 
 // Apps is the list new servers can pick from.
-func (s *Service) Apps() []apps.App {
-	return slices.DeleteFunc(slices.Clone(s.o.Apps), func(a apps.App) bool { return a.Retired })
+func (s *Service) Apps(ctx context.Context) ([]apps.App, error) {
+	list, err := s.o.Apps(ctx)
+	return slices.DeleteFunc(slices.Clone(list), func(a apps.App) bool { return a.Retired }), err
+}
+
+// currentApp is the listed version of a server's app, so a rebuild gets fixes; its own copy if the app isn't offered any more.
+func (s *Service) currentApp(ctx context.Context, own *apps.App) (*apps.App, error) {
+	list, err := s.o.Apps(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if a, ok := apps.Find(list, own.Key); ok {
+		return &a, nil
+	}
+	return own, nil
 }
 
 // pickApp finds the app key for a new server with this image and type.
-func (s *Service) pickApp(key string, img catalog.Image, typ catalog.ServerType) (*apps.App, error) {
-	a, ok := apps.Find(s.o.Apps, key)
+func (s *Service) pickApp(ctx context.Context, key string, img catalog.Image, typ catalog.ServerType) (*apps.App, error) {
+	list, err := s.o.Apps(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a, ok := apps.Find(list, key)
 	switch {
 	case !ok:
 		return nil, invalid("app %q does not exist", key)

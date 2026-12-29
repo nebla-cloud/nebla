@@ -79,7 +79,7 @@ const osListOnline = computed(() =>
 )
 
 function changeOsList(online: boolean) {
-  return saveSettings({ os_catalog_online: online }, 'OS list setting saved')
+  return saveSettings({ os_catalog_online: online }, 'List setting saved')
 }
 
 const retentions = [
@@ -149,12 +149,12 @@ async function saveRetention() {
         {{ modes[imports].description }}
       </p>
     </Panel>
-    <Panel title="OS images">
+    <Panel title="OS images and apps">
       <USwitch
         :model-value="osListOnline"
         :disabled="save.isPending.value"
-        label="Get the OS list from nebla.dev"
-        description="Nebla checks once a day for new systems. The request says nothing about your installation. When off, only the list built into this version is used, but Nebla still checks the distributions' sites daily for new images of installed systems."
+        label="Get the OS and app lists from nebla.dev"
+        description="Nebla checks once a day for new systems and apps. The request says nothing about your installation. When off, only the lists built into this version are used, but Nebla still checks the distributions' sites daily for new images of installed systems."
         @update:model-value="changeOsList"
       />
     </Panel>

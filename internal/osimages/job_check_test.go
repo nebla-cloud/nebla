@@ -353,7 +353,7 @@ func TestCheckFetchesAMismatchedPairAgain(t *testing.T) {
 			}
 
 			require.Equal(t, c.want, check(t, e.checker(l)).Error)
-			require.Len(t, l.requests, 4)
+			require.Len(t, l.requests, 5, "two tries for the OS list and one for the app list")
 			require.Equal(t, c.want == "", e.stored() != "")
 		})
 	}
@@ -410,7 +410,7 @@ func TestCheckTurnedOffWhileRunning(t *testing.T) {
 	}
 
 	require.Empty(t, check(t, e.checker(l)).Error)
-	require.Equal(t, 1, l.seen())
+	require.Equal(t, 2, l.seen(), "each list once")
 }
 
 func TestCheckSendsNothing(t *testing.T) {
@@ -419,7 +419,7 @@ func TestCheckSendsNothing(t *testing.T) {
 	l.publish(successor(t, 10))
 
 	require.Empty(t, check(t, e.checker(l)).Error)
-	require.Len(t, l.requests, 2)
+	require.Len(t, l.requests, 3)
 	for _, r := range l.requests {
 		require.Empty(t, r.URL.RawQuery)
 		require.Equal(t, "Go-http-client/1.1", r.UserAgent())

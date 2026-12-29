@@ -2138,7 +2138,7 @@ paths:
   /admin/catalog/check:
     post:
       operationId: postAdminCatalogCheck
-      summary: Check now for a newer OS list and newer distro images
+      summary: Check now for newer OS and app lists and newer distro images
       responses:
         "202": { description: The check is queued or already running }
         "401": { $ref: "#/components/responses/Error" }
@@ -5792,7 +5792,7 @@ components:
           items: { type: string }
           description: Email domains new accounts may use, matched exactly. Empty allows any.
         audit_retention_days: { type: integer, description: How long audit log entries are kept. 0 keeps them forever. }
-        os_catalog_online: { type: boolean, description: Whether Nebla downloads newer OS lists. }
+        os_catalog_online: { type: boolean, description: Whether Nebla downloads newer OS and app lists. }
     AdminSettingsInput:
       type: object
       required: [self_signup]
@@ -6589,7 +6589,7 @@ components:
     CatalogSource:
       type: object
       required: [online, built_in, checking, serial, published_at, checked_at, error]
-      description: The OS list in use and how the last check went.
+      description: The OS list in use, and how the last check of the OS and app lists went.
       properties:
         online: { type: boolean, description: The os_catalog_online setting. }
         built_in: { type: boolean, description: The list shipped with this version is in use. }

@@ -39,7 +39,10 @@ func (s *server) GetApps(ctx context.Context, _ apigen.GetAppsRequestObject) (ap
 	if _, err := mustScope(ctx); err != nil {
 		return nil, err
 	}
-	list := s.servers.Apps()
+	list, err := s.servers.Apps(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := apigen.GetApps200JSONResponse{Apps: make([]apigen.App, len(list))}
 	for i, a := range list {
 		v := apigen.App{Key: a.Key, Name: a.Name, Summary: a.Summary, Website: a.Website, MinMemoryMb: a.MinMemoryMB, MinDiskGb: a.MinDiskGB,

@@ -25,6 +25,7 @@ import (
 
 	"github.com/nebla-cloud/nebla/internal/actions"
 	"github.com/nebla-cloud/nebla/internal/apierr"
+	"github.com/nebla-cloud/nebla/internal/apps"
 	"github.com/nebla-cloud/nebla/internal/catalog"
 	"github.com/nebla-cloud/nebla/internal/db"
 	"github.com/nebla-cloud/nebla/internal/ent"
@@ -71,6 +72,8 @@ type RebuildServerArgs struct {
 	DiskUnbooted bool `json:"disk_unbooted,omitempty"`
 	// DropApp forgets the server's app: the new disk comes without it.
 	DropApp bool `json:"drop_app,omitempty"`
+	// App is installed on the new disk.
+	App *apps.App `json:"app,omitempty"`
 }
 
 func (RebuildServerArgs) Kind() string                 { return KindRebuildServer }
@@ -148,11 +151,14 @@ func (s *Service) RebuildWithApp(ctx context.Context, projectID, id int64, src R
 			args.ImageID, args.OSFlavor, args.OSVersion = img.ID, img.OSFlavor, img.OSVersion
 			args.DropApp = src.DropApp
 			if row.App != nil && !src.DropApp {
-				if !row.App.Supports(img.OSFlavor, img.OSVersion) {
-					return nil, errAppImage(row.App.Name, img.Name)
+				if args.App, err = s.currentApp(ctx, row.App); err != nil {
+					return nil, err
+				}
+				if !args.App.Supports(img.OSFlavor, img.OSVersion) {
+					return nil, errAppImage(args.App.Name, img.Name)
 				}
 				var sealed []byte
-				if appPw, sealed, err = s.makeAppPassword(row.App); err != nil {
+				if appPw, sealed, err = s.makeAppPassword(args.App); err != nil {
 					return nil, err
 				}
 				if sealed != nil {
@@ -268,6 +274,7 @@ type rebuildImage struct {
 	tmpl                int
 	osFlavor, osVersion string
 	dropApp             bool
+	app                 *apps.App
 }
 
 func (w *RebuildServerWorker) Work(ctx context.Context, job *river.Job[RebuildServerArgs]) error {
@@ -277,7 +284,7 @@ func (w *RebuildServerWorker) Work(ctx context.Context, job *river.Job[RebuildSe
 	}
 	a := job.Args
 	r := &rebuildRun{o: &w.o, afterStep: w.afterStep, name: "rebuild", actionID: a.ActionID, startAfter: a.StartAfter,
-		instGen: a.InstanceGeneration, image: &rebuildImage{id: a.ImageID, snapshotID: a.SnapshotID, tmpl: a.TemplateVMID, osFlavor: a.OSFlavor, osVersion: a.OSVersion, dropApp: a.DropApp},
+		instGen: a.InstanceGeneration, image: &rebuildImage{id: a.ImageID, snapshotID: a.SnapshotID, tmpl: a.TemplateVMID, osFlavor: a.OSFlavor, osVersion: a.OSVersion, dropApp: a.DropApp, app: a.App},
 		keepFP: a.KeepFingerprint, booted: !a.DiskUnbooted, row: row}
 	return contract{job: job.JobRow, name: "rebuild", finished: act.Finished != nil, log: actionLog(w.o.Logger, act, row.ID),
 		run: r.run, fail: r.cleanup}.work(ctx)
@@ -299,7 +306,7 @@ func (r *rebuildRun) load(ctx context.Context) error {
 		staleNet: r.staleNet()}
 	switch {
 	case r.image != nil && r.image.snapshotID == 0 && !r.image.dropApp:
-		r.b.app, r.b.appSecret = r.row.App, r.row.RebuildAppSecret
+		r.b.app, r.b.appSecret = r.image.app, r.row.RebuildAppSecret
 	case r.image == nil && !r.booted:
 		r.b.app, r.b.appSecret = r.row.App, r.row.AppSecret
 	}
@@ -407,6 +414,9 @@ func (r *rebuildRun) swap(ctx context.Context) error {
 			u.SetOsFlavor(r.image.osFlavor).SetOsVersion(r.image.osVersion).SetTemplateVmid(r.image.tmpl)
 			setSlot(u.SetImageID, u.ClearImageID, zeroNil(imageID))
 			setSlot(u.SetSnapshotID, u.ClearSnapshotID, zeroNil(r.image.snapshotID))
+			if r.image.app != nil {
+				u.SetApp(r.image.app)
+			}
 		}
 		u.SetIsoGeneration(r.b.isoGen).SetInstanceGeneration(r.b.instGen).SetIsoVolid(r.b.volid()).SetCreateStep(stepDone).SetRebuildStep(stepSwap).
 			SetNetRefresh(!r.b.staleNet).SetInstanceBumpPending(false).SetIsoNetHash(r.b.netHash).

@@ -1520,7 +1520,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Check now for a newer OS list and newer distro images */
+        /** Check now for newer OS and app lists and newer distro images */
         post: operations["postAdminCatalogCheck"];
         delete?: never;
         options?: never;
@@ -3768,7 +3768,7 @@ export interface components {
             signup_domains: string[];
             /** @description How long audit log entries are kept. 0 keeps them forever. */
             audit_retention_days: number;
-            /** @description Whether Nebla downloads newer OS lists. */
+            /** @description Whether Nebla downloads newer OS and app lists. */
             os_catalog_online: boolean;
         };
         /** @description Optional fields keep their value when left out. */
@@ -4499,7 +4499,7 @@ export interface components {
             retired: boolean;
             locations: components["schemas"]["CatalogLocationState"][];
         };
-        /** @description The OS list in use and how the last check went. */
+        /** @description The OS list in use, and how the last check of the OS and app lists went. */
         CatalogSource: {
             /** @description The os_catalog_online setting. */
             online: boolean;

@@ -96,6 +96,7 @@ func ParseList(b []byte) (List, error) {
 		return List{}, errors.New("osimages: list too large")
 	}
 	var raw struct {
+		Kind        string            `json:"kind"` // only other lists signed with the same keys have one
 		Schema      int               `json:"schema"`
 		Serial      int64             `json:"serial"`
 		PublishedAt time.Time         `json:"published_at"`
@@ -103,6 +104,9 @@ func ParseList(b []byte) (List, error) {
 	}
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return List{}, fmt.Errorf("osimages: list: %w", err)
+	}
+	if raw.Kind != "" {
+		return List{}, fmt.Errorf("osimages: this is a list of %q", raw.Kind)
 	}
 	if raw.Schema != listSchema {
 		return List{}, fmt.Errorf("osimages: unsupported list schema %d", raw.Schema)

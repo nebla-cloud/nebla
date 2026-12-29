@@ -410,7 +410,7 @@ func newPrimaryIPs(deps Deps, proj *projects.Service, log *slog.Logger) *primary
 
 func newServers(deps Deps, proj *projects.Service, bk *backups.Service, nets *networks.Service, box *crypto.Box) *servers.Service {
 	o := servers.Options{SQL: deps.SQL, Ent: deps.Ent, Catalog: deps.Catalog, Projects: proj, Jobs: deps.Jobs, BackupInfo: bk.BackupInfo,
-		Networks: nets, Box: box}
+		Networks: nets, Box: box, Apps: deps.OSImages.Apps}
 	if deps.Bus != nil {
 		o.Bus = deps.Bus
 	}

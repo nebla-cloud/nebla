@@ -196,9 +196,9 @@ describe('GeneralTab', () => {
     const { wrapper, queryClient } = mountApp(GeneralTab)
     await ready(wrapper)
     queryClient.setQueryData(['admin', 'catalog'], { catalog: [] })
-    expect(wrapper.text()).toContain('Get the OS list from nebla.dev')
+    expect(wrapper.text()).toContain('Get the OS and app lists from nebla.dev')
     expect(wrapper.text()).toContain(
-      "Nebla checks once a day for new systems. The request says nothing about your installation. When off, only the list built into this version is used, but Nebla still checks the distributions' sites daily for new images of installed systems.",
+      "Nebla checks once a day for new systems and apps. The request says nothing about your installation. When off, only the lists built into this version are used, but Nebla still checks the distributions' sites daily for new images of installed systems.",
     )
     const toggle = wrapper.get('[role="switch"]')
     expect(toggle.attributes('aria-checked')).toBe('true')

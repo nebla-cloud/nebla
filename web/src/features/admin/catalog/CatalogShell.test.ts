@@ -325,7 +325,7 @@ describe('CatalogShell', () => {
     await open()
     await vi.waitFor(() => expect(button('Check now')).toBeDefined())
     button('Check now')!.click()
-    await vi.waitFor(() => expect(text()).toContain("Couldn't check the OS list"))
+    await vi.waitFor(() => expect(text()).toContain("Couldn't check the lists"))
     expect(text()).toContain('Queue is down.')
   })
 

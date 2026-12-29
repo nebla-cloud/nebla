@@ -2059,7 +2059,7 @@ type AdminSettings struct {
 	AuditRetentionDays int                       `json:"audit_retention_days"`
 	ImageImports       AdminSettingsImageImports `json:"image_imports"`
 
-	// OsCatalogOnline Whether Nebla downloads newer OS lists.
+	// OsCatalogOnline Whether Nebla downloads newer OS and app lists.
 	OsCatalogOnline bool `json:"os_catalog_online"`
 
 	// RequireTwoFactor Who must use two-factor. Signing in with a passkey counts.
@@ -2487,7 +2487,7 @@ type CatalogNode struct {
 	Vmid   *int   `json:"vmid"`
 }
 
-// CatalogSource The OS list in use and how the last check went.
+// CatalogSource The OS list in use, and how the last check of the OS and app lists went.
 type CatalogSource struct {
 	// BuiltIn The list shipped with this version is in use.
 	BuiltIn   bool       `json:"built_in"`
@@ -5452,7 +5452,7 @@ type ServerInterface interface {
 	// GetAdminCatalog List OS image entries with per-location build state and the list's source
 	// (GET /admin/catalog)
 	GetAdminCatalog(w http.ResponseWriter, r *http.Request)
-	// PostAdminCatalogCheck Check now for a newer OS list and newer distro images
+	// PostAdminCatalogCheck Check now for newer OS and app lists and newer distro images
 	// (POST /admin/catalog/check)
 	PostAdminCatalogCheck(w http.ResponseWriter, r *http.Request)
 	// PostAdminCatalogDisable Remove an entry from a location
@@ -6220,7 +6220,7 @@ func (_ Unimplemented) GetAdminCatalog(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// PostAdminCatalogCheck Check now for a newer OS list and newer distro images
+// PostAdminCatalogCheck Check now for newer OS and app lists and newer distro images
 // (POST /admin/catalog/check)
 func (_ Unimplemented) PostAdminCatalogCheck(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -17179,7 +17179,7 @@ type GetAdminCatalogResponseObject interface {
 type GetAdminCatalog200JSONResponse struct {
 	Catalog []CatalogEntry `json:"catalog"`
 
-	// Source The OS list in use and how the last check went.
+	// Source The OS list in use, and how the last check of the OS and app lists went.
 	Source CatalogSource `json:"source"`
 }
 
@@ -37748,7 +37748,7 @@ type StrictServerInterface interface {
 	// GetAdminCatalog List OS image entries with per-location build state and the list's source
 	// (GET /admin/catalog)
 	GetAdminCatalog(ctx context.Context, request GetAdminCatalogRequestObject) (GetAdminCatalogResponseObject, error)
-	// PostAdminCatalogCheck Check now for a newer OS list and newer distro images
+	// PostAdminCatalogCheck Check now for newer OS and app lists and newer distro images
 	// (POST /admin/catalog/check)
 	PostAdminCatalogCheck(ctx context.Context, request PostAdminCatalogCheckRequestObject) (PostAdminCatalogCheckResponseObject, error)
 	// PostAdminCatalogDisable Remove an entry from a location

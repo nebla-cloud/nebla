@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Command nebla-oscatalog checks, stamps and signs the OS list that panels download.
+// Command nebla-oscatalog checks, stamps and signs the OS and app lists that panels download.
 package main
 
 import (
@@ -28,11 +28,13 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/nebla-cloud/nebla/internal/apps"
 	"github.com/nebla-cloud/nebla/internal/osimages"
 )
 
@@ -41,11 +43,12 @@ const (
 	// maxSkew is how far from the clock the serial of a list being signed may be.
 	maxSkew = 24 * time.Hour
 	usage   = `usage:
-  nebla-oscatalog validate [-against <file>] <os.json>
+  nebla-oscatalog validate [-against <file>] <list.json>
   nebla-oscatalog resolve <os.json>
-  nebla-oscatalog stamp <os.json> <out.json>
-  nebla-oscatalog sign <os.json> <out.sig>    (base64 private key from NEBLA_CATALOG_KEY)
-  nebla-oscatalog verify -key <base64 public key> <os.json> <sig>
+  nebla-oscatalog pack <apps-dir> <apps.json>    (each app is <key>.json and <key>.sh)
+  nebla-oscatalog stamp <list.json> <out.json>
+  nebla-oscatalog sign <list.json> <out.sig>    (base64 private key from NEBLA_CATALOG_KEY)
+  nebla-oscatalog verify -key <base64 public key> <list.json> <sig>
   nebla-oscatalog keygen <private-file>
 `
 )
@@ -101,6 +104,8 @@ func command(args []string, env func(string) string, out io.Writer) error {
 		return validate(a[0], against)
 	case name == "resolve" && len(a) == 1:
 		return resolve(a[0], out)
+	case name == "pack" && len(a) == 2:
+		return pack(a[0], a[1])
 	case name == "stamp" && len(a) == 2:
 		return stamp(a[0], a[1])
 	case name == "sign" && len(a) == 2:
@@ -113,31 +118,52 @@ func command(args []string, env func(string) string, out io.Writer) error {
 	return errUsage
 }
 
-func load(path string) (osimages.List, []byte, error) {
+// parsed is an OS or app list; os is nil for an app list.
+type parsed struct {
+	serial  int64
+	skipped []error
+	active  bool
+	os      *osimages.List
+	apps    apps.List
+}
+
+func parse(b []byte) (parsed, error) {
+	var head struct {
+		Kind string `json:"kind"`
+	}
+	if json.Unmarshal(b, &head) == nil && head.Kind == apps.ListKind {
+		l, err := apps.ParseList(b)
+		return parsed{serial: l.Serial, skipped: l.Skipped, apps: l,
+			active: slices.ContainsFunc(l.Entries, func(a apps.App) bool { return !a.Retired })}, err
+	}
+	l, err := osimages.ParseList(b)
+	return parsed{serial: l.Serial, skipped: l.Skipped, os: &l,
+		active: slices.ContainsFunc(l.Entries, func(e osimages.Entry) bool { return !e.Retired })}, err
+}
+
+func load(path string) (parsed, []byte, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return osimages.List{}, nil, err
+		return parsed{}, nil, err
 	}
 	// Panels refuse other bytes, which the JSON decoder would silently replace.
 	if !utf8.Valid(b) {
-		return osimages.List{}, nil, fmt.Errorf("%s: not UTF-8", path)
+		return parsed{}, nil, fmt.Errorf("%s: not UTF-8", path)
 	}
-	l, err := osimages.ParseList(b)
+	l, err := parse(b)
 	if err != nil {
-		return osimages.List{}, nil, fmt.Errorf("%s: %w", path, err)
+		return parsed{}, nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return l, b, nil
 }
 
 // check reports everything that makes a parsed list unfit to publish.
-func check(l osimages.List) error {
-	errs := l.Skipped
-	for _, e := range l.Entries {
-		if !e.Retired {
-			return errors.Join(errs...)
-		}
+func check(l parsed) error {
+	errs := l.skipped
+	if !l.active {
+		errs = append(errs, errors.New("list has no active entry"))
 	}
-	return errors.Join(append(errs, errors.New("list has no active entry"))...)
+	return errors.Join(errs...)
 }
 
 func validate(path, against string) error {
@@ -146,14 +172,32 @@ func validate(path, against string) error {
 		return err
 	}
 	err = check(l)
-	if against != "" {
-		old, _, oldErr := load(against)
-		if oldErr != nil {
-			return errors.Join(err, oldErr)
-		}
-		err = errors.Join(err, osimages.CheckSuccessor(old, l))
+	if against == "" {
+		return err
 	}
-	return err
+	old, _, oldErr := load(against)
+	switch {
+	case oldErr != nil:
+		return errors.Join(err, oldErr)
+	case (old.os == nil) != (l.os == nil):
+		return errors.Join(err, errors.New("one is an OS list and the other an app list"))
+	case l.os == nil:
+		return errors.Join(err, apps.CheckSuccessor(old.apps, l.apps))
+	}
+	return errors.Join(err, osimages.CheckSuccessor(*old.os, *l.os))
+}
+
+// pack makes one list of the apps in dir.
+func pack(dir, out string) error {
+	l, err := apps.Load(os.DirFS(dir))
+	if err != nil {
+		return err
+	}
+	b, err := apps.Pack(l)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(out, b, 0o644)
 }
 
 func resolve(path string, out io.Writer) error {
@@ -161,8 +205,11 @@ func resolve(path string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	errs := l.Skipped
-	for _, e := range l.Entries {
+	if l.os == nil {
+		return errors.New("only an OS list can be resolved")
+	}
+	errs := l.skipped
+	for _, e := range l.os.Entries {
 		if e.Retired {
 			continue
 		}
@@ -187,21 +234,21 @@ func stamp(in, out string) error {
 	if !utf8.Valid(b) {
 		return fmt.Errorf("%s: not UTF-8", in)
 	}
-	var list map[string]json.RawMessage
-	if err := json.Unmarshal(b, &list); err != nil {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(b, &doc); err != nil {
 		return fmt.Errorf("%s: %w", in, err)
 	}
-	if list == nil {
+	if doc == nil {
 		return fmt.Errorf("%s: not a JSON object", in)
 	}
 	now := time.Now().UTC().Truncate(time.Second)
-	list["serial"] = json.RawMessage(strconv.FormatInt(now.Unix(), 10))
-	list["published_at"] = json.RawMessage(strconv.Quote(now.Format(time.RFC3339)))
+	doc["serial"] = json.RawMessage(strconv.FormatInt(now.Unix(), 10))
+	doc["published_at"] = json.RawMessage(strconv.Quote(now.Format(time.RFC3339)))
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(list); err != nil {
+	if err := enc.Encode(doc); err != nil {
 		return err
 	}
 	return os.WriteFile(out, buf.Bytes(), 0o644)
@@ -225,8 +272,8 @@ func sign(path, out, key string) error {
 		return err
 	}
 	now := time.Now()
-	if l.Serial < now.Add(-maxSkew).Unix() || l.Serial > now.Add(maxSkew).Unix() {
-		return fmt.Errorf("serial %d is more than %v from now; stamp the list first", l.Serial, maxSkew)
+	if l.serial < now.Add(-maxSkew).Unix() || l.serial > now.Add(maxSkew).Unix() {
+		return fmt.Errorf("serial %d is more than %v from now; stamp the list first", l.serial, maxSkew)
 	}
 	sig := osimages.Sign(priv, b)
 	// A key whose halves don't match signs without complaint, and panels would refuse the list.

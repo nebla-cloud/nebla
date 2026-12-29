@@ -2052,7 +2052,7 @@ type AdminSettings struct {
 	AuditRetentionDays int                       `json:"audit_retention_days"`
 	ImageImports       AdminSettingsImageImports `json:"image_imports"`
 
-	// OsCatalogOnline Whether Nebla downloads newer OS lists.
+	// OsCatalogOnline Whether Nebla downloads newer OS and app lists.
 	OsCatalogOnline bool `json:"os_catalog_online"`
 
 	// RequireTwoFactor Who must use two-factor. Signing in with a passkey counts.
@@ -2480,7 +2480,7 @@ type CatalogNode struct {
 	Vmid   *int   `json:"vmid"`
 }
 
-// CatalogSource The OS list in use and how the last check went.
+// CatalogSource The OS list in use, and how the last check of the OS and app lists went.
 type CatalogSource struct {
 	// BuiltIn The list shipped with this version is in use.
 	BuiltIn   bool       `json:"built_in"`

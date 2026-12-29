@@ -16,9 +16,11 @@
 package apps_test
 
 import (
+	"encoding/json"
 	"os/exec"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/nebla-cloud/nebla/internal/apps"
 	"github.com/stretchr/testify/require"
@@ -67,4 +69,84 @@ func TestBuiltinScripts(t *testing.T) {
 		require.Contains(t, a.Script, "\nset -euo pipefail\n", a.Key)
 		require.Equal(t, a.Username != "", strings.Contains(a.Script, "NEBLA_APP_PASSWORD"), a.Key)
 	}
+}
+
+func packed(t *testing.T, change func(doc map[string]any), list ...apps.App) []byte {
+	t.Helper()
+	b, err := apps.Pack(list)
+	require.NoError(t, err)
+	if change == nil {
+		return b
+	}
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(b, &doc))
+	change(doc)
+	b, err = json.Marshal(doc)
+	require.NoError(t, err)
+	return b
+}
+
+func TestPackBuiltin(t *testing.T) {
+	l, err := apps.ParseList(packed(t, nil, apps.Builtin()...))
+	require.NoError(t, err)
+	require.Empty(t, l.Skipped)
+	require.Equal(t, apps.Builtin(), l.Entries)
+}
+
+func TestParseListRefuses(t *testing.T) {
+	for name, change := range map[string]func(map[string]any){
+		"an OS list": func(d map[string]any) { delete(d, "kind") },
+		"other kind": func(d map[string]any) { d["kind"] = "os" },
+		"schema":     func(d map[string]any) { d["schema"] = 2 },
+		"serial":     func(d map[string]any) { d["serial"] = 0 },
+		"empty":      func(d map[string]any) { d["entries"] = []any{} },
+	} {
+		_, err := apps.ParseList(packed(t, change, valid()))
+		require.Error(t, err, name)
+	}
+	_, err := apps.ParseList(make([]byte, 1<<20+1))
+	require.Error(t, err)
+}
+
+func TestListOver(t *testing.T) {
+	named := func(key string, change func(*apps.App)) apps.App {
+		a := valid()
+		a.Key = key
+		if change != nil {
+			change(&a)
+		}
+		return a
+	}
+	bad := func(a *apps.App) { a.MinDiskGB = 0 }
+	l, err := apps.ParseList(packed(t, nil, named("a", nil), named("a", nil), named("newer", bad),
+		named("pulled", func(a *apps.App) { bad(a); a.Retired = true })))
+	require.NoError(t, err)
+	require.Len(t, l.Skipped, 3)
+	var keys []string
+	for _, a := range l.Over([]apps.App{named("a", nil), named("newer", nil), named("pulled", nil), named("deleted", nil)}) {
+		require.NoError(t, a.Validate())
+		keys = append(keys, a.Key)
+	}
+	require.Equal(t, []string{"a", "newer"}, keys, "the built-in app fills in only where this build can't use the entry")
+
+	next, err := apps.ParseList(packed(t, nil, named("newer", nil)))
+	require.NoError(t, err)
+	require.ErrorContains(t, apps.CheckSuccessor(l, next), `"a" was deleted`)
+	require.NoError(t, apps.CheckSuccessor(next, l))
+}
+
+func TestLoadRefuses(t *testing.T) {
+	const meta = `{"name":"Demo","summary":"s","website":"https://example.com","os":[{"flavor":"debian","version":"13"}],"min_memory_mb":1,"min_disk_gb":1`
+	load := func(meta string, script bool) error {
+		dir := fstest.MapFS{"demo.json": {Data: []byte(meta)}}
+		if script {
+			dir["demo.sh"] = &fstest.MapFile{Data: []byte("#!/bin/bash\n")}
+		}
+		_, err := apps.Load(dir)
+		return err
+	}
+	require.NoError(t, load(meta+"}", true))
+	require.Error(t, load(meta+"}", false))
+	require.ErrorContains(t, load(meta+`,"min_ram":1}`, true), "unknown field")
+	require.ErrorContains(t, load(meta+`,"key":"other"}`, true), "file names")
 }

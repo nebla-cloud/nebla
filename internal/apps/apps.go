@@ -18,9 +18,9 @@ package apps
 
 import (
 	"embed"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"regexp"
 	"slices"
@@ -96,41 +96,23 @@ var files embed.FS
 
 var builtin = mustLoad()
 
-// mustLoad reads catalog/<key>.json, each with its script in catalog/<key>.sh.
 func mustLoad() []App {
-	names, err := files.ReadDir("catalog")
+	dir, err := fs.Sub(files, "catalog")
 	if err != nil {
 		panic(err)
 	}
-	var out []App
-	for _, f := range names {
-		key, ok := strings.CutSuffix(f.Name(), ".json")
-		if !ok {
-			continue
-		}
-		meta, err := files.ReadFile("catalog/" + f.Name())
-		if err != nil {
-			panic(err)
-		}
-		script, err := files.ReadFile("catalog/" + key + ".sh")
-		if err != nil {
-			panic(err)
-		}
-		a := App{Key: key}
-		if err = json.Unmarshal(meta, &a); err == nil {
-			a.Script = string(script)
-			err = a.Validate()
-		}
-		if err != nil || a.Key != key {
-			panic(fmt.Sprintf("apps: %s: %v", key, err))
-		}
-		out = append(out, a)
+	list, err := Load(dir)
+	if err != nil {
+		panic(err)
 	}
-	return out
+	return list
 }
 
 // Builtin is the list compiled into this build, by key.
 func Builtin() []App { return slices.Clone(builtin) }
+
+// BuiltinSerial is the serial an online list must be above to replace the built-in apps.
+func BuiltinSerial() int64 { return builtinSerial }
 
 // Find returns the app with this key that a new server may use.
 func Find(list []App, key string) (App, bool) {

@@ -49,7 +49,7 @@ async function checkNow() {
   try {
     await check.mutateAsync()
   } catch (e) {
-    toast.add({ title: "Couldn't check the OS list", description: errorMessage(e), color: 'error' })
+    toast.add({ title: "Couldn't check the lists", description: errorMessage(e), color: 'error' })
   }
 }
 
