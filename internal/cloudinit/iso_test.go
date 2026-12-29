@@ -738,6 +738,7 @@ func nested(items, copies, depth int, item string) string {
 func TestDeepAliasesRefused(t *testing.T) {
 	for name, ud := range map[string]string{
 		"list": nested(500, 55, 9000, "x"), "lines": nested(1, 200, 5000, `"`+strings.Repeat(`\n`, 500)+`"`),
+		"no alias": "#cloud-config\n" + strings.Repeat("? ", 9000) + "a\n",
 	} {
 		require.Less(t, len(ud), 32<<10)
 		require.Error(t, cloudinit.ValidateUserData(ud), name)
@@ -752,10 +753,11 @@ func TestAcceptedAliasesStaySmall(t *testing.T) {
 		return func(n int) string { return nested(items, n, depth, item) }
 	}
 	for name, shape := range map[string]func(n int) string{
-		"wide": deep("x", 500, 1), "deep": deep("x", 60, 3000), "deeper": deep("x", 5, 8000), "maps": deep("{a: b}", 50, 1000),
-		"lines": deep(`"`+strings.Repeat(`\n`, 50)+`"`, 1, 2000), "literal": deep("|\n   "+strings.Repeat("a\n   ", 50), 1, 2000),
+		"wide": deep("x", 500, 1), "deep": deep("x", 60, 500), "deeper": deep("x", 5, 900), "maps": deep("{a: b}", 50, 500),
+		"lines": deep(`"`+strings.Repeat(`\n`, 50)+`"`, 1, 500), "literal": deep("|\n   "+strings.Repeat("a\n   ", 50), 1, 500),
 		"escapes": deep(`"`+strings.Repeat(`\x01`, 500)+`"`, 1, 1), "quotes": deep(`"`+strings.Repeat("'", 500)+`#: "`, 1, 1),
 		"tags":   deep("!<tag:"+strings.Repeat("%01", 300)+"> x", 1, 1),
+		"keys":   func(n int) string { return "#cloud-config\n" + strings.Repeat("? ", n) + "a\n" },
 		"runcmd": func(n int) string { return "#cloud-config\nruncmd: &r [ls]\ny: [" + strings.Repeat("*r, ", n) + "]\n" },
 		"packages": func(n int) string {
 			return "#cloud-config\npackages: &r [ls]\ny: [" + strings.Repeat("*r, ", n) + "]\n"
@@ -771,7 +773,7 @@ func TestAcceptedAliasesStaySmall(t *testing.T) {
 			for _, in := range []cloudinit.Input{withPassword(ud), withClear(ud)} {
 				out := userData(t, in)
 				t.Logf("%d copies, %d bytes in, %d out", most, len(ud), len(out))
-				require.Less(t, len(out), 1<<20+4*len(ud)+8<<10)
+				require.Less(t, len(out), 2<<20+8<<10)
 				requireNoAnchors(t, out)
 			}
 		})
@@ -783,5 +785,14 @@ func TestCopiedNullStaysNull(t *testing.T) {
 		got := parseCfg(t, userData(t, withClear("#cloud-config\n"+ud)))
 		require.Equal(t, []any{nil, "a"}, got["y"], ud)
 		require.Nil(t, got["x"], ud)
+	}
+}
+
+func TestDenseUserDataAccepted(t *testing.T) {
+	for _, ud := range []string{
+		"runcmd: [" + strings.Repeat("a,", 16000) + "a]\n", "runcmd:\n" + strings.Repeat("- a\n", 8000),
+		"a: {b: {c: {d: {e: [" + strings.Repeat("1,", 16000) + "1]}}}}\n", "a:\n" + strings.Repeat("  - {b: [c, d]}\n", 1900),
+	} {
+		require.NoError(t, cloudinit.ValidateUserData("#cloud-config\n"+ud))
 	}
 }

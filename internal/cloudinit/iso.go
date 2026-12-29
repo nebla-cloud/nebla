@@ -388,10 +388,10 @@ func value(root *yaml.Node, key string) *yaml.Node {
 	return v
 }
 
-// maxAliasBytes bounds what aliases may add to a document.
-const maxAliasBytes = 1 << 20
+// maxWritten bounds the output of a document, which aliases and nesting can make far larger than the input.
+const maxWritten = 2 << 20
 
-var errAliases = errors.New("cloudinit: user data has aliases that refer to themselves or repeat too much")
+var errTooLarge = errors.New("cloudinit: user data has aliases that refer to themselves, or repeats or nests too much")
 
 // writtenBytes is at least what n takes in the output, without its children: escaping, and 4 spaces per level on each line.
 func writtenBytes(n *yaml.Node, depth int) int {
@@ -401,7 +401,7 @@ func writtenBytes(n *yaml.Node, depth int) int {
 
 // resolveAliases replaces every alias under root with a copy of what it names and removes all anchors.
 func resolveAliases(root *yaml.Node) error {
-	left := maxAliasBytes
+	left := maxWritten
 	open := map[*yaml.Node]bool{}
 	var resolve func(n *yaml.Node, depth int, aliased bool) (*yaml.Node, error)
 	resolve = func(n *yaml.Node, depth int, aliased bool) (*yaml.Node, error) {
@@ -409,16 +409,16 @@ func resolveAliases(root *yaml.Node) error {
 			return resolve(n.Alias, depth, true)
 		}
 		if open[n] {
-			return nil, errAliases
+			return nil, errTooLarge
 		}
 		open[n] = true
 		defer delete(open, n)
 		cp := *n
 		cp.Anchor, cp.Content = "", nil
+		if left -= writtenBytes(n, depth); left < 0 {
+			return nil, errTooLarge
+		}
 		if aliased {
-			if left -= writtenBytes(n, depth); left < 0 {
-				return nil, errAliases
-			}
 			// A comment copied into a [flow] list would hide the rest of it.
 			cp.HeadComment, cp.LineComment, cp.FootComment = "", "", ""
 		}
