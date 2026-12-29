@@ -290,6 +290,16 @@ func keysConfig(keys []string, login rootLogin) ([]byte, error) {
 
 const agentPackage = "qemu-guest-agent"
 
+// startAgent starts the guest agent. cloud-init tries a download only once, so while the agent is missing this repeats its
+// package step, which works on every distribution. cloud-init also refreshes apt's lists only once, even when that failed.
+const startAgent = `for i in 1 2 3 4 5; do
+  systemctl enable --now qemu-guest-agent && exit 0
+  [ $i = 5 ] && exit 1
+  sleep 20
+  if command -v apt-get; then apt-get update; fi
+  cloud-init single --name package_update_upgrade_install --frequency always
+done`
+
 func strNode(v string) *yaml.Node {
 	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v}
 }
@@ -341,7 +351,7 @@ func addAgent(root *yaml.Node) {
 	if cmds := listAt(root, "runcmd"); cmds != nil {
 		cmds.Style = 0
 		cmd := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Style: yaml.FlowStyle}
-		for _, w := range []string{"systemctl", "enable", "--now", agentPackage} {
+		for _, w := range []string{"sh", "-c", startAgent} {
 			cmd.Content = append(cmd.Content, strNode(w))
 		}
 		cmds.Content = append(cmds.Content, cmd)

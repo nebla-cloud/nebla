@@ -25,6 +25,7 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -348,7 +349,7 @@ func TestNetHashChangesWithFloating(t *testing.T) {
 	require.NotEqual(t, h, cloudinit.NetHash(refresh))
 }
 
-var agentCmd = []any{"systemctl", "enable", "--now", "qemu-guest-agent"}
+var agentCmd = []any{"sh", "-c", cloudinit.StartAgent}
 
 func parseCfg(t *testing.T, s string) map[string]any {
 	t.Helper()
@@ -598,8 +599,12 @@ func normalized(ud string) string {
 		_, params, _ := mime.ParseMediaType(strings.TrimPrefix(first, "Content-Type: "))
 		ud = strings.ReplaceAll(ud, params["boundary"], "BOUNDARY")
 	}
+	ud = startAgentRE.ReplaceAllString(ud, "[systemctl, enable, --now, qemu-guest-agent]")
 	return strings.ReplaceAll(ud, "ssh_authorized_keys: []\n", "")
 }
+
+// startAgentRE matches the command that starts the agent, which was a plain systemctl call before it retried.
+var startAgentRE = regexp.MustCompile(`\[sh, -c, "for i in (?:[^"\\]|\\.)*"\]`)
 
 // testdata/base holds what commit 85b00ca0, before root passwords, wrote for these inputs.
 func TestNoRootLoginMatchesBase(t *testing.T) {
