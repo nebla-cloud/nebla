@@ -200,6 +200,21 @@ func UserData(v string) predicate.Server {
 	return predicate.Server(sql.FieldEQ(FieldUserData, v))
 }
 
+// RootPasswordHash applies equality check predicate on the "root_password_hash" field. It's identical to RootPasswordHashEQ.
+func RootPasswordHash(v string) predicate.Server {
+	return predicate.Server(sql.FieldEQ(FieldRootPasswordHash, v))
+}
+
+// RebuildPasswordHash applies equality check predicate on the "rebuild_password_hash" field. It's identical to RebuildPasswordHashEQ.
+func RebuildPasswordHash(v string) predicate.Server {
+	return predicate.Server(sql.FieldEQ(FieldRebuildPasswordHash, v))
+}
+
+// PasswordBooted applies equality check predicate on the "password_booted" field. It's identical to PasswordBootedEQ.
+func PasswordBooted(v bool) predicate.Server {
+	return predicate.Server(sql.FieldEQ(FieldPasswordBooted, v))
+}
+
 // FirewallGenDesired applies equality check predicate on the "firewall_gen_desired" field. It's identical to FirewallGenDesiredEQ.
 func FirewallGenDesired(v int64) predicate.Server {
 	return predicate.Server(sql.FieldEQ(FieldFirewallGenDesired, v))
@@ -1733,6 +1748,146 @@ func UserDataEqualFold(v string) predicate.Server {
 // UserDataContainsFold applies the ContainsFold predicate on the "user_data" field.
 func UserDataContainsFold(v string) predicate.Server {
 	return predicate.Server(sql.FieldContainsFold(FieldUserData, v))
+}
+
+// RootPasswordHashEQ applies the EQ predicate on the "root_password_hash" field.
+func RootPasswordHashEQ(v string) predicate.Server {
+	return predicate.Server(sql.FieldEQ(FieldRootPasswordHash, v))
+}
+
+// RootPasswordHashNEQ applies the NEQ predicate on the "root_password_hash" field.
+func RootPasswordHashNEQ(v string) predicate.Server {
+	return predicate.Server(sql.FieldNEQ(FieldRootPasswordHash, v))
+}
+
+// RootPasswordHashIn applies the In predicate on the "root_password_hash" field.
+func RootPasswordHashIn(vs ...string) predicate.Server {
+	return predicate.Server(sql.FieldIn(FieldRootPasswordHash, vs...))
+}
+
+// RootPasswordHashNotIn applies the NotIn predicate on the "root_password_hash" field.
+func RootPasswordHashNotIn(vs ...string) predicate.Server {
+	return predicate.Server(sql.FieldNotIn(FieldRootPasswordHash, vs...))
+}
+
+// RootPasswordHashGT applies the GT predicate on the "root_password_hash" field.
+func RootPasswordHashGT(v string) predicate.Server {
+	return predicate.Server(sql.FieldGT(FieldRootPasswordHash, v))
+}
+
+// RootPasswordHashGTE applies the GTE predicate on the "root_password_hash" field.
+func RootPasswordHashGTE(v string) predicate.Server {
+	return predicate.Server(sql.FieldGTE(FieldRootPasswordHash, v))
+}
+
+// RootPasswordHashLT applies the LT predicate on the "root_password_hash" field.
+func RootPasswordHashLT(v string) predicate.Server {
+	return predicate.Server(sql.FieldLT(FieldRootPasswordHash, v))
+}
+
+// RootPasswordHashLTE applies the LTE predicate on the "root_password_hash" field.
+func RootPasswordHashLTE(v string) predicate.Server {
+	return predicate.Server(sql.FieldLTE(FieldRootPasswordHash, v))
+}
+
+// RootPasswordHashContains applies the Contains predicate on the "root_password_hash" field.
+func RootPasswordHashContains(v string) predicate.Server {
+	return predicate.Server(sql.FieldContains(FieldRootPasswordHash, v))
+}
+
+// RootPasswordHashHasPrefix applies the HasPrefix predicate on the "root_password_hash" field.
+func RootPasswordHashHasPrefix(v string) predicate.Server {
+	return predicate.Server(sql.FieldHasPrefix(FieldRootPasswordHash, v))
+}
+
+// RootPasswordHashHasSuffix applies the HasSuffix predicate on the "root_password_hash" field.
+func RootPasswordHashHasSuffix(v string) predicate.Server {
+	return predicate.Server(sql.FieldHasSuffix(FieldRootPasswordHash, v))
+}
+
+// RootPasswordHashEqualFold applies the EqualFold predicate on the "root_password_hash" field.
+func RootPasswordHashEqualFold(v string) predicate.Server {
+	return predicate.Server(sql.FieldEqualFold(FieldRootPasswordHash, v))
+}
+
+// RootPasswordHashContainsFold applies the ContainsFold predicate on the "root_password_hash" field.
+func RootPasswordHashContainsFold(v string) predicate.Server {
+	return predicate.Server(sql.FieldContainsFold(FieldRootPasswordHash, v))
+}
+
+// RebuildPasswordHashEQ applies the EQ predicate on the "rebuild_password_hash" field.
+func RebuildPasswordHashEQ(v string) predicate.Server {
+	return predicate.Server(sql.FieldEQ(FieldRebuildPasswordHash, v))
+}
+
+// RebuildPasswordHashNEQ applies the NEQ predicate on the "rebuild_password_hash" field.
+func RebuildPasswordHashNEQ(v string) predicate.Server {
+	return predicate.Server(sql.FieldNEQ(FieldRebuildPasswordHash, v))
+}
+
+// RebuildPasswordHashIn applies the In predicate on the "rebuild_password_hash" field.
+func RebuildPasswordHashIn(vs ...string) predicate.Server {
+	return predicate.Server(sql.FieldIn(FieldRebuildPasswordHash, vs...))
+}
+
+// RebuildPasswordHashNotIn applies the NotIn predicate on the "rebuild_password_hash" field.
+func RebuildPasswordHashNotIn(vs ...string) predicate.Server {
+	return predicate.Server(sql.FieldNotIn(FieldRebuildPasswordHash, vs...))
+}
+
+// RebuildPasswordHashGT applies the GT predicate on the "rebuild_password_hash" field.
+func RebuildPasswordHashGT(v string) predicate.Server {
+	return predicate.Server(sql.FieldGT(FieldRebuildPasswordHash, v))
+}
+
+// RebuildPasswordHashGTE applies the GTE predicate on the "rebuild_password_hash" field.
+func RebuildPasswordHashGTE(v string) predicate.Server {
+	return predicate.Server(sql.FieldGTE(FieldRebuildPasswordHash, v))
+}
+
+// RebuildPasswordHashLT applies the LT predicate on the "rebuild_password_hash" field.
+func RebuildPasswordHashLT(v string) predicate.Server {
+	return predicate.Server(sql.FieldLT(FieldRebuildPasswordHash, v))
+}
+
+// RebuildPasswordHashLTE applies the LTE predicate on the "rebuild_password_hash" field.
+func RebuildPasswordHashLTE(v string) predicate.Server {
+	return predicate.Server(sql.FieldLTE(FieldRebuildPasswordHash, v))
+}
+
+// RebuildPasswordHashContains applies the Contains predicate on the "rebuild_password_hash" field.
+func RebuildPasswordHashContains(v string) predicate.Server {
+	return predicate.Server(sql.FieldContains(FieldRebuildPasswordHash, v))
+}
+
+// RebuildPasswordHashHasPrefix applies the HasPrefix predicate on the "rebuild_password_hash" field.
+func RebuildPasswordHashHasPrefix(v string) predicate.Server {
+	return predicate.Server(sql.FieldHasPrefix(FieldRebuildPasswordHash, v))
+}
+
+// RebuildPasswordHashHasSuffix applies the HasSuffix predicate on the "rebuild_password_hash" field.
+func RebuildPasswordHashHasSuffix(v string) predicate.Server {
+	return predicate.Server(sql.FieldHasSuffix(FieldRebuildPasswordHash, v))
+}
+
+// RebuildPasswordHashEqualFold applies the EqualFold predicate on the "rebuild_password_hash" field.
+func RebuildPasswordHashEqualFold(v string) predicate.Server {
+	return predicate.Server(sql.FieldEqualFold(FieldRebuildPasswordHash, v))
+}
+
+// RebuildPasswordHashContainsFold applies the ContainsFold predicate on the "rebuild_password_hash" field.
+func RebuildPasswordHashContainsFold(v string) predicate.Server {
+	return predicate.Server(sql.FieldContainsFold(FieldRebuildPasswordHash, v))
+}
+
+// PasswordBootedEQ applies the EQ predicate on the "password_booted" field.
+func PasswordBootedEQ(v bool) predicate.Server {
+	return predicate.Server(sql.FieldEQ(FieldPasswordBooted, v))
+}
+
+// PasswordBootedNEQ applies the NEQ predicate on the "password_booted" field.
+func PasswordBootedNEQ(v bool) predicate.Server {
+	return predicate.Server(sql.FieldNEQ(FieldPasswordBooted, v))
 }
 
 // FirewallGenDesiredEQ applies the EQ predicate on the "firewall_gen_desired" field.

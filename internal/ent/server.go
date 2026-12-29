@@ -91,6 +91,12 @@ type Server struct {
 	UserData string `json:"-"`
 	// SSHKeys holds the value of the "ssh_keys" field.
 	SSHKeys []string `json:"-"`
+	// RootPasswordHash holds the value of the "root_password_hash" field.
+	RootPasswordHash string `json:"-"`
+	// RebuildPasswordHash holds the value of the "rebuild_password_hash" field.
+	RebuildPasswordHash string `json:"-"`
+	// PasswordBooted holds the value of the "password_booted" field.
+	PasswordBooted bool `json:"password_booted,omitempty"`
 	// FirewallGenDesired holds the value of the "firewall_gen_desired" field.
 	FirewallGenDesired int64 `json:"firewall_gen_desired,omitempty"`
 	// FirewallGenApplied holds the value of the "firewall_gen_applied" field.
@@ -232,11 +238,11 @@ func (*Server) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case server.FieldRescueSession, server.FieldLabels, server.FieldSSHKeys:
 			values[i] = new([]byte)
-		case server.FieldBackupsEnabled, server.FieldNetRefresh, server.FieldInstanceBumpPending, server.FieldDeleteProtected, server.FieldRebuildProtected:
+		case server.FieldPasswordBooted, server.FieldBackupsEnabled, server.FieldNetRefresh, server.FieldInstanceBumpPending, server.FieldDeleteProtected, server.FieldRebuildProtected:
 			values[i] = new(sql.NullBool)
 		case server.FieldID, server.FieldProjectID, server.FieldLocationID, server.FieldVmid, server.FieldTemplateVmid, server.FieldServerTypeID, server.FieldImageID, server.FieldSnapshotID, server.FieldRebuildSnapshotID, server.FieldPlacementGroupID, server.FieldIsoGeneration, server.FieldInstanceGeneration, server.FieldCreateStep, server.FieldRebuildVmid, server.FieldRebuildStep, server.FieldCores, server.FieldMemoryMB, server.FieldDiskGB, server.FieldFirewallGenDesired, server.FieldFirewallGenApplied, server.FieldBackupKeep, server.FieldBackupSlot:
 			values[i] = new(sql.NullInt64)
-		case server.FieldName, server.FieldNode, server.FieldOsFlavor, server.FieldOsVersion, server.FieldStatus, server.FieldMAC, server.FieldRescueState, server.FieldIsoVolid, server.FieldCloneUpid, server.FieldCloneNonce, server.FieldRebuildCloneUpid, server.FieldRebuildCloneNonce, server.FieldUserData, server.FieldIsoKey, server.FieldIsoNetHash:
+		case server.FieldName, server.FieldNode, server.FieldOsFlavor, server.FieldOsVersion, server.FieldStatus, server.FieldMAC, server.FieldRescueState, server.FieldIsoVolid, server.FieldCloneUpid, server.FieldCloneNonce, server.FieldRebuildCloneUpid, server.FieldRebuildCloneNonce, server.FieldUserData, server.FieldRootPasswordHash, server.FieldRebuildPasswordHash, server.FieldIsoKey, server.FieldIsoNetHash:
 			values[i] = new(sql.NullString)
 		case server.FieldFirewallLeaseUntil, server.FieldBackupsEnabledAt, server.FieldIsoLeaseUntil, server.FieldCreatedAt:
 			values[i] = new(sql.NullTime)
@@ -475,6 +481,24 @@ func (_m *Server) assignValues(columns []string, values []any) error {
 				if err := json.Unmarshal(*value, &_m.SSHKeys); err != nil {
 					return fmt.Errorf("unmarshal field ssh_keys: %w", err)
 				}
+			}
+		case server.FieldRootPasswordHash:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field root_password_hash", values[i])
+			} else if value.Valid {
+				_m.RootPasswordHash = value.String
+			}
+		case server.FieldRebuildPasswordHash:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field rebuild_password_hash", values[i])
+			} else if value.Valid {
+				_m.RebuildPasswordHash = value.String
+			}
+		case server.FieldPasswordBooted:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field password_booted", values[i])
+			} else if value.Valid {
+				_m.PasswordBooted = value.Bool
 			}
 		case server.FieldFirewallGenDesired:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -757,6 +781,13 @@ func (_m *Server) String() string {
 	builder.WriteString("user_data=<sensitive>")
 	builder.WriteString(", ")
 	builder.WriteString("ssh_keys=<sensitive>")
+	builder.WriteString(", ")
+	builder.WriteString("root_password_hash=<sensitive>")
+	builder.WriteString(", ")
+	builder.WriteString("rebuild_password_hash=<sensitive>")
+	builder.WriteString(", ")
+	builder.WriteString("password_booted=")
+	builder.WriteString(fmt.Sprintf("%v", _m.PasswordBooted))
 	builder.WriteString(", ")
 	builder.WriteString("firewall_gen_desired=")
 	builder.WriteString(fmt.Sprintf("%v", _m.FirewallGenDesired))

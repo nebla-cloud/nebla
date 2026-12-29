@@ -45,6 +45,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/serverdiskreading"
 	"github.com/nebla-cloud/nebla/internal/ent/servermove"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
+	"github.com/nebla-cloud/nebla/internal/ent/serverpasswordmail"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
 	"github.com/nebla-cloud/nebla/internal/ent/session"
 	"github.com/nebla-cloud/nebla/internal/ent/setting"
@@ -1114,6 +1115,33 @@ func (f TraverseServerNetwork) Traverse(ctx context.Context, q ent.Query) error 
 	return fmt.Errorf("unexpected query type %T. expect *ent.ServerNetworkQuery", q)
 }
 
+// The ServerPasswordMailFunc type is an adapter to allow the use of ordinary function as a Querier.
+type ServerPasswordMailFunc func(context.Context, *ent.ServerPasswordMailQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f ServerPasswordMailFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.ServerPasswordMailQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.ServerPasswordMailQuery", q)
+}
+
+// The TraverseServerPasswordMail type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseServerPasswordMail func(context.Context, *ent.ServerPasswordMailQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseServerPasswordMail) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseServerPasswordMail) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.ServerPasswordMailQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.ServerPasswordMailQuery", q)
+}
+
 // The ServerTypeFunc type is an adapter to allow the use of ordinary function as a Querier.
 type ServerTypeFunc func(context.Context, *ent.ServerTypeQuery) (ent.Value, error)
 
@@ -1488,6 +1516,8 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.ServerMoveQuery, predicate.ServerMove, servermove.OrderOption]{typ: ent.TypeServerMove, tq: q}, nil
 	case *ent.ServerNetworkQuery:
 		return &query[*ent.ServerNetworkQuery, predicate.ServerNetwork, servernetwork.OrderOption]{typ: ent.TypeServerNetwork, tq: q}, nil
+	case *ent.ServerPasswordMailQuery:
+		return &query[*ent.ServerPasswordMailQuery, predicate.ServerPasswordMail, serverpasswordmail.OrderOption]{typ: ent.TypeServerPasswordMail, tq: q}, nil
 	case *ent.ServerTypeQuery:
 		return &query[*ent.ServerTypeQuery, predicate.ServerType, servertype.OrderOption]{typ: ent.TypeServerType, tq: q}, nil
 	case *ent.SessionQuery:

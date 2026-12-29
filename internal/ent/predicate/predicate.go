@@ -117,6 +117,9 @@ type ServerMove func(*sql.Selector)
 // ServerNetwork is the predicate function for servernetwork builders.
 type ServerNetwork func(*sql.Selector)
 
+// ServerPasswordMail is the predicate function for serverpasswordmail builders.
+type ServerPasswordMail func(*sql.Selector)
+
 // ServerType is the predicate function for servertype builders.
 type ServerType func(*sql.Selector)
 

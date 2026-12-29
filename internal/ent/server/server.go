@@ -81,6 +81,12 @@ const (
 	FieldUserData = "user_data"
 	// FieldSSHKeys holds the string denoting the ssh_keys field in the database.
 	FieldSSHKeys = "ssh_keys"
+	// FieldRootPasswordHash holds the string denoting the root_password_hash field in the database.
+	FieldRootPasswordHash = "root_password_hash"
+	// FieldRebuildPasswordHash holds the string denoting the rebuild_password_hash field in the database.
+	FieldRebuildPasswordHash = "rebuild_password_hash"
+	// FieldPasswordBooted holds the string denoting the password_booted field in the database.
+	FieldPasswordBooted = "password_booted"
 	// FieldFirewallGenDesired holds the string denoting the firewall_gen_desired field in the database.
 	FieldFirewallGenDesired = "firewall_gen_desired"
 	// FieldFirewallGenApplied holds the string denoting the firewall_gen_applied field in the database.
@@ -214,6 +220,9 @@ var Columns = []string{
 	FieldDiskGB,
 	FieldUserData,
 	FieldSSHKeys,
+	FieldRootPasswordHash,
+	FieldRebuildPasswordHash,
+	FieldPasswordBooted,
 	FieldFirewallGenDesired,
 	FieldFirewallGenApplied,
 	FieldFirewallLeaseUntil,
@@ -260,6 +269,12 @@ var (
 	DefaultRebuildStep int
 	// DefaultUserData holds the default value on creation for the "user_data" field.
 	DefaultUserData string
+	// DefaultRootPasswordHash holds the default value on creation for the "root_password_hash" field.
+	DefaultRootPasswordHash string
+	// DefaultRebuildPasswordHash holds the default value on creation for the "rebuild_password_hash" field.
+	DefaultRebuildPasswordHash string
+	// DefaultPasswordBooted holds the default value on creation for the "password_booted" field.
+	DefaultPasswordBooted bool
 	// DefaultFirewallGenDesired holds the default value on creation for the "firewall_gen_desired" field.
 	DefaultFirewallGenDesired int64
 	// DefaultFirewallGenApplied holds the default value on creation for the "firewall_gen_applied" field.
@@ -475,6 +490,21 @@ func ByDiskGB(opts ...sql.OrderTermOption) OrderOption {
 // ByUserData orders the results by the user_data field.
 func ByUserData(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldUserData, opts...).ToFunc()
+}
+
+// ByRootPasswordHash orders the results by the root_password_hash field.
+func ByRootPasswordHash(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRootPasswordHash, opts...).ToFunc()
+}
+
+// ByRebuildPasswordHash orders the results by the rebuild_password_hash field.
+func ByRebuildPasswordHash(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRebuildPasswordHash, opts...).ToFunc()
+}
+
+// ByPasswordBooted orders the results by the password_booted field.
+func ByPasswordBooted(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPasswordBooted, opts...).ToFunc()
 }
 
 // ByFirewallGenDesired orders the results by the firewall_gen_desired field.

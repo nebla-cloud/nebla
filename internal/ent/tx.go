@@ -88,6 +88,8 @@ type Tx struct {
 	ServerMove *ServerMoveClient
 	// ServerNetwork is the client for interacting with the ServerNetwork builders.
 	ServerNetwork *ServerNetworkClient
+	// ServerPasswordMail is the client for interacting with the ServerPasswordMail builders.
+	ServerPasswordMail *ServerPasswordMailClient
 	// ServerType is the client for interacting with the ServerType builders.
 	ServerType *ServerTypeClient
 	// Session is the client for interacting with the Session builders.
@@ -278,6 +280,7 @@ func (tx *Tx) init() {
 	tx.ServerDiskReading = NewServerDiskReadingClient(tx.config)
 	tx.ServerMove = NewServerMoveClient(tx.config)
 	tx.ServerNetwork = NewServerNetworkClient(tx.config)
+	tx.ServerPasswordMail = NewServerPasswordMailClient(tx.config)
 	tx.ServerType = NewServerTypeClient(tx.config)
 	tx.Session = NewSessionClient(tx.config)
 	tx.Setting = NewSettingClient(tx.config)

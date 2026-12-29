@@ -579,6 +579,48 @@ func (_u *ServerUpdate) AppendSSHKeys(v []string) *ServerUpdate {
 	return _u
 }
 
+// SetRootPasswordHash sets the "root_password_hash" field.
+func (_u *ServerUpdate) SetRootPasswordHash(v string) *ServerUpdate {
+	_u.mutation.SetRootPasswordHash(v)
+	return _u
+}
+
+// SetNillableRootPasswordHash sets the "root_password_hash" field if the given value is not nil.
+func (_u *ServerUpdate) SetNillableRootPasswordHash(v *string) *ServerUpdate {
+	if v != nil {
+		_u.SetRootPasswordHash(*v)
+	}
+	return _u
+}
+
+// SetRebuildPasswordHash sets the "rebuild_password_hash" field.
+func (_u *ServerUpdate) SetRebuildPasswordHash(v string) *ServerUpdate {
+	_u.mutation.SetRebuildPasswordHash(v)
+	return _u
+}
+
+// SetNillableRebuildPasswordHash sets the "rebuild_password_hash" field if the given value is not nil.
+func (_u *ServerUpdate) SetNillableRebuildPasswordHash(v *string) *ServerUpdate {
+	if v != nil {
+		_u.SetRebuildPasswordHash(*v)
+	}
+	return _u
+}
+
+// SetPasswordBooted sets the "password_booted" field.
+func (_u *ServerUpdate) SetPasswordBooted(v bool) *ServerUpdate {
+	_u.mutation.SetPasswordBooted(v)
+	return _u
+}
+
+// SetNillablePasswordBooted sets the "password_booted" field if the given value is not nil.
+func (_u *ServerUpdate) SetNillablePasswordBooted(v *bool) *ServerUpdate {
+	if v != nil {
+		_u.SetPasswordBooted(*v)
+	}
+	return _u
+}
+
 // SetFirewallGenDesired sets the "firewall_gen_desired" field.
 func (_u *ServerUpdate) SetFirewallGenDesired(v int64) *ServerUpdate {
 	_u.mutation.ResetFirewallGenDesired()
@@ -1064,6 +1106,15 @@ func (_u *ServerUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		_spec.AddModifier(func(u *sql.UpdateBuilder) {
 			sqljson.Append(u, server.FieldSSHKeys, value)
 		})
+	}
+	if value, ok := _u.mutation.RootPasswordHash(); ok {
+		_spec.SetField(server.FieldRootPasswordHash, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.RebuildPasswordHash(); ok {
+		_spec.SetField(server.FieldRebuildPasswordHash, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.PasswordBooted(); ok {
+		_spec.SetField(server.FieldPasswordBooted, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.FirewallGenDesired(); ok {
 		_spec.SetField(server.FieldFirewallGenDesired, field.TypeInt64, value)
@@ -1836,6 +1887,48 @@ func (_u *ServerUpdateOne) AppendSSHKeys(v []string) *ServerUpdateOne {
 	return _u
 }
 
+// SetRootPasswordHash sets the "root_password_hash" field.
+func (_u *ServerUpdateOne) SetRootPasswordHash(v string) *ServerUpdateOne {
+	_u.mutation.SetRootPasswordHash(v)
+	return _u
+}
+
+// SetNillableRootPasswordHash sets the "root_password_hash" field if the given value is not nil.
+func (_u *ServerUpdateOne) SetNillableRootPasswordHash(v *string) *ServerUpdateOne {
+	if v != nil {
+		_u.SetRootPasswordHash(*v)
+	}
+	return _u
+}
+
+// SetRebuildPasswordHash sets the "rebuild_password_hash" field.
+func (_u *ServerUpdateOne) SetRebuildPasswordHash(v string) *ServerUpdateOne {
+	_u.mutation.SetRebuildPasswordHash(v)
+	return _u
+}
+
+// SetNillableRebuildPasswordHash sets the "rebuild_password_hash" field if the given value is not nil.
+func (_u *ServerUpdateOne) SetNillableRebuildPasswordHash(v *string) *ServerUpdateOne {
+	if v != nil {
+		_u.SetRebuildPasswordHash(*v)
+	}
+	return _u
+}
+
+// SetPasswordBooted sets the "password_booted" field.
+func (_u *ServerUpdateOne) SetPasswordBooted(v bool) *ServerUpdateOne {
+	_u.mutation.SetPasswordBooted(v)
+	return _u
+}
+
+// SetNillablePasswordBooted sets the "password_booted" field if the given value is not nil.
+func (_u *ServerUpdateOne) SetNillablePasswordBooted(v *bool) *ServerUpdateOne {
+	if v != nil {
+		_u.SetPasswordBooted(*v)
+	}
+	return _u
+}
+
 // SetFirewallGenDesired sets the "firewall_gen_desired" field.
 func (_u *ServerUpdateOne) SetFirewallGenDesired(v int64) *ServerUpdateOne {
 	_u.mutation.ResetFirewallGenDesired()
@@ -2351,6 +2444,15 @@ func (_u *ServerUpdateOne) sqlSave(ctx context.Context) (_node *Server, err erro
 		_spec.AddModifier(func(u *sql.UpdateBuilder) {
 			sqljson.Append(u, server.FieldSSHKeys, value)
 		})
+	}
+	if value, ok := _u.mutation.RootPasswordHash(); ok {
+		_spec.SetField(server.FieldRootPasswordHash, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.RebuildPasswordHash(); ok {
+		_spec.SetField(server.FieldRebuildPasswordHash, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.PasswordBooted(); ok {
+		_spec.SetField(server.FieldPasswordBooted, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.FirewallGenDesired(); ok {
 		_spec.SetField(server.FieldFirewallGenDesired, field.TypeInt64, value)

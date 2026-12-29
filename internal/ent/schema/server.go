@@ -75,6 +75,11 @@ func (Server) Fields() []ent.Field {
 		// user_data and ssh_keys feed cloud-init and are never returned by the API.
 		field.Text("user_data").Default("").Sensitive(),
 		field.JSON("ssh_keys", []string{}).Sensitive(),
+		// The root password hashes of the server and of a queued or running rebuild; "" means none.
+		field.Text("root_password_hash").Default("").Sensitive(),
+		field.Text("rebuild_password_hash").Default("").Sensitive(),
+		// password_booted: the server has started since root_password_hash was set.
+		field.Bool("password_booted").Default(false),
 		// firewall_gen_* track the desired and applied firewall generation; the lease marks a worker apply in flight.
 		field.Int64("firewall_gen_desired").Default(0),
 		field.Int64("firewall_gen_applied").Default(0),

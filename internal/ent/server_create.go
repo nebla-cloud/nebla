@@ -395,6 +395,48 @@ func (_c *ServerCreate) SetSSHKeys(v []string) *ServerCreate {
 	return _c
 }
 
+// SetRootPasswordHash sets the "root_password_hash" field.
+func (_c *ServerCreate) SetRootPasswordHash(v string) *ServerCreate {
+	_c.mutation.SetRootPasswordHash(v)
+	return _c
+}
+
+// SetNillableRootPasswordHash sets the "root_password_hash" field if the given value is not nil.
+func (_c *ServerCreate) SetNillableRootPasswordHash(v *string) *ServerCreate {
+	if v != nil {
+		_c.SetRootPasswordHash(*v)
+	}
+	return _c
+}
+
+// SetRebuildPasswordHash sets the "rebuild_password_hash" field.
+func (_c *ServerCreate) SetRebuildPasswordHash(v string) *ServerCreate {
+	_c.mutation.SetRebuildPasswordHash(v)
+	return _c
+}
+
+// SetNillableRebuildPasswordHash sets the "rebuild_password_hash" field if the given value is not nil.
+func (_c *ServerCreate) SetNillableRebuildPasswordHash(v *string) *ServerCreate {
+	if v != nil {
+		_c.SetRebuildPasswordHash(*v)
+	}
+	return _c
+}
+
+// SetPasswordBooted sets the "password_booted" field.
+func (_c *ServerCreate) SetPasswordBooted(v bool) *ServerCreate {
+	_c.mutation.SetPasswordBooted(v)
+	return _c
+}
+
+// SetNillablePasswordBooted sets the "password_booted" field if the given value is not nil.
+func (_c *ServerCreate) SetNillablePasswordBooted(v *bool) *ServerCreate {
+	if v != nil {
+		_c.SetPasswordBooted(*v)
+	}
+	return _c
+}
+
 // SetFirewallGenDesired sets the "firewall_gen_desired" field.
 func (_c *ServerCreate) SetFirewallGenDesired(v int64) *ServerCreate {
 	_c.mutation.SetFirewallGenDesired(v)
@@ -721,6 +763,18 @@ func (_c *ServerCreate) defaults() {
 		v := server.DefaultUserData
 		_c.mutation.SetUserData(v)
 	}
+	if _, ok := _c.mutation.RootPasswordHash(); !ok {
+		v := server.DefaultRootPasswordHash
+		_c.mutation.SetRootPasswordHash(v)
+	}
+	if _, ok := _c.mutation.RebuildPasswordHash(); !ok {
+		v := server.DefaultRebuildPasswordHash
+		_c.mutation.SetRebuildPasswordHash(v)
+	}
+	if _, ok := _c.mutation.PasswordBooted(); !ok {
+		v := server.DefaultPasswordBooted
+		_c.mutation.SetPasswordBooted(v)
+	}
 	if _, ok := _c.mutation.FirewallGenDesired(); !ok {
 		v := server.DefaultFirewallGenDesired
 		_c.mutation.SetFirewallGenDesired(v)
@@ -837,6 +891,15 @@ func (_c *ServerCreate) check() error {
 	}
 	if _, ok := _c.mutation.SSHKeys(); !ok {
 		return &ValidationError{Name: "ssh_keys", err: errors.New(`ent: missing required field "Server.ssh_keys"`)}
+	}
+	if _, ok := _c.mutation.RootPasswordHash(); !ok {
+		return &ValidationError{Name: "root_password_hash", err: errors.New(`ent: missing required field "Server.root_password_hash"`)}
+	}
+	if _, ok := _c.mutation.RebuildPasswordHash(); !ok {
+		return &ValidationError{Name: "rebuild_password_hash", err: errors.New(`ent: missing required field "Server.rebuild_password_hash"`)}
+	}
+	if _, ok := _c.mutation.PasswordBooted(); !ok {
+		return &ValidationError{Name: "password_booted", err: errors.New(`ent: missing required field "Server.password_booted"`)}
 	}
 	if _, ok := _c.mutation.FirewallGenDesired(); !ok {
 		return &ValidationError{Name: "firewall_gen_desired", err: errors.New(`ent: missing required field "Server.firewall_gen_desired"`)}
@@ -1010,6 +1073,18 @@ func (_c *ServerCreate) createSpec() (*Server, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.SSHKeys(); ok {
 		_spec.SetField(server.FieldSSHKeys, field.TypeJSON, value)
 		_node.SSHKeys = value
+	}
+	if value, ok := _c.mutation.RootPasswordHash(); ok {
+		_spec.SetField(server.FieldRootPasswordHash, field.TypeString, value)
+		_node.RootPasswordHash = value
+	}
+	if value, ok := _c.mutation.RebuildPasswordHash(); ok {
+		_spec.SetField(server.FieldRebuildPasswordHash, field.TypeString, value)
+		_node.RebuildPasswordHash = value
+	}
+	if value, ok := _c.mutation.PasswordBooted(); ok {
+		_spec.SetField(server.FieldPasswordBooted, field.TypeBool, value)
+		_node.PasswordBooted = value
 	}
 	if value, ok := _c.mutation.FirewallGenDesired(); ok {
 		_spec.SetField(server.FieldFirewallGenDesired, field.TypeInt64, value)
@@ -1731,6 +1806,42 @@ func (u *ServerUpsert) SetSSHKeys(v []string) *ServerUpsert {
 // UpdateSSHKeys sets the "ssh_keys" field to the value that was provided on create.
 func (u *ServerUpsert) UpdateSSHKeys() *ServerUpsert {
 	u.SetExcluded(server.FieldSSHKeys)
+	return u
+}
+
+// SetRootPasswordHash sets the "root_password_hash" field.
+func (u *ServerUpsert) SetRootPasswordHash(v string) *ServerUpsert {
+	u.Set(server.FieldRootPasswordHash, v)
+	return u
+}
+
+// UpdateRootPasswordHash sets the "root_password_hash" field to the value that was provided on create.
+func (u *ServerUpsert) UpdateRootPasswordHash() *ServerUpsert {
+	u.SetExcluded(server.FieldRootPasswordHash)
+	return u
+}
+
+// SetRebuildPasswordHash sets the "rebuild_password_hash" field.
+func (u *ServerUpsert) SetRebuildPasswordHash(v string) *ServerUpsert {
+	u.Set(server.FieldRebuildPasswordHash, v)
+	return u
+}
+
+// UpdateRebuildPasswordHash sets the "rebuild_password_hash" field to the value that was provided on create.
+func (u *ServerUpsert) UpdateRebuildPasswordHash() *ServerUpsert {
+	u.SetExcluded(server.FieldRebuildPasswordHash)
+	return u
+}
+
+// SetPasswordBooted sets the "password_booted" field.
+func (u *ServerUpsert) SetPasswordBooted(v bool) *ServerUpsert {
+	u.Set(server.FieldPasswordBooted, v)
+	return u
+}
+
+// UpdatePasswordBooted sets the "password_booted" field to the value that was provided on create.
+func (u *ServerUpsert) UpdatePasswordBooted() *ServerUpsert {
+	u.SetExcluded(server.FieldPasswordBooted)
 	return u
 }
 
@@ -2566,6 +2677,48 @@ func (u *ServerUpsertOne) SetSSHKeys(v []string) *ServerUpsertOne {
 func (u *ServerUpsertOne) UpdateSSHKeys() *ServerUpsertOne {
 	return u.Update(func(s *ServerUpsert) {
 		s.UpdateSSHKeys()
+	})
+}
+
+// SetRootPasswordHash sets the "root_password_hash" field.
+func (u *ServerUpsertOne) SetRootPasswordHash(v string) *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetRootPasswordHash(v)
+	})
+}
+
+// UpdateRootPasswordHash sets the "root_password_hash" field to the value that was provided on create.
+func (u *ServerUpsertOne) UpdateRootPasswordHash() *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdateRootPasswordHash()
+	})
+}
+
+// SetRebuildPasswordHash sets the "rebuild_password_hash" field.
+func (u *ServerUpsertOne) SetRebuildPasswordHash(v string) *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetRebuildPasswordHash(v)
+	})
+}
+
+// UpdateRebuildPasswordHash sets the "rebuild_password_hash" field to the value that was provided on create.
+func (u *ServerUpsertOne) UpdateRebuildPasswordHash() *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdateRebuildPasswordHash()
+	})
+}
+
+// SetPasswordBooted sets the "password_booted" field.
+func (u *ServerUpsertOne) SetPasswordBooted(v bool) *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetPasswordBooted(v)
+	})
+}
+
+// UpdatePasswordBooted sets the "password_booted" field to the value that was provided on create.
+func (u *ServerUpsertOne) UpdatePasswordBooted() *ServerUpsertOne {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdatePasswordBooted()
 	})
 }
 
@@ -3600,6 +3753,48 @@ func (u *ServerUpsertBulk) SetSSHKeys(v []string) *ServerUpsertBulk {
 func (u *ServerUpsertBulk) UpdateSSHKeys() *ServerUpsertBulk {
 	return u.Update(func(s *ServerUpsert) {
 		s.UpdateSSHKeys()
+	})
+}
+
+// SetRootPasswordHash sets the "root_password_hash" field.
+func (u *ServerUpsertBulk) SetRootPasswordHash(v string) *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetRootPasswordHash(v)
+	})
+}
+
+// UpdateRootPasswordHash sets the "root_password_hash" field to the value that was provided on create.
+func (u *ServerUpsertBulk) UpdateRootPasswordHash() *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdateRootPasswordHash()
+	})
+}
+
+// SetRebuildPasswordHash sets the "rebuild_password_hash" field.
+func (u *ServerUpsertBulk) SetRebuildPasswordHash(v string) *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetRebuildPasswordHash(v)
+	})
+}
+
+// UpdateRebuildPasswordHash sets the "rebuild_password_hash" field to the value that was provided on create.
+func (u *ServerUpsertBulk) UpdateRebuildPasswordHash() *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdateRebuildPasswordHash()
+	})
+}
+
+// SetPasswordBooted sets the "password_booted" field.
+func (u *ServerUpsertBulk) SetPasswordBooted(v bool) *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.SetPasswordBooted(v)
+	})
+}
+
+// UpdatePasswordBooted sets the "password_booted" field to the value that was provided on create.
+func (u *ServerUpsertBulk) UpdatePasswordBooted() *ServerUpsertBulk {
+	return u.Update(func(s *ServerUpsert) {
+		s.UpdatePasswordBooted()
 	})
 }
 

@@ -50,6 +50,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/serverdiskreading"
 	"github.com/nebla-cloud/nebla/internal/ent/servermove"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
+	"github.com/nebla-cloud/nebla/internal/ent/serverpasswordmail"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
 	"github.com/nebla-cloud/nebla/internal/ent/session"
 	"github.com/nebla-cloud/nebla/internal/ent/setting"
@@ -111,6 +112,7 @@ const (
 	TypeServerDiskReading  = "ServerDiskReading"
 	TypeServerMove         = "ServerMove"
 	TypeServerNetwork      = "ServerNetwork"
+	TypeServerPasswordMail = "ServerPasswordMail"
 	TypeServerType         = "ServerType"
 	TypeSession            = "Session"
 	TypeSetting            = "Setting"
@@ -32962,6 +32964,9 @@ type ServerMutation struct {
 	user_data               *string
 	ssh_keys                *[]string
 	appendssh_keys          []string
+	root_password_hash      *string
+	rebuild_password_hash   *string
+	password_booted         *bool
 	firewall_gen_desired    *int64
 	addfirewall_gen_desired *int64
 	firewall_gen_applied    *int64
@@ -34666,6 +34671,114 @@ func (m *ServerMutation) ResetSSHKeys() {
 	m.appendssh_keys = nil
 }
 
+// SetRootPasswordHash sets the "root_password_hash" field.
+func (m *ServerMutation) SetRootPasswordHash(s string) {
+	m.root_password_hash = &s
+}
+
+// RootPasswordHash returns the value of the "root_password_hash" field in the mutation.
+func (m *ServerMutation) RootPasswordHash() (r string, exists bool) {
+	v := m.root_password_hash
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRootPasswordHash returns the old "root_password_hash" field's value of the Server entity.
+// If the Server object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMutation) OldRootPasswordHash(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRootPasswordHash is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRootPasswordHash requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRootPasswordHash: %w", err)
+	}
+	return oldValue.RootPasswordHash, nil
+}
+
+// ResetRootPasswordHash resets all changes to the "root_password_hash" field.
+func (m *ServerMutation) ResetRootPasswordHash() {
+	m.root_password_hash = nil
+}
+
+// SetRebuildPasswordHash sets the "rebuild_password_hash" field.
+func (m *ServerMutation) SetRebuildPasswordHash(s string) {
+	m.rebuild_password_hash = &s
+}
+
+// RebuildPasswordHash returns the value of the "rebuild_password_hash" field in the mutation.
+func (m *ServerMutation) RebuildPasswordHash() (r string, exists bool) {
+	v := m.rebuild_password_hash
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRebuildPasswordHash returns the old "rebuild_password_hash" field's value of the Server entity.
+// If the Server object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMutation) OldRebuildPasswordHash(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRebuildPasswordHash is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRebuildPasswordHash requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRebuildPasswordHash: %w", err)
+	}
+	return oldValue.RebuildPasswordHash, nil
+}
+
+// ResetRebuildPasswordHash resets all changes to the "rebuild_password_hash" field.
+func (m *ServerMutation) ResetRebuildPasswordHash() {
+	m.rebuild_password_hash = nil
+}
+
+// SetPasswordBooted sets the "password_booted" field.
+func (m *ServerMutation) SetPasswordBooted(b bool) {
+	m.password_booted = &b
+}
+
+// PasswordBooted returns the value of the "password_booted" field in the mutation.
+func (m *ServerMutation) PasswordBooted() (r bool, exists bool) {
+	v := m.password_booted
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPasswordBooted returns the old "password_booted" field's value of the Server entity.
+// If the Server object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerMutation) OldPasswordBooted(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPasswordBooted is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPasswordBooted requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPasswordBooted: %w", err)
+	}
+	return oldValue.PasswordBooted, nil
+}
+
+// ResetPasswordBooted resets all changes to the "password_booted" field.
+func (m *ServerMutation) ResetPasswordBooted() {
+	m.password_booted = nil
+}
+
 // SetFirewallGenDesired sets the "firewall_gen_desired" field.
 func (m *ServerMutation) SetFirewallGenDesired(i int64) {
 	m.firewall_gen_desired = &i
@@ -35548,7 +35661,7 @@ func (m *ServerMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ServerMutation) Fields() []string {
-	fields := make([]string, 0, 48)
+	fields := make([]string, 0, 51)
 	if m.project != nil {
 		fields = append(fields, server.FieldProjectID)
 	}
@@ -35647,6 +35760,15 @@ func (m *ServerMutation) Fields() []string {
 	}
 	if m.ssh_keys != nil {
 		fields = append(fields, server.FieldSSHKeys)
+	}
+	if m.root_password_hash != nil {
+		fields = append(fields, server.FieldRootPasswordHash)
+	}
+	if m.rebuild_password_hash != nil {
+		fields = append(fields, server.FieldRebuildPasswordHash)
+	}
+	if m.password_booted != nil {
+		fields = append(fields, server.FieldPasswordBooted)
 	}
 	if m.firewall_gen_desired != nil {
 		fields = append(fields, server.FieldFirewallGenDesired)
@@ -35767,6 +35889,12 @@ func (m *ServerMutation) Field(name string) (ent.Value, bool) {
 		return m.UserData()
 	case server.FieldSSHKeys:
 		return m.SSHKeys()
+	case server.FieldRootPasswordHash:
+		return m.RootPasswordHash()
+	case server.FieldRebuildPasswordHash:
+		return m.RebuildPasswordHash()
+	case server.FieldPasswordBooted:
+		return m.PasswordBooted()
 	case server.FieldFirewallGenDesired:
 		return m.FirewallGenDesired()
 	case server.FieldFirewallGenApplied:
@@ -35872,6 +36000,12 @@ func (m *ServerMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldUserData(ctx)
 	case server.FieldSSHKeys:
 		return m.OldSSHKeys(ctx)
+	case server.FieldRootPasswordHash:
+		return m.OldRootPasswordHash(ctx)
+	case server.FieldRebuildPasswordHash:
+		return m.OldRebuildPasswordHash(ctx)
+	case server.FieldPasswordBooted:
+		return m.OldPasswordBooted(ctx)
 	case server.FieldFirewallGenDesired:
 		return m.OldFirewallGenDesired(ctx)
 	case server.FieldFirewallGenApplied:
@@ -36141,6 +36275,27 @@ func (m *ServerMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetSSHKeys(v)
+		return nil
+	case server.FieldRootPasswordHash:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRootPasswordHash(v)
+		return nil
+	case server.FieldRebuildPasswordHash:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRebuildPasswordHash(v)
+		return nil
+	case server.FieldPasswordBooted:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPasswordBooted(v)
 		return nil
 	case server.FieldFirewallGenDesired:
 		v, ok := value.(int64)
@@ -36658,6 +36813,15 @@ func (m *ServerMutation) ResetField(name string) error {
 		return nil
 	case server.FieldSSHKeys:
 		m.ResetSSHKeys()
+		return nil
+	case server.FieldRootPasswordHash:
+		m.ResetRootPasswordHash()
+		return nil
+	case server.FieldRebuildPasswordHash:
+		m.ResetRebuildPasswordHash()
+		return nil
+	case server.FieldPasswordBooted:
+		m.ResetPasswordBooted()
 		return nil
 	case server.FieldFirewallGenDesired:
 		m.ResetFirewallGenDesired()
@@ -40394,6 +40558,690 @@ func (m *ServerNetworkMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown ServerNetwork edge %s", name)
+}
+
+// ServerPasswordMailMutation represents an operation that mutates the ServerPasswordMail nodes in the graph.
+type ServerPasswordMailMutation struct {
+	config
+	op            Op
+	typ           string
+	id            *int64
+	action_id     *int64
+	addaction_id  *int64
+	sealed        *[]byte
+	created_at    *time.Time
+	clearedFields map[string]struct{}
+	server        *int64
+	clearedserver bool
+	user          *int64
+	cleareduser   bool
+	done          bool
+	oldValue      func(context.Context) (*ServerPasswordMail, error)
+	predicates    []predicate.ServerPasswordMail
+}
+
+var _ ent.Mutation = (*ServerPasswordMailMutation)(nil)
+
+// serverpasswordmailOption allows management of the mutation configuration using functional options.
+type serverpasswordmailOption func(*ServerPasswordMailMutation)
+
+// newServerPasswordMailMutation creates new mutation for the ServerPasswordMail entity.
+func newServerPasswordMailMutation(c config, op Op, opts ...serverpasswordmailOption) *ServerPasswordMailMutation {
+	m := &ServerPasswordMailMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeServerPasswordMail,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withServerPasswordMailID sets the ID field of the mutation.
+func withServerPasswordMailID(id int64) serverpasswordmailOption {
+	return func(m *ServerPasswordMailMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *ServerPasswordMail
+		)
+		m.oldValue = func(ctx context.Context) (*ServerPasswordMail, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().ServerPasswordMail.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withServerPasswordMail sets the old ServerPasswordMail of the mutation.
+func withServerPasswordMail(node *ServerPasswordMail) serverpasswordmailOption {
+	return func(m *ServerPasswordMailMutation) {
+		m.oldValue = func(context.Context) (*ServerPasswordMail, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m ServerPasswordMailMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m ServerPasswordMailMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of ServerPasswordMail entities.
+func (m *ServerPasswordMailMutation) SetID(id int64) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *ServerPasswordMailMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *ServerPasswordMailMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().ServerPasswordMail.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetServerID sets the "server_id" field.
+func (m *ServerPasswordMailMutation) SetServerID(i int64) {
+	m.server = &i
+}
+
+// ServerID returns the value of the "server_id" field in the mutation.
+func (m *ServerPasswordMailMutation) ServerID() (r int64, exists bool) {
+	v := m.server
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldServerID returns the old "server_id" field's value of the ServerPasswordMail entity.
+// If the ServerPasswordMail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerPasswordMailMutation) OldServerID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldServerID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldServerID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldServerID: %w", err)
+	}
+	return oldValue.ServerID, nil
+}
+
+// ResetServerID resets all changes to the "server_id" field.
+func (m *ServerPasswordMailMutation) ResetServerID() {
+	m.server = nil
+}
+
+// SetActionID sets the "action_id" field.
+func (m *ServerPasswordMailMutation) SetActionID(i int64) {
+	m.action_id = &i
+	m.addaction_id = nil
+}
+
+// ActionID returns the value of the "action_id" field in the mutation.
+func (m *ServerPasswordMailMutation) ActionID() (r int64, exists bool) {
+	v := m.action_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldActionID returns the old "action_id" field's value of the ServerPasswordMail entity.
+// If the ServerPasswordMail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerPasswordMailMutation) OldActionID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldActionID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldActionID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldActionID: %w", err)
+	}
+	return oldValue.ActionID, nil
+}
+
+// AddActionID adds i to the "action_id" field.
+func (m *ServerPasswordMailMutation) AddActionID(i int64) {
+	if m.addaction_id != nil {
+		*m.addaction_id += i
+	} else {
+		m.addaction_id = &i
+	}
+}
+
+// AddedActionID returns the value that was added to the "action_id" field in this mutation.
+func (m *ServerPasswordMailMutation) AddedActionID() (r int64, exists bool) {
+	v := m.addaction_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetActionID resets all changes to the "action_id" field.
+func (m *ServerPasswordMailMutation) ResetActionID() {
+	m.action_id = nil
+	m.addaction_id = nil
+}
+
+// SetUserID sets the "user_id" field.
+func (m *ServerPasswordMailMutation) SetUserID(i int64) {
+	m.user = &i
+}
+
+// UserID returns the value of the "user_id" field in the mutation.
+func (m *ServerPasswordMailMutation) UserID() (r int64, exists bool) {
+	v := m.user
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUserID returns the old "user_id" field's value of the ServerPasswordMail entity.
+// If the ServerPasswordMail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerPasswordMailMutation) OldUserID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUserID: %w", err)
+	}
+	return oldValue.UserID, nil
+}
+
+// ResetUserID resets all changes to the "user_id" field.
+func (m *ServerPasswordMailMutation) ResetUserID() {
+	m.user = nil
+}
+
+// SetSealed sets the "sealed" field.
+func (m *ServerPasswordMailMutation) SetSealed(b []byte) {
+	m.sealed = &b
+}
+
+// Sealed returns the value of the "sealed" field in the mutation.
+func (m *ServerPasswordMailMutation) Sealed() (r []byte, exists bool) {
+	v := m.sealed
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSealed returns the old "sealed" field's value of the ServerPasswordMail entity.
+// If the ServerPasswordMail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerPasswordMailMutation) OldSealed(ctx context.Context) (v []byte, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSealed is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSealed requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSealed: %w", err)
+	}
+	return oldValue.Sealed, nil
+}
+
+// ResetSealed resets all changes to the "sealed" field.
+func (m *ServerPasswordMailMutation) ResetSealed() {
+	m.sealed = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *ServerPasswordMailMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *ServerPasswordMailMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the ServerPasswordMail entity.
+// If the ServerPasswordMail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ServerPasswordMailMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *ServerPasswordMailMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// ClearServer clears the "server" edge to the Server entity.
+func (m *ServerPasswordMailMutation) ClearServer() {
+	m.clearedserver = true
+	m.clearedFields[serverpasswordmail.FieldServerID] = struct{}{}
+}
+
+// ServerCleared reports if the "server" edge to the Server entity was cleared.
+func (m *ServerPasswordMailMutation) ServerCleared() bool {
+	return m.clearedserver
+}
+
+// ServerIDs returns the "server" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ServerID instead. It exists only for internal usage by the builders.
+func (m *ServerPasswordMailMutation) ServerIDs() (ids []int64) {
+	if id := m.server; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetServer resets all changes to the "server" edge.
+func (m *ServerPasswordMailMutation) ResetServer() {
+	m.server = nil
+	m.clearedserver = false
+}
+
+// ClearUser clears the "user" edge to the User entity.
+func (m *ServerPasswordMailMutation) ClearUser() {
+	m.cleareduser = true
+	m.clearedFields[serverpasswordmail.FieldUserID] = struct{}{}
+}
+
+// UserCleared reports if the "user" edge to the User entity was cleared.
+func (m *ServerPasswordMailMutation) UserCleared() bool {
+	return m.cleareduser
+}
+
+// UserIDs returns the "user" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// UserID instead. It exists only for internal usage by the builders.
+func (m *ServerPasswordMailMutation) UserIDs() (ids []int64) {
+	if id := m.user; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetUser resets all changes to the "user" edge.
+func (m *ServerPasswordMailMutation) ResetUser() {
+	m.user = nil
+	m.cleareduser = false
+}
+
+// Where appends a list predicates to the ServerPasswordMailMutation builder.
+func (m *ServerPasswordMailMutation) Where(ps ...predicate.ServerPasswordMail) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the ServerPasswordMailMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *ServerPasswordMailMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.ServerPasswordMail, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *ServerPasswordMailMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *ServerPasswordMailMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (ServerPasswordMail).
+func (m *ServerPasswordMailMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *ServerPasswordMailMutation) Fields() []string {
+	fields := make([]string, 0, 5)
+	if m.server != nil {
+		fields = append(fields, serverpasswordmail.FieldServerID)
+	}
+	if m.action_id != nil {
+		fields = append(fields, serverpasswordmail.FieldActionID)
+	}
+	if m.user != nil {
+		fields = append(fields, serverpasswordmail.FieldUserID)
+	}
+	if m.sealed != nil {
+		fields = append(fields, serverpasswordmail.FieldSealed)
+	}
+	if m.created_at != nil {
+		fields = append(fields, serverpasswordmail.FieldCreatedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *ServerPasswordMailMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case serverpasswordmail.FieldServerID:
+		return m.ServerID()
+	case serverpasswordmail.FieldActionID:
+		return m.ActionID()
+	case serverpasswordmail.FieldUserID:
+		return m.UserID()
+	case serverpasswordmail.FieldSealed:
+		return m.Sealed()
+	case serverpasswordmail.FieldCreatedAt:
+		return m.CreatedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *ServerPasswordMailMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case serverpasswordmail.FieldServerID:
+		return m.OldServerID(ctx)
+	case serverpasswordmail.FieldActionID:
+		return m.OldActionID(ctx)
+	case serverpasswordmail.FieldUserID:
+		return m.OldUserID(ctx)
+	case serverpasswordmail.FieldSealed:
+		return m.OldSealed(ctx)
+	case serverpasswordmail.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown ServerPasswordMail field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ServerPasswordMailMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case serverpasswordmail.FieldServerID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetServerID(v)
+		return nil
+	case serverpasswordmail.FieldActionID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetActionID(v)
+		return nil
+	case serverpasswordmail.FieldUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUserID(v)
+		return nil
+	case serverpasswordmail.FieldSealed:
+		v, ok := value.([]byte)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSealed(v)
+		return nil
+	case serverpasswordmail.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ServerPasswordMail field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *ServerPasswordMailMutation) AddedFields() []string {
+	var fields []string
+	if m.addaction_id != nil {
+		fields = append(fields, serverpasswordmail.FieldActionID)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *ServerPasswordMailMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case serverpasswordmail.FieldActionID:
+		return m.AddedActionID()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ServerPasswordMailMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case serverpasswordmail.FieldActionID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddActionID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ServerPasswordMail numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *ServerPasswordMailMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *ServerPasswordMailMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *ServerPasswordMailMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown ServerPasswordMail nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *ServerPasswordMailMutation) ResetField(name string) error {
+	switch name {
+	case serverpasswordmail.FieldServerID:
+		m.ResetServerID()
+		return nil
+	case serverpasswordmail.FieldActionID:
+		m.ResetActionID()
+		return nil
+	case serverpasswordmail.FieldUserID:
+		m.ResetUserID()
+		return nil
+	case serverpasswordmail.FieldSealed:
+		m.ResetSealed()
+		return nil
+	case serverpasswordmail.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown ServerPasswordMail field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *ServerPasswordMailMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.server != nil {
+		edges = append(edges, serverpasswordmail.EdgeServer)
+	}
+	if m.user != nil {
+		edges = append(edges, serverpasswordmail.EdgeUser)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *ServerPasswordMailMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case serverpasswordmail.EdgeServer:
+		if id := m.server; id != nil {
+			return []ent.Value{*id}
+		}
+	case serverpasswordmail.EdgeUser:
+		if id := m.user; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *ServerPasswordMailMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *ServerPasswordMailMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *ServerPasswordMailMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.clearedserver {
+		edges = append(edges, serverpasswordmail.EdgeServer)
+	}
+	if m.cleareduser {
+		edges = append(edges, serverpasswordmail.EdgeUser)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *ServerPasswordMailMutation) EdgeCleared(name string) bool {
+	switch name {
+	case serverpasswordmail.EdgeServer:
+		return m.clearedserver
+	case serverpasswordmail.EdgeUser:
+		return m.cleareduser
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *ServerPasswordMailMutation) ClearEdge(name string) error {
+	switch name {
+	case serverpasswordmail.EdgeServer:
+		m.ClearServer()
+		return nil
+	case serverpasswordmail.EdgeUser:
+		m.ClearUser()
+		return nil
+	}
+	return fmt.Errorf("unknown ServerPasswordMail unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *ServerPasswordMailMutation) ResetEdge(name string) error {
+	switch name {
+	case serverpasswordmail.EdgeServer:
+		m.ResetServer()
+		return nil
+	case serverpasswordmail.EdgeUser:
+		m.ResetUser()
+		return nil
+	}
+	return fmt.Errorf("unknown ServerPasswordMail edge %s", name)
 }
 
 // ServerTypeMutation represents an operation that mutates the ServerType nodes in the graph.

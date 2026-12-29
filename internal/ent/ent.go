@@ -48,6 +48,7 @@ import (
 	"github.com/nebla-cloud/nebla/internal/ent/serverdiskreading"
 	"github.com/nebla-cloud/nebla/internal/ent/servermove"
 	"github.com/nebla-cloud/nebla/internal/ent/servernetwork"
+	"github.com/nebla-cloud/nebla/internal/ent/serverpasswordmail"
 	"github.com/nebla-cloud/nebla/internal/ent/servertype"
 	"github.com/nebla-cloud/nebla/internal/ent/session"
 	"github.com/nebla-cloud/nebla/internal/ent/setting"
@@ -157,6 +158,7 @@ func checkColumn(t, c string) error {
 			serverdiskreading.Table:  serverdiskreading.ValidColumn,
 			servermove.Table:         servermove.ValidColumn,
 			servernetwork.Table:      servernetwork.ValidColumn,
+			serverpasswordmail.Table: serverpasswordmail.ValidColumn,
 			servertype.Table:         servertype.ValidColumn,
 			session.Table:            session.ValidColumn,
 			setting.Table:            setting.ValidColumn,
