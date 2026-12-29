@@ -78,7 +78,7 @@ const newName = ref('')
 const renameError = ref<string | null>(null)
 const pending = ref(false)
 
-async function restored(a: Action) {
+async function restored(a: Action, passwordSaved: Promise<void>) {
   if (props.stay) {
     emit('restoring', a)
     return
@@ -87,6 +87,8 @@ async function restored(a: Action) {
   qc.setQueryData(['action', a.id], a)
   void qc.invalidateQueries({ queryKey: ['servers', projectId.value] })
   if (serverId === null) return
+  // Leaving this page would take a new password off screen.
+  await passwordSaved
   await router.push({
     name: 'server',
     params: { projectId: projectId.value, serverId },

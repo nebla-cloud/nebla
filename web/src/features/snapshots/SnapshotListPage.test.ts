@@ -209,4 +209,34 @@ describe('SnapshotListPage', () => {
     await mountPage()
     expect(document.body.textContent).toContain('Uploading 34%')
   })
+
+  it('goes to the restored server only once its new password is saved', async () => {
+    serveLists({
+      locations: [makeLocation()],
+      servers: [makeServer({ id: 5, name: 'web1' })],
+      snapshots: [makeSnapshot({ id: 1, name: 'live', server: 5 })],
+    })
+    server.use(
+      http.post('*/v1/servers/5/actions/rebuild', () =>
+        json(201, {
+          action: runningAction('rebuild_server'),
+          root_password: 'Abcd-Efgh-Jklm',
+          root_password_emailed: false,
+        }),
+      ),
+    )
+    const { router } = await mountPage()
+    ;(document.body.querySelector('button[aria-label="Restore live"]') as HTMLElement).click()
+    await settle()
+    ;(
+      Array.from(document.body.querySelectorAll('[role="dialog"] button')).find(
+        (b) => b.textContent?.trim() === 'Restore',
+      ) as HTMLElement
+    ).click()
+    await settle()
+    expect(router.currentRoute.value.name).toBe('snapshots')
+    button('Done').click()
+    await settle()
+    expect(router.currentRoute.value.name).toBe('server')
+  })
 })

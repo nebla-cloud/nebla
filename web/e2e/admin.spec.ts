@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { expect, test, type Page } from '@playwright/test'
-import { adminPage, expectNoLeaks, login, totpCode } from './helpers'
+import { adminPage, expectNoLeaks, login, totpCode, finishCreate } from './helpers'
 
 const harness = JSON.parse(process.env.NEBLA_E2E_HARNESS ?? '{}') as { fail_next: string }
 const PASSWORD = 'correct-horse-battery'
@@ -206,7 +206,7 @@ test('activity: a failed create shows technical details to the admin only', asyn
     const create = admin.getByRole('button', { name: 'Create server' })
     await expect(create).toBeEnabled()
     await create.click()
-    await expect(admin).toHaveURL(/\/p\/\d+\/servers\/\d+$/)
+    await finishCreate(admin)
 
     await admin.goto(`/admin/activity?project=${projectId}`)
     const row = admin.getByRole('listitem').filter({ hasText: 'Fault lab' }).first()

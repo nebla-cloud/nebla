@@ -16,7 +16,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { http } from 'msw'
 import { json, server } from '@/test/server'
-import { mountApp } from '@/test/mount'
+import { makeServer } from '@/features/servers/fixtures'
+import { useSession } from '@/lib/session'
+import type { UiManifest } from '@/api/types'
+import { mountApp, testRouter } from '@/test/mount'
 import RestoreSnapshotModal from './RestoreSnapshotModal.vue'
 import { makeSnapshot } from './fixtures'
 import { button, runningAction, settle } from './testkit'
@@ -27,8 +30,17 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function mountModal(keeps: boolean | null) {
+async function mountModal(keeps: boolean | null, keyless = false) {
+  useSession().manifest.value = { password_reset_enabled: false } as UiManifest
+  server.use(
+    http.get('*/v1/servers/5', () =>
+      json(200, makeServer({ id: 5, rebuild_sets_root_password: keyless })),
+    ),
+  )
+  const router = testRouter([{ path: '/p/:projectId', component: { render: () => null } }])
+  await router.push('/p/1')
   const m = mountApp(RestoreSnapshotModal, {
+    router,
     props: {
       snapshot: makeSnapshot({ restore_keeps_identity: keeps }),
       serverName: 'web1',
@@ -69,5 +81,45 @@ describe('RestoreSnapshotModal', () => {
     await settle()
     expect(body).toEqual({ snapshot: '1' })
     expect(m.wrapper.findComponent(RestoreSnapshotModal).emitted('started')).toBeTruthy()
+  })
+
+  const NOTICE = 'This server has no SSH key. A new root password is shown once'
+
+  it.each([
+    [false, true, true],
+    [null, true, true],
+    [true, true, false],
+    [false, false, false],
+  ])('keeps identity %j, keyless %j: notice %j', async (keeps, keyless, shown) => {
+    await mountModal(keeps, keyless)
+    expect(document.body.textContent!.includes(NOTICE)).toBe(shown)
+  })
+
+  it('shows a returned password until Done', async () => {
+    server.use(
+      http.post('*/v1/servers/5/actions/rebuild', () =>
+        json(201, {
+          action: runningAction('rebuild_server'),
+          root_password: 'Abcd-Efgh-Jklm',
+          root_password_emailed: false,
+        }),
+      ),
+    )
+    const m = await mountModal(true)
+    button('Restore').click()
+    await settle()
+    const modal = m.wrapper.findComponent(RestoreSnapshotModal)
+    const [action, dismissed] = modal.emitted('started')![0] as [unknown, Promise<void>]
+    expect(action).toMatchObject({ id: 50 })
+    let done = false
+    void dismissed.then(() => (done = true))
+    const field = () =>
+      document.body.querySelector<HTMLInputElement>('input[aria-label="Root password"]')
+    expect(field()!.value).toBe('Abcd-Efgh-Jklm')
+    expect(done).toBe(false)
+    button('Done').click()
+    await settle()
+    expect(done).toBe(true)
+    expect(field()).toBeNull()
   })
 })

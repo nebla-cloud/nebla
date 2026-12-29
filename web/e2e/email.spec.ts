@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { expect, test } from '@playwright/test'
 import { adminPage } from './helpers'
-import { resetLink, startSmtpCatcher } from './smtp'
+import { plainText, resetLink, startSmtpCatcher } from './smtp'
 
 const PASSWORD = 'correct-horse-battery'
 const NEW_PASSWORD = 'a-brand-new-passphrase'
@@ -46,6 +46,22 @@ test('email: save settings, test mail, reset a password, remove settings', async
       admin.getByText('Test email sent to admin@example.test', { exact: true }),
     ).toBeVisible()
     await expect.poll(() => catcher.messages.some((m) => m.to === 'admin@example.test')).toBe(true)
+
+    // With email set up, a keyless server's root password is mailed, not shown.
+    await admin.goto('/projects')
+    await admin.getByRole('link', { name: /^Home lab/ }).click()
+    await admin.getByRole('link', { name: 'Create server' }).first().click()
+    await expect(admin.getByText('you will receive the root password via email.')).toBeVisible()
+    await admin.getByRole('button', { name: 'Create server' }).click()
+    await expect(admin).toHaveURL(/\/p\/\d+\/servers\/\d+$/)
+    await expect(admin.getByRole('dialog')).toHaveCount(0)
+    const name = (await admin.getByRole('heading', { level: 1 }).textContent())!.trim()
+    const ready = () =>
+      catcher.messages
+        .map((m) => plainText(m.data))
+        .find((text) => text.includes(`Your server ${name} is ready`))
+    await expect.poll(ready, { timeout: 90_000 }).toMatch(/Password:?\s+\S{8,}/)
+    await admin.goto('/admin/settings/email')
 
     const page = await ctx.newPage()
     await page.goto('/login')

@@ -28,6 +28,8 @@ describe('CreateSummary', () => {
         formId: 'f',
         ipv4: true,
         ipv6: false,
+        email: false,
+        setsLogin: false,
         keyCount: 0,
         quota: [
           { label: 'Servers', used: 3, after: 4, max: 10 },
@@ -65,6 +67,8 @@ describe('CreateSummary', () => {
         formId: 'f',
         ipv4: true,
         ipv6: false,
+        email: false,
+        setsLogin: false,
         keyCount: 1,
         quota: [],
         blocker: null,
@@ -94,6 +98,8 @@ describe('CreateSummary', () => {
         },
         ipv4: true,
         ipv6: false,
+        email: false,
+        setsLogin: false,
         keyCount: 0,
         quota: [],
         blocker: null,
@@ -113,6 +119,8 @@ describe('CreateSummary', () => {
         formId: 'f',
         ipv4: true,
         ipv6: false,
+        email: false,
+        setsLogin: false,
         keyCount: 0,
         quota: [],
         blocker: null,
@@ -130,5 +138,28 @@ describe('CreateSummary', () => {
     expect(details.classes()).not.toContain('max-lg:hidden')
     await toggle.trigger('keydown', { key: 'Escape' })
     expect(toggle.attributes('aria-expanded')).toBe('false')
+  })
+
+  it.each([
+    [{ keyCount: 0, email: true, setsLogin: false }, 'None, password by email'],
+    [{ keyCount: 0, email: false, setsLogin: false }, 'None, password shown once'],
+    [{ keyCount: 0, email: true, setsLogin: true }, 'None'],
+    [{ keyCount: 2, email: false, setsLogin: false }, '2 keys'],
+  ])('says how to log in: %j', (login, value) => {
+    const { wrapper } = mountApp(CreateSummary, {
+      props: {
+        formId: 'f',
+        ipv4: true,
+        ipv6: false,
+        ...login,
+        quota: [],
+        blocker: null,
+        error: null,
+        submitting: false,
+        name: 'web1',
+      },
+    })
+    const dt = wrapper.findAll('dt').find((d) => d.text() === 'SSH keys')!
+    expect(dt.element.nextElementSibling!.textContent!.trim()).toBe(value)
   })
 })

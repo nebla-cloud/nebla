@@ -21,12 +21,17 @@ import UAlert from '@nuxt/ui/components/Alert.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import UModal from '@nuxt/ui/components/Modal.vue'
 import { errorMessage } from '@/api/errors'
+import RootPasswordDialog from '@/features/servers/RootPasswordDialog.vue'
+import { useServer } from '@/features/servers/queries'
+import { noKeyNotice, rebuildSetsPassword } from '@/features/servers/rootPassword'
+import { useSession } from '@/lib/session'
 import type { Action, Snapshot } from '@/api/types'
 import { identityWarning, restoreText } from './copy'
 import { restoreSnapshot } from './queries'
 
 const props = defineProps<{ snapshot: Snapshot; serverName: string }>()
-const emit = defineEmits<{ started: [action: Action] }>()
+// passwordSaved resolves once a returned password has been dismissed, at once when there is none.
+const emit = defineEmits<{ started: [action: Action, passwordSaved: Promise<void>] }>()
 const open = defineModel<boolean>('open', { default: false })
 
 const error = ref<string | null>(null)
@@ -40,11 +45,41 @@ const body = computed(() =>
 
 watch(open, () => (error.value = null))
 
+const { manifest } = useSession()
+// Only a restore that may change the password needs to look at the server.
+const serverId = computed(() =>
+  open.value && props.snapshot.restore_keeps_identity !== true ? (props.snapshot.server ?? 0) : 0,
+)
+const { data: server } = useServer(serverId)
+const notice = computed(() =>
+  server.value && rebuildSetsPassword(server.value, props.snapshot)
+    ? noKeyNotice({
+        email: manifest.value?.password_reset_enabled === true,
+        setsLogin: false,
+        when: 'rebuild',
+      }).body
+    : undefined,
+)
+
+const rootPassword = ref('')
+let saved = () => {}
+
+function passwordDone() {
+  rootPassword.value = ''
+  saved()
+}
+
 async function submit() {
   error.value = null
   pending.value = true
   try {
-    emit('started', await restoreSnapshot(props.snapshot))
+    const { action, root_password } = await restoreSnapshot(props.snapshot)
+    let passwordSaved = Promise.resolve()
+    if (root_password) {
+      passwordSaved = new Promise((resolve) => (saved = resolve))
+      rootPassword.value = root_password
+    }
+    emit('started', action, passwordSaved)
     open.value = false
   } catch (e) {
     error.value = errorMessage(e)
@@ -56,8 +91,17 @@ async function submit() {
 
 <template>
   <UModal v-model:open="open" :title="`Restore ${serverName}`" :description="body">
-    <template v-if="error" #body>
-      <UAlert color="error" variant="subtle" :description="error" />
+    <template v-if="error || notice" #body>
+      <div class="flex flex-col gap-3">
+        <UAlert
+          v-if="notice"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          :description="notice"
+        />
+        <UAlert v-if="error" color="error" variant="subtle" :description="error" />
+      </div>
     </template>
     <template #footer>
       <div class="flex w-full justify-end gap-2">
@@ -66,4 +110,5 @@ async function submit() {
       </div>
     </template>
   </UModal>
+  <RootPasswordDialog :open="rootPassword !== ''" :password="rootPassword" @done="passwordDone" />
 </template>

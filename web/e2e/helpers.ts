@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { createHmac } from 'node:crypto'
-import { expect, type Browser, type CDPSession, type Page } from '@playwright/test'
+import { expect, type Browser, type CDPSession, type Locator, type Page } from '@playwright/test'
 
 // Infrastructure words that must never reach a project page.
 export const LEAKS = /vmid|local-lvm|vmbr|pve1|pve2|ceph|\bimp\b|proxmox/i
@@ -54,8 +54,36 @@ export function serverHeader(page: Page) {
   return page.locator('header').filter({ has: page.getByRole('heading', { level: 1 }) })
 }
 
+// The one-time dialog for a keyless server's root password, shown when email isn't set up.
+export function passwordDialog(page: Page) {
+  return page.getByRole('dialog', { name: 'New root password' })
+}
+
+export async function savePassword(page: Page) {
+  await passwordDialog(page).getByRole('button', { name: 'Done' }).click()
+  await expect(passwordDialog(page)).toHaveCount(0)
+}
+
+// Waits for the server page after Create server, saving the password first if one is shown.
+export async function finishCreate(page: Page, check?: (dialog: Locator) => Promise<void>) {
+  const url = /\/p\/\d+\/servers\/\d+$/
+  await expect
+    .poll(async () => url.test(page.url()) || (await passwordDialog(page).isVisible()), {
+      timeout: 30_000,
+    })
+    .toBe(true)
+  if (!url.test(page.url())) {
+    await check?.(passwordDialog(page))
+    await savePassword(page)
+  }
+  await expect(page).toHaveURL(url)
+}
+
 // Creates a server with the form's defaults and waits for it to run; returns its name.
-export async function createServer(page: Page): Promise<string> {
+export async function createServer(
+  page: Page,
+  check?: (dialog: Locator) => Promise<void>,
+): Promise<string> {
   await page.getByRole('navigation').getByRole('link', { name: 'Servers' }).click()
   await page.getByRole('link', { name: 'Create server' }).first().click()
   await expect(page.getByRole('heading', { name: 'Create server' })).toBeVisible()
@@ -63,7 +91,7 @@ export async function createServer(page: Page): Promise<string> {
   await expect(create).toBeEnabled()
   await expectNoLeaks(page)
   await create.click()
-  await expect(page).toHaveURL(/\/p\/\d+\/servers\/\d+$/)
+  await finishCreate(page, check)
   await expect(serverHeader(page).getByText('Running', { exact: true })).toBeVisible({
     timeout: 60_000,
   })

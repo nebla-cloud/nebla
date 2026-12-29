@@ -14,7 +14,14 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { expect, test, type Page } from '@playwright/test'
-import { adminPage, createServer, expectNoLeaks, serverHeader } from './helpers'
+import {
+  adminPage,
+  createServer,
+  expectNoLeaks,
+  passwordDialog,
+  savePassword,
+  serverHeader,
+} from './helpers'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -58,7 +65,16 @@ test.beforeAll(async ({ browser }) => {
   await page.goto('/projects')
   await page.getByRole('link', { name: /^Home lab/ }).click()
   await expect(page).toHaveURL(/\/p\/\d+\/servers$/)
-  serverName = await createServer(page)
+  // No SSH key and no email, so the root password is shown before the server page.
+  let shown = false
+  serverName = await createServer(page, async (dialog) => {
+    await expect(dialog.getByRole('textbox', { name: 'Root password' })).toHaveValue(/\S{8,}/)
+    await expect(dialog.getByText('This is shown only once. Save it now.')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeVisible()
+    shown = true
+  })
+  expect(shown).toBe(true)
   serverPath = new URL(page.url()).pathname
 })
 
@@ -185,6 +201,8 @@ test('rebuild', async () => {
   await confirm.getByRole('button', { name: 'Rebuild' }).click()
 
   await expect(page).toHaveURL(new RegExp(`${serverPath}$`))
+  await expect(passwordDialog(page).getByRole('textbox')).toHaveValue(/\S{8,}/)
+  await savePassword(page)
   await expect(page.getByText(`${serverName} rebuilt`, { exact: true })).toBeVisible({
     timeout: 60_000,
   })

@@ -42,6 +42,7 @@ import { useActionPoll } from '@/lib/useActionPoll'
 import LabelChips from './LabelChips.vue'
 import { serverOsLabel } from './osLabel'
 import RescueDialog from './RescueDialog.vue'
+import RootPasswordDialog from './RootPasswordDialog.vue'
 import PowerActions from './PowerActions.vue'
 import { updateServer, useServer } from './queries'
 import { serverBusyKey } from './shell'
@@ -142,6 +143,9 @@ async function adoptHandoff(id: number, sid: number) {
     // A handoff that can't be read is dropped; the server status still shows.
   }
 }
+
+// A rebuild's new password; held here because the Rebuild tab closes once it starts.
+const rootPassword = ref('')
 
 function started(a: Action) {
   void qc.invalidateQueries({ queryKey: ['actions', projectId.value] })
@@ -313,7 +317,13 @@ const notFound = computed(
         "
       />
 
-      <RouterView :server="server" @started="started" />
+      <RouterView :server="server" @started="started" @root-password="rootPassword = $event" />
     </template>
+
+    <RootPasswordDialog
+      :open="rootPassword !== ''"
+      :password="rootPassword"
+      @done="rootPassword = ''"
+    />
   </div>
 </template>

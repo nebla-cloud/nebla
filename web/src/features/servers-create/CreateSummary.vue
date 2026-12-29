@@ -42,6 +42,8 @@ const props = defineProps<{
   ipv4Name?: string | null
   ipv6Name?: string | null
   keyCount: number
+  email: boolean
+  setsLogin: boolean
   placementGroup?: string
   quota: QuotaLine[]
   blocker: string | null
@@ -59,6 +61,12 @@ const network = computed(() => {
   return parts.length ? parts.join(' and ') : 'No public address'
 })
 
+const keys = computed(() => {
+  if (props.keyCount) return `${props.keyCount} ${props.keyCount === 1 ? 'key' : 'keys'}`
+  if (props.setsLogin) return 'None'
+  return props.email ? 'None, password by email' : 'None, password shown once'
+})
+
 const rows = computed(() => [
   { label: 'Location', value: props.location?.name ?? 'Not picked' },
   {
@@ -70,10 +78,7 @@ const rows = computed(() => [
     value: props.type ? `${props.type.name}: ${typeSpec(props.type)}` : 'Not picked',
   },
   { label: 'Networking', value: network.value },
-  {
-    label: 'SSH keys',
-    value: props.keyCount ? `${props.keyCount} ${props.keyCount === 1 ? 'key' : 'keys'}` : 'None',
-  },
+  { label: 'SSH keys', value: keys.value },
   ...(props.placementGroup
     ? [{ label: 'Placement group', value: props.placementGroup }]
     : []),

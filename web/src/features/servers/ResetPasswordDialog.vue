@@ -25,8 +25,8 @@ import UModal from '@nuxt/ui/components/Modal.vue'
 import { api } from '@/api/client'
 import { errorMessage, unwrap } from '@/api/errors'
 import type { Action, Server } from '@/api/types'
-import CopyField from '@/components/CopyField.vue'
 import { useCurrentProject } from '@/lib/project'
+import RootPasswordReveal from './RootPasswordReveal.vue'
 
 const props = withDefaults(defineProps<{ server: Server; showOpenConsole?: boolean }>(), {
   showOpenConsole: true,
@@ -95,10 +95,7 @@ function openConsole() {
     :close="password === null && !pending"
   >
     <template v-if="password !== null" #body>
-      <div class="flex flex-col gap-4">
-        <CopyField :value="password" label="Root password" mono />
-        <p class="text-sm text-warning">This is shown only once. Save it now.</p>
-      </div>
+      <RootPasswordReveal :password="password" />
     </template>
     <template v-else-if="error" #body>
       <UAlert color="error" variant="subtle" :description="error" />

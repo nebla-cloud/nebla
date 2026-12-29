@@ -16,7 +16,7 @@
 /// <reference lib="dom" />
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { adminState, serverHeader } from './helpers'
+import { adminState, serverHeader, finishCreate } from './helpers'
 import { fakeConsole } from './rfb'
 
 test.describe.configure({ mode: 'serial' })
@@ -142,7 +142,7 @@ test('create a server from the menu', async ({ page }) => {
   expect(last.y + last.height).toBeLessThanOrEqual((await bar.boundingBox())!.y)
 
   await bar.getByRole('button', { name: 'Create server' }).tap()
-  await expect(page).toHaveURL(/\/p\/\d+\/servers\/\d+$/)
+  await finishCreate(page)
   serverPath = new URL(page.url()).pathname
   await expect(serverHeader(page).getByText('Running', { exact: true })).toBeVisible({
     timeout: 60_000,

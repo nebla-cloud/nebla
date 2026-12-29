@@ -26,15 +26,18 @@ import type { Action, Server } from '@/api/types'
 import ChoiceCard from '@/components/ChoiceCard.vue'
 import ConfirmByName from '@/components/ConfirmByName.vue'
 import ProtectedTip from '@/components/ProtectedTip.vue'
+import { useSession } from '@/lib/session'
 import { availableImages, availableSnapshots } from '@/features/servers-create/createServer'
 import { useImages, useLocations } from '@/features/servers-create/queries'
 import { identityWarning, restoreText, snapshotSummary } from '@/features/snapshots/copy'
 import { useSnapshots } from '@/features/snapshots/queries'
 import OsBadge from '../OsBadge.vue'
+import { noKeyNotice, rebuildSetsPassword } from '../rootPassword'
 import { serverBusyKey } from '../shell'
 
 const props = defineProps<{ server: Server }>()
-const emit = defineEmits<{ started: [action: Action] }>()
+const emit = defineEmits<{ started: [action: Action]; rootPassword: [password: string] }>()
+const { manifest } = useSession()
 
 const actionBusy = inject(
   serverBusyKey,
@@ -80,6 +83,14 @@ const rebuildWarning = computed(
   () =>
     `Rebuilding erases the disk and reinstalls from the ${snapshot.value ? 'snapshot' : 'image'} you pick. The IP addresses stay the same.`,
 )
+const passwordNotice = computed(
+  () =>
+    noKeyNotice({
+      email: manifest.value?.password_reset_enabled === true,
+      setsLogin: false,
+      when: 'rebuild',
+    }).body,
+)
 const hasSource = computed(() => picked.value !== null || snapshot.value !== undefined)
 const confirmOpen = ref(false)
 const pending = ref(false)
@@ -108,8 +119,10 @@ async function submit() {
         ? { snapshot: String(snapshot.value.id) }
         : { image: String(picked.value) },
     })
-    const { action } = unwrap(res)
+    const { action, root_password } = unwrap(res)
     confirmOpen.value = false
+    // The server page shows it: starting the action leaves this tab.
+    if (root_password) emit('rootPassword', root_password)
     emit('started', action)
   } catch (e) {
     confirmOpen.value = false
@@ -183,6 +196,13 @@ async function submit() {
         </ChoiceCard>
       </div>
     </fieldset>
+    <UAlert
+      v-if="hasSource && rebuildSetsPassword(server, snapshot)"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-triangle-alert"
+      :description="passwordNotice"
+    />
     <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>
     <div>
       <ProtectedTip

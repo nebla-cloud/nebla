@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { expect, test } from '@playwright/test'
-import { adminState, expectNoLeaks, serverHeader } from './helpers'
+import { adminState, expectNoLeaks, serverHeader, finishCreate } from './helpers'
 
 // eslint-disable-next-line no-empty-pattern -- Playwright fixtures must destructure their first argument.
 test.use({ storageState: async ({}, use) => use(adminState()) })
@@ -76,7 +76,7 @@ test('create a network, join two servers, detach and delete', async ({ page }) =
   await expectNoLeaks(page)
   await noHidden()
   await submit.click()
-  await expect(page).toHaveURL(/\/p\/\d+\/servers\/\d+$/)
+  await finishCreate(page)
   await expect(serverHeader(page).getByText('Running', { exact: true })).toBeVisible({
     timeout: 90_000,
   })

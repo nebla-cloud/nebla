@@ -50,7 +50,10 @@ test('alerts: a busy server is emailed about, shown, and cleared when it recover
       })
       expect(r.status()).toBe(204)
     }
-    const mails = () => catcher.messages.map((m) => plainText(m.data))
+    // The keyless server's root password is mailed here too.
+    const alertMails = () =>
+      catcher.messages.filter((m) => !plainText(m.data).includes('root password'))
+    const mails = () => alertMails().map((m) => plainText(m.data))
 
     await page.getByRole('navigation').getByRole('link', { name: 'Alerts', exact: true }).click()
     await expect(page.getByText('No alerts yet')).toBeVisible()
@@ -78,7 +81,7 @@ test('alerts: a busy server is emailed about, shown, and cleared when it recover
     await expect(active).toContainText('CPU 97%, limit 90%')
     await expect(row).toContainText('Active on 1 server')
     await expect.poll(mails).toHaveLength(1)
-    expect(catcher.messages[0]!.to).toBe('admin@example.test')
+    expect(alertMails()[0]!.to).toBe('admin@example.test')
     expect(mails()[0]).toContain(name)
     expect(mails()[0]).toContain('97%')
     await expect.poll(() => events('alert.triggered')).toHaveLength(1)

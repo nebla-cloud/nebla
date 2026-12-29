@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { expect, test, type Page } from '@playwright/test'
-import { adminState, expectNoLeaks, serverHeader } from './helpers'
+import { adminState, expectNoLeaks, serverHeader, finishCreate } from './helpers'
 
 // eslint-disable-next-line no-empty-pattern -- Playwright fixtures must destructure their first argument.
 test.use({ storageState: async ({}, use) => use(adminState()) })
@@ -34,7 +34,7 @@ async function createWithIP(page: Page): Promise<string> {
   await expect(create).toBeEnabled()
   await expectNoLeaks(page)
   await create.click()
-  await expect(page).toHaveURL(/\/p\/\d+\/servers\/\d+$/)
+  await finishCreate(page)
   await expect(serverHeader(page).getByText('Running', { exact: true })).toBeVisible({
     timeout: 60_000,
   })

@@ -25,6 +25,9 @@ import { makeServer } from '@/features/servers/fixtures'
 import { makePlacementGroup, serveGroups } from '@/features/placement-groups/fixtures'
 import { makePrimaryIP } from '@/features/primary-ips/fixtures'
 import serverRoutes from '@/features/servers/routes'
+import { useSession } from '@/lib/session'
+import type { UiManifest } from '@/api/types'
+import { button } from '../volumes/testkit'
 import { useCurrentCrumbs } from '@/lib/crumbs'
 import CreateServerPage from './CreateServerPage.vue'
 
@@ -649,12 +652,14 @@ describe('CreateServerPage', () => {
   })
 
   it('marks imported snapshots and shows their file', async () => {
-    snapshots = [snap(9, 'base', 20, 1, {
-      source: 'import',
-      server: null,
-      server_name: '',
-      import: { file: 'cloud.img', format: 'raw', checksum: '' },
-    })]
+    snapshots = [
+      snap(9, 'base', 20, 1, {
+        source: 'import',
+        server: null,
+        server_name: '',
+        import: { file: 'cloud.img', format: 'raw', checksum: '' },
+      }),
+    ]
     serveCatalog()
     await mountCreate()
     const card = $('input[name="snapshot"][value="9"]').closest('label')!
@@ -827,5 +832,98 @@ describe('CreateServerPage', () => {
     createButton().click()
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('server'))
     expect(bodies[0]!.public_net).toEqual({ ipv4: '1', ipv6: false })
+  })
+
+  const notice = () =>
+    Array.from(document.body.querySelectorAll('form [data-slot="root"]')).find((el) =>
+      el.textContent?.includes('No SSH key selected.'),
+    )?.textContent
+  const manifest = (email: boolean) =>
+    (useSession().manifest.value = { password_reset_enabled: email } as UiManifest)
+
+  it('warns while no key is picked', async () => {
+    manifest(true)
+    serveCatalog()
+    await mountCreate()
+    expect(notice()).toContain('you will receive the root password via email.')
+    expect(summary().textContent).toContain('None, password by email')
+    await pick('input[name="ssh_key"][value="5"]')
+    expect(notice()).toBeUndefined()
+    await pick('input[name="ssh_key"][value="5"]')
+    expect(notice()).toContain('you will receive the root password via email.')
+    manifest(false)
+    await flushPromises()
+    expect(notice()).toContain('the root password is shown once after you create the server.')
+    expect(summary().textContent).toContain('None, password shown once')
+    await type_('textarea[name="user_data"]', '#cloud-config\nusers: []\n')
+    expect(notice()).toContain('Your user data sets up its own login')
+  })
+
+  function serveCreate(root_password: string | null, root_password_emailed: boolean) {
+    const bodies: unknown[] = []
+    server.use(
+      http.post('*/v1/servers', async ({ request }) => {
+        bodies.push(await request.json())
+        return json(201, {
+          server: makeServer({ id: 42 }),
+          action: action(),
+          next_actions: [],
+          root_password,
+          root_password_emailed,
+        })
+      }),
+      http.get('*/v1/servers/42', () => json(200, makeServer({ id: 42 }))),
+      http.get('*/v1/actions/7', () => json(200, action())),
+    )
+    return bodies
+  }
+
+  it('shows a returned password, and navigates only after Done', async () => {
+    serveCatalog()
+    const bodies = serveCreate('Abcd-Efgh-Jklm', false)
+    const { router, queryClient } = await mountCreate()
+    createButton().click()
+    await settle()
+    const field = () => $('input[aria-label="Root password"]')
+    expect(field().value).toBe('Abcd-Efgh-Jklm')
+    expect(router.currentRoute.value.name).toBe('server-new')
+    document.body
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await settle()
+    expect(bodies).toHaveLength(1)
+    const cached = queryClient
+      .getQueryCache()
+      .getAll()
+      .map((q) => q.state.data)
+    expect(JSON.stringify(cached)).not.toContain('Abcd-Efgh-Jklm')
+
+    // A blocked navigation keeps the password on screen.
+    const unblock = router.beforeEach((to) => to.name !== 'server')
+    button('Done').click()
+    await settle()
+    expect(field().value).toBe('Abcd-Efgh-Jklm')
+    unblock()
+    const fail = router.beforeEach(() => {
+      throw new Error('offline')
+    })
+    button('Done').click()
+    await settle()
+    expect(field().value).toBe('Abcd-Efgh-Jklm')
+    fail()
+
+    button('Done').click()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('server'))
+    expect(router.currentRoute.value.params.serverId).toBe('42')
+    expect(JSON.stringify(router.options.history.state)).not.toContain('Abcd-Efgh-Jklm')
+  })
+
+  it('navigates at once when the password is emailed', async () => {
+    serveCatalog()
+    serveCreate(null, true)
+    const { router } = await mountCreate()
+    createButton().click()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('server'))
+    expect($('input[aria-label="Root password"]')).toBeNull()
   })
 })

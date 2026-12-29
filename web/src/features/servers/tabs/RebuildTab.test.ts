@@ -20,7 +20,8 @@ import { http } from 'msw'
 import { RouterView } from 'vue-router'
 import { json, server } from '@/test/server'
 import { mountApp, testRouter } from '@/test/mount'
-import type { Action, Server } from '@/api/types'
+import type { Action, Server, UiManifest } from '@/api/types'
+import { useSession } from '@/lib/session'
 import { makeServer } from '../fixtures'
 import { serverBusyKey } from '../shell'
 import UTooltip from '@nuxt/ui/components/Tooltip.vue'
@@ -74,6 +75,8 @@ async function mountTab(busy = false, over: Partial<Server> = {}) {
   const router = testRouter([{ path: '/p/:projectId', component: RouterView }])
   await router.push('/p/1')
   const onStarted = vi.fn()
+  const onRootPassword = vi.fn()
+  useSession().manifest.value = { password_reset_enabled: false } as UiManifest
   server.use(
     http.get('*/v1/projects/1', () => json(200, { id: 1, name: 'Home', role: 'owner' })),
     http.get('*/v1/locations', () =>
@@ -102,10 +105,10 @@ async function mountTab(busy = false, over: Partial<Server> = {}) {
   )
   const res = mountApp(busy ? Busy : RebuildTab, {
     router,
-    props: busy ? {} : { server: makeServer(over), onStarted },
+    props: busy ? {} : { server: makeServer(over), onStarted, onRootPassword },
   })
   await vi.waitFor(() => expect(res.wrapper.text()).toContain('Ubuntu 24.04'))
-  return { ...res, onStarted }
+  return { ...res, onStarted, onRootPassword }
 }
 
 const buttons = () => Array.from(document.body.querySelectorAll('button'))
@@ -217,12 +220,14 @@ describe('RebuildTab', () => {
   })
 
   it('marks imported snapshots and shows their file', async () => {
-    snapshots = [snap(1, 'base', {
-      source: 'import',
-      server: null,
-      server_name: '',
-      import: { file: 'cloud.img', format: 'raw', checksum: '' },
-    })]
+    snapshots = [
+      snap(1, 'base', {
+        source: 'import',
+        server: null,
+        server_name: '',
+        import: { file: 'cloud.img', format: 'raw', checksum: '' },
+      }),
+    ]
     const { wrapper } = await mountTab()
     await vi.waitFor(() => expect(wrapper.text()).toContain('Imported'))
     expect(wrapper.text()).toContain('cloud.img')
@@ -307,5 +312,57 @@ describe('RebuildTab', () => {
     expect(wrapper.findAllComponents(UTooltip).map((t) => t.props('text'))).not.toContain(
       'Turn off rebuild protection first.',
     )
+  })
+
+  const NOTICE = 'This server has no SSH key. A new root password is shown once'
+  const card = (name: string, id: number) =>
+    document.body.querySelector<HTMLInputElement>(`input[name="${name}"][value="${id}"]`)!
+
+  it('warns a keyless server about its new password, except for its own snapshot', async () => {
+    snapshots = [
+      snap(1, 'own'),
+      snap(2, 'moved', { restore_keeps_identity: false }),
+      snap(3, 'other', { server: 7 }),
+    ]
+    const { wrapper } = await mountTab(false, { rebuild_sets_root_password: true })
+    await vi.waitFor(() => expect(card('snapshot', 1)).toBeTruthy())
+    expect(wrapper.text()).toContain(NOTICE)
+    for (const [id, shown] of [
+      [1, false],
+      [2, true],
+      [3, true],
+    ] as const) {
+      card('snapshot', id).click()
+      await flushPromises()
+      expect(wrapper.text().includes(NOTICE), `snapshot ${id}`).toBe(shown)
+    }
+  })
+
+  it('says nothing to a server with a key', async () => {
+    const { wrapper } = await mountTab()
+    expect(wrapper.text()).not.toContain(NOTICE)
+  })
+
+  it.each([
+    ['Abcd-Efgh-Jklm', [['Abcd-Efgh-Jklm']]],
+    [null, []],
+  ])('hands a returned password %j to the server page', async (root_password, calls) => {
+    server.use(
+      http.post('*/v1/servers/1/actions/rebuild', () =>
+        json(201, { action: act, root_password, root_password_emailed: root_password === null }),
+      ),
+    )
+    const { onStarted, onRootPassword } = await mountTab()
+    byText('Rebuild')[0]!.click()
+    await vi.waitFor(() =>
+      expect(document.body.querySelector('input[name=confirm_name]')).toBeTruthy(),
+    )
+    const input = document.body.querySelector('input[name=confirm_name]') as HTMLInputElement
+    input.value = 'web1'
+    input.dispatchEvent(new Event('input'))
+    await vi.waitFor(() => expect(byText('Rebuild').at(-1)!.disabled).toBe(false))
+    byText('Rebuild').at(-1)!.click()
+    await vi.waitFor(() => expect(onStarted).toHaveBeenCalledWith(act))
+    expect(onRootPassword.mock.calls).toEqual(calls)
   })
 })

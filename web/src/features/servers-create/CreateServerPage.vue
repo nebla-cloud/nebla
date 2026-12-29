@@ -38,7 +38,10 @@ import { useCrumbs } from '@/lib/crumbs'
 import { formatMemory } from '@/lib/format'
 import { selectFullClass } from '@/lib/ui'
 import { useCurrentProject } from '@/lib/project'
+import { useSession } from '@/lib/session'
 import OsBadge from '@/features/servers/OsBadge.vue'
+import RootPasswordDialog from '@/features/servers/RootPasswordDialog.vue'
+import { noKeyNotice, setsLogin } from '@/features/servers/rootPassword'
 import { osParts } from '@/features/servers/osLabel'
 import { useServers } from '@/features/servers/queries'
 import { DEFAULT_KEEP } from '@/features/backups/queries'
@@ -80,6 +83,7 @@ const router = useRouter()
 const route = useRoute()
 const qc = useQueryClient()
 const { projectId, project } = useCurrentProject()
+const { manifest } = useSession()
 const locationsQ = useLocations()
 const imagesQ = useImages()
 const typesQ = useServerTypes()
@@ -118,6 +122,15 @@ const groupError = ref<string | null>(null)
 watch(groupId, () => (groupError.value = null))
 const submitting = ref(false)
 const submitError = ref<string | null>(null)
+const email = computed(() => manifest.value?.password_reset_enabled === true)
+const ownLogin = computed(() => setsLogin(form.userData))
+const notice = computed(() =>
+  noKeyNotice({ email: email.value, setsLogin: ownLogin.value, when: 'create' }),
+)
+// Held here only, until the user has saved it.
+const rootPassword = ref('')
+const passwordOpen = ref(false)
+let created = { serverId: 0, actionId: 0 }
 
 // ChoiceCard values are strings; the form keeps numeric ids.
 function idValue(key: 'locationId' | 'imageId' | 'snapshotId' | 'typeId') {
@@ -312,6 +325,24 @@ function keyCreated(k: SshKey) {
   if (!form.sshKeyIds.includes(k.id)) form.sshKeyIds.push(k.id)
 }
 
+function openServer() {
+  return router.push({
+    name: 'server',
+    params: { projectId: projectId.value, serverId: created.serverId },
+    state: { actionId: created.actionId },
+  })
+}
+
+async function passwordSaved() {
+  try {
+    // A blocked navigation resolves to its failure.
+    if (!(await openServer())) return
+  } catch {
+    // The dialog comes back below.
+  }
+  passwordOpen.value = true
+}
+
 async function submit() {
   if (submitting.value || blocker.value) return
   submitting.value = true
@@ -344,17 +375,18 @@ async function submit() {
     if (groupId.value !== null)
       for (const k of ['placement-groups', 'placement-group'])
         void qc.invalidateQueries({ queryKey: [k, projectId.value] })
-    await router.push({
-      name: 'server',
-      params: { projectId: projectId.value, serverId: res.server.id },
-      state: { actionId: res.action.id },
-    })
+    created = { serverId: res.server.id, actionId: res.action.id }
+    if (res.root_password) {
+      rootPassword.value = res.root_password
+      passwordOpen.value = true
+    } else await openServer()
   } catch (e) {
     submitError.value = errorMessage(e)
     if (e instanceof ApiError && e.code === 'placement_group_full')
       groupError.value = submitError.value
   } finally {
-    submitting.value = false
+    // The form stays locked while a password is on screen.
+    if (!rootPassword.value) submitting.value = false
   }
 }
 
@@ -592,6 +624,15 @@ const cards = 'flex flex-wrap gap-2.5'
               <p v-if="!sshKeys?.length" class="mt-2 text-xs text-muted">
                 No SSH keys in this project yet.
               </p>
+              <UAlert
+                v-if="!form.sshKeyIds.length"
+                color="warning"
+                variant="subtle"
+                icon="i-lucide-triangle-alert"
+                :title="notice.title"
+                :description="notice.body"
+                class="mt-3 max-w-xl"
+              />
               <AddSshKeyModal v-model:open="keyModal" @created="keyCreated" />
             </fieldset>
           </Step>
@@ -661,6 +702,8 @@ const cards = 'flex flex-wrap gap-2.5'
         :ipv6-name="pickedName('ipv6')"
         :placement-group="placementGroups?.find((g) => g.id === groupId)?.name"
         :key-count="form.sshKeyIds.length"
+        :email="email"
+        :sets-login="ownLogin"
         :quota="quota.lines"
         :blocker="blocker"
         :error="submitError"
@@ -668,5 +711,11 @@ const cards = 'flex flex-wrap gap-2.5'
         @name-input="onNameInput"
       />
     </div>
+
+    <RootPasswordDialog
+      v-model:open="passwordOpen"
+      :password="rootPassword"
+      @done="passwordSaved"
+    />
   </div>
 </template>

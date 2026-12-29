@@ -139,14 +139,16 @@ export async function deleteSnapshot(
 }
 
 // Restoring rebuilds the source server from the snapshot.
-export async function restoreSnapshot(snapshot: Snapshot): Promise<Action> {
+export async function restoreSnapshot(
+  snapshot: Snapshot,
+): Promise<{ action: Action; root_password: string | null }> {
   if (snapshot.server === null) throw new Error('The source server is gone.')
   return unwrap(
     await api.POST('/servers/{id}/actions/rebuild', {
       ...path(snapshot.server),
       body: { snapshot: String(snapshot.id) },
     }),
-  ).action
+  )
 }
 
 export const snapshotDone: Record<string, string> = {

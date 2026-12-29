@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { expect, test } from '@playwright/test'
-import { adminState, expectNoLeaks, serverHeader } from './helpers'
+import { adminState, expectNoLeaks, serverHeader, finishCreate } from './helpers'
 
 // eslint-disable-next-line no-empty-pattern -- Playwright fixtures must destructure their first argument.
 test.use({ storageState: async ({}, use) => use(adminState()) })
@@ -50,7 +50,7 @@ test('fill a placement group, get refused, leave it and delete it', async ({ pag
   const made: string[] = []
   for (const name of ['db-1', 'db-2']) {
     await create(name)
-    await expect(page).toHaveURL(/\/servers\/\d+$/)
+    await finishCreate(page)
     await expect(serverHeader(page).getByText('Running', { exact: true })).toBeVisible({
       timeout: 60_000,
     })

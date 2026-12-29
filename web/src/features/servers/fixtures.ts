@@ -54,6 +54,7 @@ export function makeServer(over: Partial<Server> = {}): Server {
     created: '2026-11-18T10:00:00Z',
     protection: { delete: false, rebuild: false },
     ip_change_reruns_cloud_init: false,
+    rebuild_sets_root_password: false,
     ...over,
   }
 }

@@ -188,6 +188,50 @@ describe('ServerDetailShell', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('Rebuilding'), { timeout: 5000 })
   })
 
+  it('keeps a rebuild password on screen over Overview until Done', async () => {
+    serve(makeServer({ id: 5 }))
+    server.use(
+      http.get('*/v1/images', () =>
+        json(200, {
+          images: [makeServer().image],
+          meta: { pagination: { page: 1, per_page: 50, total_entries: 1 } },
+        }),
+      ),
+      http.post('*/v1/servers/5/actions/rebuild', () =>
+        json(201, {
+          action: action({ id: 8, command: 'rebuild_server' }),
+          root_password: 'Abcd-Efgh-Jklm',
+          root_password_emailed: false,
+        }),
+      ),
+      http.get('*/v1/actions/8', () =>
+        json(200, action({ id: 8, command: 'rebuild_server', status: 'success', progress: 100 })),
+      ),
+    )
+    const { wrapper, router } = await mountDetail('/p/1/servers/5/rebuild')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Debian 13'))
+    const rebuild = () =>
+      Array.from(document.body.querySelectorAll('button')).filter(
+        (b) => b.textContent?.trim() === 'Rebuild',
+      )
+    rebuild()[0]!.click()
+    await vi.waitFor(() =>
+      expect(document.body.querySelector('input[name=confirm_name]')).toBeTruthy(),
+    )
+    const input = document.body.querySelector('input[name=confirm_name]') as HTMLInputElement
+    input.value = 'web1'
+    input.dispatchEvent(new Event('input'))
+    await vi.waitFor(() => expect(rebuild().at(-1)!.disabled).toBe(false))
+    rebuild().at(-1)!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('server'), { timeout: 5000 })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Rebuilding'), { timeout: 5000 })
+    const field = () =>
+      document.body.querySelector<HTMLInputElement>('input[aria-label="Root password"]')
+    await vi.waitFor(() => expect(field()?.value).toBe('Abcd-Efgh-Jklm'))
+    byText('Done')!.click()
+    await vi.waitFor(() => expect(field()).toBeNull())
+  })
+
   it('resize form enables once shutdown completes', async () => {
     let off = false
     server.use(
